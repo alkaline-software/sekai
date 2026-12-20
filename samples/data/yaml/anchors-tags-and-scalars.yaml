@@ -1,0 +1,146 @@
+%YAML 1.2
+%TAG !acme! tag:acme.example.test,2026:
+---
+# Application configuration for a fictional service, written to use most of YAML.
+# Anchors, aliases and merge keys
+defaults: &defaults
+  adapter: postgres
+  host: localhost
+  port: 5432
+  pool: 5
+  timeout: 5000   # milliseconds
+
+development:
+  <<: *defaults
+  database: shop_development
+
+test:
+  <<: *defaults
+  database: shop_test
+  pool: 2
+
+production:
+  <<: [*defaults, {host: db.internal.example.test, sslmode: require}]
+  database: shop_production
+  pool: 25
+
+shared_list: &colors [red, green, blue]
+palette: *colors
+
+# Block scalars
+literal_keep: |+
+  Line one
+    indented line two
+  line three
+
+literal_strip: |-
+  No trailing newline
+  after this line
+folded: >
+  This paragraph is folded
+  into a single line, while
+
+  a blank line starts a new paragraph.
+folded_indent_indicator: >2
+    Leading spaces are kept
+   because the indent is fixed at two.
+literal_poem: |
+  Twinkle, twinkle, little bat!
+  How I wonder what you're at!
+  Up above the world you fly,
+  Like a tea-tray in the sky.
+
+# Plain, quoted and escaped scalars
+plain: a plain string with a colon:inside and a hash#inside
+single_quoted: 'It''s quoted, with a # that is not a comment'
+double_quoted: "Tab\tnewline\nunicode \u00e9 \U0001F600 and a backslash \\"
+multi_line_plain: this plain scalar
+  continues on the next line
+  and the one after
+empty_string: ""
+null_values: [~, null, Null, NULL, ]
+tilde_alone: ~
+booleans_1_2: [true, false, True, FALSE]
+yaml_1_1_booleans_as_strings: [yes, no, on, off, y, n]
+norway_problem: [NO, SE, DK, FI]
+integers: [0, -17, +42, 0o17, 0x1F, 1_000_000, 012]
+floats: [3.14, -0.0, 6.02e+23, .inf, -.Inf, .nan, 1e3]
+timestamps:
+  date: 2026-12-21
+  datetime_utc: 2026-12-21T09:30:00Z
+  datetime_offset: 2026-12-21 09:30:00.123 +09:00
+version_string_trap: 1.10
+zip_code_trap: 02134
+time_trap: 12:30:45
+
+# Explicit tags
+explicit:
+  a_string: !!str 2026
+  an_int: !!int "42"
+  a_float: !!float 1
+  binary_png_header: !!binary |
+    iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+  a_set: !!set {apples, oranges, pears}
+  an_ordered_map: !!omap
+    - first: 1
+    - second: 2
+  custom: !acme!widget
+    sku: W-100
+    size: large
+  local_tag: !point {x: 1, y: 2}
+
+# Flow collections
+flow_map: {name: Sekai, kinds: [csv, json, yaml], nested: {deep: {deeper: true}}}
+flow_seq_of_maps: [{id: 1, ok: true}, {id: 2, ok: false}, {id: 3}]
+flow_multiline: [
+  one,
+  two,   # a comment inside a flow sequence
+  three,
+]
+
+# Complex keys and odd keys
+? - complex
+  - key
+: complex value
+? |
+  a block scalar as a key
+: works
+"quoted key with: colon": 1
+'日本語のキー': 値
+émoji 🎉: party
+123: numeric key
+null: null as a key
+? [a, b]
+: flow sequence key
+
+# Nested sequences and maps
+servers:
+  - name: alpha
+    roles: [web, api]
+    disks:
+      - {mount: /, size_gb: 100}
+      - {mount: /data, size_gb: 2000}
+  - name: beta
+    roles:
+      - worker
+      -
+        - nested
+        - sequence
+  - &gamma
+    name: gamma
+    roles: []
+  - *gamma
+...
+---
+# A second document in the same stream
+document: 2
+message: "Multi-document streams separate documents with three dashes."
+...
+%TAG !acme! tag:acme.example.test,2026:
+--- !acme!report
+document: 3
+title: 第三份文件
+rows:
+  - [region, revenue, growth]
+  - [EMEA, 1250000, 0.083]
+  - [APAC, 980000, 0.142]

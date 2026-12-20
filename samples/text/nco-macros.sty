@@ -1,0 +1,65 @@
+%% nco-macros.sty
+%% Shared macros for Northwind Coastal Observatory documents (a fictional sample).
+%% Options:
+%%   boldvectors   vectors in bold upright instead of arrows
+%%   comments       show \todo notes in the margin; hidden otherwise
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{nco-macros}[2026/11/30 v0.9 NCO shared macros]
+
+\RequirePackage{amsmath}
+\RequirePackage{amssymb}
+\RequirePackage{xcolor}
+\RequirePackage{xparse}
+\RequirePackage{kvoptions}
+\RequirePackage{xspace}
+
+\SetupKeyvalOptions{family=nco,prefix=nco@}
+\DeclareBoolOption[false]{boldvectors}
+\DeclareBoolOption[false]{comments}
+\DeclareStringOption[NTU]{turbidityunit}
+\ProcessKeyvalOptions*
+
+%% ---- Math ----------------------------------------------------------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\abs}[1]{\left\lvert #1 \right\rvert}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\inner}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\dd}{\mathop{}\!\mathrm{d}}
+\newcommand{\pd}[2]{\frac{\partial #1}{\partial #2}}
+
+\ifnco@boldvectors
+  \newcommand{\vect}[1]{\boldsymbol{#1}}
+\else
+  \newcommand{\vect}[1]{\vec{#1}}
+\fi
+
+%% A macro with an optional argument and a default
+\newcommand{\iid}[1][\mathcal{N}(0,\sigma^2)]{\overset{\text{iid}}{\sim} #1}
+
+%% xparse: optional star, optional and mandatory arguments
+\NewDocumentCommand{\meas}{s O{\nco@turbidityunit} m}{%
+  \IfBooleanTF{#1}{\ensuremath{#3}}{\ensuremath{#3\,\mathrm{#2}}}%
+}
+
+%% ---- Text ----------------------------------------------------------------
+\newcommand{\station}[1]{\textsf{\small #1}}
+\newcommand{\eg}{e.g.,\@\xspace}
+\newcommand{\ie}{i.e.,\@\xspace}
+
+\ifnco@comments
+  \newcommand{\todo}[1]{\marginpar{\raggedright\footnotesize\color{red!70!black}#1}}
+\else
+  \newcommand{\todo}[1]{}
+\fi
+
+\newenvironment{fieldnote}[1][Field note]
+  {\par\medskip\noindent\begin{minipage}{\linewidth}\color{black!75}\textbf{#1.}\ \itshape}
+  {\end{minipage}\par\medskip}
+
+\endinput

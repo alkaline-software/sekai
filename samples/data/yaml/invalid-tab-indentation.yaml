@@ -1,0 +1,8 @@
+# Tabs are not allowed for indentation in YAML; this file is invalid on purpose.
+server:
+	host: example.test
+	port: 8080
+list:
+  - one
+   - two misaligned
+key: [unclosed, flow

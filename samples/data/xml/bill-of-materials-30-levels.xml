@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bill of materials for a fictional telescope, nested 30 assemblies deep. -->
+<bom xmlns="urn:example:bom" product="Refractor T-80" revision="C">
+  <assembly level="1" part="ASM-001" qty="1">
+    <name>Optical tube</name>
+    <part sku="P-0007" qty="10" unit="ea">Fastener M3 &amp; washer</part>
+    <part sku="P-0008" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+    <assembly level="2" part="ASM-002" qty="4">
+      <name>Focuser</name>
+      <part sku="P-0014" qty="7" unit="ea">Fastener M4 &amp; washer</part>
+      <part sku="P-0015" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+      <assembly level="3" part="ASM-003" qty="4">
+        <name>Drawtube</name>
+        <part sku="P-0021" qty="10" unit="ea">Fastener M5 &amp; washer</part>
+        <part sku="P-0022" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+        <assembly level="4" part="ASM-004" qty="4">
+          <name>Rack</name>
+          <part sku="P-0028" qty="11" unit="ea">Fastener M6 &amp; washer</part>
+          <part sku="P-0029" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+          <assembly level="5" part="ASM-005" qty="3">
+            <name>Pinion</name>
+            <part sku="P-0035" qty="8" unit="ea">Fastener M2 &amp; washer</part>
+            <part sku="P-0036" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+            <assembly level="6" part="ASM-006" qty="4">
+              <name>Knob</name>
+              <part sku="P-0042" qty="10" unit="ea">Fastener M3 &amp; washer</part>
+              <part sku="P-0043" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+              <assembly level="7" part="ASM-007" qty="3">
+                <name>Bearing</name>
+                <part sku="P-0049" qty="8" unit="ea">Fastener M4 &amp; washer</part>
+                <part sku="P-0050" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                <assembly level="8" part="ASM-008" qty="4">
+                  <name>Race</name>
+                  <part sku="P-0056" qty="8" unit="ea">Fastener M5 &amp; washer</part>
+                  <part sku="P-0057" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                  <assembly level="9" part="ASM-009" qty="4">
+                    <name>Ball set</name>
+                    <part sku="P-0063" qty="5" unit="ea">Fastener M6 &amp; washer</part>
+                    <part sku="P-0064" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                    <assembly level="10" part="ASM-010" qty="2">
+                      <name>Ball</name>
+                      <part sku="P-0070" qty="12" unit="ea">Fastener M2 &amp; washer</part>
+                      <part sku="P-0071" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                      <assembly level="11" part="ASM-011" qty="1">
+                        <name>Optical tube</name>
+                        <part sku="P-0077" qty="5" unit="ea">Fastener M3 &amp; washer</part>
+                        <part sku="P-0078" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                        <assembly level="12" part="ASM-012" qty="4">
+                          <name>Focuser</name>
+                          <part sku="P-0084" qty="5" unit="ea">Fastener M4 &amp; washer</part>
+                          <part sku="P-0085" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                          <assembly level="13" part="ASM-013" qty="1">
+                            <name>Drawtube</name>
+                            <part sku="P-0091" qty="9" unit="ea">Fastener M5 &amp; washer</part>
+                            <part sku="P-0092" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                            <assembly level="14" part="ASM-014" qty="4">
+                              <name>Rack</name>
+                              <part sku="P-0098" qty="8" unit="ea">Fastener M6 &amp; washer</part>
+                              <part sku="P-0099" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                              <assembly level="15" part="ASM-015" qty="2">
+                                <name>Pinion</name>
+                                <part sku="P-0105" qty="2" unit="ea">Fastener M2 &amp; washer</part>
+                                <part sku="P-0106" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                <assembly level="16" part="ASM-016" qty="4">
+                                  <name>Knob</name>
+                                  <part sku="P-0112" qty="9" unit="ea">Fastener M3 &amp; washer</part>
+                                  <part sku="P-0113" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                  <assembly level="17" part="ASM-017" qty="4">
+                                    <name>Bearing</name>
+                                    <part sku="P-0119" qty="8" unit="ea">Fastener M4 &amp; washer</part>
+                                    <part sku="P-0120" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                    <assembly level="18" part="ASM-018" qty="2">
+                                      <name>Race</name>
+                                      <part sku="P-0126" qty="12" unit="ea">Fastener M5 &amp; washer</part>
+                                      <part sku="P-0127" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                      <assembly level="19" part="ASM-019" qty="3">
+                                        <name>Ball set</name>
+                                        <part sku="P-0133" qty="6" unit="ea">Fastener M6 &amp; washer</part>
+                                        <part sku="P-0134" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                        <assembly level="20" part="ASM-020" qty="4">
+                                          <name>Ball</name>
+                                          <part sku="P-0140" qty="10" unit="ea">Fastener M2 &amp; washer</part>
+                                          <part sku="P-0141" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                          <assembly level="21" part="ASM-021" qty="3">
+                                            <name>Optical tube</name>
+                                            <part sku="P-0147" qty="7" unit="ea">Fastener M3 &amp; washer</part>
+                                            <part sku="P-0148" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                            <assembly level="22" part="ASM-022" qty="3">
+                                              <name>Focuser</name>
+                                              <part sku="P-0154" qty="5" unit="ea">Fastener M4 &amp; washer</part>
+                                              <part sku="P-0155" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                              <assembly level="23" part="ASM-023" qty="3">
+                                                <name>Drawtube</name>
+                                                <part sku="P-0161" qty="6" unit="ea">Fastener M5 &amp; washer</part>
+                                                <part sku="P-0162" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                <assembly level="24" part="ASM-024" qty="4">
+                                                  <name>Rack</name>
+                                                  <part sku="P-0168" qty="10" unit="ea">Fastener M6 &amp; washer</part>
+                                                  <part sku="P-0169" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                  <assembly level="25" part="ASM-025" qty="4">
+                                                    <name>Pinion</name>
+                                                    <part sku="P-0175" qty="1" unit="ea">Fastener M2 &amp; washer</part>
+                                                    <part sku="P-0176" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                    <assembly level="26" part="ASM-026" qty="3">
+                                                      <name>Knob</name>
+                                                      <part sku="P-0182" qty="6" unit="ea">Fastener M3 &amp; washer</part>
+                                                      <part sku="P-0183" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                      <assembly level="27" part="ASM-027" qty="4">
+                                                        <name>Bearing</name>
+                                                        <part sku="P-0189" qty="9" unit="ea">Fastener M4 &amp; washer</part>
+                                                        <part sku="P-0190" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                        <assembly level="28" part="ASM-028" qty="2">
+                                                          <name>Race</name>
+                                                          <part sku="P-0196" qty="7" unit="ea">Fastener M5 &amp; washer</part>
+                                                          <part sku="P-0197" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                          <assembly level="29" part="ASM-029" qty="2">
+                                                            <name>Ball set</name>
+                                                            <part sku="P-0203" qty="1" unit="ea">Fastener M6 &amp; washer</part>
+                                                            <part sku="P-0204" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                            <assembly level="30" part="ASM-030" qty="1">
+                                                              <name>Ball</name>
+                                                              <part sku="P-0210" qty="1" unit="ea">Fastener M2 &amp; washer</part>
+                                                              <part sku="P-0211" qty="1" unit="g" note="lubricant, see &lt;spec&gt;"/>
+                                                            </assembly>
+                                                          </assembly>
+                                                        </assembly>
+                                                      </assembly>
+                                                    </assembly>
+                                                  </assembly>
+                                                </assembly>
+                                              </assembly>
+                                            </assembly>
+                                          </assembly>
+                                        </assembly>
+                                      </assembly>
+                                    </assembly>
+                                  </assembly>
+                                </assembly>
+                              </assembly>
+                            </assembly>
+                          </assembly>
+                        </assembly>
+                      </assembly>
+                    </assembly>
+                  </assembly>
+                </assembly>
+              </assembly>
+            </assembly>
+          </assembly>
+        </assembly>
+      </assembly>
+    </assembly>
+  </assembly>
+</bom>

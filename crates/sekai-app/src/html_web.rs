@@ -71,6 +71,20 @@ fn file_of(path: &str) -> PathBuf {
     if cfg!(target_os = "windows") { PathBuf::from(text.trim_start_matches('/')) } else { PathBuf::from(text) }
 }
 
+/// A page's type with its encoding as the page has it: the one its own
+/// `<meta charset>` names, else UTF-8 where it reads as UTF-8. A header
+/// that named UTF-8 always would win over a Windows-1252 page's own word.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn page_mime(file: &Path, bytes: &[u8]) -> &'static str {
+    let mime = mime_of(file);
+    if !mime.starts_with("text/html") {
+        return mime;
+    }
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]).to_ascii_lowercase();
+    let declared = head.contains("charset=") || head.contains("charset =");
+    if !declared && std::str::from_utf8(bytes).is_ok() { "text/html; charset=utf-8" } else { "text/html" }
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn mime_of(file: &Path) -> &'static str {
     match file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
@@ -234,7 +248,7 @@ impl Web {
                     None => {
                         let mut bytes = Vec::new();
                         match f.read_to_end(&mut bytes) {
-                            Ok(_) => answer(200, mime_of(&real), bytes),
+                            Ok(_) => answer(200, page_mime(&real, &bytes), bytes),
                             Err(_) => answer(404, "text/plain", Vec::new()),
                         }
                     }
@@ -480,5 +494,21 @@ fn window_part(window: &Window, at: Bounds<Pixels>) -> Option<(Arc<gpui::RenderI
         }
         let frame = image::RgbaImage::from_raw(w as u32, h as u32, bgra).map(image::Frame::new)?;
         Some((Arc::new(gpui::RenderImage::new(vec![frame])), whole))
+    }
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "windows")))]
+mod tests {
+    use super::page_mime;
+    use std::path::Path;
+
+    #[test]
+    fn a_page_keeps_the_encoding_it_names() {
+        let page = Path::new("a.htm");
+        // Windows-1252, as it says: "café" with é as one byte.
+        let old = b"<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1252\"></head><body>caf\xe9</body></html>";
+        assert_eq!(page_mime(page, old), "text/html");
+        assert_eq!(page_mime(page, "<p>café</p>".as_bytes()), "text/html; charset=utf-8");
+        assert_eq!(page_mime(Path::new("a.css"), b"p{}"), "text/css; charset=utf-8");
     }
 }

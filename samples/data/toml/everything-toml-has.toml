@@ -1,0 +1,137 @@
+# A configuration file for a fictional photo archive, written to use all of TOML 1.0.
+
+title = "Fotoarchiv 写真アーカイブ 📷"
+"quoted key" = "keys can be quoted"
+'literal key with "quotes"' = true
+bare-key_123 = "bare keys use letters, digits, dashes and underscores"
+"" = "an empty quoted key is allowed"
+
+# Strings
+basic = "Tab\tnewline\nquote\" backslash\\ unicode \u00E9 \U0001F30F"
+literal = 'C:\Users\archive\no\escapes\here'
+multiline_basic = """
+Roses are red,
+  Violets are blue, \
+  and this line was joined to the one above.
+"Quotes" and ""two quotes"" are fine inside."""
+multiline_literal = '''
+The first newline is trimmed.
+   Indentation and \backslashes\ stay
+exactly as written.
+'''
+regex = '''<\i\c*\s*>'''
+
+# Numbers
+int_plain = 99
+int_signed = -17
+int_plus = +42
+int_underscore = 1_000_000
+hex = 0xDEAD_BEEF
+octal = 0o755
+binary = 0b1101_0110
+int64_max = 9_223_372_036_854_775_807
+int64_min = -9_223_372_036_854_775_808
+float_plain = 3.1415
+float_exponent = 6.626e-34
+float_both = -2.5E+3
+float_underscore = 224_617.445_991_228
+infinity = inf
+negative_infinity = -inf
+not_a_number = nan
+negative_zero = -0.0
+
+# Booleans
+enabled = true
+debug = false
+
+# Dates and times
+offset_datetime_z = 2026-12-21T09:30:00Z
+offset_datetime = 2026-12-21T18:30:00.999999+09:00
+offset_datetime_space = 2026-12-21 09:30:00-05:00
+local_datetime = 2026-12-21T09:30:00
+local_date = 2026-12-21
+local_time = 07:32:00.5
+
+# Arrays
+ports = [8000, 8001, 8002]
+mixed_types = ["strings", 1, 2.5, true, 2026-01-01, { inline = "table" }]
+nested = [[1, 2], ["a", "b", "c"], [[]]]
+multiline_array = [
+  "first",
+  "second",   # a comment after an element
+  "trailing comma is allowed",
+]
+empty = []
+
+# Inline tables
+origin = { x = 0, y = 0 }
+owner = { name = "Ingrid Lindqvist", email = "ingrid@example.test", joined = 2019-04-01 }
+nested_inline = { point = { x = 1, y = 2 }, tags = ["a", "b"] }
+
+# Dotted keys
+camera.make = "Fujifilm"
+camera.model = "X100VI"
+camera."lens mount" = "fixed"
+site."google.com" = true
+
+[storage]
+root = "/Volumes/Archive"
+quota_gb = 4_000
+
+[storage.thumbnails]
+sizes = [128, 256, 1024]
+format = "webp"
+quality = 0.82
+
+[storage.backup]
+targets = [
+  { name = "nas", path = "smb://nas.local/photos", weekly = true },
+  { name = "cloud", path = "s3://bucket-example/photos", weekly = false },
+]
+
+# A table defined through a dotted key path
+[a.b.c]
+d = "deep"
+
+[a.b.c.e.f]
+g = "deeper"
+
+# Super-table defined after a sub-table
+[a]
+direct = 1
+
+# Arrays of tables
+[[album]]
+name = "Hokkaidō winter"
+year = 2025
+tags = ["snow", "北海道"]
+
+  [[album.photo]]
+  file = "IMG_0001.RAF"
+  taken = 2025-01-14T07:12:33+09:00
+  exif = { iso = 400, aperture = 2.8, shutter = "1/250" }
+
+  [[album.photo]]
+  file = "IMG_0002.RAF"
+  taken = 2025-01-14T07:13:01+09:00
+  rating = 5
+
+[[album]]
+name = "Lisboa à noite"
+year = 2026
+
+  [album.cover]
+  file = "DSCF4410.JPG"
+  caption = "Elétrico 28, Alfama"
+
+  [[album.photo]]
+  file = "DSCF4410.JPG"
+
+[[album]]
+name = "Empty album"
+
+[unicode]
+"日本語" = "Japanese key"
+"한국어" = "Korean key"
+"emoji 🎞️" = "film"
+"עברית" = "Hebrew key, right to left"

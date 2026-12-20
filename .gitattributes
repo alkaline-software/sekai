@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The samples are kept byte for byte: line endings and encodings are what they test.
+samples/** -text -diff

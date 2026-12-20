@@ -3109,7 +3109,7 @@ fn paint_text(r: &TextRow, ox: f32, oy: f32, height: f32, line: usize, info: &Pa
                 }
             }
             Widget::Guide { x } => window.paint_quad(fill(Bounds::new(point(px(ox + x), px(oy)), size(px(1.), px(height))), inks.border)),
-            Widget::Bar { x } => window.paint_quad(fill(Bounds::new(point(px(ox + x), px(oy)), size(px(2.), px(height))), inks.accent.opacity(0.7))),
+            Widget::Bar { x, color } => window.paint_quad(fill(Bounds::new(point(px(ox + x), px(oy)), size(px(if color.is_some() { 3. } else { 2. }), px(height))), color.map_or(inks.accent.opacity(0.7), |c| Hsla::from(gpui::rgb((c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32))))),
         }
     }
 }

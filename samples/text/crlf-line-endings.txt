@@ -1,0 +1,19 @@
+README for the Kestrel Field Logger (Windows edition)
+=====================================================
+
+Installation
+------------
+1. Copy KESTREL.EXE to C:\Program Files\Kestrel\
+2. Run SETUP.BAT as administrator.
+3. Edit C:\ProgramData\Kestrel\kestrel.ini:
+
+   [serial]
+   port=COM3
+   baud=9600
+
+Troubleshooting
+---------------
+If the logger shows "E42", the clock battery is flat. Replace it with a CR2032.
+
+This file uses CRLF line endings throughout, as Notepad writes them.
+Saving it must keep CRLF on every line, including this last one.

@@ -1,0 +1,3 @@
+﻿Ce fichier commence par une marque d'ordre des octets (BOM) UTF-8 : EF BB BF.
+Zeichen: äöüß €. 中文：你好世界。日本語：こんにちは。
+The BOM must not show as a character, and saving must keep it.

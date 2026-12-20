@@ -1,0 +1,167 @@
+From 4e1d9a7b2c6f80e35a1b9d0c7e2f4a6b8c0d1e2f Mon Sep 17 00:00:00 2001
+From: Ilse Varga <ilse.varga@example.net>
+Date: Tue, 8 Dec 2026 14:03:27 +0100
+Subject: [PATCH 1/2] Add locale fallback chain for translations
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A missing string in zh-Hant now falls back to zh-Hans before English,
+and pt-BR falls back to pt. The chain is built once at startup.
+
+Reported-by: Tomás Ferreira <tomas@example.org>
+Signed-off-by: Ilse Varga <ilse.varga@example.net>
+---
+ locales/zh-Hant.json   |  3 ++-
+ src/i18n.ts            | 42 +++++++++++++++++++++++++++++++++++-----
+ src/i18n.test.ts       | 21 ++++++++++++++++++
+ 3 files changed, 60 insertions(+), 6 deletions(-)
+
+diff --git a/locales/zh-Hant.json b/locales/zh-Hant.json
+index 2c4e6a8..9b1d3f5 100644
+--- a/locales/zh-Hant.json
++++ b/locales/zh-Hant.json
+@@ -1,5 +1,6 @@
+ {
+   "open": "開啟",
+   "save": "儲存",
+-  "quit": "結束"
++  "quit": "結束",
++  "settings": "設定"
+ }
+diff --git a/src/i18n.ts b/src/i18n.ts
+index 7a8b9c0..1d2e3f4 100644
+--- a/src/i18n.ts
++++ b/src/i18n.ts
+@@ -1,22 +1,54 @@
+ import en from "../locales/en.json";
+ import zhHans from "../locales/zh-Hans.json";
+ import zhHant from "../locales/zh-Hant.json";
+ import ja from "../locales/ja.json";
++import pt from "../locales/pt.json";
++import ptBR from "../locales/pt-BR.json";
+ 
+ type Table = Record<string, string>;
+ 
+-const tables: Record<string, Table> = { en, "zh-Hans": zhHans, "zh-Hant": zhHant, ja };
++const tables: Record<string, Table> = {
++  en,
++  "zh-Hans": zhHans,
++  "zh-Hant": zhHant,
++  ja,
++  pt,
++  "pt-BR": ptBR,
++};
++
++/** Explicit fallbacks that the BCP 47 prefix rule would get wrong. */
++const EXTRA_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
++  "zh-Hant": ["zh-Hans"],
++  "zh-HK": ["zh-Hant", "zh-Hans"],
++};
++
++/**
++ * The locales to try, most specific first, always ending in "en".
++ * @example chain("pt-BR") // ["pt-BR", "pt", "en"]
++ */
++export function chain(locale: string): string[] {
++  const out: string[] = [];
++  const push = (l: string) => { if (l in tables && !out.includes(l)) out.push(l); };
++  push(locale);
++  for (const extra of EXTRA_FALLBACKS[locale] ?? []) push(extra);
++  const parts = locale.split(/[-_]/);
++  while (parts.length > 1) {
++    parts.pop();
++    push(parts.join("-"));
++  }
++  push("en");
++  return out;
++}
+ 
+ let current = "en";
++let currentChain = chain(current);
+ 
+ export function setLocale(locale: string): void {
+-  if (!(locale in tables)) {
+-    throw new Error(`Unknown locale: ${locale}`);
+-  }
+   current = locale;
++  currentChain = chain(locale);
+ }
+ 
+ export function t(key: string, vars: Record<string, string | number> = {}): string {
+-  const raw = tables[current][key] ?? tables.en[key] ?? key;
++  const raw = currentChain.map((l) => tables[l][key]).find((s) => s !== undefined) ?? key;
+   return raw.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`));
+ }
+diff --git a/src/i18n.test.ts b/src/i18n.test.ts
+new file mode 100644
+index 0000000..8f7e6d5
+--- /dev/null
++++ b/src/i18n.test.ts
+@@ -0,0 +1,21 @@
++import { describe, expect, it } from "vitest";
++import { chain, setLocale, t } from "./i18n";
++
++describe("chain", () => {
++  it("walks BCP 47 prefixes", () => {
++    expect(chain("pt-BR")).toEqual(["pt-BR", "pt", "en"]);
++  });
++
++  it("puts Simplified after Traditional Chinese", () => {
++    expect(chain("zh-Hant")).toEqual(["zh-Hant", "zh-Hans", "en"]);
++  });
++});
++
++describe("t", () => {
++  it("falls back through the chain", () => {
++    setLocale("zh-Hant");
++    expect(t("settings")).toBe("設定");
++    expect(t("export")).toBe("导出"); // only in zh-Hans
++    expect(t("greeting", { name: "Ana" })).toBe("Hello, Ana! 👋");
++  });
++});
+-- 
+2.47.1
+
+
+From 9c0b1a2d3e4f5061728394a5b6c7d8e9f0a1b2c3 Mon Sep 17 00:00:00 2001
+From: Ilse Varga <ilse.varga@example.net>
+Date: Tue, 8 Dec 2026 15:41:02 +0100
+Subject: [PATCH 2/2] Read right-to-left locales' direction from the table
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Signed-off-by: Ilse Varga <ilse.varga@example.net>
+---
+ locales/ar.json |  4 ++++
+ src/i18n.ts     |  6 ++++++
+ 2 files changed, 10 insertions(+)
+
+diff --git a/locales/ar.json b/locales/ar.json
+new file mode 100644
+index 0000000..3a4b5c6
+--- /dev/null
++++ b/locales/ar.json
+@@ -0,0 +1,4 @@
++{
++  "$dir": "rtl",
++  "open": "فتح"
++}
+diff --git a/src/i18n.ts b/src/i18n.ts
+index 1d2e3f4..6e7f8a9 100644
+--- a/src/i18n.ts
++++ b/src/i18n.ts
+@@ -55,3 +55,9 @@ export function t(key: string, vars: Record<string, string | number> = {}): stri
+   const raw = currentChain.map((l) => tables[l][key]).find((s) => s !== undefined) ?? key;
+   return raw.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`));
+ }
++
++/** "rtl" for Arabic and Hebrew tables that say so, else "ltr". */
++export function direction(): "ltr" | "rtl" {
++  const dir = tables[current]?.["$dir"];
++  return dir === "rtl" ? "rtl" : "ltr";
++}
+-- 
+2.47.1
+

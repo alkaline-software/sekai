@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Preferences of "Lumen Notes" (fictional), as `defaults export` would write them.
+  Exercises every plist type: dict, array, string, integer (negative and large),
+  real (exponent, negative), true, false, date, and data (base64, wrapped),
+  plus nesting several levels deep, escaped XML characters, empty containers,
+  keys in several scripts and keys with dots.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.example.lumen-notes</string>
+	<key>SchemaVersion</key>
+	<integer>7</integer>
+	<key>FirstLaunch</key>
+	<date>2025-03-14T09:26:53Z</date>
+	<key>LastLaunch</key>
+	<date>2026-12-20T23:59:59Z</date>
+	<key>LaunchCount</key>
+	<integer>1482</integer>
+	<key>TotalBytesSynced</key>
+	<integer>9223372036854775807</integer>
+	<key>ClockSkewSeconds</key>
+	<integer>-37</integer>
+	<key>EditorFontSize</key>
+	<real>14.5</real>
+	<key>LineHeightMultiple</key>
+	<real>1.35</real>
+	<key>ScrollFriction</key>
+	<real>-2.5e-3</real>
+	<key>AvogadroForFun</key>
+	<real>6.02214076e23</real>
+	<key>SpellCheck</key>
+	<true/>
+	<key>SendAnalytics</key>
+	<false/>
+	<key>NSWindow Frame MainWindow</key>
+	<string>120 180 1280 820 0 0 2560 1415 </string>
+	<key>com.example.lumen-notes.sidebar.width</key>
+	<real>248</real>
+	<key>DefaultNoteTitle</key>
+	<string>Untitled &lt;draft&gt; &amp; "quotes" &apos;too&apos;</string>
+	<key>RegexForTags</key>
+	<string>(?:^|\s)#([\p{L}\p{N}_/-]+)</string>
+	<key>EmptyArray</key>
+	<array/>
+	<key>EmptyDict</key>
+	<dict/>
+	<key>EmptyString</key>
+	<string></string>
+	<key>Theme</key>
+	<dict>
+		<key>Name</key>
+		<string>Paper</string>
+		<key>Accent</key>
+		<dict>
+			<key>Red</key>
+			<real>0.8156862745</real>
+			<key>Green</key>
+			<real>0.4117647059</real>
+			<key>Blue</key>
+			<real>0.2705882353</real>
+			<key>Alpha</key>
+			<real>1</real>
+		</dict>
+		<key>FollowSystemAppearance</key>
+		<true/>
+	</dict>
+	<key>RecentDocuments</key>
+	<array>
+		<dict>
+			<key>Path</key>
+			<string>~/Notes/会議メモ/2026-12-18 定例.md</string>
+			<key>Opened</key>
+			<date>2026-12-18T10:02:11Z</date>
+			<key>Pinned</key>
+			<true/>
+			<key>Bookmark</key>
+			<data>
+			Qm9va21hcmsgZm9yIOS8muitsOODoeODoiDwn5OdIGluIEx1bWVuIE5vdGVzOyBh
+			IHN0YW5kLWluLCBub3QgYSByZWFsIHNlY3VyaXR5LXNjb3BlZCBib29rbWFyay4=
+			</data>
+		</dict>
+		<dict>
+			<key>Path</key>
+			<string>~/Notes/독서 기록/한 해의 책들.md</string>
+			<key>Opened</key>
+			<date>2026-12-15T21:40:00Z</date>
+			<key>Pinned</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Path</key>
+			<string>~/Notes/旅行/京都・奈良 3泊4日.md</string>
+			<key>Opened</key>
+			<date>2026-11-30T07:15:42Z</date>
+			<key>Pinned</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Path</key>
+			<string>~/Notes/وصفات/مقلوبة.md</string>
+			<key>Opened</key>
+			<date>2026-11-02T18:00:00Z</date>
+		</dict>
+	</array>
+	<key>Shortcuts</key>
+	<dict>
+		<key>NewNote</key>
+		<string>@n</string>
+		<key>QuickFind</key>
+		<string>@~f</string>
+		<key>ToggleSidebar</key>
+		<string>^@s</string>
+		<key>InsertDate</key>
+		<string>$@d</string>
+	</dict>
+	<key>Sync</key>
+	<dict>
+		<key>Enabled</key>
+		<true/>
+		<key>IntervalSeconds</key>
+		<integer>300</integer>
+		<key>Endpoints</key>
+		<array>
+			<string>https://sync.example.com/v3/</string>
+			<string>https://sync-backup.example.com/v3/?region=ap-northeast-1&amp;fallback=1</string>
+		</array>
+		<key>Conflicts</key>
+		<dict>
+			<key>Strategy</key>
+			<string>keep-both</string>
+			<key>History</key>
+			<array>
+				<dict>
+					<key>When</key>
+					<date>2026-10-09T03:14:15Z</date>
+					<key>Note</key>
+					<string>买菜清单</string>
+					<key>Devices</key>
+					<array>
+						<string>Studio iMac</string>
+						<string>iPhone de Léa</string>
+					</array>
+					<key>ResolvedBy</key>
+					<integer>0</integer>
+				</dict>
+			</array>
+		</dict>
+		<key>LastToken</key>
+		<data>3q2+7wAAAAEAAAAC/////w==</data>
+	</dict>
+	<key>LocalizedPlaceholders</key>
+	<dict>
+		<key>en</key>
+		<string>Start writing…</string>
+		<key>ja</key>
+		<string>書き始めましょう…</string>
+		<key>ko</key>
+		<string>여기에 쓰세요…</string>
+		<key>zh-Hans</key>
+		<string>开始写作…</string>
+		<key>zh-Hant</key>
+		<string>開始寫作…</string>
+		<key>fr</key>
+		<string>Commencez à écrire…</string>
+		<key>de</key>
+		<string>Schreib los…</string>
+		<key>es</key>
+		<string>Empieza a escribir…</string>
+		<key>ar</key>
+		<string>ابدأ الكتابة…</string>
+		<key>he</key>
+		<string>התחילו לכתוב…</string>
+		<key>emoji 🗒️</key>
+		<string>✍️</string>
+	</dict>
+	<key>MatrixOfArrays</key>
+	<array>
+		<array>
+			<integer>1</integer>
+			<integer>0</integer>
+			<integer>0</integer>
+		</array>
+		<array>
+			<integer>0</integer>
+			<real>1.0</real>
+			<real>-0.0</real>
+		</array>
+		<array>
+			<false/>
+			<true/>
+			<string>mixed</string>
+			<date>1970-01-01T00:00:00Z</date>
+		</array>
+	</array>
+</dict>
+</plist>

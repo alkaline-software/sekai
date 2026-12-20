@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<?xml-stylesheet type="text/xsl" href="catalog.xsl"?>
+<!DOCTYPE catalog [
+  <!ENTITY publisher "Macmillan &amp; Co.">
+  <!ENTITY copy "&#169;">
+  <!ENTITY nbsp "&#160;">
+  <!ENTITY notice "This catalog is fictional apart from public-domain texts.">
+  <!ELEMENT catalog (meta, book+, note*)>
+  <!ATTLIST catalog version CDATA #REQUIRED>
+  <!ELEMENT meta ANY>
+  <!ELEMENT book ANY>
+  <!ATTLIST book id ID #REQUIRED lang CDATA "en" status (available|loaned|lost) "available">
+  <!ELEMENT note (#PCDATA|em|strong)*>
+  <!ELEMENT em (#PCDATA)>
+  <!ELEMENT strong (#PCDATA)>
+]>
+<!-- A library catalog that uses namespaces, entities, CDATA, processing instructions and mixed content. -->
+<catalog version="2.1"
+         xmlns:dc="http://purl.org/dc/elements/1.1/"
+         xmlns:lib="urn:example:library:2026"
+         xmlns:xlink="http://www.w3.org/1999/xlink"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <meta>
+    <dc:title xml:lang="en">Rare Books Reading Room</dc:title>
+    <dc:title xml:lang="ja">稀覯本閲覧室</dc:title>
+    <dc:rights>&copy; 2026 Example Library. &notice;</dc:rights>
+    <lib:updated>2026-12-21T09:30:00Z</lib:updated>
+    <?page-break before="always"?>
+  </meta>
+
+  <book id="b1" lang="en" status="loaned" lib:shelf="A-12" xlink:href="https://example.test/b1" xlink:type="simple">
+    <dc:title>Alice&#8217;s Adventures in Wonderland</dc:title>
+    <dc:creator role="author">Lewis Carroll</dc:creator>
+    <dc:publisher>&publisher;</dc:publisher>
+    <dc:date>1865</dc:date>
+    <lib:price currency="GBP">12.50</lib:price>
+    <excerpt><![CDATA[Alice was beginning to get very tired of sitting by her sister on the bank, & of having nothing to do: "what is the use of a book," thought Alice, "without pictures or <conversations>?"]]></excerpt>
+    <lib:loan due="2027-01-04" patron="P-0042"/>
+  </book>
+
+  <book id="b2" lang="fr" lib:shelf="B&#x2011;03" title-attr="Les &quot;Misérables&quot; &amp; d&apos;autres">
+    <dc:title>Vingt mille lieues sous les mers</dc:title>
+    <dc:creator role="author">Jules Verne</dc:creator>
+    <dc:date>1870</dc:date>
+    <lib:price currency="EUR">9,90</lib:price>
+    <summary>Le professeur Aronnax, son domestique Conseil et le harponneur Ned&nbsp;Land&#8230;</summary>
+  </book>
+
+  <book id="b3" lang="zh-Hant" status="available">
+    <dc:title>西遊記</dc:title>
+    <dc:creator role="author">吳承恩</dc:creator>
+    <dc:date>1592</dc:date>
+    <lib:price currency="TWD">480</lib:price>
+    <summary>師徒四人西天取經，歷經九九八十一難。</summary>
+  </book>
+
+  <book id="b4" lang="ar" status="lost" dir="rtl">
+    <dc:title>ألف ليلة وليلة</dc:title>
+    <dc:creator role="compiler">مجهول</dc:creator>
+    <lib:price currency="USD">0</lib:price>
+    <empty-element/>
+    <empty-with-space   />
+  </book>
+
+  <book id="b5" lang="de">
+    <dc:title>Die Verwandlung</dc:title>
+    <dc:creator role="author">Franz Kafka</dc:creator>
+    <dc:date>1915</dc:date>
+    <lib:price currency="EUR">7.00</lib:price>
+    <script type="text/javascript"><![CDATA[
+      if (a < b && b > c) { console.log("]]]]><![CDATA[>"); }
+    ]]></script>
+  </book>
+
+  <note>Books marked <em>lost</em> are kept in the catalog for <strong>seven</strong> years, then removed. Prices with a comma use the <em>French</em> decimal mark.</note>
+  <note>Whitespace    is    kept    here   only by applications that ask for it.</note>
+  <?audit checked-by="R. Tanaka" date="2026-12-01"?>
+</catalog>
+<!-- a comment after the root element -->

@@ -339,6 +339,11 @@ impl Pane {
         self.cfg = cfg;
         if check {
             self.check_soon(cx);
+            // A Word document's marks are its engine's, on the same switch.
+            let on = self.cfg.app.check_writing;
+            if let Some(word) = self.word.clone() {
+                word.update(cx, |w, cx| w.set_checks(on, cx));
+            }
         }
         cx.notify();
     }
@@ -665,6 +670,8 @@ impl Pane {
     /// A Word document in a pane of its own, to be written in.
     fn take_word(&mut self, path: &Path, doc: wordcraft_doc::Document, window: &mut Window, cx: &mut Context<Self>) {
         let pane = cx.new(|cx| crate::word::WordPane::new(path, doc, window, cx));
+        let checks = self.cfg.app.check_writing;
+        pane.update(cx, |w, cx| w.set_checks(checks, cx));
         cx.subscribe(&pane, |_, _, said: &crate::word::WordEvent, cx| {
             if let crate::word::WordEvent::Said(words) = said {
                 cx.emit(PaneEvent::Bad(words.clone()));

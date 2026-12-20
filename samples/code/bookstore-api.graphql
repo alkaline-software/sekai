@@ -1,0 +1,253 @@
+"""
+Schema and operations for the Inkwell Books API (fictional).
+
+Exercises: block-string and single-line descriptions, scalars with
+@specifiedBy, interfaces implementing interfaces, unions, enums with
+deprecated values, input types with defaults, custom directives with
+repeatable and locations, schema extension, subscriptions, fragments,
+inline fragments, variables with defaults, aliases, and Unicode in strings.
+"""
+schema {
+  query: Query
+  mutation: Mutation
+  subscription: Subscription
+}
+
+# ─── Directives ────────────────────────────────────────────────────────
+
+"Marks a field as needing one of the listed roles."
+directive @auth(requires: [Role!]! = [READER]) on OBJECT | FIELD_DEFINITION
+
+"Caches a field's result. Can be stacked for several scopes."
+directive @cacheControl(maxAge: Int, scope: CacheScope = PUBLIC) repeatable on FIELD_DEFINITION | OBJECT | INTERFACE
+
+"""
+Localizes a string field. The `fallback` chain is tried in order,
+e.g. `["zh-Hant", "zh-Hans", "en"]`.
+"""
+directive @localized(fallback: [String!] = ["en"]) on FIELD_DEFINITION
+
+directive @oneOf on INPUT_OBJECT
+
+# ─── Scalars and enums ─────────────────────────────────────────────────
+
+scalar DateTime @specifiedBy(url: "https://scalars.graphql.org/andimarek/date-time")
+scalar ISBN
+scalar Money
+scalar URL
+
+enum Role { READER EDITOR ADMIN }
+enum CacheScope { PUBLIC PRIVATE }
+
+enum Format {
+  HARDCOVER
+  PAPERBACK
+  EBOOK
+  AUDIOBOOK
+  "Use `PAPERBACK` instead."
+  MASS_MARKET @deprecated(reason: "Merged into PAPERBACK in API v3.")
+}
+
+enum Script {
+  LATIN
+  HAN_SIMPLIFIED
+  HAN_TRADITIONAL
+  JAPANESE
+  HANGUL
+  ARABIC
+  HEBREW
+}
+
+# ─── Interfaces ────────────────────────────────────────────────────────
+
+interface Node {
+  id: ID!
+}
+
+interface Timestamped {
+  createdAt: DateTime!
+  updatedAt: DateTime
+}
+
+"Anything a reader can buy."
+interface Product implements Node & Timestamped {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime
+  title: String! @localized(fallback: ["en"])
+  price(currency: String = "USD"): Money!
+}
+
+# ─── Types ─────────────────────────────────────────────────────────────
+
+type Book implements Product & Node & Timestamped @cacheControl(maxAge: 3600) @cacheControl(maxAge: 60, scope: PRIVATE) {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime
+  title: String! @localized(fallback: ["zh-Hant", "zh-Hans", "ja", "en"])
+  "The title as printed, in its own script: 『吾輩は猫である』, «Le Petit Prince», «الأمير الصغير»."
+  originalTitle: String
+  script: Script!
+  isbn: ISBN!
+  formats: [Format!]!
+  price(currency: String = "USD"): Money!
+  authors(first: Int = 5): [Author!]!
+  reviews(first: Int = 10, after: String, minStars: Int = 1): ReviewConnection!
+  "Pages, or `null` for audiobooks."
+  pageCount: Int
+}
+
+type GiftCard implements Product & Node & Timestamped {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime
+  title: String!
+  price(currency: String = "USD"): Money!
+  design: URL!
+}
+
+type Author implements Node {
+  id: ID!
+  name: String!
+  "Name in its native script, e.g. 村上 春樹, 한강, עמוס עוז."
+  nativeName: String
+  books(orderBy: BookOrder = { field: PUBLISHED, direction: DESC }): [Book!]!
+}
+
+type Review implements Node & Timestamped {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime
+  stars: Int!
+  body: String!
+  reviewer: Reader! @auth(requires: [EDITOR, ADMIN])
+}
+
+type Reader implements Node @auth {
+  id: ID!
+  handle: String!
+  wishlist: [Product!]!
+}
+
+type ReviewConnection {
+  edges: [ReviewEdge!]!
+  pageInfo: PageInfo!
+  averageStars: Float
+}
+
+type ReviewEdge { cursor: String! node: Review! }
+type PageInfo { hasNextPage: Boolean! endCursor: String }
+
+union SearchResult = Book | Author | GiftCard
+
+type UserError { field: [String!] message: String! }
+
+type AddReviewPayload {
+  review: Review
+  errors: [UserError!]!
+}
+
+# ─── Inputs ────────────────────────────────────────────────────────────
+
+enum BookOrderField { TITLE PUBLISHED RATING }
+enum Direction { ASC DESC }
+
+input BookOrder {
+  field: BookOrderField!
+  direction: Direction = ASC
+}
+
+input AddReviewInput {
+  bookId: ID!
+  stars: Int!
+  """
+  Markdown allowed. Escapes in a block string stay as written: \n is two
+  characters here, and a triple quote must be escaped as \""".
+  """
+  body: String!
+}
+
+input ProductLookup @oneOf {
+  id: ID
+  isbn: ISBN
+}
+
+# ─── Roots ─────────────────────────────────────────────────────────────
+
+type Query {
+  node(id: ID!): Node
+  product(by: ProductLookup!): Product
+  search(text: String!, scripts: [Script!] = [LATIN, HAN_SIMPLIFIED, JAPANESE], first: Int = 20): [SearchResult!]! @cacheControl(maxAge: 30)
+  me: Reader @auth
+}
+
+type Mutation {
+  addReview(input: AddReviewInput!): AddReviewPayload! @auth
+  addToWishlist(productId: ID!): Reader! @auth
+}
+
+type Subscription {
+  reviewAdded(bookId: ID!): Review!
+}
+
+extend type Book {
+  "Similar books, by the readers who bought this one."
+  alsoBought(first: Int = 4): [Book!]!
+}
+
+# ─── Operations ────────────────────────────────────────────────────────
+
+fragment Price on Product {
+  usd: price
+  jpy: price(currency: "JPY")
+  eur: price(currency: "EUR")
+}
+
+fragment BookCard on Book {
+  id
+  title
+  originalTitle
+  ...Price
+  authors(first: 2) { name nativeName }
+}
+
+query Search($text: String!, $scripts: [Script!] = [JAPANESE, HANGUL], $withReviews: Boolean = false) {
+  search(text: $text, scripts: $scripts) {
+    __typename
+    ... on Book {
+      ...BookCard
+      reviews(first: 3, minStars: 4) @include(if: $withReviews) {
+        averageStars
+        edges { node { stars body } }
+      }
+    }
+    ... on Author { id name nativeName }
+    ... on GiftCard { id title design }
+  }
+}
+
+query BookByIsbn {
+  product(by: { isbn: "978-4-10-101001-2" }) {
+    ... on Book { ...BookCard pageCount formats alsoBought { title } }
+  }
+}
+
+mutation AddReview($bookId: ID!, $stars: Int!, $body: String!) {
+  addReview(input: { bookId: $bookId, stars: $stars, body: $body }) {
+    review { id stars }
+    errors { field message }
+  }
+}
+
+mutation AddReviewInline {
+  addReview(input: { bookId: "Qm9vazo0Mg==", stars: 5, body: """
+    素晴らしい翻訳でした。"Quotes" and \"escaped\" quotes are fine here.
+    정말 좋은 책입니다 📚
+  """ }) {
+    review { id }
+  }
+}
+
+subscription OnReview($bookId: ID!) {
+  reviewAdded(bookId: $bookId) { id stars body createdAt }
+}

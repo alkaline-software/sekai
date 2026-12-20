@@ -1,0 +1,9 @@
+line 1 ends with LF
+line 2 ends with CRLF
+line 3 ends with CRline 4 ends with LF
+line 5 ends with CRLF
+line 6 is followed by LF CR, which is two breaks (LF, then CR)
+line 8 ends with CR CR LF
+line 10 has an embedded CRin the middle of a sentence and ends with CRLF
+line 12 ends with CRLF
+last line ends with CR

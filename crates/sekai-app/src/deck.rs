@@ -165,6 +165,8 @@ pub struct DeckPane {
     pub mtime: Option<std::time::SystemTime>,
     session: Session,
     kept: Kept,
+    /// The field a slide's number is typed in, while it is.
+    slide_field: Option<Entity<gpui_component::input::InputState>>,
     /// The masters as the file has them (`faces.rs`).
     masters: Vec<Arc<Master>>,
     born: keep::Born,
@@ -222,7 +224,6 @@ pub struct DeckPane {
 const BLINK: Duration = Duration::from_millis(530);
 /// Letters typed with less than this between them are one step to undo.
 const TYPED: Duration = Duration::from_secs(2);
-const FOOT: f32 = 24.;
 const NOTES: (f32, f32, f32) = (36., 88., 320.);
 pub const ZOOM_MOST: f32 = 8.;
 const ZOOM_LEAST: f32 = 0.25;
@@ -302,6 +303,7 @@ impl DeckPane {
             mtime: mtime(path),
             session,
             kept: Kept::New,
+            slide_field: None,
             masters: Vec::new(),
             born: Default::default(),
             focus: cx.focus_handle(),
@@ -1194,6 +1196,30 @@ impl DeckPane {
             "edit.duplicate" => {
                 self.as_one("Duplicate", duplicate, cx);
             }
+            "format.alignLeft" | "format.alignCenter" | "format.alignRight" => self.format(what, json!({}), cx),
+            "format.bullets" | "format.numbering" => {
+                let look = strip::Look::of(self);
+                let on = if what == "format.bullets" { look.bullets != crate::office_ui::Lit::On } else { look.numbers != crate::office_ui::Lit::On };
+                self.format(what, json!({"on": on}), cx)
+            }
+            "text-box" => {
+                use deckcraft_engine::ToolKind;
+                let next = if self.session.tool.kind == ToolKind::TextBox { ToolKind::Select } else { ToolKind::TextBox };
+                self.hold(next, window, cx);
+            }
+            "insert-picture" => self.ask_picture(cx),
+            "insert-table" => {
+                self.run("insert.table", json!({"rows": 3, "cols": 3}), cx);
+            }
+            "zoom-fit" => self.zoom_to(1., None, cx),
+            id if id.starts_with("zoom-") => {
+                if let Ok(p) = id[5..].parse::<f32>() {
+                    let now = self.slide_at.get().1 * 0.75;
+                    if now > 0. {
+                        self.zoom_to(self.zoom * p / 100. / now, None, cx);
+                    }
+                }
+            }
             "slide.hide" | "slide.duplicate" | "slide.delete" | "slide.new" | "slide.reset" => {
                 self.run(what, json!({}), cx);
                 self.list_in_view();
@@ -1389,7 +1415,6 @@ fn put_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 impl Render for DeckPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme().clone();
         self.sync_notes(window, cx);
         if self.focus.is_focused(window) {
             self.side = Side::Stage;
@@ -1399,12 +1424,11 @@ impl Render for DeckPane {
         let (w, h) = self.room;
         let list_w = slides::width(w);
         let notes_h = self.notes_h.min((h * 0.5).max(NOTES.0));
-        let stage = (w - list_w, (h - notes_h - FOOT).max(60.));
+        let stage = (w - list_w, (h - notes_h).max(60.));
         let list = self.render_list(list_w, h, window, cx);
         let slide = self.render_stage(stage, window, cx);
         let find = self.render_find(cx);
         let notes = self.render_notes(notes_h, cx);
-        let foot = self.render_foot(cx);
         h_flex()
             .id("deck-pane")
             .key_context(DECK_CONTEXT)
@@ -1428,8 +1452,7 @@ impl Render for DeckPane {
                     .w(px(stage.0))
                     .h(px(h))
                     .child(div().relative().w_full().h(px(stage.1)).child(slide).children(find))
-                    .child(notes)
-                    .child(foot.border_t_1().border_color(theme.border)),
+                    .child(notes),
             )
     }
 }
@@ -1494,26 +1517,6 @@ impl DeckPane {
             .into_any_element()
     }
 
-    fn render_foot(&self, cx: &mut Context<Self>) -> Div {
-        let theme = cx.theme().clone();
-        let (n, at) = self.state().map_or((0, 0), |d| (d.doc.slides.len(), d.selection.slide));
-        let hidden = self.state().and_then(|d| d.current_slide()).is_some_and(|s| s.hidden);
-        let words = if n == 0 { t("No slides").to_string() } else { tf("Slide {n} of {total}", &[("n", &(at + 1)), ("total", &n)]) };
-        let percent = (self.slide_at.get().1 * 75.).round();
-        h_flex()
-            .flex_shrink_0()
-            .w_full()
-            .h(px(FOOT))
-            .px(px(14.))
-            .gap(px(12.))
-            .text_size(px(11.))
-            .text_color(theme.muted_foreground)
-            .child(words)
-            .when(hidden, |d| d.child(t("Hidden")))
-            .when(matches!(self.kept, Kept::Apart), |d| d.child(div().min_w_0().truncate().child(t("Saved only under another name"))))
-            .child(div().flex_1())
-            .child(format!("{percent}%"))
-    }
 }
 
 /// A `phrase` for each of the menus' words, so every one is in the list of

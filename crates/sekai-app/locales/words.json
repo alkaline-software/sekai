@@ -134,6 +134,15 @@
   "de": "Rechtsbündig (⌘R)",
   "es": "Alinear a la derecha (⌘R)"
  },
+ "Alignment": {
+  "zh-Hans": "对齐",
+  "zh-Hant": "對齊",
+  "ja": "配置",
+  "ko": "맞춤",
+  "fr": "Alignement",
+  "de": "Ausrichtung",
+  "es": "Alineación"
+ },
  "All": {
   "zh-Hans": "全部",
   "zh-Hant": "全部",
@@ -890,6 +899,15 @@
   "de": "URL dekodieren",
   "es": "Decodificar URL"
  },
+ "Decrease indent": {
+  "zh-Hans": "减少缩进",
+  "zh-Hant": "減少縮排",
+  "ja": "インデントを減らす",
+  "ko": "들여쓰기 줄이기",
+  "fr": "Diminuer le retrait",
+  "de": "Einzug verkleinern",
+  "es": "Reducir sangría"
+ },
  "Default Apps": {
   "zh-Hans": "默认软件",
   "zh-Hant": "預設軟體",
@@ -1403,6 +1421,15 @@
   "de": "Ganze Seite",
   "es": "Ajustar a la página"
  },
+ "Fit Slide": {
+  "zh-Hans": "适合幻灯片",
+  "zh-Hant": "符合投影片",
+  "ja": "スライドに合わせる",
+  "ko": "슬라이드에 맞춤",
+  "fr": "Ajuster à la diapositive",
+  "de": "An Folie anpassen",
+  "es": "Ajustar a la diapositiva"
+ },
  "Fit Width": {
   "zh-Hans": "适合页宽",
   "zh-Hant": "符合頁寬",
@@ -1537,6 +1564,15 @@
   "fr": "Aller à la page",
   "de": "Gehe zu Seite",
   "es": "Ir a la página"
+ },
+ "Go to Slide": {
+  "zh-Hans": "转到幻灯片",
+  "zh-Hant": "前往投影片",
+  "ja": "スライドへ移動",
+  "ko": "슬라이드로 이동",
+  "fr": "Aller à la diapositive",
+  "de": "Gehe zu Folie",
+  "es": "Ir a la diapositiva"
  },
  "Greater Than": {
   "zh-Hans": "大于",
@@ -1708,6 +1744,15 @@
   "fr": "Images",
   "de": "Bilder",
   "es": "Imágenes"
+ },
+ "Increase indent": {
+  "zh-Hans": "增加缩进",
+  "zh-Hant": "增加縮排",
+  "ja": "インデントを増やす",
+  "ko": "들여쓰기 늘리기",
+  "fr": "Augmenter le retrait",
+  "de": "Einzug vergrößern",
+  "es": "Aumentar sangría"
  },
  "Indent": {
   "zh-Hans": "增加缩进",
@@ -1969,6 +2014,15 @@
   "fr": "Aller à la parenthèse",
   "de": "Zur Klammer springen",
   "es": "Ir al paréntesis"
+ },
+ "Justify": {
+  "zh-Hans": "两端对齐",
+  "zh-Hant": "左右對齊",
+  "ja": "両端揃え",
+  "ko": "양쪽 맞춤",
+  "fr": "Justifier",
+  "de": "Blocksatz",
+  "es": "Justificar"
  },
  "Landscape": {
   "zh-Hans": "横向",
@@ -2447,15 +2501,6 @@
   "de": "Keine Zeile kommt doppelt vor.",
   "es": "No hay filas repetidas."
  },
- "No slides": {
-  "zh-Hans": "没有幻灯片",
-  "zh-Hant": "沒有投影片",
-  "ja": "スライドがありません",
-  "ko": "슬라이드 없음",
-  "fr": "Aucune diapositive",
-  "de": "Keine Folien",
-  "es": "Sin diapositivas"
- },
  "No spelling found": {
   "zh-Hans": "未找到拼写建议",
   "zh-Hant": "找不到拼字建議",
@@ -2690,15 +2735,6 @@
   "de": "PDF",
   "es": "PDF"
  },
- "Page": {
-  "zh-Hans": "页面",
-  "zh-Hant": "頁面",
-  "ja": "ページ",
-  "ko": "페이지",
-  "fr": "Page",
-  "de": "Seite",
-  "es": "Página"
- },
  "Page Break": {
   "zh-Hans": "分页符",
   "zh-Hant": "分頁符號",
@@ -2716,15 +2752,6 @@
   "fr": "Page {n}",
   "de": "Seite {n}",
   "es": "Página {n}"
- },
- "Page {n} of {all}": {
-  "zh-Hans": "第 {n} 页，共 {all} 页",
-  "zh-Hant": "第 {n} 頁，共 {all} 頁",
-  "ja": "{n} / {all} ページ",
-  "ko": "{all}페이지 중 {n}페이지",
-  "fr": "Page {n} sur {all}",
-  "de": "Seite {n} von {all}",
-  "es": "Página {n} de {all}"
  },
  "Parallelogram": {
   "zh-Hans": "平行四边形",
@@ -2806,6 +2833,15 @@
   "fr": "Pervenche",
   "de": "Immergrün",
   "es": "Pervinca"
+ },
+ "Picture…": {
+  "zh-Hans": "图片…",
+  "zh-Hant": "圖片…",
+  "ja": "画像…",
+  "ko": "그림…",
+  "fr": "Image…",
+  "de": "Bild …",
+  "es": "Imagen…"
  },
  "Pie": {
   "zh-Hans": "饼图",
@@ -3293,6 +3329,15 @@
   "de": "Zeile als Liste",
   "es": "Fila como lista"
  },
+ "Rows and Columns": {
+  "zh-Hans": "行和列",
+  "zh-Hant": "列與欄",
+  "ja": "行と列",
+  "ko": "행 및 열",
+  "fr": "Lignes et colonnes",
+  "de": "Zeilen und Spalten",
+  "es": "Filas y columnas"
+ },
  "Sans serif": {
   "zh-Hans": "无衬线",
   "zh-Hant": "無襯線",
@@ -3562,6 +3607,15 @@
   "fr": "Afficher {name}",
   "de": "{name} zeigen",
   "es": "Mostrar {name}"
+ },
+ "Side Panel": {
+  "zh-Hans": "侧面板",
+  "zh-Hant": "側面板",
+  "ja": "サイドパネル",
+  "ko": "사이드 패널",
+  "fr": "Panneau latéral",
+  "de": "Seitenleiste",
+  "es": "Panel lateral"
  },
  "Sidebar": {
   "zh-Hans": "边栏",

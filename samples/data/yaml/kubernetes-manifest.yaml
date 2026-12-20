@@ -1,0 +1,156 @@
+# A web shop's deployment: namespace, config, secret, deployment, service, ingress and autoscaler.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    team: storefront
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-config
+  namespace: shop
+data:
+  LOG_LEVEL: info
+  FEATURE_FLAGS: "new-checkout,dark-mode"
+  nginx.conf: |
+    server {
+      listen 8080;
+      location /healthz { return 200 "ok"; }
+      location / { proxy_pass http://127.0.0.1:3000; }
+    }
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shop-secrets
+  namespace: shop
+type: Opaque
+stringData:
+  DATABASE_URL: postgres://shop:not-a-real-password@db.shop.svc:5432/shop
+data:
+  API_KEY: ZmFrZS1rZXktZm9yLXNhbXBsZXM=
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-web
+  namespace: shop
+  labels: &labels
+    app.kubernetes.io/name: shop-web
+    app.kubernetes.io/version: "3.8.2"
+  annotations:
+    deployment.kubernetes.io/revision: "14"
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 25%, maxUnavailable: 0}
+  selector:
+    matchLabels: *labels
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      serviceAccountName: shop-web
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: *labels
+      initContainers:
+        - name: migrate
+          image: registry.example.test/shop/web:3.8.2
+          command: ["bin/migrate", "--to", "latest"]
+          envFrom:
+            - secretRef: {name: shop-secrets}
+      containers:
+        - name: web
+          image: registry.example.test/shop/web:3.8.2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 3000, protocol: TCP}
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: POD_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.podIP}
+          envFrom:
+            - configMapRef: {name: shop-config}
+            - secretRef: {name: shop-secrets}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            failureThreshold: 6
+          volumeMounts:
+            - {name: cache, mountPath: /app/tmp}
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports: [{containerPort: 8080}]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: nginx.conf
+      volumes:
+        - name: cache
+          emptyDir: {sizeLimit: 512Mi}
+        - name: config
+          configMap: {name: shop-config}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: shop-web, namespace: shop}
+spec:
+  selector: {app.kubernetes.io/name: shop-web}
+  ports:
+    - {name: http, port: 80, targetPort: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-web
+  namespace: shop
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [shop.example.test]
+      secretName: shop-tls
+  rules:
+    - host: shop.example.test
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: shop-web, port: {number: 80}}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: shop-web, namespace: shop}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: shop-web}
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 65}

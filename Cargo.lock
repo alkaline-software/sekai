@@ -8345,8 +8345,6 @@ dependencies = [
 [[package]]
 name = "mitex"
 version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81f1eb466efdd212fe624f8bf24083f21d582f2d08e3b879bc4a059b25969d6c"
 dependencies = [
  "mitex-parser",
  "mitex-spec-gen",
@@ -11343,10 +11341,13 @@ dependencies = [
  "dprint-plugin-toml",
  "dprint-plugin-typescript",
  "encoding_rs",
+ "fxhash",
  "harper-core",
  "libc",
  "memchr",
  "mitex",
+ "mitex-spec",
+ "mitex-spec-gen",
  "parquet",
  "regex",
  "serde",

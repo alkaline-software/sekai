@@ -75,6 +75,8 @@ pub struct LineInfo {
     /// in from. They are never drawn, so a line in an item stands at the
     /// item's words and a fenced block's every line starts at its edge.
     pub lead: Range<usize>,
+    /// A GitHub alert's color, on every line of its quote.
+    pub alert: Option<Rgb>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -759,6 +761,28 @@ fn read(text: &str, header: bool) -> Analysis {
         }
     }
 
+    // A GitHub alert: a quote whose first line is `[!NOTE]` or one of
+    // its kin. Its bar and its title are in the kind's color, the title's
+    // brackets hidden as a span's marks are.
+    for i in 0..n {
+        if lines[i].quote_depth == 0 || (i > 0 && lines[i - 1].quote_depth > 0) {
+            continue;
+        }
+        let t = line_text(i);
+        let at = quote_line(t).map_or(0, |(_, at)| at);
+        let lead = t[at..].len() - t[at..].trim_start().len();
+        let body = t[at..].trim();
+        let Some(color) = alert_color(body) else { continue };
+        let from = line_starts[i] + at + lead;
+        let to = from + body.len();
+        for kind in [SpanKind::Strong, SpanKind::Color(Some(color), None)] {
+            a.spans.push(Span { range: from..to, kind, open: from..from + 2, close: to - 1..to });
+        }
+        for line in lines[i..].iter_mut().take_while(|l| l.quote_depth > 0) {
+            line.alert = Some(color);
+        }
+    }
+
     // A mark and its space with nothing after it, under a line of words,
     // is an item too: markdown lets an empty item go on the paragraph
     // over it, so the bullet came only with the first word typed after
@@ -779,6 +803,20 @@ fn read(text: &str, header: bool) -> Analysis {
     a.lines = lines;
     index_spans(&mut a);
     a
+}
+
+/// The color of a GitHub alert by the first line of its quote, as GitHub
+/// gives each kind.
+pub(crate) fn alert_color(first: &str) -> Option<Rgb> {
+    let kind = first.strip_prefix("[!")?.strip_suffix(']')?;
+    Some(match kind.to_ascii_uppercase().as_str() {
+        "NOTE" => Rgb(0x2f, 0x7f, 0xe0),
+        "TIP" => Rgb(0x2d, 0xa4, 0x4e),
+        "IMPORTANT" => Rgb(0x89, 0x57, 0xe5),
+        "WARNING" => Rgb(0xbf, 0x87, 0x00),
+        "CAUTION" => Rgb(0xe5, 0x53, 0x4b),
+        _ => return None,
+    })
 }
 
 /// The spans put in order, the outer before the inner, and each line's
@@ -1214,6 +1252,17 @@ mod tests {
         assert_eq!(a.code_blocks.len(), 2);
         // An item's first line keeps its own indent: the marker hides it.
         assert_eq!(a.lines[0].lead, 0..0);
+    }
+
+    #[test]
+    fn a_github_alert_is_its_kinds_color_and_a_plain_quote_is_not() {
+        let text = "> [!WARNING]\n> Mind the step.\n\n> [!nope]\n> A quote.\n";
+        let a = analyze(text);
+        let amber = Some(Rgb(0xbf, 0x87, 0x00));
+        assert_eq!((a.lines[0].alert, a.lines[1].alert), (amber, amber));
+        assert_eq!((a.lines[3].alert, a.lines[4].alert), (None, None));
+        let title = a.spans.iter().find(|s| s.kind == SpanKind::Color(amber, None)).expect("the title is colored");
+        assert_eq!((&text[title.inner()], &text[title.open.clone()], &text[title.close.clone()]), ("WARNING", "[!", "]"));
     }
 
     #[test]

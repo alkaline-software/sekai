@@ -85,6 +85,9 @@ fn span(range: Range<usize>, kind: SpanKind, open: Range<usize>, close: Range<us
 /// Code among words: hidden whole until the caret touches it, then as
 /// it is written, quiet (`SpanKind::Source`). `#h(4pt)` reads as the room
 /// it makes.
+/// Typst's calls among words that make room or rules, and no words.
+const TYPST_LAYOUT: &[&str] = &["h", "v", "pagebreak", "linebreak", "colbreak", "parbreak", "set", "show", "let", "import", "include", "label", "metadata", "counter", "state", "context", "place", "hide", "pad", "box", "move", "scale", "rotate", "image", "bibliography", "outline", "smallcaps", "sym", "emoji"];
+
 fn code(range: Range<usize>) -> Span {
     Span { open: range.clone(), close: range.end..range.end, range, kind: SpanKind::Source }
 }
@@ -402,7 +405,15 @@ fn typst_inline(s: &str, from: usize, base: usize, spans: &mut Vec<Span>) {
                 match (name.as_str(), first_string(b, i, k)) {
                     // `#link("…")` alone: the address is its words.
                     ("link", Some(r)) => spans.push(span(g(i..k), SpanKind::Link(s[r.clone()].to_string()), g(i..r.start), g(r.end..k))),
-                    _ => spans.push(code(g(i..k))),
+                    // Room, a break, a rule of the document's: layout,
+                    // hidden. Anything else is words the document makes
+                    // (`#station("K1")`, `#version`), shown as written,
+                    // quiet: hidden, they would go from the sentence.
+                    (n, _) if TYPST_LAYOUT.contains(&n) => spans.push(code(g(i..k))),
+                    _ => {
+                        let at = g(i..k);
+                        spans.push(Span { open: at.start..at.start, close: at.end..at.end, range: at, kind: SpanKind::Source });
+                    }
                 }
                 i = k;
                 continue;
@@ -732,6 +743,15 @@ fn latex_inline(s: &str, from: usize, base: usize, spans: &mut Vec<Span>) {
                                 spans.push(sp);
                                 i = inside;
                             }
+                            // One with words in braces it does not know
+                            // (`\SI{14}{\hour}`, a macro of the preamble's)
+                            // shows as written, quiet: hidden, its words
+                            // would go. A bare one (`\noindent`) is layout.
+                            None if !args.is_empty() => {
+                                let at = g(i..end);
+                                spans.push(Span { open: at.start..at.start, close: at.end..at.end, range: at, kind: SpanKind::Source });
+                                i = end;
+                            }
                             None => {
                                 spans.push(code(g(i..end)));
                                 i = end;
@@ -928,6 +948,24 @@ mod tests {
 
     fn styled(text: &str, d: Dialect) -> Vec<(String, SpanKind)> {
         read(text, d).1.into_iter().map(|s| (text[s.inner()].to_string(), s.kind)).collect()
+    }
+
+    #[test]
+    fn a_latex_command_with_words_it_does_not_know_shows_them() {
+        let text = "Rises \\SI{38}{\\percent} \\noindent here.";
+        let (_, spans) = read(text, Dialect::Latex);
+        let si = spans.iter().find(|s| &text[s.range.clone()] == "\\SI{38}{\\percent}").expect("a span");
+        assert_eq!((si.kind.clone(), si.open.len(), si.close.len()), (SpanKind::Source, 0, 0));
+        let bare = spans.iter().find(|s| &text[s.range.clone()].trim_end() == &"\\noindent").expect("a span");
+        assert_eq!(bare.open, bare.range);
+    }
+
+    #[test]
+    fn a_typst_call_that_makes_words_shows_them() {
+        let text = "At #station(\"K1\") over #fnu(50), #h(4pt) then.";
+        let (_, spans) = read(text, Dialect::Typst);
+        let shown = |w: &str| spans.iter().find(|s| &text[s.range.clone()] == w).map(|s| s.open.is_empty());
+        assert_eq!((shown("#station(\"K1\")"), shown("#fnu(50)"), shown("#h(4pt)")), (Some(true), Some(true), Some(false)));
     }
 
     #[test]

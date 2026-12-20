@@ -1,0 +1,8 @@
+sku	name	location	on_hand	reorder_at	description
+WH-0001	Steel shelf	"A	01	03"	14	5	"Five-tier shelf;	holds 150 kg per tier"
+WH-0002	Pallet jack	B 02	2	1	"Manual,
+2,500 kg capacity"
+WH-0003	"Shrink wrap ""heavy"""	"C	07"	120	40	Roll, 500 m
+WH-0004	段ボール箱 (大)	D 11	860	300	60×40×40 cm
+WH-0005	Étiquettes thermiques	D 12	0	50	
+WH-0006	Safety vest 🦺	E 01	37	20	Hi-vis, sizes S–XXL

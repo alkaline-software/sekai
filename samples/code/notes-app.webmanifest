@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json.schemastore.org/web-manifest-combined.json",
+  "id": "/?source=pwa",
+  "name": "Fieldnote · 野帳 · 필드노트",
+  "short_name": "Fieldnote",
+  "description": "Offline-first notes for field researchers: photos, sketches, GPS and voice memos in one notebook.",
+  "lang": "en",
+  "dir": "auto",
+  "start_url": "/notebooks/?utm_source=homescreen",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "tabbed", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "theme_color": "#2f6f8f",
+  "background_color": "#fbf8f1",
+  "categories": ["productivity", "education", "utilities"],
+  "iarc_rating_id": "e84b072d-71b3-4d3e-86ae-31a8ce4e53b7",
+  "prefer_related_applications": false,
+  "related_applications": [
+    { "platform": "play", "url": "https://play.example.com/store/apps/details?id=com.example.fieldnote", "id": "com.example.fieldnote" },
+    { "platform": "itunes", "url": "https://apps.example.com/app/fieldnote/id000000000" }
+  ],
+  "icons": [
+    { "src": "/icons/icon-48.png", "sizes": "48x48", "type": "image/png" },
+    { "src": "/icons/icon-96.png", "sizes": "96x96", "type": "image/png" },
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/monochrome.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "monochrome" }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/notebook-wide.webp",
+      "sizes": "2560x1600",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "A notebook with a map, photos and a sketch side by side"
+    },
+    {
+      "src": "/screenshots/notebook-narrow.webp",
+      "sizes": "1170x2532",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Writing a note on a phone, with the GPS stamp at the top"
+    },
+    {
+      "src": "/screenshots/ja-entry.webp",
+      "sizes": "1170x2532",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "日本語の観察記録と写真"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New note",
+      "short_name": "Note",
+      "description": "Start a blank note in the current notebook",
+      "url": "/notes/new?from=shortcut",
+      "icons": [{ "src": "/icons/shortcut-note.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Voice memo",
+      "short_name": "Voice",
+      "url": "/notes/new?type=voice&from=shortcut",
+      "icons": [{ "src": "/icons/shortcut-mic.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "今日の記録",
+      "short_name": "今日",
+      "description": "今日のノートを開く",
+      "url": "/today?lang=ja"
+    },
+    {
+      "name": "ملاحظة جديدة",
+      "short_name": "ملاحظة",
+      "url": "/notes/new?lang=ar"
+    }
+  ],
+  "share_target": {
+    "action": "/share-target/",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "body",
+      "url": "link",
+      "files": [
+        { "name": "photos", "accept": ["image/jpeg", "image/png", "image/heic", "image/webp", ".jpg", ".heic"] },
+        { "name": "audio", "accept": ["audio/*"] },
+        { "name": "tracks", "accept": [".gpx", ".kml", "application/geo+json"] }
+      ]
+    }
+  },
+  "file_handlers": [
+    {
+      "action": "/open/notebook",
+      "accept": { "application/x-fieldnote": [".fieldnote", ".fnb"] },
+      "icons": [{ "src": "/icons/file-notebook.png", "sizes": "256x256", "type": "image/png" }],
+      "launch_type": "single-client"
+    },
+    {
+      "action": "/open/markdown",
+      "accept": { "text/markdown": [".md", ".markdown"], "text/plain": [".txt"] },
+      "launch_type": "multiple-clients"
+    },
+    {
+      "action": "/open/track",
+      "accept": { "application/gpx+xml": [".gpx"], "application/geo+json": [".geojson"] }
+    }
+  ],
+  "protocol_handlers": [
+    { "protocol": "web+fieldnote", "url": "/open?link=%s" },
+    { "protocol": "geo", "url": "/map?geo=%s" }
+  ],
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+  "handle_links": "preferred",
+  "edge_side_panel": { "preferred_width": 420 },
+  "note_taking": { "new_note_url": "/notes/new?from=lock-screen" },
+  "scope_extensions": [{ "type": "origin", "origin": "https://*.fieldnote.example.com" }],
+  "tab_strip": {
+    "home_tab": { "scope_patterns": [{ "pathname": "/notebooks/" }] },
+    "new_tab_button": { "url": "/notes/new" }
+  },
+  "widgets": [
+    {
+      "name": "Today's notes",
+      "short_name": "Today",
+      "description": "The last three notes from today",
+      "tag": "today",
+      "ms_ac_template": "/widgets/today.json",
+      "data": "/widgets/today-data.json",
+      "type": "application/json",
+      "screenshots": [{ "src": "/screenshots/widget.png", "sizes": "600x400", "label": "Today widget" }],
+      "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }],
+      "auth": false,
+      "update": 900
+    }
+  ],
+  "translations": {
+    "ja": { "name": "フィールドノート", "short_name": "野帳", "description": "研究者のためのオフライン対応ノート。写真、スケッチ、位置情報、音声メモをひとつに。" },
+    "ko": { "name": "필드노트", "description": "현장 연구자를 위한 오프라인 노트: 사진, 스케치, GPS, 음성 메모를 한곳에." },
+    "zh-Hans": { "name": "野外笔记", "description": "为野外研究者打造的离线笔记：照片、草图、定位和语音备忘录集于一本。" },
+    "ar": { "name": "دفتر الميدان", "description": "ملاحظات تعمل دون اتصال للباحثين الميدانيين: صور ورسوم وموقع ومذكرات صوتية في دفتر واحد.", "dir": "rtl" },
+    "he": { "name": "פנקס שדה", "dir": "rtl" },
+    "fr": { "name": "Carnet de terrain", "description": "Des notes hors ligne pour la recherche de terrain : photos, croquis, GPS et mémos vocaux." }
+  }
+}

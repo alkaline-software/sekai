@@ -30,6 +30,9 @@
 //!   links. Characters markdown reads as syntax are escaped. `~` is a
 //!   no-break space, `--` and `---` dashes, quotes curly, and accents and
 //!   named symbols their Unicode characters.
+//! - siunitx's `\SI`, `\qty`, `\num`, `\si`, `\unit`, `\ang` and ranges read
+//!   as the number and the unit they print: `\SI{38(6)}{\percent}` is
+//!   "38 ± 6%".
 //! - Lists are markdown's; `quote`, `quotation` and `verse` blockquotes;
 //!   `center` a centered div; `abstract` a `.abstract` div; code fenced,
 //!   with its language.
@@ -909,6 +912,90 @@ fn opt_at(s: &str, i: usize) -> Option<(&str, usize)> {
 
 /// A mandatory argument after spaces: a braced group's inside, or one
 /// token.
+/// A number as siunitx writes it: `38(6)` is 38 ± 6, `1.5e3` 1.5 × 10³,
+/// `\pm` ±.
+fn si_number(n: &str) -> String {
+    static UNCERTAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(-?\d+)(?:\.(\d+))?\((\d+)\)$").unwrap());
+    static POWER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(-?[\d.]+)[eE]([-+]?\d+)$").unwrap());
+    let n = n.trim().replace("\\pm", "±").replace("\\times", "×").replace('~', " ");
+    if let Some(c) = UNCERTAIN.captures(&n) {
+        let places = c.get(2).map_or(0, |d| d.as_str().len());
+        let by: f64 = c[3].parse::<f64>().unwrap_or(0.) / 10f64.powi(places as i32);
+        let whole = c.get(2).map_or(c[1].to_string(), |d| format!("{}.{}", &c[1], d.as_str()));
+        return format!("{whole} ± {by:.places$}");
+    }
+    if let Some(c) = POWER.captures(&n) {
+        let up: String = c[2].trim_start_matches('+').chars().map(|ch| match ch {
+            '-' => '⁻',
+            d => "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().nth(d.to_digit(10).unwrap_or(0) as usize).unwrap_or(d),
+        }).collect();
+        return format!("{} × 10{up}", &c[1]);
+    }
+    n.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A unit as siunitx writes it, by its macros (`\kilo\metre\per\hour`) or
+/// as it reads (`km/h`).
+fn si_unit(u: &str) -> String {
+    const NAMES: &[(&str, &str)] = &[
+        ("percent", "%"), ("degreeCelsius", "°C"), ("celsius", "°C"), ("degree", "°"), ("arcminute", "′"), ("arcsecond", "″"),
+        ("second", "s"), ("minute", "min"), ("hour", "h"), ("day", "d"), ("year", "a"),
+        ("metre", "m"), ("meter", "m"), ("gram", "g"), ("kilogram", "kg"), ("litre", "L"), ("liter", "L"), ("tonne", "t"),
+        ("ampere", "A"), ("kelvin", "K"), ("mole", "mol"), ("candela", "cd"), ("hertz", "Hz"), ("newton", "N"), ("pascal", "Pa"),
+        ("joule", "J"), ("watt", "W"), ("coulomb", "C"), ("volt", "V"), ("farad", "F"), ("ohm", "Ω"), ("siemens", "S"),
+        ("weber", "Wb"), ("tesla", "T"), ("henry", "H"), ("lumen", "lm"), ("lux", "lx"), ("becquerel", "Bq"), ("gray", "Gy"),
+        ("sievert", "Sv"), ("electronvolt", "eV"), ("bar", "bar"), ("byte", "B"), ("bit", "bit"), ("decibel", "dB"),
+        ("astronomicalunit", "au"), ("hectare", "ha"), ("knot", "kn"), ("angstrom", "Å"),
+        ("yotta", "Y"), ("zetta", "Z"), ("exa", "E"), ("peta", "P"), ("tera", "T"), ("giga", "G"), ("mega", "M"), ("kilo", "k"),
+        ("hecto", "h"), ("deca", "da"), ("deci", "d"), ("centi", "c"), ("milli", "m"), ("micro", "µ"), ("nano", "n"),
+        ("pico", "p"), ("femto", "f"),
+    ];
+    let mut out = String::new();
+    let mut rest = u.trim();
+    // A power waits for the unit it follows: `\square\metre` is m².
+    let mut before = "";
+    while !rest.is_empty() {
+        if let Some(r) = rest.strip_prefix('\\') {
+            let name: String = r.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+            rest = &r[name.len()..];
+            match name.as_str() {
+                "per" => out.push('/'),
+                "squared" => out.push('²'),
+                "cubed" => out.push('³'),
+                "square" => before = "²",
+                "cubic" => before = "³",
+                "tothe" => {
+                    if let Some((p, e)) = arg_at(rest, 0) {
+                        out.push_str(&format!("^{p}"));
+                        rest = &rest[e..];
+                    }
+                }
+                n => match NAMES.iter().find(|(m, _)| *m == n) {
+                    Some((_, sym)) => {
+                        out.push_str(sym);
+                        let prefix = matches!(n, "yotta" | "zetta" | "exa" | "peta" | "tera" | "giga" | "mega" | "kilo" | "hecto" | "deca" | "deci" | "centi" | "milli" | "micro" | "nano" | "pico" | "femto");
+                        if !prefix && !before.is_empty() {
+                            out.push_str(before);
+                            before = "";
+                        }
+                    }
+                    None => out.push_str(n),
+                },
+            }
+            rest = rest.trim_start();
+        } else {
+            let c = rest.chars().next().unwrap_or(' ');
+            rest = &rest[c.len_utf8()..];
+            match c {
+                '.' | '~' => out.push('·'),
+                '{' | '}' | ' ' => {}
+                c => out.push(c),
+            }
+        }
+    }
+    out
+}
+
 fn arg_at(s: &str, i: usize) -> Option<(&str, usize)> {
     let j = skip_space(s, i);
     let b = s.as_bytes();
@@ -2462,6 +2549,36 @@ impl Conv {
                     self.walk(part, out);
                     k = e;
                 }
+                return k;
+            }
+            // siunitx: a number and its unit as they read, `\SI{14}{\hour}`
+            // "14 h". Unknown, its last argument alone was kept: the unit.
+            "SI" | "qty" | "num" | "si" | "unit" | "ang" | "SIrange" | "qtyrange" | "numrange" => {
+                let mut k = j;
+                while let Some((_, e)) = opt_at(src, k) {
+                    k = e;
+                }
+                let mut args = Vec::new();
+                let wanted = match name {
+                    "SIrange" | "qtyrange" => 3,
+                    "SI" | "qty" | "numrange" => 2,
+                    _ => 1,
+                };
+                while args.len() < wanted {
+                    let Some((a, e)) = arg_at(src, k) else { break };
+                    args.push(a);
+                    k = e;
+                }
+                let said = match (name, args.as_slice()) {
+                    ("SI" | "qty", [n, u]) => format!("{}\u{2009}{}", si_number(n), si_unit(u)),
+                    ("num", [n]) => si_number(n),
+                    ("si" | "unit", [u]) => si_unit(u),
+                    ("ang", [a]) => format!("{}°", si_number(a)),
+                    ("numrange", [a, b]) => format!("{}–{}", si_number(a), si_number(b)),
+                    ("SIrange" | "qtyrange", [a, b, u]) => format!("{}–{}\u{2009}{}", si_number(a), si_number(b), si_unit(u)),
+                    _ => return k,
+                };
+                self.text(&said.replace("\u{2009}%", "%").replace("\u{2009}°", "°"), out);
                 return k;
             }
             "vskip" | "hskip" | "kern" | "mskip" => {
@@ -4099,6 +4216,12 @@ See \cref{tab:long}.");
         assert_eq!(yaml("A: B"), "\"A: B\"");
         assert_eq!(yaml("#1 \"best\" \\o/"), "\"#1 \\\"best\\\" \\\\o/\"");
         assert_eq!(yaml("- dash"), "\"- dash\"");
+    }
+
+    #[test]
+    fn a_quantity_reads_as_its_number_and_unit() {
+        let out = body(r"Rises \SI{38(6)}{\percent} in \SI{14.8(2)}{\hour}, at \qty{3}{\kilo\metre\per\hour} on \SI{2}{\square\metre}, \num{1.5e3} times, \ang{90}, \SIrange{10}{20}{\degreeCelsius}.");
+        assert!(out.contains("Rises 38 ± 6% in 14.8 ± 0.2\u{2009}h, at 3\u{2009}km/h on 2\u{2009}m², 1.5 × 10³ times, 90°, 10–20°C."), "{out}");
     }
 
     #[test]

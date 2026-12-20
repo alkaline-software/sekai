@@ -12,6 +12,7 @@ use super::side::Which;
 use super::*;
 use crate::i18n::{phrase, thousands};
 use crate::menu::Entry;
+use crate::office_ui::{fold_button, fold_row, view_row, zoom_parts, zoom_w, Group, Lit, STEP};
 
 /// The figures of what is chosen.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -183,74 +184,169 @@ impl SheetPane {
     }
 
     /// The tools, in the Editing Tools row after the one that saves.
-    pub fn strip(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let line = if theme.mode.is_dark() { theme.foreground.opacity(0.14) } else { theme.border };
-        let sep = || div().flex_shrink_0().w(px(1.)).h(px(16.)).mx(px(6.)).bg(line);
         let (undo, redo) = self.data.can();
-        let b = |id, icon, tip, cx: &mut Context<Self>| self.tool(id, icon, tip, false, true, &theme, cx);
-        let drop = |id: &'static str, icon, tip, cx: &mut Context<Self>| self.tool(id, icon, tip, false, true, &theme, cx).child(crate::widgets::anchor(&self.anchors, id));
-        let mut row = h_flex()
-            .flex_shrink_0()
-            .gap(px(2.))
-            .items_center()
-            .child(self.tool("undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), false, undo, &theme, cx))
-            .child(self.tool("redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), false, redo, &theme, cx))
-            .child(sep());
+        let b = |id, icon, tip, cx: &mut Context<Self>| self.tool(id, icon, tip, false, true, &theme, cx).into_any_element();
+        let drop = |id: &'static str, icon, tip, cx: &mut Context<Self>| self.tool(id, icon, tip, false, true, &theme, cx).child(crate::widgets::anchor(&self.anchors, id)).into_any_element();
+        let lit = |id, icon, tip, on: bool, cx: &mut Context<Self>| self.tool(id, icon, tip, on, true, &theme, cx).into_any_element();
+        // A folded group drops its tools as a menu, each answered by
+        // `menu_act`.
+        let fold = |id: &'static str, icon: &'static str, words: &'static str, on: bool, entries: Vec<Entry>, cx: &mut Context<Self>| {
+            fold_button(id, icon, t(words), if on { Lit::On } else { Lit::Off }, true, &self.anchors, &theme)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    crate::widgets::swallow_click(window, cx);
+                    this.close_pop(cx);
+                    this.drop_under(id, entries.clone(), cx);
+                }))
+                .into_any_element()
+        };
+        let choice = |id: &'static str, icon: &'static str, words: &'static str, chosen: bool| Entry::Choice { id: id.into(), icon, label: t(words).into(), picture: false, chosen };
+        let mut groups = vec![Group::whole(vec![self.tool("undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), false, undo, &theme, cx).into_any_element(), self.tool("redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), false, redo, &theme, cx).into_any_element()], 2. * STEP)];
         if let Some(book) = self.data.book() {
             let at = gridcraft_core::CellRef::new(self.sel.active.0, self.sel.active.1);
             let s = book.sheet();
             let st = book.wb().styles.get(s.style_id(at));
-            let lit = |id, icon, tip, on: bool, cx: &mut Context<Self>| self.tool(id, icon, tip, on, true, &theme, cx);
             use gridcraft_model::HAlign;
-            row = row
-                .child(self.drop_box("font", st.font.name.clone(), 100., &theme, cx))
-                .child(div().w(px(4.)))
-                .child(self.drop_box("size", neat(st.font.size as f64), 54., &theme, cx))
-                .child(sep())
-                .child(lit("bold", "icons/bold.svg", phrase("Bold (⌘B)"), st.font.bold, cx))
-                .child(lit("italic", "icons/italic.svg", phrase("Italic (⌘I)"), st.font.italic, cx))
-                .child(lit("underline", "icons/underline.svg", phrase("Underline (⌘U)"), st.font.underline != gridcraft_model::style::Underline::None, cx))
-                .child(lit("strike", "icons/strikethrough.svg", phrase("Strikethrough"), st.font.strike, cx))
-                .child(drop("ink", "icons/text-color.svg", phrase("Text Color"), cx))
-                .child(drop("fill", "icons/bucket-droplet.svg", phrase("Fill Color"), cx))
-                .child(drop("borders", "icons/border-all.svg", phrase("Borders"), cx))
-                .child(sep())
-                .child(lit("left", "icons/align-left.svg", phrase("Align Left"), st.align.h == HAlign::Left, cx))
-                .child(lit("center", "icons/align-center.svg", phrase("Center"), st.align.h == HAlign::Center, cx))
-                .child(lit("right", "icons/align-right.svg", phrase("Align Right"), st.align.h == HAlign::Right, cx))
-                .child(lit("wrap", "icons/text-wrap.svg", phrase("Wrap Text"), st.align.wrap, cx))
-                .child(lit("merge", "icons/merge-cells.svg", phrase("Merge Cells"), s.merge_at(at).is_some(), cx))
-                .child(sep())
-                .child(drop("number", "icons/number-123.svg", phrase("Number Format"), cx))
-                .child(b("decimal-more", "icons/decimal-more.svg", phrase("More Decimals"), cx))
-                .child(b("decimal-less", "icons/decimal-less.svg", phrase("Fewer Decimals"), cx))
-                .child(sep())
-                .child(b("sum", "icons/sum.svg", phrase("Sum"), cx))
-                .child(drop("sort", "icons/sort-ascending.svg", phrase("Sort"), cx))
-                .child(lit("filter", "icons/filter.svg", phrase("Filter"), s.autofilter.is_some(), cx))
-                .child(drop("chart", "icons/chart-bar.svg", phrase("Insert Chart"), cx));
+            let (h, wrap, merged) = (st.align.h, st.align.wrap, s.merge_at(at).is_some());
+            groups.push(Group::whole(vec![self.drop_box("font", st.font.name.clone(), 100., &theme, cx), div().w(px(4.)).into_any_element(), self.drop_box("size", neat(st.font.size as f64), 54., &theme, cx)], 100. + 54. + 8.));
+            groups.push(Group::whole(
+                vec![
+                    lit("bold", "icons/bold.svg", phrase("Bold (⌘B)"), st.font.bold, cx),
+                    lit("italic", "icons/italic.svg", phrase("Italic (⌘I)"), st.font.italic, cx),
+                    lit("underline", "icons/underline.svg", phrase("Underline (⌘U)"), st.font.underline != gridcraft_model::style::Underline::None, cx),
+                    lit("strike", "icons/strikethrough.svg", phrase("Strikethrough"), st.font.strike, cx),
+                    drop("ink", "icons/text-color.svg", phrase("Text Color"), cx),
+                    drop("fill", "icons/bucket-droplet.svg", phrase("Fill Color"), cx),
+                    drop("borders", "icons/border-all.svg", phrase("Borders"), cx),
+                ],
+                7. * STEP,
+            ));
+            groups.push(Group {
+                gives: 1,
+                full: vec![
+                    lit("left", "icons/align-left.svg", phrase("Align Left"), h == HAlign::Left, cx),
+                    lit("center", "icons/align-center.svg", phrase("Center"), h == HAlign::Center, cx),
+                    lit("right", "icons/align-right.svg", phrase("Align Right"), h == HAlign::Right, cx),
+                    lit("wrap", "icons/text-wrap.svg", phrase("Wrap Text"), wrap, cx),
+                    lit("merge", "icons/merge-cells.svg", phrase("Merge Cells"), merged, cx),
+                ],
+                folded: vec![fold(
+                    "align",
+                    match h {
+                        HAlign::Center => "icons/align-center.svg",
+                        HAlign::Right => "icons/align-right.svg",
+                        _ => "icons/align-left.svg",
+                    },
+                    phrase("Alignment"),
+                    false,
+                    vec![
+                        choice("left", "icons/align-left.svg", phrase("Align Left"), h == HAlign::Left),
+                        choice("center", "icons/align-center.svg", phrase("Center"), h == HAlign::Center),
+                        choice("right", "icons/align-right.svg", phrase("Align Right"), h == HAlign::Right),
+                        Entry::Rule,
+                        choice("wrap", "icons/text-wrap.svg", phrase("Wrap Text"), wrap),
+                        choice("merge", "icons/merge-cells.svg", phrase("Merge Cells"), merged),
+                    ],
+                    cx,
+                )],
+                wide: (5. * STEP, STEP),
+            });
+            groups.push(Group::whole(vec![drop("number", "icons/number-123.svg", phrase("Number Format"), cx), b("decimal-more", "icons/decimal-more.svg", phrase("More Decimals"), cx), b("decimal-less", "icons/decimal-less.svg", phrase("Fewer Decimals"), cx)], 3. * STEP));
+            groups.push(Group::whole(vec![b("sum", "icons/sum.svg", phrase("Sum"), cx), drop("sort", "icons/sort-ascending.svg", phrase("Sort"), cx), lit("filter", "icons/filter.svg", phrase("Filter"), s.autofilter.is_some(), cx), drop("chart", "icons/chart-bar.svg", phrase("Insert Chart"), cx)], 4. * STEP));
         } else {
             let filtered = self.any_filter();
-            row = row
-                .child(b("row-above", "icons/row-insert-top.svg", phrase("Insert Row Above (⌥↑)"), cx))
-                .child(b("row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below (⌥↓)"), cx))
-                .child(b("col-left", "icons/column-insert-left.svg", phrase("Insert Column Left (⌥←)"), cx))
-                .child(b("col-right", "icons/column-insert-right.svg", phrase("Insert Column Right (⌥→)"), cx))
-                .child(b("rows-out", "icons/row-remove.svg", phrase("Delete Row (⌘⌫)"), cx))
-                .child(b("cols-out", "icons/column-remove.svg", phrase("Delete Column"), cx))
-                .child(sep())
-                .child(b("sort-up", "icons/sort-ascending.svg", phrase("Sort Ascending"), cx))
-                .child(b("sort-down", "icons/sort-descending.svg", phrase("Sort Descending"), cx))
-                .child(self.tool("filter", "icons/filter.svg", phrase("Filter"), filtered, true, &theme, cx))
-                .child(self.tool("filter-off", "icons/filter-off.svg", phrase("Clear Filters"), false, filtered, &theme, cx));
+            groups.push(Group {
+                gives: 1,
+                full: vec![
+                    b("row-above", "icons/row-insert-top.svg", phrase("Insert Row Above (⌥↑)"), cx),
+                    b("row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below (⌥↓)"), cx),
+                    b("col-left", "icons/column-insert-left.svg", phrase("Insert Column Left (⌥←)"), cx),
+                    b("col-right", "icons/column-insert-right.svg", phrase("Insert Column Right (⌥→)"), cx),
+                    b("rows-out", "icons/row-remove.svg", phrase("Delete Row (⌘⌫)"), cx),
+                    b("cols-out", "icons/column-remove.svg", phrase("Delete Column"), cx),
+                ],
+                folded: vec![fold(
+                    "rows-and-columns",
+                    "icons/row-insert-bottom.svg",
+                    phrase("Rows and Columns"),
+                    false,
+                    vec![
+                        choice("row-above", "icons/row-insert-top.svg", phrase("Insert Row Above (⌥↑)"), false),
+                        choice("row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below (⌥↓)"), false),
+                        choice("col-left", "icons/column-insert-left.svg", phrase("Insert Column Left (⌥←)"), false),
+                        choice("col-right", "icons/column-insert-right.svg", phrase("Insert Column Right (⌥→)"), false),
+                        Entry::Rule,
+                        choice("rows-out", "icons/row-remove.svg", phrase("Delete Row (⌘⌫)"), false),
+                        choice("cols-out", "icons/column-remove.svg", phrase("Delete Column"), false),
+                    ],
+                    cx,
+                )],
+                wide: (6. * STEP, STEP),
+            });
+            groups.push(Group::whole(
+                vec![
+                    b("sort-up", "icons/sort-ascending.svg", phrase("Sort Ascending"), cx),
+                    b("sort-down", "icons/sort-descending.svg", phrase("Sort Descending"), cx),
+                    self.tool("filter", "icons/filter.svg", phrase("Filter"), filtered, true, &theme, cx).into_any_element(),
+                    self.tool("filter-off", "icons/filter-off.svg", phrase("Clear Filters"), false, filtered, &theme, cx).into_any_element(),
+                ],
+                4. * STEP,
+            ));
         }
-        row.child(sep())
-            .child(self.tool("columns", "icons/chart-histogram.svg", phrase("Column in Figures"), self.side.open == Some(Which::Column), true, &theme, cx))
-            .child(self.tool("record", "icons/list-details.svg", phrase("Row as a List"), self.side.open == Some(Which::Row), true, &theme, cx))
-            .child(b("find", "icons/search.svg", phrase("Find (⌘F)"), cx))
-            .child(drop("more", "icons/ellipsis.svg", phrase("More"), cx))
-            .into_any_element()
+        let (column, row) = (self.side.open == Some(Which::Column), self.side.open == Some(Which::Row));
+        groups.push(Group {
+            gives: 2,
+            full: vec![
+                self.tool("columns", "icons/chart-histogram.svg", phrase("Column in Figures"), column, true, &theme, cx).into_any_element(),
+                self.tool("record", "icons/list-details.svg", phrase("Row as a List"), row, true, &theme, cx).into_any_element(),
+                b("find", "icons/search.svg", phrase("Find (⌘F)"), cx),
+                drop("more", "icons/ellipsis.svg", phrase("More"), cx),
+            ],
+            folded: vec![
+                fold("side", "icons/panel-right.svg", phrase("Side Panel"), column || row, vec![choice("columns", "icons/chart-histogram.svg", phrase("Column in Figures"), column), choice("record", "icons/list-details.svg", phrase("Row as a List"), row)], cx),
+                b("find", "icons/search.svg", phrase("Find (⌘F)"), cx),
+                drop("more", "icons/ellipsis.svg", phrase("More"), cx),
+            ],
+            wide: (4. * STEP, 3. * STEP),
+        });
+        fold_row(groups, room, &theme).into_any_element()
+    }
+
+    /// How large: at the strip's right end, as every pane has its zoom.
+    pub fn view_strip(&self, full: bool, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let [out, how, closer] = zoom_parts(["sheet-zoom-out", "sheet-zoom", "sheet-zoom-in"], self.zoom, true, &self.anchors, &theme);
+        let mut parts = vec![
+            out.on_click(cx.listener(|this, _, window, cx| {
+                crate::widgets::swallow_click(window, cx);
+                this.zoom_step(-1, cx);
+            }))
+            .into_any_element(),
+            how.on_click(cx.listener(|this, _, window, cx| {
+                crate::widgets::swallow_click(window, cx);
+                let now = (this.zoom * 100.).round() as i32;
+                let list = [50, 75, 90, 100, 125, 150, 200, 300].into_iter().map(|z| Entry::Choice { id: format!("zoom-{z}").into(), icon: "icons/search.svg", label: format!("{z}%").into(), picture: false, chosen: z == now }).collect();
+                this.drop_under("sheet-zoom", list, cx);
+            }))
+            .into_any_element(),
+            closer
+                .on_click(cx.listener(|this, _, window, cx| {
+                    crate::widgets::swallow_click(window, cx);
+                    this.zoom_step(1, cx);
+                }))
+                .into_any_element(),
+        ];
+        if !full {
+            parts.remove(2);
+            parts.remove(0);
+        }
+        view_row(parts).into_any_element()
+    }
+
+    /// How wide `view_strip` stands.
+    pub fn view_wide(&self, full: bool) -> f32 {
+        zoom_w(full)
     }
 
     fn drop_box(&self, id: &'static str, words: String, w: f32, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -564,13 +660,7 @@ impl SheetPane {
                 row = row.child(div().px(px(6.)).child(d.coding.name()));
             }
         }
-        row.child(press("sheet-zoom", format!("{:.0}%", self.zoom * 100.)).on_click(cx.listener(|this, _, window, cx| {
-            crate::widgets::swallow_click(window, cx);
-            let now = (this.zoom * 100.).round() as i32;
-            let list = [50, 75, 90, 100, 125, 150, 200, 300].into_iter().map(|z| Entry::Choice { id: format!("zoom-{z}").into(), icon: "icons/search.svg", label: format!("{z}%").into(), picture: false, chosen: z == now }).collect();
-            this.drop_under("sheet-zoom", list, cx);
-        })))
-        .into_any_element()
+        row.into_any_element()
     }
 }
 

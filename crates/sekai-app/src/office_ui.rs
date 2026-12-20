@@ -156,6 +156,134 @@ pub fn color_button(id: &'static str, icon: &'static str, words: impl Into<Share
     )
 }
 
+/// How much of a row a button takes, with the gap after it, and a hairline
+/// with its margins.
+pub const STEP: f32 = BUTTON + 2.;
+pub const HAIRLINE: f32 = 15.;
+
+/// A group of a strip's tools. Short of room a strip folds groups into a
+/// button each that drops their tools as a menu, the lowest `gives` first;
+/// one at 0 never folds.
+pub struct Group {
+    pub gives: u8,
+    pub full: Vec<AnyElement>,
+    pub folded: Vec<AnyElement>,
+    /// How wide it stands whole, and folded.
+    pub wide: (f32, f32),
+}
+
+impl Group {
+    /// One that never folds, `wide` across.
+    pub fn whole(full: Vec<AnyElement>, wide: f32) -> Group {
+        Group { gives: 0, full, folded: Vec::new(), wide: (wide, wide) }
+    }
+}
+
+/// How many of the groups fold for the row to fit in `room`: every one
+/// with a `gives` up to the answer.
+pub fn folding(wide: &[(u8, f32, f32)], room: f32) -> u8 {
+    let most = wide.iter().map(|w| w.0).max().unwrap_or(0);
+    let at = |level: u8| wide.iter().map(|&(gives, full, folded)| if gives > 0 && gives <= level { folded } else { full }).sum::<f32>() + wide.len().saturating_sub(1) as f32 * HAIRLINE;
+    (0..=most).find(|l| at(*l) <= room).unwrap_or(most)
+}
+
+/// The groups in a row, folded as far as `room` asks, a hairline between
+/// two.
+pub fn fold_row(groups: Vec<Group>, room: f32, theme: &Theme) -> Div {
+    let level = folding(&groups.iter().map(|g| (g.gives, g.wide.0, g.wide.1)).collect::<Vec<_>>(), room);
+    let mut row = h_flex().flex_shrink_0().gap(px(2.)).items_center();
+    for (ix, g) in groups.into_iter().enumerate() {
+        if ix > 0 {
+            row = row.child(divider(theme));
+        }
+        row = row.children(if g.gives > 0 && g.gives <= level { g.folded } else { g.full });
+    }
+    row
+}
+
+/// The button a folded group stands as, lit as its tools are. Where it
+/// stands is kept in `anchors` under its id, for the menu it drops.
+pub fn fold_button(id: &'static str, icon: &'static str, words: impl Into<SharedString>, lit: Lit, live: bool, anchors: &Anchors, theme: &Theme) -> Stateful<Div> {
+    strip_button(id, icon, words, lit, live, theme).child(anchor(anchors, id))
+}
+
+/// How wide the box a page's number is typed in stands, with how many
+/// there are after it; and the zoom's three controls.
+pub const PAGE_W: f32 = 44. + 46.;
+pub const ZOOM_W: f32 = BUTTON + 54. + BUTTON + 4.;
+
+/// The box a page's number is typed in, with how many there are after it:
+/// the place in a document, the same in every pane. `inside` is the field
+/// while it is typed in, else the number.
+pub fn page_box(id: &'static str, inside: AnyElement, all: usize, live: bool, words: SharedString, theme: &Theme) -> Stateful<Div> {
+    let wash = theme.foreground.opacity(0.05);
+    let pale = theme.muted_foreground.opacity(0.4);
+    h_flex()
+        .id(id)
+        .flex_shrink_0()
+        .items_center()
+        .text_size(px(12.))
+        .child(
+            div()
+                .id(ElementId::Name(format!("{id}-box").into()))
+                .flex_shrink_0()
+                .w(px(44.))
+                .h(px(26.))
+                .px(px(7.))
+                .flex()
+                .items_center()
+                .rounded(px(7.))
+                .border_1()
+                .border_color(theme.border)
+                .text_color(if live { theme.foreground } else { pale })
+                .when(live, |d| d.cursor_text().hover(move |s| s.bg(wash)))
+                .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
+                .child(inside),
+        )
+        .child(div().flex_shrink_0().pl(px(5.)).min_w(px(41.)).text_color(if live { theme.muted_foreground } else { pale }).child(if live { format!("/ {all}") } else { "/ –".into() }))
+}
+
+/// The zoom's three controls: closer, how close (a press drops the sizes
+/// there are), farther. Each gets its own `on_click`; where the middle
+/// stands is kept in `anchors` under its id.
+pub fn zoom_parts(ids: [&'static str; 3], percent: f32, live: bool, anchors: &Anchors, theme: &Theme) -> [Stateful<Div>; 3] {
+    let wash = theme.foreground.opacity(0.07);
+    let pale = theme.muted_foreground.opacity(0.4);
+    let out = strip_button(ids[0], "icons/minus.svg", crate::shortcuts::keyed(t("Zoom Out"), "zoom-out"), Lit::Off, live, theme);
+    let closer = strip_button(ids[2], "icons/plus.svg", crate::shortcuts::keyed(t("Zoom In"), "zoom-in"), Lit::Off, live, theme);
+    let how = div()
+        .id(ids[1])
+        .relative()
+        .flex_shrink_0()
+        .w(px(54.))
+        .h(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(7.))
+        .text_size(px(12.))
+        .text_color(if live { theme.foreground } else { pale })
+        .child(anchor(anchors, ids[1]))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation()
+        })
+        .child(if live { format!("{}%", (percent * 100.).round()) } else { "–".into() })
+        .when(live, |d| d.cursor_pointer().hover(move |s| s.bg(wash)));
+    [out, how, closer]
+}
+
+/// How wide the zoom stands, whole or, short of room, its percent alone.
+pub fn zoom_w(full: bool) -> f32 {
+    if full { ZOOM_W } else { 54. }
+}
+
+/// The place and the zoom, at the strip's right end in every pane that has
+/// them.
+pub fn view_row(parts: Vec<AnyElement>) -> Div {
+    h_flex().flex_shrink_0().gap(px(2.)).items_center().children(parts)
+}
+
 /// A row of a list.
 #[derive(Clone)]
 pub struct Row {

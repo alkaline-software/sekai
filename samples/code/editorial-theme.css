@@ -1,0 +1,199 @@
+@charset "UTF-8";
+
+/*
+ * Editorial theme for "The Lantern Review", a fictional literary quarterly.
+ * Exercises: @layer, @container, @supports, @font-face with unicode-range,
+ * nesting, custom properties, :is()/:where()/:has(), escapes in content,
+ * keyframes, @property, @media ranges, and selectors in several scripts.
+ */
+
+@import url("print.css") print;
+@layer reset, base, components, utilities;
+
+/* ─── Fonts ─────────────────────────────────────────────────────────── */
+
+@font-face {
+  font-family: "Lantern Serif";
+  src: url("fonts/lantern-serif-latin.woff2") format("woff2");
+  font-weight: 300 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F, U+20AC, U+2122;
+}
+
+@font-face {
+  font-family: "Lantern Serif";
+  src: url("fonts/lantern-serif-cjk.woff2") format("woff2"), local("Hiragino Mincho ProN"), local("Songti SC");
+  unicode-range: U+3000-30FF, U+4E00-9FFF, U+AC00-D7AF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: "Lantern Naskh";
+  src: url("fonts/lantern-naskh.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@property --reveal {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+/* ─── Tokens ────────────────────────────────────────────────────────── */
+
+@layer base {
+  :root {
+    --paper: oklch(97% 0.012 85);
+    --ink: oklch(24% 0.02 60);
+    --accent: oklch(58% 0.15 30);
+    --accent-soft: color-mix(in oklch, var(--accent) 18%, var(--paper));
+    --measure: 68ch;
+    --step-0: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
+    --step-3: calc(var(--step-0) * 1.25 * 1.25 * 1.25);
+    --font-body: "Lantern Serif", "Iowan Old Style", "Noto Serif JP", "Noto Serif KR", serif;
+    --font-grid: 'Inter', system-ui, -apple-system, "Segoe UI", sans-serif;
+    --quote-open: "\201C";
+    --quote-close: "\201D";
+    --empty: ;
+    color-scheme: light dark;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: oklch(20% 0.01 70);
+      --ink: oklch(92% 0.01 80);
+    }
+  }
+
+  html:lang(ja), html:lang(zh) { --quote-open: "\300C"; --quote-close: "\300D"; line-break: strict; }
+  html:lang(ko) { word-break: keep-all; }
+  html:lang(fr) { --quote-open: "\00AB\202F"; --quote-close: "\202F\00BB"; }
+  html:lang(de) { --quote-open: "\201E"; --quote-close: "\201C"; }
+  [dir="rtl"], :lang(ar), :lang(he) { font-family: "Lantern Naskh", var(--font-body); }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 var(--step-0)/1.6 var(--font-body);
+    font-feature-settings: "kern", "liga", "onum";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* ─── Components ────────────────────────────────────────────────────── */
+
+@layer components {
+  .article {
+    container: article / inline-size;
+    max-inline-size: var(--measure);
+    margin-inline: auto;
+    padding: 2rem clamp(1rem, 5vw, 3rem);
+
+    & > h1 {
+      font-size: var(--step-3);
+      text-wrap: balance;
+      &::first-letter { color: var(--accent); }
+    }
+
+    & p:first-of-type::first-line { font-variant-caps: small-caps; letter-spacing: 0.04em; }
+
+    & :is(h2, h3):where(:not(.plain))::before {
+      content: "§\00a0";
+      color: var(--accent);
+      font-weight: 300;
+    }
+
+    & a:not([href^="#"], [href^="/"], [href*="lantern-review.example"])::after {
+      content: "\2009\2197";
+      font-size: 0.8em;
+    }
+
+    & blockquote {
+      margin: 1.5em 0;
+      padding-inline-start: 1em;
+      border-inline-start: 3px solid var(--accent-soft);
+      &::before { content: var(--quote-open); }
+      &::after { content: var(--quote-close); }
+      & > p { display: inline; }
+      &:has(> cite) { padding-block-end: 0.5em; }
+    }
+
+    & figure:has(> img[alt=""]) { outline: 2px dashed red; } /* decorative images need no figure */
+  }
+
+  .pull-quote {
+    font-size: 1.4em;
+    font-style: italic;
+    quotes: "\201C" "\201D" "\2018" "\2019";
+
+    &::before { content: open-quote; }
+    &::after { content: close-quote; }
+  }
+
+  @container article (width >= 40rem) {
+    .pull-quote { float: inline-end; inline-size: 45%; margin-inline-start: 1.5rem; }
+    .article > .sidenote { position: absolute; inset-inline-start: calc(100% + 2rem); inline-size: 14rem; }
+  }
+
+  @container article (width < 28rem) {
+    .footnotes ol { padding-inline-start: 1.2em; }
+  }
+
+  .toc li:nth-child(2n + 1 of .chapter) { background: var(--accent-soft); }
+  .toc a[data-title~="東京"], .toc a[data-title|="ko"], .toc a[title$='»'] { font-weight: 600; }
+  .说明, .注釈, .각주 { font-size: 0.85em; color: color-mix(in srgb, currentColor 70%, transparent); }
+  .\31 0-col { inline-size: calc(100% / 10); } /* a class that starts with a digit: .10-col */
+  .w-1\/2 { inline-size: 50%; }
+  .hover\:underline:hover { text-decoration: underline 0.08em; }
+
+  .reveal {
+    mask-image: linear-gradient(to bottom, #000 var(--reveal), transparent calc(var(--reveal) + 10%));
+    animation: reveal 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+/* ─── Utilities ─────────────────────────────────────────────────────── */
+
+@layer utilities {
+  .visually-hidden:not(:focus):not(:active) {
+    clip-path: inset(50%);
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  @supports (text-wrap: pretty) {
+    .article p { text-wrap: pretty; }
+  }
+
+  @supports not selector(:has(*)) {
+    .article blockquote { padding-block-end: 0.5em; }
+  }
+
+  @media (width >= 64rem) and (hover: hover) {
+    .hover-lift { transition: translate 160ms ease-out; &:hover { translate: 0 -2px; } }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@keyframes reveal {
+  from { --reveal: 0%; opacity: 0.2; }
+  60% { opacity: 1; }
+  to { --reveal: 100%; }
+}
+
+@keyframes ink-bleed {
+  0%, 100% { filter: blur(0); }
+  50% { filter: blur(0.3px) url("#roughen"); }
+}
+
+@page :first { margin-block-start: 4cm; @top-center { content: "The Lantern Review \00B7  Spring 2027"; } }
+
+/* A long line, as a build tool would emit for a font stack and a shadow list together: */
+.masthead { font-family: "Lantern Serif", "Iowan Old Style", "Palatino Linotype", Palatino, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif CJK KR", "Noto Serif CJK SC", "Source Han Serif", "Songti SC", "Times New Roman", serif; text-shadow: 0 1px 0 rgb(255 255 255 / 0.6), 0 -1px 0 rgb(0 0 0 / 0.08), 1px 0 0 rgb(0 0 0 / 0.04), -1px 0 0 rgb(0 0 0 / 0.04); }

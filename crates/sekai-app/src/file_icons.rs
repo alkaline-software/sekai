@@ -73,7 +73,10 @@ fn file_id(name: &str) -> &'static str {
     }
     let mut rest = name;
     while let Some((_, ext)) = rest.split_once('.') {
-        if let Some(id) = named(&t.file_extensions, ext) {
+        // Markdown's other names, which the theme does not know.
+        let is = |e: &str| ext.eq_ignore_ascii_case(e);
+        let known = if is("mdown") || is("mkd") { "md" } else if is("tab") { "tsv" } else { ext };
+        if let Some(id) = named(&t.file_extensions, known) {
             return id;
         }
         rest = ext;
@@ -104,6 +107,7 @@ mod tests {
         assert_eq!(file_id("Cargo.lock"), "cargo-lock");
         assert_eq!(file_id("README.md"), "readme");
         assert_eq!(file_id("notes.md"), "markdown");
+        assert_eq!((file_id("notes.mdown"), file_id("notes.mkd")), ("markdown", "markdown"));
         assert_eq!(file_id("LICENSE"), "license");
         assert_eq!(file_id("no-such.zzzz"), "_file");
         // Ours, for what the theme has no icon for, and the theme's own

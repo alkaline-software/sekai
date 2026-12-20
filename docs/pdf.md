@@ -1,6 +1,6 @@
 # PDF
 
-A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document has: the file's `Pane` makes it (`sync_reader`), gives it the sheet's room before each draw, and hands it the window's zoom, find, Contents and Escape. Its strip stands in the Editing Tools' row. A PowerPoint deck is still `pane/pdf.rs`.
+A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document has: the file's `Pane` makes it (`sync_reader`), gives it the sheet's room before each draw, and hands it the window's zoom, find, Contents and Escape. Its strip stands in the Editing Tools' row, its page and zoom at the row's right end as every pane's are.
 
 | File | What is in it |
 |---|---|

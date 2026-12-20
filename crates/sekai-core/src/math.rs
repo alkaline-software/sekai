@@ -161,6 +161,52 @@ fn quoted(src: &str) -> String {
 /// own to read one off).
 const MARK: f64 = 0.0137;
 
+/// MiTeX's table of commands with the symbols Typst renamed after it was
+/// written under their new names: with an old one the whole formula is
+/// not set.
+fn spec() -> mitex_spec::CommandSpec {
+    use mitex_spec::{CmdShape, CommandSpecItem};
+    const RENAMED: &[(&str, &str)] = &[
+        ("plus.circle", "plus.o"),
+        ("minus.circle", "minus.o"),
+        ("times.circle", "times.o"),
+        ("dot.circle", "dot.o"),
+        ("ast.circle", "ast.o"),
+        ("dash.circle", "dash.o"),
+        ("plus.circle.big", "plus.o.big"),
+        ("times.circle.big", "times.o.big"),
+        ("dot.circle.big", "dot.o.big"),
+        ("circle.nested", "compose.o"),
+        ("sect", "inter"),
+        ("sect.big", "inter.big"),
+        ("sect.double", "inter.double"),
+        ("sect.sq", "inter.sq"),
+        ("angle.l", "chevron.l"),
+        ("angle.r", "chevron.r"),
+        ("bracket.l.double", "bracket.stroked.l"),
+        ("bracket.r.double", "bracket.stroked.r"),
+        ("diff", "partial"),
+        ("planck.reduce", "planck"),
+        ("arrow.l.dash", "arrow.l.dashed"),
+        ("arrow.r.dash", "arrow.r.dashed"),
+        ("ohm.inv", "Omega.inv"),
+    ];
+    static SPEC: LazyLock<mitex_spec::CommandSpec> = LazyLock::new(|| {
+        let items = mitex_spec_gen::DEFAULT_SPEC.items().map(|(name, item)| {
+            let item = match item {
+                CommandSpecItem::Cmd(CmdShape { args, alias: Some(alias) }) => match RENAMED.iter().find(|(old, _)| old == alias) {
+                    Some((_, new)) => CommandSpecItem::Cmd(CmdShape { args: args.clone(), alias: Some((*new).to_string()) }),
+                    None => item.clone(),
+                },
+                _ => item.clone(),
+            };
+            (name.to_string(), item)
+        });
+        mitex_spec::CommandSpec::new(items.collect())
+    });
+    SPEC.clone()
+}
+
 /// The Typst document that sets `src` alone on a page cut to it, with the
 /// mark at its start.
 fn document(src: &str, dialect: Dialect, display: bool) -> Result<String, String> {
@@ -170,7 +216,7 @@ fn document(src: &str, dialect: Dialect, display: bool) -> Result<String, String
             // MiTeX writes an escaped sign with a space after it, which in
             // `\text{…}` is a space; in math a space is nothing.
             static ESCAPED: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(\\[_&%#$]) ").unwrap());
-            let typ = mitex::convert_math(src, None)?;
+            let typ = mitex::convert_math(src, Some(spec()))?;
             let typ = ESCAPED.replace_all(&typ, "$1");
             format!("#import \"/mitex/mod.typ\": mitex-scope\n{page}#math.equation(block: {display}, mark + eval({}, mode: \"math\", scope: mitex-scope))\n", quoted(&typ))
         }
@@ -251,7 +297,7 @@ pub fn glue() -> (f32, f32) {
 mod tests {
     use super::*;
 
-    fn face() {
+    pub(super) fn face() {
         static BYTES: LazyLock<&'static [u8]> = LazyLock::new(|| Box::leak(std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../sekai-app/assets/fonts/NewCMMath-Regular.otf")).unwrap().into_boxed_slice()));
         use_font(*BYTES);
     }
@@ -303,6 +349,28 @@ mod tests {
         let joined = typeset(r"x^{\text{min\_threshold}}", Dialect::Tex, false).unwrap();
         let spaced = typeset(r"x^{\text{min\_ threshold}}", Dialect::Tex, false).unwrap();
         assert!(joined.width < spaced.width, "{joined:?} {spaced:?}");
+    }
+
+    #[test]
+    fn every_symbol_mitex_names_is_one_typst_has() {
+        face();
+        // Typst renamed symbols after MiTeX's table was written; one name
+        // it lacks and the formula is not set at all.
+        let missing: Vec<&str> = mitex_spec_gen::DEFAULT_SPEC
+            .items()
+            .filter_map(|(name, item)| match item {
+                mitex_spec::CommandSpecItem::Cmd(mitex_spec::CmdShape { args: mitex_spec::ArgShape::Right { pattern: mitex_spec::ArgPattern::None }, alias: Some(_) }) => Some(name),
+                _ => None,
+            })
+            .filter(|name| name.chars().all(|c| c.is_ascii_alphabetic()))
+            // Set alone a command of the preamble's sets nothing, which is
+            // no error here; a name Typst lacks is.
+            .filter(|name| typeset(&format!("\\{name}"), Dialect::Tex, false).is_err_and(|e| e.starts_with("unknown")))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+        for src in [r"\frac{\partial \mathbf{B}}{\partial t}", r"\begin{Vmatrix} x \end{Vmatrix}", r"\langle a, b \rangle", r"a \oplus b \otimes c", r"\hbar \omega"] {
+            assert!(typeset(src, Dialect::Tex, true).is_ok(), "{src}");
+        }
     }
 
     #[test]

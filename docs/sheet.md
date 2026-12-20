@@ -14,7 +14,7 @@ A comma- or tab-separated file, a Parquet file and a workbook are all one grid (
 | `src/sheet/paint.rs` | the drawing: cells, heads, what is chosen, charts, pictures |
 | `src/sheet/edit.rs` | the field, the keys, the clipboard, filling, rows and columns |
 | `src/sheet/menus.rs` | the menus, and `menu_act`, which every choice, tool and key comes to |
-| `src/sheet/filter.rs` `find.rs` `side.rs` `strip.rs` | the filter's card, the find, the list at the side, the tools, the bar and the foot |
+| `src/sheet/filter.rs` `find.rs` `side.rs` `strip.rs` | the filter's card, the find, the list at the side, the tools and the zoom, the bar and the foot |
 | `src/pane/grid.rs` | the grid in a pane: its text to and from the code editor, saving, a workbook's password |
 
 ## Keys

@@ -1,0 +1,6 @@
+Shopping list
+- oat milk
+- rye flour
+- 6 eggs
+- coffee beans (Ethiopia, light roast)
+The last line has no newline after it.

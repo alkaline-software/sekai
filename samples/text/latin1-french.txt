@@ -1,0 +1,18 @@
+Recette : la tarte Tatin
+========================
+
+Ingrédients (pour 6 personnes) :
+- 1,2 kg de pommes (Golden ou Reinette)
+- 150 g de sucre
+- 80 g de beurre demi-sel
+- 1 pâte brisée
+
+Préparation :
+1. Préchauffez le four à 200 °C.
+2. Faites un caramel avec le sucre et le beurre dans un moule à manqué.
+3. Épluchez les pommes, coupez-les en quartiers et disposez-les serrées sur le caramel.
+4. Couvrez de pâte, rentrez les bords, et enfournez 35 à 40 minutes.
+5. Démoulez tiède : retournez d'un geste sûr !
+
+« Bon appétit », dit Hélène à François, à Noël, près de la cheminée.
+Ce fichier est encodé en ISO-8859-1 (Latin-1) : é = 0xE9, ç = 0xE7, « = 0xAB, ° = 0xB0.

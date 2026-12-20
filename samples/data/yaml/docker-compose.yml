@@ -1,0 +1,73 @@
+name: bookshop
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  environment: &common-env
+    TZ: Asia/Tokyo
+    LANG: ja_JP.UTF-8
+
+services:
+  web:
+    <<: *common
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NODE_VERSION: "22"
+    image: bookshop/web:latest
+    ports:
+      - "8080:80"
+      - "127.0.0.1:9229:9229"   # debugger, local only
+    environment:
+      <<: *common-env
+      API_URL: http://api:4000
+      GREETING: "ようこそ、本屋へ！ 📚"
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./web/public:/usr/share/nginx/html:ro
+
+  api:
+    <<: *common
+    image: bookshop/api:2.3
+    command: ["node", "dist/server.js", "--port=4000"]
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgres://books:${POSTGRES_PASSWORD:?set it in .env}@db:5432/books
+      REDIS_URL: redis://cache:6379/0
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits: {cpus: "1.5", memory: 768M}
+
+  db:
+    <<: *common
+    image: postgres:17
+    environment:
+      POSTGRES_USER: books
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: books
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+
+  cache:
+    image: redis:7-alpine
+    command: redis-server --save "" --appendonly no
+    profiles: [full]
+
+volumes:
+  db-data: {}
+
+networks:
+  default:
+    name: bookshop-net

@@ -81,6 +81,9 @@ const BLINK: Duration = Duration::from_millis(530);
 /// widened to on its own.
 const FULL: f32 = 4. / 3.;
 const FIT_MOST: f32 = 1.5;
+/// How wide the strip stands with every group folded that folds.
+pub const FOLDED_W: f32 = 784.;
+
 /// The steps the zoom keys take.
 const ZOOMS: [f32; 12] = [0.25, 0.5, 0.67, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 2., 3., 4.];
 
@@ -130,6 +133,8 @@ pub struct WordPane {
     link: Option<(Entity<gpui_component::input::InputState>, Point<Pixels>, Instant)>,
     /// The page's number being typed.
     page_field: Option<Entity<gpui_component::input::InputState>>,
+    /// The page the middle of the view is on, from one, for the strip.
+    page_here: Cell<usize>,
     pointer: Option<Point<Pixels>>,
     /// Where the controls that drop a card stand in the window.
     anchors: crate::widgets::Anchors,
@@ -183,6 +188,7 @@ impl WordPane {
             link_due: false,
             link: None,
             page_field: None,
+            page_here: Cell::new(1),
             pointer: None,
             anchors: Default::default(),
             _subs: subs,
@@ -269,8 +275,12 @@ impl WordPane {
 
     /// How many window points a point of the page is.
     fn zoom(&self, layout: &DocLayout) -> f32 {
-        let widest = layout.pages.iter().map(|p| p.w).fold(1., f32::max);
-        let wide = (self.room.get() - 2. * PAD).max(120.) / widest;
+        // The width most pages have: a landscape section's few wider pages
+        // move sideways and leave the rest as large as they fit.
+        let mut widths: Vec<f32> = layout.pages.iter().map(|p| p.w).collect();
+        widths.sort_by(f32::total_cmp);
+        let usual = widths.get(widths.len() / 2).copied().unwrap_or(1.).max(1.);
+        let wide = (self.room.get() - 2. * PAD).max(120.) / usual;
         match self.zoom {
             Zoom::Width => wide.min(FULL * FIT_MOST),
             Zoom::Page => {
@@ -300,6 +310,25 @@ impl WordPane {
             let _ = this.update(cx, |_, cx| cx.notify());
         })
         .detach();
+    }
+
+    /// Spelling and grammar marked as Settings say, Files, Check spelling
+    /// and grammar: the engine's own check, which marks a Word document.
+    pub fn set_checks(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.session.view.proofing != on {
+            self.session.view.proofing = on;
+            cx.notify();
+        }
+    }
+
+    /// Keeps which page the middle of the view is on, for the strip, and
+    /// has it drawn again when that changes.
+    fn note_page(&self, layout: &DocLayout, zoom: f32, cx: &mut Context<Self>) {
+        let middle = -f32::from(self.scroll.offset().y) + f32::from(self.scroll.bounds().size.height) / 2.;
+        let here = Self::tops(layout, zoom).iter().rposition(|top| *top <= middle).map_or(1, |i| i + 1).min(layout.pages.len().max(1));
+        if self.page_here.replace(here) != here {
+            cx.notify();
+        }
     }
 
     /// A step of the zoom keys, or with none the width of the room.
@@ -659,6 +688,7 @@ impl Render for WordPane {
         });
         let caret = layout.caret_on(&self.session.sel.focus, self.session.page_hint);
         let (entity, focus) = (cx.entity(), self.focus.clone());
+        let view_w = self.room.get();
         let pages = layout.pages.iter().enumerate().map(|(ix, page)| {
             let (w, h) = (page.w * zoom, page.h * zoom);
             let (places, marks, found, entity, focus) = (self.places.clone(), marks.clone(), found.clone(), entity.clone(), focus.clone());
@@ -667,6 +697,10 @@ impl Render for WordPane {
             div()
                 .id(("word-page", ix))
                 .relative()
+                // In the middle of the room, or from its left edge where
+                // it is wider: a landscape page among portrait ones moves
+                // sideways and the rest stay in view.
+                .ml(px(((view_w - w) / 2.).max(PAD)))
                 .w(px(w))
                 .h(px(h))
                 .flex_shrink_0()
@@ -712,7 +746,7 @@ impl Render for WordPane {
         let tall = self.tall.clone();
         // Wider than its room, a page moves sideways.
         let wide = layout.pages.iter().map(|p| p.w).fold(1., f32::max) * zoom + 2. * PAD;
-        let foot = self.foot(&layout, &theme, cx);
+        self.note_page(&layout, zoom, cx);
         let find = self.render_find(&theme, cx);
         let link = self.render_link(window, cx);
         v_flex()
@@ -759,12 +793,11 @@ impl Render for WordPane {
                             room.set(f32::from(bounds.size.width));
                             tall.set(f32::from(bounds.size.height));
                         }, |_, _, _, _| {}).absolute().top_0().left_0().size_full())
-                        .child(v_flex().w(px(wide)).min_w_full().items_center().py(px(PAD)).gap(px(GAP)).children(pages)),
+                        .child(v_flex().w(px(wide)).min_w_full().items_start().py(px(PAD)).gap(px(GAP)).children(pages)),
                 )
                 .scrollbar(&self.scroll, gpui_component::scroll::ScrollbarAxis::Both)
                 .children(find),
             )
-            .child(foot)
             .children(link)
     }
 }

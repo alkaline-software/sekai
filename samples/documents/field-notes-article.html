@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Field notes on keeping coastal weather stations alive through winter.">
+<title>Winter on the Headland: Keeping a Coastal Weather Station Running</title>
+<link rel="icon" href="data:image/png;base64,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">
+<style>
+  :root {
+    --ink: #1d2430;
+    --paper: #fbf8f2;
+    --accent: #1f4e79;
+    --warm: #c05621;
+    --muted: #6b7280;
+    --rule: #e2dccf;
+    --code-bg: #f1ede4;
+    --radius: 10px;
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #e8e4da; --paper: #171a20; --accent: #7fb2e5; --warm: #f6ad55; --muted: #9aa3b2; --rule: #2c313b; --code-bg: #222731; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.6; font-size: 18px; }
+  header.hero { padding: 3rem 1.5rem 2rem; background: linear-gradient(135deg, #1f4e79 0%, #2b6cb0 55%, #38a169 100%); color: #fff; }
+  header.hero .inner, main, footer { max-width: 46rem; margin: 0 auto; }
+  header.hero h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1.15; margin: 0.4rem 0; }
+  header.hero .byline { opacity: 0.85; font-size: 0.95rem; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+  header.hero img { width: 40px; height: 40px; border-radius: 50%; }
+  nav.toc { position: sticky; top: 0; background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rule); z-index: 2; }
+  nav.toc ol { display: flex; gap: 1.2rem; list-style: none; margin: 0 auto; padding: 0.6rem 1.5rem; max-width: 46rem; overflow-x: auto; font-family: system-ui, sans-serif; font-size: 0.85rem; }
+  nav.toc a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+  main { padding: 1rem 1.5rem 3rem; }
+  h2 { font-size: 1.55rem; margin-top: 2.6rem; border-bottom: 2px solid var(--rule); padding-bottom: 0.3rem; scroll-margin-top: 3rem; }
+  h3 { font-size: 1.2rem; margin-top: 1.8rem; }
+  a { color: var(--accent); }
+  p.lead::first-letter { float: left; font-size: 3.4em; line-height: 0.85; padding: 0.08em 0.1em 0 0; color: var(--warm); }
+  blockquote { margin: 1.5rem 0; padding: 0.5rem 1.2rem; border-left: 4px solid var(--warm); background: color-mix(in srgb, var(--warm) 8%, transparent); border-radius: 0 var(--radius) var(--radius) 0; font-style: italic; }
+  figure { margin: 2rem 0; }
+  figure img { width: 100%; border-radius: var(--radius); display: block; }
+  figcaption { font-size: 0.85rem; color: var(--muted); margin-top: 0.4rem; font-family: system-ui, sans-serif; }
+  pre, code, kbd { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.85em; }
+  pre { background: var(--code-bg); padding: 1rem; border-radius: var(--radius); overflow-x: auto; line-height: 1.45; tab-size: 4; }
+  code { background: var(--code-bg); padding: 0.1em 0.3em; border-radius: 4px; }
+  pre code { background: none; padding: 0; }
+  kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.35em; background: var(--paper); }
+  mark { background: #fde68a; color: #1d2430; padding: 0 0.15em; }
+  table { border-collapse: collapse; width: 100%; font-family: system-ui, sans-serif; font-size: 0.9rem; margin: 1.5rem 0; }
+  caption { caption-side: top; text-align: left; font-weight: 600; margin-bottom: 0.5rem; }
+  th, td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--rule); }
+  thead th { background: var(--accent); color: #fff; text-align: left; position: sticky; top: 2.4rem; cursor: pointer; user-select: none; }
+  thead th[aria-sort="ascending"]::after { content: " ▲"; }
+  thead th[aria-sort="descending"]::after { content: " ▼"; }
+  tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  tbody tr:hover { background: color-mix(in srgb, var(--warm) 15%, transparent); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tfoot td { font-weight: 700; border-top: 2px solid var(--ink); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+  .card { border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem; background: color-mix(in srgb, var(--paper) 85%, white); }
+  .card h4 { margin: 0 0 0.4rem; font-family: system-ui, sans-serif; }
+  .card .big { font-size: 2rem; font-weight: 700; color: var(--accent); font-family: system-ui, sans-serif; }
+  details { border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.6rem 1rem; margin: 0.8rem 0; }
+  details[open] { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+  summary { cursor: pointer; font-weight: 600; font-family: system-ui, sans-serif; }
+  form { font-family: system-ui, sans-serif; font-size: 0.95rem; display: grid; gap: 0.9rem; border: 1px solid var(--rule); border-radius: var(--radius); padding: 1.2rem; }
+  fieldset { border: 1px solid var(--rule); border-radius: var(--radius); }
+  label { display: grid; gap: 0.25rem; }
+  label.inline { display: inline-flex; gap: 0.4rem; align-items: center; margin-right: 1rem; }
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); color: var(--ink); }
+  input:invalid:not(:placeholder-shown) { border-color: #dc2626; }
+  button { font: inherit; padding: 0.55rem 1.1rem; border-radius: 999px; border: 0; background: var(--accent); color: #fff; cursor: pointer; justify-self: start; }
+  output { font-weight: 700; color: var(--warm); }
+  #status { min-height: 1.5em; color: var(--accent); }
+  .rtl { direction: rtl; text-align: right; font-family: "Geeza Pro", "Noto Naskh Arabic", "Arial", sans-serif; }
+  .cjk { font-family: "PingFang SC", "Hiragino Sans", "Noto Sans CJK SC", sans-serif; }
+  ruby rt { font-size: 0.55em; color: var(--muted); }
+  .footnotes { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--rule); margin-top: 3rem; }
+  svg text { font-family: system-ui, sans-serif; }
+  footer { padding: 2rem 1.5rem; font-size: 0.85rem; color: var(--muted); font-family: system-ui, sans-serif; }
+  @media print { nav.toc, form { display: none; } body { font-size: 11pt; } }
+  @media (max-width: 600px) { body { font-size: 16px; } thead th { position: static; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="inner">
+    <p style="margin:0;letter-spacing:0.12em;text-transform:uppercase;font-size:0.8rem;font-family:system-ui,sans-serif">Field notes · Issue 14</p>
+    <h1>Winter on the Headland: Keeping a Coastal Weather Station Running</h1>
+    <div class="byline">
+      <img src="data:image/png;base64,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" alt="Northwind logo">
+      <span>By Saoirse Byrne and Kofi Mensah</span>
+      <time datetime="2026-12-18">18 December 2026</time>
+      <span>· 12 min read</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <ol>
+    <li><a href="#arrival">Arrival</a></li>
+    <li><a href="#numbers">The numbers</a></li>
+    <li><a href="#faults">Faults</a></li>
+    <li><a href="#chart">Chart</a></li>
+    <li><a href="#languages">Languages</a></li>
+    <li><a href="#faq">FAQ</a></li>
+    <li><a href="#report">Report a fault</a></li>
+  </ol>
+</nav>
+
+<main>
+<article>
+<section id="arrival">
+<h2>Arrival</h2>
+<p class="lead">The boat put us ashore at Cape Fennick on the first of November, with eleven crates, two spare masts and a forecast that nobody believed. The station sits on a granite shelf forty meters above the sea, and for five months of the year the only way in is the same boat, when the swell allows it.</p>
+<p>The first job is always the same: walk the site, read the logger, and write down what the last keeper left behind. This year it was a note taped to the battery box: <q>Vane sticks below −5 °C. Don’t trust the gusts.</q> That note turned out to be the most useful thing on the island.<sup id="fnref1"><a href="#fn1">1</a></sup></p>
+<blockquote>
+  <p>“Build instruments a person can trust in bad weather, and tell the truth about what they measure.”</p>
+  <p style="text-align:right;font-style:normal">The founders’ note, 1987</p>
+</blockquote>
+<figure>
+  <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAEsAeADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCajHNKaK+hueYIaMUtFFxiUUtGKLiEoxS45oouFhKMe1LijFFwEx6UUtFFwEop1IetFwE7UHpSmlouA2ilxRilcBKMUuKKdwE70EUtGKLgJijHalxRRcBMUYpaKLgJRiloouAmKKWii4CUYpcUUXASjFLRii4CYoxS0UrgJRilxR7U7gJRS0YFFwEopcUYouAlFLRRcBKBS0UXATFFLijFFwEx60UuKKLgJQR2pelGKLgJR9Kd0NJRcBKKWjii4CUYpenaii4CdqMUtGKLgLS4oxS4qLlCUlLRjii4hKX6UtJii4xKKWlouA0+1GKWlxRcBtFLS0XAbRTsUYouAmKSlpcUXASkpcUuKLiExRRilxRcBuKKdSUXATHtRilxxS4ouAmKSnUYouMbigD1p1Jii4BSYpccUv0ouIbQBzTqKLjsN/CjBp1JRcBKXFLikouAlHenGkouAlBFOxR2ouA3FFO70YouA3FGKWlxRcBuKKdRj0ouISkpaKLgIRRjmnYoxRcY3vS4pTSUXEGOaTFLRRcYmKKcaSi4CdKMUv4UuKLiG0U7FJRcB1FLRiouUJSY5p1FFwExRilo6UXASjvS4oxRcBKPpS4oouFhDSYp2KKLgJRiloouAmKKXHegDmi4CUUuKBzRcBO1FLRRcBBRS0UXASiloouAmKKWjFFwEoxS4oouFhuKXHtS0UXASjFLjmii4DaXFLRii4CGjFLRii4DaWloxRcBMUUuKMUXATFFLiii4CUY9aWjFFwG0tKBk4FW4tOuZADsCA/3jis6lanSV5uxUYSlpFFPFGBWh/ZNx/fj/M/4VFNp9xECSm5R3U5rKOOw83ZTRboVFq0VKOvSlorpuYiUUveii4xMUYpaKLgJijFLR3ouAmKOlLRii4CUYpcUUXAdSUtHaouMTFFLRii4CUCloouAlGKdjmjFFwEpMd6XFHai4CUUo60UXASj8KXFFFwE/lRS4oIouFhO1GKdik+lFwExR9aWjFFwEo/CloNFwE+tFLSkUXAbiinUlFwExRS47UUXATFGKXFFFwExRTqSi4CUfSlo6UXAQUUtGKLgJRS0YouAlFLijFFwEopcUUXATFOjjaSQIgyzHApMVraRAFjM7DluB7CubF4lYek59ehpRp+0lYntLJLZQSA0hHLf4Vaoor5CrVnVlzTd2ezCCgrIKBRRWZRTvbBLgF0AWX17H61iMpVirAhgcEGunrL1eAZWdR7N/SvbyvHSUlRm9HscOKoK3PEy6MUvejFfQ3POEoxS4oouAlFLR3ouAn8qPpS4zRRcBO1FOxSUXAWjFOo+lTcY3FLS0UrhYbRTqOlFwExSU6incBKTFOoouA2inAUYouAlGKO3NL3ouAmO1JinAUUrgJ2oxxS0UXATFHNLRTuAlFLRii4CdaT3p2O1GKVwExRRS4ouAmKKWii4DcUtLRincBtFOpO1FwEo70tHei4BSU7FHtRcBMUUtGKLgNpaWjFK4CUUtGKdwsNx6V0NqoFpEB/dFYGK37Rg1rER02gV42c/w4+p24L4mS0etFFfPHohRR2ooAKrX4Bspc9hmrNV78hbKTPcY/WtsNf20Ld1+ZFX4GYNLS4or7O54g2jFOxRTuA3vS0uKKVwEpMU7FGKdwEpKdj1oouFhTRS4xRUXGJijFOxSUXASiloxRcBMUUtGKLgJiilxRii4CYo70uPSjFFwEoNLRii4CUYpcUUXATFHvS9qBii4CUUtHai4CYoxxS0Y4ouAmKKWjFFwEo+lLR3ouAmKOtLRRcBMUe1LijFFwEoxS0YouAmKKWjFFwE5oxS0UXASilxRii4CYoxS0UXCwnaj8KXFGKLgJitLS5xtMDHkcr/AFrOxSqzKwZTgg5BrnxVFV6bgzSlU9nLmOh6UVUtb1JQFfCSfofpVuvlKtKdKXLNWZ60JqaugooorMsKzNUnDMIVIO3lvrU13fLGNkRDP69hWWckknOTya9rLcHJS9rNehw4murckRtFLjigele7c4BKKWjFFwEop1Jii4CUYpaKLgJ1o70tGKLgLiinUlRcYlFOxSUXGJiinUlFwEop1Jjii4hKMU6kouAnSjpTjRjjNFwG4oxTqO9FwG4oxxS0tFxjcUYpcUuKLiG0UtLii4WEpPwp1FFwG4oNOpKLjEoxS0tFxDaKWjFFxhSU6ii4DaKXFLii4DcUU7FGKLgJSU6kFFwExRilpfSi4hMUlLilouAlFLiii4CYpMc06kouAmKnjup4wAshwOx5qLHNIRUThGatJXKi3HVMs/b7n+8v/fNRyXM0o+eQ4PYcCo8UmPeojh6MXdRX3FOpN6NiYpcUUYra5nYTFGKWlouA3FFOxSUXGJRiloxRcQmKKdijFFwG4op1GKLgLiiloqLlWEoxS0YouIbS0tAHFFxiYpKdijFFxCUYzS4oxRcBKO1LRii4xMUYpaMUXAT60UuKMUXASjFLRii4CUlOoxRcBMUlOoxRcQmKKXFGKLjEoxS0YouAlFLRii4DaWloxRcQmKKWii4xtLS0Gi4CYxRS0UXASjFLRii4CUmKdijFFwEopSKKLgJRilxzRii4CYo70tFFwEoxxS0YouAmKKWii4CfSilxRRcBMUUp6UfWi4CYo96Wii4CUY4paKLgJR3pcUUXAXFFLijFTcYlFLRSuAlGM0uOKO1FwEopcUUXASilxRii4CEUYpaMUXASjFLS4ouA2jFLiii4CUUtGKLgJijFLijvRcBKKWjFFwEopaWi4DaKdSUXATFHtS4oxRcBMUYp1JRcBKPrS44oouAmKMUtFFwEoxTqTFFwEoxS0fhRcBMelGOaXHrRTuAmKMUvbmjFK4CUUtFFwEx2opaMUXATFBFLijFFwExzRjiloxRcBKMUvSlouA2jFOpKLgJRinGkouAlGKXFGKdwEopaKVwHUmKXil6VNxjaMU6kouAUmKXFLRcBMUlOqpe38FkmZDlz0QdT/hScktWBZJABJIAHUntWZc63bRZEIMrdMjhfzrGvb+e8b9421B0Reg/xqpXNOu/siuakmuXbH5FjQfTNEeuXSn51jcfTFZfWisvaz7iOmtNYt7ghJMxOf7x4P0NaVcR1FaWnatJakRzlnh7eq1tCv0kO50lFEbrJGJI2DKwyCO9OrouMbjFFOxQadwG0Yp2KOtFwEoxRS4ouAlGKKXFFwsJikxTqTFFwD2pMU6jFFwExRR1pe1K4DaKdSYp3ATFLS0UXAbS0Yox70XADRilopXATFJ9KdRTuA3FLS4oxRcBMUmKdSUXATFHtTqKLgNxS0uKKLgJSU40ClcBtHSnYoouA2jGKdj2o707gJRRilouAlJinUUrgNopcUU7gOorLtNdtpgBP+5f35B/GtRGWRQ0bKynnKnNZKaewwxRilxR79hVXASg8DPTFUrrVrO2yDJ5jj+FOf16VgX2qXF5lc+XF/cX+vrWcqqiJs09R1pY8xWmHfoX7D6etYDu0jl3Ysx5LHqabRXNKbluTcPzoFFFSAUtJRQAUUUUAaGl6k9k+x8tAx5H933FdSrKyhlIKkZBHcVw9aui6l9ncW8zHynOFP9w/4VtSqW0Y0zpMcUYpcUYrpuUIKMUtGKLgIRRilowKLgJRiloouAmKKWj3ouAmKKXFFFwEoxzS0UXATFGKXFGKLgJ+FFLRii4WEoxS4o78UXAbil7UuKMUXATFFKBRii4CYoxS0UXATFFLS0XAb9KKWii4CdqKWlouA3tSU6ii4CYoxS4oxRcBMUClx60YouAmKKXFGKLgJRiloxRcBMUyaWOCJpZWCovUmnuyohdyAqjJJ7CuU1XUWvpdqfLCh+UHv7monU5UJ6FCnxySRnMbsh9VOKZR2rjJLa6jeoMLdSc+pz/OoZLieVcSzSOPRmJqLtRRdlKLYUUd6KCvZhRSd/pS96BODQUtJS0EBQKPzpKACijvS0AFJRQaAOh0LUvMAtJ2+ZR+7Ynr7Vt1willYMpIIOQQeldVo+pC9i8uUgXC9R/eHrW9OfRlJmjRilxRWtyhMUYp1Jii4CCiloxRcYnailoxRcQnWjFLRRcBKMU7FJRcBMUU6jtRcBtGOeaXpR2ouAlGOKdRii4DaMUv1pcUXAb2opcflRii4xKPpS0tFwG0UuKWi4DcUUtLj86LiG4op1QS3dtC22W4iQ+hcZouBLijFVk1SwbIF1GMepx/Op4pYplzFIjj/ZOaOZMB1GKWii4CYoxS0UXATFGKd2pKLgJQSFUsxCqBkk9qSWRIkaSVwqjkkmuY1XVWvD5UOUgHr1Y+/tUymog3YNX1RrtjFCSIAevd/wD61ZdFFczbbuzPcKOlFJSNYwtuFLRRQaCfzpaKKACiikoAXNFFFBnKHVBS0n0paDISiloxQAUUlFABUkMrwSrLE210OQajxRQB2OmajHfxdlmUfOn9R7VeFcJBNJbzLLExV15BFdVpmrRXoCSYjn/u9j9P8K2jO+jLTNGjFLRiruWJRiloxRcBKTFOqtc31ra/6+ZVb+71P5UXEWO9FYU/iNRxbW5b3c4/QVRfXr9jw0aY/up/jUuohcyOroxXJrruoKwJkRh6FB/Sr9t4jUkC6gK+rIc/pR7RApI3aTFMguIbmPfBIrr7Hp9RUvtVXKExSYp2OKKLgJjNBpaSi4g6UYpaSi4wx7UYpcUYouAlJTsZoxRcBKMUtGOKLiExVK/1K3sU/eNukPRF6/j6VX1jVhZqYLcg3BHJ/uf/AF65d3aRy7sWZjkk9TUSqW2JbLt5qt3dkgv5af3E4/P1qjRSc1i23uQLQrMjblJUjuDikpaAL1trF7b8CXzF9JBn/wCvWtb+IoHwtxE0Z9V+YVzVL0qlNod2dvBeW04HlXEbZ7bufyqccjjpXAU/zJAABI//AH0ar2g+Y7t2VFLSMFA7scVm3mt2luCsZ86QcYXp+dcq7s+NzMwHqc02h1H0DmLd7f3F8+ZmwgPyoOgqp2oorPccYt6sM0UUUGiikJRS0GgoKBRRQAUUlLQAUlFLQAUUUCgAzRRRQZTj1QUtJRQZi0lH40UgF7UnSilpgJSjOQRwRSUUAa1lrtzb4Wf9/H/tH5h+P+Na0Wv2D43mSMn+8uf5VylJVKTRSkzsX1rTlGfP3ewU1Un8SW6ZEEMknu3yiuZpaOdhzsv3WtXtzkeZ5SH+GPj9etUD+dJRUt3J3DvS80lFABS0lHWkBLb3EttKJIJCjjuO/wBa6jStYjvSIpQI5/Ts30/wrkqXv3BFUpNDTsegUdaw9H1sSFLa8ID9FkJ6+gPv71u81qnc1TuJijFLS0XGNopaMUXASjHNOxzSUXASilxRii4CVk61qws1MFuQZyOT2T/69P1nVFsojFEc3DDj/YHqa5IsWYszEseST3qZS7ESl0AkszMxLE8knvRRRWZmJ2paKSgApaKSgAoopaAEpaSigAoozRQXCN9WFJSmig2DtSdqWjNABSUUZoLdN9BaKSloICiiigAo+lFFACdqWk/nS0AFJ3paKACiigUGUodULSUUYoMxaSlpKAFopKDQNJvYWkpKWg0VPuFFJ1paB+zQUtJRQQ4NBiiijPNIgKKO9FMA70Ud6KACuh0bW9oS2vW46LKe3sf8a5+koTsNOx6Hj0pa5XSNca1xBdkvCOFbqU/xFdSjJJGHjZWU8hlPBq7mqaYUCnUYp3KExSU6jHNFwG49Kz9W1KPT4SB807j5F9Pc0zV9YjsUMcJV7g9uoT3P+FclNM88zSzMWdjkk1LkTK/QR3eWRnkYszHJJ702iipMmmgooopCClopKYC0UUGgA/SkooJpDSb2Cg0ZpPrTN40G9xeKKSjNBp7PsFLSCiglprcKWiigQlFHSig6QoFFFBEo3FpKXrRQYtWCkpaSgBaSlpO1AC96KKPWgApKWjFABRmjvR60EuKYZoNJ1ooEoIWiik/GgsKWk7cUtABR60fzooAKO1JRQAtFFAoM5Q6oKWko60GQtFJR70AFFFFABVzT9SubB8wtlCfmRuhqpRQC0Ous/EFnOMTEwP3Dcj860kubeT7k8TYGeHBwK8+oOKdzRTb0O6n1Sxt1y9zGTjop3H9K5zUdfubklLYmCH2PzH6ntWPS0XNA6nrk+tFFFIYlLRRQAZooxRQQ4JhS0maKDNxaCiignigUYuTsgJxSd6O1FB2wpqCCiiimaCUtFFIAooHNA5piauLmkoopEOn2Cjmig9aZoFFFFABRRQOKREo3A0poooMQo6UUUAFJRS0AFJS0UAFJRRQAooyKSigvkYtBpM0tAnFoO1JS0lBItJRzS0AFFFHegApKKWgApaSigzlC+qClpKKDIKKXvSUAGaWkNJmg0jSkxc0lFANBsqTiFLR2ooEFJS0lAC0UUnegAopfeigBKWkooBK4tJ3oooN4xSCikxS0ygooooAKKKKQBRRRQAUUYooAKKKMUAFFFBpgAoopKAFoo6UfjSIlG4tJRS/yoMmmgoNJ70tAhKKM4ooLUG9wzmiiig1SS2CjvRRTGFFAopAFFHaigzlC+wUtFFBkFJR9aKACiiloAKM0neloAKM0lFAuVMXNITmjNFBrCko6hRRQaDUKPxo+lFACUuaKKBOKYZpaSjNBk4NC0lLRQQFBopKBpNhRRRTNoxsFFFFIoO1FFFMApKM0tAB7UdKKKQBjNFFHrTAKKKKQBRRRQAUUlL3oAKKSloAKKKKAAUUA80dzTEFH5Unel7UAFFHbNBpDCikz0pT1oAO9JS0d6ADt1oooxQAUUhpaYBRRRSIlFMKWg9M0lBlYKKKM8UBYWikFFAJBRQKKDaMbBRRRigoKKSg9aAFopKU9aAEpaSlpgFFLikpAFGaKO9ArIKKO1FAwo6GjtSA5oAWij2opgFFGaKQB/Kkpe1FABRRRQAUd6KD1pgFFJRQB/9k=" alt="Green hills under a pale sky" width="480" height="300" loading="lazy">
+  <figcaption>Figure 1. The view east from the mast, a rare clear morning.</figcaption>
+</figure>
+<p>Some keyboard shortcuts for the logger’s terminal: <kbd>Ctrl</kbd> + <kbd>R</kbd> reads the buffer, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> dumps it to the card. The command we ran most was <code>logger --tail 50 --since 06:00</code>. Water is H<sub>2</sub>O; the area of the solar panel is 1.6 m<sup>2</sup>; and <abbr title="Coordinated Universal Time">UTC</abbr> is the only clock we use. We <del>replaced</del> <ins>cleaned</ins> the rain gauge funnel on day three, and <mark>the battery never fell below 60%</mark>.</p>
+</section>
+
+<section id="numbers">
+<h2>The numbers</h2>
+<div class="grid">
+  <div class="card"><h4>Uptime</h4><div class="big">99.2%</div><p>Five months, 3,624 hours.</p></div>
+  <div class="card"><h4>Strongest gust</h4><div class="big">41 m/s</div><p>2 February, 03:40 UTC.</p></div>
+  <div class="card"><h4>Lowest temperature</h4><div class="big">−14.6 °C</div><p>The night of 19 January.</p></div>
+  <div class="card"><h4>Boat visits</h4><div class="big">4</div><p>Of nine planned.</p></div>
+</div>
+
+<table id="monthly">
+  <caption>Monthly summary (click a header to sort)</caption>
+  <thead>
+    <tr><th scope="col">Month</th><th scope="col" class="num">Mean wind (m/s)</th><th scope="col" class="num">Max gust (m/s)</th><th scope="col" class="num">Rain (mm)</th><th scope="col" class="num">Uptime (%)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>November</td><td class="num">9.4</td><td class="num">31.2</td><td class="num">142</td><td class="num">99.8</td></tr>
+    <tr><td>December</td><td class="num">11.8</td><td class="num">36.0</td><td class="num">188</td><td class="num">99.1</td></tr>
+    <tr><td>January</td><td class="num">12.6</td><td class="num">38.4</td><td class="num">171</td><td class="num">97.9</td></tr>
+    <tr><td>February</td><td class="num">13.1</td><td class="num">41.0</td><td class="num">203</td><td class="num">99.4</td></tr>
+    <tr><td>March</td><td class="num">10.2</td><td class="num">29.7</td><td class="num">119</td><td class="num">99.6</td></tr>
+  </tbody>
+  <tfoot>
+    <tr><td>Season</td><td class="num">11.4</td><td class="num">41.0</td><td class="num">823</td><td class="num">99.2</td></tr>
+  </tfoot>
+</table>
+
+<table>
+  <caption>Spares used, with merged cells</caption>
+  <thead><tr><th rowspan="2">Part</th><th colspan="2" style="text-align:center">Quantity</th><th rowspan="2">Note</th></tr>
+  <tr><th class="num">Brought</th><th class="num">Used</th></tr></thead>
+  <tbody>
+    <tr><td>Vane bearing</td><td class="num">4</td><td class="num">3</td><td rowspan="2">Both froze in January</td></tr>
+    <tr><td>Heater element</td><td class="num">2</td><td class="num">1</td></tr>
+    <tr><td>Fuse, 5 A</td><td class="num">20</td><td class="num">6</td><td>None</td></tr>
+    <tr><td colspan="3">Everything else came back unused</td><td>See the crate list</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="faults">
+<h2>Faults, in order</h2>
+<ol>
+  <li>The wind vane stuck in freezing fog.
+    <ol type="a">
+      <li>We fitted the heated bearing on 4 December.</li>
+      <li>It failed again on 19 January at −14 °C.
+        <ul>
+          <li>Heater fuse blown</li>
+          <li>Replaced with a 5 A fuse; held to the end of the season</li>
+        </ul>
+      </li>
+    </ol>
+  </li>
+  <li>The satellite modem lost its fix for six hours in the February storm.</li>
+  <li>A gull nested on the radiation shield. We moved the nest, not the shield.</li>
+</ol>
+<dl>
+  <dt>Vane</dt><dd>The part that points into the wind; it gives the direction.</dd>
+  <dt>Radiation shield</dt><dd>The stack of white plates that keeps sunlight off the thermometer.</dd>
+</dl>
+<h3>The fix, as code</h3>
+<pre><code class="language-python">def heater_needed(temp_c: float, humidity: float) -&gt; bool:
+    """Run the bearing heater in freezing fog."""
+    return temp_c &lt; 1.0 and humidity &gt; 92.0
+
+for reading in log.tail(50):
+	if heater_needed(reading.temp, reading.rh):   # tab-indented line
+		relay.on("heater")
+</code></pre>
+<p>The quadratic we used for the gust correction, written in MathML:
+<math display="block"><mi>g</mi><mo>=</mo><mfrac><mrow><mo>−</mo><mi>b</mi><mo>±</mo><msqrt><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></msqrt></mrow><mrow><mn>2</mn><mi>a</mi></mrow></mfrac></math>
+</p>
+</section>
+
+<section id="chart">
+<h2>Wind through the season</h2>
+<svg viewBox="0 0 640 300" role="img" aria-labelledby="chart-title" style="width:100%;height:auto">
+  <title id="chart-title">Mean wind speed and maximum gust by month</title>
+  <defs>
+    <linearGradient id="barfill" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#2b6cb0"/><stop offset="1" stop-color="#1f4e79"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(50,20)" font-size="12" fill="currentColor">
+    <line x1="0" y1="240" x2="560" y2="240" stroke="currentColor"/>
+    <line x1="0" y1="0" x2="0" y2="240" stroke="currentColor"/>
+    <g stroke="#999" stroke-dasharray="3 4" opacity="0.5">
+      <line x1="0" y1="180" x2="560" y2="180"/><line x1="0" y1="120" x2="560" y2="120"/><line x1="0" y1="60" x2="560" y2="60"/>
+    </g>
+    <text x="-8" y="244" text-anchor="end">0</text><text x="-8" y="184" text-anchor="end">10</text>
+    <text x="-8" y="124" text-anchor="end">20</text><text x="-8" y="64" text-anchor="end">30</text><text x="-8" y="4" text-anchor="end">40</text>
+    <g fill="url(#barfill)">
+      <rect x="30" y="183.6" width="60" height="56.4" rx="4"/><rect x="140" y="169.2" width="60" height="70.8" rx="4"/>
+      <rect x="250" y="164.4" width="60" height="75.6" rx="4"/><rect x="360" y="161.4" width="60" height="78.6" rx="4"/>
+      <rect x="470" y="178.8" width="60" height="61.2" rx="4"/>
+    </g>
+    <polyline fill="none" stroke="#c05621" stroke-width="3" points="60,52.8 170,24 280,9.6 390,-6 500,61.8"/>
+    <g fill="#c05621"><circle cx="60" cy="52.8" r="5"/><circle cx="170" cy="24" r="5"/><circle cx="280" cy="9.6" r="5"/><circle cx="390" cy="-6" r="5"/><circle cx="500" cy="61.8" r="5"/></g>
+    <text x="60" y="258" text-anchor="middle">Nov</text><text x="170" y="258" text-anchor="middle">Dec</text><text x="280" y="258" text-anchor="middle">Jan</text>
+    <text x="390" y="258" text-anchor="middle">Feb</text><text x="500" y="258" text-anchor="middle">Mar</text>
+    <g transform="translate(400,270)"><rect width="12" height="12" fill="url(#barfill)"/><text x="18" y="11">Mean wind</text>
+      <circle cx="100" cy="6" r="5" fill="#c05621"/><text x="110" y="11">Max gust</text></g>
+    <text transform="rotate(-90)" x="-120" y="-36" text-anchor="middle">m/s</text>
+  </g>
+</svg>
+</section>
+
+<section id="languages">
+<h2>Notes from other stations</h2>
+<p lang="zh-CN" class="cjk">东海浮标站：今年冬天共经历了七次寒潮，浮标全部正常工作。最大浪高六点四米，出现在一月二十二日。</p>
+<p lang="zh-TW" class="cjk">澎湖測站：東北季風期間平均風速每秒十二公尺，太陽能板需每週清洗一次。</p>
+<p lang="ja" class="cjk"><ruby>稚内<rt>わっかない</rt></ruby>の<ruby>観測所<rt>かんそくじょ</rt></ruby>では、流氷が接岸した二月に風速計が凍結しました。</p>
+<p lang="ko" class="cjk">울릉도 관측소: 겨울철 폭설로 진입로가 사흘간 막혔습니다.</p>
+<p lang="fr">Station de Saint-Aubin : l’anémomètre a tenu bon malgré des rafales à 140 km/h. Prochaine visite en février.</p>
+<p lang="de">Station Helgoland: Der Regenmesser war vom 3. bis 9. Januar eingefroren; Größe des Fehlers unbekannt.</p>
+<p lang="es">Estación de Finisterre: la batería aguantó todo el invierno. ¡Excelente! 🌊⚓️🌬️</p>
+<p lang="ar" dir="rtl" class="rtl">محطة الدوحة: ارتفعت درجة الحرارة إلى ٤٨ درجة مئوية في شهر يوليو، وعمل جهاز قياس الرياح دون انقطاع.</p>
+<p lang="he" dir="rtl" class="rtl">תחנת אילת: סופת חול כיסתה את הלוח הסולארי פעמיים בחודש מרץ.</p>
+<p>Mixed direction inside one line: the Doha station’s label reads <bdi lang="ar">محطة الأرصاد</bdi> (weather station), and its code is <bdo dir="ltr">QA-DOH-07</bdo>.</p>
+</section>
+
+<section id="faq">
+<h2>Questions we get asked</h2>
+<details open>
+  <summary>Why not just use a heated anemometer?</summary>
+  <p>They draw about 40 W. Our whole power budget in December is 55 W on a good day.</p>
+</details>
+<details>
+  <summary>How do you get the data off the island?</summary>
+  <p>Iridium short-burst messages every ten minutes, and a full download to the SD card that comes back with the boat.</p>
+  <details>
+    <summary>Nested: what if the satellite link fails?</summary>
+    <p>The logger keeps 90 days of data in its own memory, so nothing is lost; it is only late.</p>
+  </details>
+</details>
+<details>
+  <summary>Can I visit?</summary>
+  <p>Write to the observatory at <a href="mailto:visits@example.org">visits@example.org</a>. Summer only.</p>
+</details>
+</section>
+
+<section id="report">
+<h2>Report a fault</h2>
+<form id="fault-form" action="#" method="post" novalidate>
+  <label>Your name <input name="name" type="text" placeholder="Saoirse Byrne" autocomplete="name" required></label>
+  <label>Email <input name="email" type="email" placeholder="you@example.com" required></label>
+  <label>Station
+    <select name="station">
+      <optgroup label="Atlantic">
+        <option>Cape Fennick</option><option>Saint-Aubin</option><option selected>Finisterre</option>
+      </optgroup>
+      <optgroup label="Pacific">
+        <option>Wakkanai</option><option>Penghu</option>
+      </optgroup>
+    </select>
+  </label>
+  <label>Date seen <input name="date" type="date" value="2026-12-18"></label>
+  <label>Time (UTC) <input name="time" type="time" value="06:30"></label>
+  <label>Wind speed at the time (m/s) <input name="wind" type="number" min="0" max="80" step="0.1" value="12.5"></label>
+  <label>How bad is it? <input name="severity" type="range" min="1" max="5" value="3" id="severity"> <output for="severity" id="severity-out">3</output></label>
+  <label>Marker color on the map <input name="color" type="color" value="#c05621"></label>
+  <fieldset>
+    <legend>Affected sensor</legend>
+    <label class="inline"><input type="radio" name="sensor" value="wind" checked> Wind</label>
+    <label class="inline"><input type="radio" name="sensor" value="rain"> Rain</label>
+    <label class="inline"><input type="radio" name="sensor" value="temp"> Temperature</label>
+  </fieldset>
+  <fieldset>
+    <legend>What have you tried?</legend>
+    <label class="inline"><input type="checkbox" name="tried" value="reboot"> Rebooted the logger</label>
+    <label class="inline"><input type="checkbox" name="tried" value="clean" checked> Cleaned the sensor</label>
+    <label class="inline"><input type="checkbox" name="tried" value="nothing"> Nothing yet</label>
+  </fieldset>
+  <label>What happened? <textarea name="details" rows="4" placeholder="Describe the fault"></textarea></label>
+  <label>Photo <input name="photo" type="file" accept="image/*"></label>
+  <input type="hidden" name="form_version" value="3">
+  <button type="submit">Send report</button>
+  <p id="status" role="status" aria-live="polite"></p>
+</form>
+</section>
+
+<section class="footnotes" aria-label="Footnotes">
+  <ol>
+    <li id="fn1">The vane bearing’s grease stiffens below −5 °C; the heated bearing came later. <a href="#fnref1" aria-label="Back to text">↩</a></li>
+  </ol>
+</section>
+</article>
+</main>
+
+<footer>
+  <p>© 2026 Northwind Instruments. Text under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <a href="#arrival">Back to top ↑</a></p>
+</footer>
+
+<noscript><p style="text-align:center">Sorting and the form preview need JavaScript.</p></noscript>
+<script>
+  // Sort the monthly table when a header is clicked.
+  (function () {
+    const table = document.getElementById('monthly');
+    const headers = table.tHead.rows[0].cells;
+    const months = ['November', 'December', 'January', 'February', 'March'];
+    Array.from(headers).forEach((th, col) => {
+      th.addEventListener('click', () => {
+        const asc = th.getAttribute('aria-sort') !== 'ascending';
+        Array.from(headers).forEach(h => h.removeAttribute('aria-sort'));
+        th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+        const rows = Array.from(table.tBodies[0].rows);
+        const key = r => col === 0 ? months.indexOf(r.cells[0].textContent) : parseFloat(r.cells[col].textContent);
+        rows.sort((a, b) => (key(a) - key(b)) * (asc ? 1 : -1));
+        rows.forEach(r => table.tBodies[0].appendChild(r));
+      });
+    });
+  })();
+
+  // Live value for the range input, and a form that answers without leaving the page.
+  const range = document.getElementById('severity');
+  const out = document.getElementById('severity-out');
+  range.addEventListener('input', () => { out.value = range.value; });
+  document.getElementById('fault-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const data = new FormData(e.target);
+    const name = data.get('name') || 'someone';
+    document.getElementById('status').textContent = `Thanks, ${name}. Report for ${data.get('station')} saved locally (nothing was sent).`;
+  });
+</script>
+</body>
+</html>

@@ -191,6 +191,8 @@ impl Tool {
 
 const TOOL_W: f32 = 28.;
 const TOOL_GAP: f32 = 2.;
+/// Between the tools and the place and zoom at the row's right end.
+const VIEW_GAP: f32 = 16.;
 /// Between two groups, the hairline in its middle.
 const GROUP_GAP: f32 = 17.;
 /// The row and the room over and under it.
@@ -240,28 +242,52 @@ impl Shell {
         if at <= 0. {
             return (None, 0.);
         }
-        let row = match (word, groups) {
+        // The pages' place and zoom stand at the right end, the tools in
+        // the room before them.
+        let step = crate::office_ui::STEP;
+        // Short of room the zoom is its percent alone.
+        let full = room >= 760.;
+        let (row, view): (AnyElement, Option<AnyElement>) = match (word, groups) {
             _ if sheet.is_some() => {
                 let sheet = sheet.expect("there is one");
                 let dirty = sheet.read(cx).dirty();
                 let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
-                h_flex().id("sheet-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(sheet.update(cx, |s, cx| s.strip(cx))).into_any_element()
+                let left = room - sheet.read(cx).view_wide(full) - VIEW_GAP - step;
+                let view = sheet.update(cx, |s, cx| s.view_strip(full, cx));
+                (h_flex().id("sheet-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(sheet.update(cx, |s, cx| s.strip(left, cx))).into_any_element(), Some(view))
             }
-            _ if reader.is_some() => h_flex().id("pdf-tools").max_w_full().overflow_x_scroll().children(reader.map(|r| r.update(cx, |r, cx| r.strip(cx)))).into_any_element(),
+            _ if reader.is_some() => {
+                let reader = reader.expect("there is one");
+                let left = room - reader.read(cx).view_wide(full) - VIEW_GAP;
+                let view = reader.update(cx, |r, cx| r.view_strip(full, cx));
+                (h_flex().id("pdf-tools").max_w_full().overflow_x_scroll().child(reader.update(cx, |r, cx| r.strip(left, cx))).into_any_element(), Some(view))
+            }
             (Some(word), _) => {
                 let dirty = word.read(cx).dirty();
                 let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
+                // The count of words goes before the tools fold all the way.
+                let words = room - word.read(cx).view_wide(true, full) - VIEW_GAP - step >= crate::word::FOLDED_W;
+                let left = room - word.read(cx).view_wide(words, full) - VIEW_GAP - step;
+                let view = word.update(cx, |w, cx| w.view_strip(words, full, cx));
                 // Wider than a narrow window, it moves sideways.
-                h_flex().id("word-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(word.update(cx, |w, cx| w.strip(cx))).into_any_element()
+                (h_flex().id("word-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(word.update(cx, |w, cx| w.strip(left, cx))).into_any_element(), Some(view))
             }
             (None, _) if deck.is_some() => {
+                let deck = deck.expect("there is one");
                 let dirty = self.shown_pane().is_some_and(|p| p.read(cx).dirty(cx));
                 let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
-                h_flex().id("deck-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).children(deck.map(|d| d.update(cx, |d, cx| d.strip(cx)))).into_any_element()
+                let left = room - deck.read(cx).view_wide(full) - VIEW_GAP - step;
+                let view = deck.update(cx, |d, cx| d.view_strip(full, cx));
+                (h_flex().id("deck-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(deck.update(cx, |d, cx| d.strip(left, cx))).into_any_element(), Some(view))
             }
-            (None, Some(groups)) => self.render_groups(groups, room, cx),
+            (None, Some(groups)) => (self.render_groups(groups, room, cx), None),
             (None, None) => return (None, 0.),
         };
+        let row = h_flex()
+            .size_full()
+            .items_center()
+            .child(div().flex_1().min_w_0().h_full().flex().justify_center().items_center().child(row))
+            .children(view.map(|v| div().flex_shrink_0().pl(px(VIEW_GAP)).child(v)));
         let h = BAR_H * at;
         let bar = div()
             .w_full()

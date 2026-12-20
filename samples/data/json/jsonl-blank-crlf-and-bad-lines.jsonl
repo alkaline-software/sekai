@@ -1,0 +1,9 @@
+{"id":1,"event":"signup","user":"ava@example.test"}
+
+{"id":2,"event":"login","meta":{"ip":"203.0.113.7","ua":"Mozilla/5.0"}}
+   
+{"id":3,"event":"purchase","amount":19.99,"items":["mug","☕ beans"]}
+{"id":4,"event":"broken", "amount": }
+[1,2,3]
+"a bare string line"
+{"id":5,"event":"logout","note":"line after a bad line; no final newline"}

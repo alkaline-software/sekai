@@ -1,0 +1,154 @@
+# Release checklist for `harbor-sync` v2.4
+
+> [!NOTE]
+> This checklist runs on every minor release. Patch releases skip sections 3 and 4.
+
+> [!TIP]
+> Run `make preflight` first; it catches most of what follows.
+
+> [!IMPORTANT]
+> The changelog must be merged **before** the tag is pushed.
+
+> [!WARNING]
+> Tagging from a dirty tree publishes the uncommitted files to the registry.
+
+> [!CAUTION]
+> Never delete a published tag. Yank the release instead.
+
+## 1. Status
+
+| Check | Owner | State |
+|:--|:--|:-:|
+| CI green on `main` | @release-bot | :white_check_mark: |
+| Docs built | Ana Sobral | :hourglass: |
+| Security review | Kenji Watanabe | :x: |
+
+- [x] Bump version in `Cargo.toml`
+- [x] Update `CHANGELOG.md`
+- [ ] Tag `v2.4.0`
+- [ ] Publish crate
+- [ ] Announce in #releases
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+    A[Client] -->|HTTPS| B(Load balancer)
+    B --> C{Region?}
+    C -->|EU| D[eu-west sync]
+    C -->|US| E[us-east sync]
+    D --> F[(Postgres primary)]
+    E --> F
+    F -.replication.-> G[(Replica)]
+```
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant S as Sync service
+    participant DB as Database
+    U->>S: PUT /files/42
+    S->>DB: BEGIN; UPDATE files ...
+    DB-->>S: OK
+    S-->>U: 200 OK (etag "a1b2")
+    Note over U,S: Retries use the etag
+```
+
+```mermaid
+gantt
+    title Release timeline
+    dateFormat  YYYY-MM-DD
+    section Freeze
+    Feature freeze      :done,    f1, 2026-11-01, 7d
+    section Test
+    Beta                :active,  t1, 2026-11-08, 10d
+    section Ship
+    Release             :         s1, after t1, 2d
+```
+
+## 3. Details
+
+<details>
+<summary>Full list of merged pull requests (37)</summary>
+
+- #1201 Retry uploads on 502
+- #1204 Stream large files in 8 MiB chunks
+- #1210 Drop support for TLS 1.1
+- #1213 Fix race in the lock file (thanks @a-sobral)
+
+<details>
+<summary>Nested: dependency bumps</summary>
+
+| Crate | From | To |
+|---|---|---|
+| tokio | 1.38 | 1.41 |
+| serde | 1.0.203 | 1.0.215 |
+
+</details>
+</details>
+
+<details open>
+<summary><strong>Breaking changes</strong> (open by default)</summary>
+
+The `--legacy-auth` flag is gone. Use a token:
+
+```console
+$ harbor-sync login --token "$HARBOR_TOKEN"
+Logged in as ci-bot (org: example-co)
+```
+
+</details>
+
+## 4. Math (GitHub syntax)
+
+Inline: $\sqrt{3x-1}+(1+x)^2$ and the backtick form $`\alpha + \beta`$.
+
+```math
+\left( \sum_{k=1}^n a_k b_k \right)^2 \leq \left( \sum_{k=1}^n a_k^2 \right) \left( \sum_{k=1}^n b_k^2 \right)
+```
+
+## 5. Other GFM
+
+- Autolinked issue refs: #1201, GH-1204, example-co/harbor-sync#1210
+- Commit SHA: a5c3785ed8d6a35868bc169f07e40e889087fd2e
+- Mentions: @release-bot, @example-co/maintainers
+- Emoji shortcodes: :rocket: :tada: :bug: :+1:
+- Strikethrough: ~~deprecated~~
+- Footnote[^gfm]
+
+[^gfm]: GitHub renders footnotes at the bottom with a back-link.
+
+```diff
+@@ -12,7 +12,7 @@ fn upload(chunk: &[u8]) -> Result<()> {
+-    let size = 4 * 1024 * 1024;
++    let size = 8 * 1024 * 1024;
+     client.put(chunk, size)?;
+```
+
+```geojson
+{
+  "type": "FeatureCollection",
+  "features": [
+    { "type": "Feature", "geometry": { "type": "Point", "coordinates": [-122.33, 47.61] }, "properties": { "name": "Office" } }
+  ]
+}
+```
+
+```stl
+solid cube
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 1
+      vertex 1 0 1
+      vertex 1 1 1
+    endloop
+  endfacet
+endsolid cube
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/photo-landscape.jpg">
+  <img alt="Logo that changes with the theme" src="../images/photo-landscape.jpg" width="200">
+</picture>
+
+<p align="right"><sub>Last updated 2026-12-01</sub></p>

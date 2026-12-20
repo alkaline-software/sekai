@@ -1,0 +1,12 @@
+# Invalid on purpose: a table defined twice, a key redefined, and a bad date.
+[server]
+host = "example.test"
+port = 8080
+
+[server]
+port = 9090
+
+name = "first"
+name = "second"
+when = 2026-13-45
+unterminated = "no closing quote

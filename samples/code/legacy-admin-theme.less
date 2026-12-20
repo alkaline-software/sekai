@@ -1,0 +1,150 @@
+// legacy-admin-theme.less
+// The admin theme of the Brightwater intranet (fictional), still built with Less 4.
+//
+// Exercises: variables and variable variables, operations with units, mixins
+// with guards and pattern matching, !important on mixins, recursive mixins
+// (loops), detached rulesets, maps, escaping with ~"" and e(), string
+// interpolation, :extend, namespaces, @plugin-free color functions,
+// selectors and property names built by interpolation, and @import options.
+
+@import (reference, optional) "bootstrap-lite/variables.less";
+@import (css, optional) url("https://fonts.example.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap");
+
+// ─── Variables ──────────────────────────────────────────────────────
+
+@brand:        #3a6ea5;
+@brand-dark:   darken(@brand, 12%);
+@brand-light:  lighten(spin(@brand, -8), 30%);
+@danger:       #c0392b;
+@base-font:    14px;
+@line:         1.5;
+@gutter:       (@base-font * 1.5);       // 21px
+@sidebar:      ~"calc(100vw - 240px)";   // escaped: Less leaves calc() alone
+@radius:       4px;
+@prefix:       bw;
+@primary:      "brand";
+@color-name:   @@primary;                // variable variable → @brand
+@icon-path:    "../img/icons";
+@breakpoints:  { @phone: 480px; @tablet: 768px; @desktop: 1200px; }
+
+@font-stack-ja: "Noto Sans JP", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+@font-stack-ko: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+@font-stack-ar: "Noto Kufi Arabic", Tahoma, sans-serif;
+
+// ─── Mixins ─────────────────────────────────────────────────────────
+
+.border-radius(@r: @radius) {
+  -webkit-border-radius: @r;
+          border-radius: @r;
+}
+
+// Guards: pick a text color by the background's lightness.
+.text-on(@bg) when (lightness(@bg) >= 55%) { color: #222; }
+.text-on(@bg) when (lightness(@bg) < 55%)  { color: #fff; }
+
+// Pattern matching on the first argument.
+.button-variant(primary; @c) { background: @c; border-color: darken(@c, 8%); .text-on(@c); }
+.button-variant(ghost; @c)   { background: transparent; border-color: @c; color: @c; }
+.button-variant(@_; @c)      { transition: background-color .15s ease, border-color .15s ease; }
+
+// Type guards with `and`, `not`, and `,` (or).
+.size(@v) when (isnumber(@v)) and (ispixel(@v)) { font-size: @v; }
+.size(@v) when (isstring(@v)), (iskeyword(@v))  { font-size: e(@v); }
+.size(@v) when not (isnumber(@v)) and not (isstring(@v)) and not (iskeyword(@v)) { /* ignored */ }
+
+// Recursive mixin as a loop: .col-1 to .col-12.
+.make-columns(@n, @i: 1) when (@i =< @n) {
+  .@{prefix}-col-@{i} {
+    width: percentage((@i / @n));
+    float: left;
+    min-height: 1px;
+    padding-inline: (@gutter / 2);
+  }
+  .make-columns(@n, (@i + 1));
+}
+
+// Loop over a list with length() and extract().
+@statuses: success #27ae60 "✓", warning #f39c12 "!", danger @danger "×", info @brand "i";
+.make-statuses(@i: 1) when (@i =< length(@statuses)) {
+  @status: extract(@statuses, @i);
+  @name:   extract(@status, 1);
+  @color:  extract(@status, 2);
+  @glyph:  extract(@status, 3);
+  .@{prefix}-alert-@{name} {
+    background: fade(@color, 12%);
+    border-left: 3px solid @color;
+    &::before { content: @glyph; color: @color; margin-right: .5em; }
+  }
+  .make-statuses((@i + 1));
+}
+
+// Detached ruleset passed into a mixin.
+@print-hidden: { @media print { display: none !important; } };
+
+.respond(@size; @rules) {
+  @media (min-width: @breakpoints[@@size]) { @rules(); }
+}
+
+// Namespace.
+#bw {
+  .shadow(@depth: 1) when (@depth = 1) { box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+  .shadow(@depth: 1) when (@depth = 2) { box-shadow: 0 3px 6px rgba(0, 0, 0, .16), 0 3px 6px rgba(0, 0, 0, .23); }
+  .shadow(@depth: 1) when (default())  { box-shadow: none; }
+}
+
+// ─── Output ─────────────────────────────────────────────────────────
+
+body {
+  font: @base-font~"/"@line "Segoe UI", Roboto, sans-serif;
+  color: #333;
+  &:lang(ja) { font-family: @font-stack-ja; line-height: (@line + .2); }
+  &:lang(ko) { font-family: @font-stack-ko; word-break: keep-all; }
+  &:lang(ar) { font-family: @font-stack-ar; direction: rtl; }
+}
+
+.make-columns(12);
+.make-statuses();
+
+.@{prefix}-btn {
+  display: inline-block;
+  padding: (@gutter / 3) @gutter;
+  .border-radius();
+  .button-variant(primary; @color-name);
+  &--ghost { .button-variant(ghost; @brand); }
+  &--danger:extend(.bw-btn all) { .button-variant(primary; @danger); }
+  &:hover { background: @brand-dark; }
+  &[disabled], fieldset[disabled] & { opacity: .55; cursor: not-allowed; pointer-events: none; }
+}
+
+.@{prefix}-panel {
+  #bw > .shadow(2);
+  .border-radius(@radius * 2) !important;
+  background: @brand-light url("@{icon-path}/panel-corner.svg") no-repeat right top / 24px;
+  .respond(tablet; { padding: @gutter * 2; });
+  @print-hidden();
+
+  @property-name: ~"margin";
+  @{property-name}-block: (@gutter / 2);
+  @{property-name}-inline: auto;
+}
+
+.@{prefix}-sidebar {
+  width: @sidebar;
+  .size(13px);
+  .size("0.95em");
+  @media (max-width: (@breakpoints[@tablet] - 1)) { width: 100%; }
+}
+
+// Escaped strings for things Less would otherwise try to evaluate.
+.legacy-ie {
+  filter: ~"progid:DXImageTransform.Microsoft.gradient(startColorstr='#80000000', endColorstr='#80000000')";
+  width: ~"calc(100% - @{gutter})";
+}
+
+.@{prefix}-greeting::after {
+  content: "Welcome back · おかえりなさい · 다시 오신 것을 환영합니다 · 欢迎回来 · مرحبًا بعودتك";
+}
+
+@min: 768px;
+@max: 1199px;
+@media (min-width: @min) and (max-width: @max) { .@{prefix}-hide-tablet { display: none; } }

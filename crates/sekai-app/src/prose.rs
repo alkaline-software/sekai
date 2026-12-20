@@ -44,9 +44,10 @@ fn math_face(dialect: Dialect) -> gpui_component::text::MathFace {
 
 /// `md_view`, with words found in it painted (`TextFind`): a file as it
 /// reads, with its find open; and with where its headings are painted
-/// kept, for the outline at the files panel's foot (`HeadingSpots`).
+/// kept, for the outline at the files panel's foot (`HeadingSpots`). It
+/// is a notebook's cells, whose math is LaTeX's as Jupyter sets it.
 pub(crate) fn md_view_find(id: String, text: String, find: Option<gpui_component::text::TextFind>, headings: Option<gpui_component::text::HeadingSpots>, code_px: f32, cx: &App) -> impl IntoElement {
-    md_view_in(id, text, crate::fonts::inline_mono_family(cx), None, false, find, headings, None, None, None, Some(code_px), cx)
+    md_view_in(id, text, crate::fonts::inline_mono_family(cx), Some(Dialect::Tex), false, find, headings, None, None, None, Some(code_px), cx)
 }
 
 /// A file's markdown as it reads: with `quarto`, Quarto's syntax read

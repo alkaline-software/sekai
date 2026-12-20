@@ -1,0 +1,193 @@
+// docs-site-layout.sass
+// Layout for the documentation site of "Tidewater", a fictional data tool.
+// Written in the indented syntax: no braces, no semicolons, nesting by indent.
+//
+// Exercises: @use with, variables, maps, @mixin with = and @include with +,
+// @each over a map, @if/@else, functions, placeholders, parent selector
+// suffixes, interpolation, multi-line selectors, and CJK and RTL rules.
+
+@use "sass:map"
+@use "sass:math"
+@use "sass:color"
+@use "sass:list"
+
+$sidebar-width: 17rem !default
+$header-height: 3.5rem
+$radius: 10px
+$gutter: clamp(1rem, 3vw, 2rem)
+
+$colors: (primary: #2f6f8f, warning: #b7791f, danger: #c53030, success: #2f855a, note: #6b46c1)
+
+$callouts: (note: ("ℹ️", "Note"), tip: ("💡", "Tip"), warning: ("⚠️", "Warning"), danger: ("⛔", "Danger"))
+
+/// Tint a color toward white by $amount percent.
+@function tint($color, $amount)
+  @return color.mix(white, $color, $amount)
+
+@function z($layer)
+  $layers: (base: 0, sticky: 10, drawer: 20, overlay: 30, toast: 40)
+  @if not map.has-key($layers, $layer)
+    @error "Unknown z-layer: #{$layer}"
+  @return map.get($layers, $layer)
+
+=stack($gap: 1rem)
+  display: flex
+  flex-direction: column
+  gap: $gap
+
+=breakpoint($size)
+  @if $size == phone
+    @media (max-width: 599px)
+      @content
+  @else if $size == tablet
+    @media (min-width: 600px) and (max-width: 1023px)
+      @content
+  @else
+    @media (min-width: 1024px)
+      @content
+
+%reset-list
+  list-style: none
+  margin: 0
+  padding: 0
+
+// ─── Shell ──────────────────────────────────────────────────────────
+
+body
+  display: grid
+  grid-template-columns: $sidebar-width minmax(0, 1fr) 14rem
+  grid-template-rows: $header-height 1fr auto
+  grid-template-areas: "header header header" "sidebar main toc" "footer footer footer"
+  min-height: 100dvh
+  +breakpoint(tablet)
+    grid-template-columns: $sidebar-width minmax(0, 1fr)
+    grid-template-areas: "header header" "sidebar main" "footer footer"
+  +breakpoint(phone)
+    grid-template-columns: 1fr
+    grid-template-areas: "header" "main" "footer"
+
+.site-header
+  grid-area: header
+  position: sticky
+  top: 0
+  z-index: z(sticky)
+  backdrop-filter: saturate(180%) blur(12px)
+  background: rgb(255 255 255 / 0.8)
+
+  &__search
+    margin-inline-start: auto
+    input[type="search"]
+      border-radius: $radius
+      padding: 0.4em 0.8em 0.4em 2em
+      &::placeholder
+        color: #888
+        font-style: italic
+
+.sidebar
+  grid-area: sidebar
+  overflow-y: auto
+  padding: $gutter
+  border-inline-end: 1px solid #e5e5e5
+
+  ul
+    @extend %reset-list
+    +stack(0.25rem)
+
+  a
+    display: block
+    padding: 0.3rem 0.6rem
+    border-radius: math.div($radius, 2)
+    color: inherit
+    text-decoration: none
+    &:hover,
+    &:focus-visible
+      background: tint(map.get($colors, primary), 90%)
+    &[aria-current="page"]
+      font-weight: 600
+      color: map.get($colors, primary)
+      box-shadow: inset 3px 0 0 currentColor
+      [dir="rtl"] &
+        box-shadow: inset -3px 0 0 currentColor
+
+  +breakpoint(phone)
+    position: fixed
+    inset: $header-height 0 0 0
+    z-index: z(drawer)
+    translate: -100% 0
+    transition: translate 0.25s ease
+    &.is-open
+      translate: 0 0
+
+// ─── Content ────────────────────────────────────────────────────────
+
+.content
+  grid-area: main
+  max-width: 72ch
+  padding: $gutter
+  +stack(1.25rem)
+
+  h1, h2, h3,
+  h4
+    scroll-margin-top: $header-height + 1rem
+    line-height: 1.25
+
+  pre
+    overflow-x: auto
+    tab-size: 4
+    border-radius: $radius
+    background: #1e1e24
+    color: #e8e8ee
+    padding: 1rem 1.25rem
+    code
+      font: 0.875rem/1.6 "JetBrains Mono", "Sarasa Mono SC", monospace
+
+  :not(pre) > code
+    padding: 0.1em 0.35em
+    border-radius: 4px
+    background: #f2f2f5
+
+  &:lang(ja), &:lang(zh)
+    line-height: 1.9
+    text-align: justify
+    text-justify: inter-character
+  &:lang(ko)
+    word-break: keep-all
+  &:lang(ar), &:lang(he)
+    font-family: "Noto Naskh Arabic", "Noto Sans Hebrew", serif
+    line-height: 1.8
+
+@each $kind, $meta in $callouts
+  $key: $kind
+  @if $kind == tip
+    $key: success
+  $color: map.get($colors, $key)
+  .callout--#{$kind}
+    border-inline-start: 4px solid $color
+    background: tint($color, 92%)
+    padding: 0.75rem 1rem
+    border-radius: 0 $radius $radius 0
+    &::before
+      content: "#{list.nth($meta, 1)}  #{list.nth($meta, 2)}"
+      display: block
+      font-weight: 700
+      color: color.adjust($color, $lightness: -10%)
+
+.toc
+  grid-area: toc
+  position: sticky
+  top: $header-height
+  align-self: start
+  font-size: 0.85rem
+  ol
+    @extend %reset-list
+    padding-inline-start: 0.75rem
+  +breakpoint(tablet)
+    display: none
+
+.site-footer
+  grid-area: footer
+  text-align: center
+  padding: 2rem $gutter
+  color: #777
+  &::after
+    content: "Tidewater · 潮水 · タイドウォーター · 타이드워터 · المد"

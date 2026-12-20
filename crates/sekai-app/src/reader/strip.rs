@@ -3,13 +3,12 @@
 
 use super::*;
 
-use gpui_component::tooltip::ManagedTooltipExt as _;
-use gpui_component::{h_flex, Icon, Sizable as _};
+use gpui_component::h_flex;
 
 use crate::shortcuts::keyed;
 use crate::widgets::swallow_click;
 
-const FIELD_W: f32 = 54.;
+use crate::office_ui::{divider, page_box, strip_button, view_row, zoom_parts, zoom_w, Lit, HAIRLINE, PAGE_W};
 
 impl Reader {
     /// The page read now in its field, unless another is being typed there.
@@ -43,116 +42,91 @@ impl Reader {
         cx.notify();
     }
 
-    /// The strip. The window puts it in the Editing Tools' row.
-    pub(crate) fn strip(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The strip. The window puts it in the Editing Tools' row, its place
+    /// and zoom (`view_strip`) at the row's right end.
+    pub(crate) fn strip(&self, _room: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let dark = theme.mode.is_dark();
         let live = self.is_open();
-        let (ink, wash) = (theme.foreground, theme.foreground.opacity(0.07));
-        let lit = theme.primary.opacity(if dark { 0.24 } else { 0.14 });
-        let pale = theme.muted_foreground.opacity(0.4);
-        let menu = self.field_menu(&self.page_input, cx);
-        let button = |id: &'static str, icon: &'static str, tip: SharedString, on: bool, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
-            div()
-                .id(id)
-                .flex_shrink_0()
-                .size(px(28.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(7.))
-                .text_color(if !live { pale } else if on { theme.primary } else { theme.muted_foreground })
-                .when(on && live, |d| d.bg(lit))
-                .managed_tooltip(move |window, cx| crate::widgets::tip(tip.clone(), window, cx))
+        let button = |id: &'static str, icon: &'static str, tip: String, on: bool, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            strip_button(id, icon, tip, if on { Lit::On } else { Lit::Off }, live, &theme)
                 // The keyboard stays with the pages.
-                .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                    window.prevent_default();
-                    cx.stop_propagation();
-                })
                 .when(live, |d| {
-                    d.cursor_pointer().hover(move |s| if on { s } else { s.bg(wash).text_color(ink) }).on_click(cx.listener(move |this, _, window, cx| {
+                    d.on_click(cx.listener(move |this, _, window, cx| {
                         swallow_click(window, cx);
                         run(this, window, cx);
                         cx.notify();
                     }))
                 })
-                .child(Icon::default().path(icon).with_size(px(16.)))
         };
-        let line = if dark { theme.foreground.opacity(0.14) } else { theme.border };
-        let sep = || div().flex_shrink_0().w(px(1.)).h(px(16.)).mx(px(6.)).bg(line);
-        let focus = self.page_input.read(cx).focus_handle(cx);
-        let total = self.doc().map_or(0, |d| d.len());
-        let of: SharedString = format!("/ {total}").into();
-        let percent: SharedString = format!("{}%", (self.layout.zoom * 100.).round()).into();
-        let go: SharedString = keyed(t("Go to Page"), "pdf-go").into();
-        let anchors = self.anchors.clone();
         h_flex()
             .id("pdf-strip")
             .flex_shrink_0()
             .gap(px(2.))
             .items_center()
-            .child(
-                div()
-                    .id("pdf-page-field")
-                    .track_focus(&focus)
-                    .flex_shrink_0()
-                    .w(px(FIELD_W))
-                    .h(px(26.))
-                    .px(px(7.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(7.))
-                    .border_1()
-                    .border_color(theme.border)
-                    .text_size(px(12.))
-                    .managed_tooltip(move |window, cx| crate::widgets::tip(go.clone(), window, cx))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .when(live, |d| d.child(gpui_component::input::Input::new(&self.page_input).appearance(false).bordered(false).px(px(0.)).on_secondary_click(menu))),
-            )
-            .child(div().flex_shrink_0().pl(px(4.)).min_w(px(38.)).text_size(px(12.)).text_color(theme.muted_foreground).when(live, |d| d.child(of)))
-            .child(sep())
-            .child(button("pdf-out", "icons/minus.svg", keyed(t("Zoom Out"), "zoom-out").into(), false, |this, _, cx| this.zoom_step(Some(false), cx)))
-            .child(
-                div()
-                    .id("pdf-percent")
-                    .relative()
-                    .flex_shrink_0()
-                    .w(px(54.))
-                    .h(px(26.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(7.))
-                    .text_size(px(12.))
-                    .text_color(if live { theme.foreground } else { pale })
-                    .child(crate::widgets::anchor(&self.anchors, "pdf-percent"))
-                    .when(live, |d| {
-                        d.child(percent).cursor_pointer().hover(move |s| s.bg(wash)).on_click(cx.listener(move |this, _, window, cx| {
-                            swallow_click(window, cx);
-                            let under = anchors.borrow().get("pdf-percent").copied();
-                            if let Some(under) = under {
-                                let items = this.sizes_offered();
-                                cx.emit(ReaderEvent::Menu(point(under.left(), under.bottom() + px(4.)), items));
-                            }
-                        }))
-                    })
-                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    }),
-            )
-            .child(button("pdf-in", "icons/plus.svg", keyed(t("Zoom In"), "zoom-in").into(), false, |this, _, cx| this.zoom_step(Some(true), cx)))
-            .child(sep())
-            .child(button("pdf-two", "icons/book-open.svg", keyed(t("Two Pages"), "pdf-two").into(), self.two, |this, _, cx| this.set_two(!this.two, cx)))
-            .child(button("pdf-turn", "icons/rotate.svg", keyed(t("Rotate Right"), "pdf-right").into(), false, |this, _, cx| this.turn_by(1, cx)))
-            .child(button("pdf-night", "icons/moon.svg", keyed(t("Dark Pages"), "pdf-dark").into(), self.night, |this, _, cx| this.toggle_night(cx)))
-            .child(sep())
-            .child(button("pdf-search", "icons/search.svg", format!("{} (⌘F)", t("Find")).into(), self.find.open, |this, window, cx| {
+            .child(button("pdf-two", "icons/book-open.svg", keyed(t("Two Pages"), "pdf-two"), self.two, |this, _, cx| this.set_two(!this.two, cx)))
+            .child(button("pdf-turn", "icons/rotate.svg", keyed(t("Rotate Right"), "pdf-right"), false, |this, _, cx| this.turn_by(1, cx)))
+            .child(button("pdf-night", "icons/moon.svg", keyed(t("Dark Pages"), "pdf-dark"), self.night, |this, _, cx| this.toggle_night(cx)))
+            .child(divider(&theme))
+            .child(button("pdf-search", "icons/search.svg", format!("{} (⌘F)", t("Find")), self.find.open, |this, window, cx| {
                 if !this.find_close(window, cx) {
                     this.find_open(window, cx);
                 }
             }))
             .into_any_element()
+    }
+
+    /// Which page of how many, and how large: at the strip's right end, as
+    /// every pane has its place and its zoom.
+    pub(crate) fn view_strip(&self, full: bool, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let live = self.is_open();
+        let menu = self.field_menu(&self.page_input, cx);
+        let focus = self.page_input.read(cx).focus_handle(cx);
+        let total = self.doc().map_or(0, |d| d.len());
+        let inside = if live { gpui_component::input::Input::new(&self.page_input).appearance(false).bordered(false).px(px(0.)).on_secondary_click(menu).into_any_element() } else { div().child("–").into_any_element() };
+        let page = page_box("pdf-page-field", inside, total, live, keyed(t("Go to Page"), "pdf-go").into(), &theme).track_focus(&focus).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        let [out, how, closer] = zoom_parts(["pdf-out", "pdf-percent", "pdf-in"], self.layout.zoom, live, &self.anchors, &theme);
+        let anchors = self.anchors.clone();
+        let mut parts = vec![
+            page.into_any_element(),
+            divider(&theme).into_any_element(),
+            out.when(live, |d| {
+                d.on_click(cx.listener(|this, _, window, cx| {
+                    swallow_click(window, cx);
+                    this.zoom_step(Some(false), cx);
+                }))
+            })
+            .into_any_element(),
+            how.when(live, |d| {
+                d.on_click(cx.listener(move |this, _, window, cx| {
+                    swallow_click(window, cx);
+                    let under = anchors.borrow().get("pdf-percent").copied();
+                    if let Some(under) = under {
+                        let items = this.sizes_offered();
+                        cx.emit(ReaderEvent::Menu(point(under.left(), under.bottom() + px(4.)), items));
+                    }
+                }))
+            })
+            .into_any_element(),
+            closer
+                .when(live, |d| {
+                    d.on_click(cx.listener(|this, _, window, cx| {
+                        swallow_click(window, cx);
+                        this.zoom_step(Some(true), cx);
+                    }))
+                })
+                .into_any_element(),
+        ];
+        if !full {
+            parts.remove(4);
+            parts.remove(2);
+        }
+        view_row(parts).into_any_element()
+    }
+
+    /// How wide `view_strip` stands.
+    pub(crate) fn view_wide(&self, full: bool) -> f32 {
+        PAGE_W + HAIRLINE + zoom_w(full)
     }
 
     /// The percent's menu, the one the pages are at marked.

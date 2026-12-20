@@ -1,0 +1,244 @@
+// ride-service.proto
+//
+// The public API of a fictional bike-share network, Spoke City.
+// proto3 with packages, imports, nested messages, oneof, maps, enums with
+// reserved values, streaming RPCs, standard options and custom options.
+
+syntax = "proto3";
+
+package spokecity.rides.v1;
+
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "github.com/spokecity/api/gen/go/rides/v1;ridesv1";
+option java_package = "city.spoke.rides.v1";
+option java_multiple_files = true;
+option java_outer_classname = "RideServiceProto";
+option csharp_namespace = "SpokeCity.Rides.V1";
+option swift_prefix = "SCR";
+option objc_class_prefix = "SCR";
+option optimize_for = SPEED;
+option cc_enable_arenas = true;
+
+// ---- custom options --------------------------------------------------------
+
+/* Custom options extend the descriptor messages. Field numbers 50000 to
+   99999 are set aside for an organization's own use. */
+extend google.protobuf.FieldOptions {
+  // Marks a field that holds personal data, so logs redact it.
+  bool sensitive = 50001;
+  // A human label for generated forms, by locale.
+  string display_name = 50002;
+}
+
+extend google.protobuf.MethodOptions {
+  RateLimit rate_limit = 50101;
+}
+
+extend google.protobuf.MessageOptions {
+  string table = 50201;
+}
+
+message RateLimit {
+  uint32 requests_per_minute = 1;
+  uint32 burst = 2;
+}
+
+// ---- enums -----------------------------------------------------------------
+
+enum BikeKind {
+  BIKE_KIND_UNSPECIFIED = 0;
+  BIKE_KIND_CLASSIC = 1;
+  BIKE_KIND_ELECTRIC = 2;
+  BIKE_KIND_CARGO = 3 [deprecated = true];
+  // 4 was BIKE_KIND_TANDEM, retired in 2025.
+  reserved 4, 8 to 10, 100 to max;
+  reserved "BIKE_KIND_TANDEM", "BIKE_KIND_SCOOTER";
+}
+
+enum RideState {
+  option allow_alias = true;
+  RIDE_STATE_UNSPECIFIED = 0;
+  RIDE_STATE_RESERVED = 1;
+  RIDE_STATE_ACTIVE = 2;
+  RIDE_STATE_IN_PROGRESS = 2;  // alias kept for old clients
+  RIDE_STATE_ENDED = 3;
+  RIDE_STATE_CANCELLED = 4;
+}
+
+// ---- messages --------------------------------------------------------------
+
+message LatLng {
+  double latitude = 1;   // degrees, WGS 84
+  double longitude = 2;
+}
+
+message Station {
+  option (table) = "stations";
+
+  string id = 1;
+  map<string, string> names = 2 [(display_name) = "Name by locale"];  // {"en": "Harbor Gate", "ja": "港門", "ko": "항구 문", "ar": "بوابة الميناء"}
+  LatLng location = 3;
+  uint32 docks_total = 4;
+  uint32 docks_free = 5;
+  map<int32, uint32> bikes_by_kind = 6;  // keys are BikeKind values
+  repeated string amenities = 7;
+  repeated uint32 docks_out_of_service = 9 [packed = true];
+
+  message Hours {
+    message Window {
+      uint32 open_minute = 1;   // minutes after local midnight
+      uint32 close_minute = 2;
+    }
+    map<string, Window> by_weekday = 1;  // "mon" .. "sun"
+    bool always_open = 2;
+    string time_zone = 3;                // IANA, e.g. "Asia/Tokyo"
+  }
+  Hours hours = 8;
+}
+
+message Rider {
+  string id = 1;
+  string email = 2 [(sensitive) = true, (display_name) = "Email"];
+  string phone = 3 [(sensitive) = true];
+  string preferred_locale = 4;  // BCP 47: "zh-Hant-TW", "he-IL"
+  optional uint32 birth_year = 5 [(sensitive) = true];
+  reserved 6, 7;
+  reserved "password_hash";
+}
+
+message Ride {
+  option (table) = "rides";
+
+  string id = 1;
+  string rider_id = 2;
+  string bike_id = 3;
+  BikeKind bike_kind = 4;
+  RideState state = 5;
+  google.protobuf.Timestamp started_at = 6;
+  google.protobuf.Timestamp ended_at = 7;
+  google.protobuf.Duration duration = 8;
+  string from_station_id = 9;
+  google.protobuf.StringValue to_station_id = 10;  // unset while riding
+
+  message Fare {
+    int64 amount_minor = 1;
+    string currency = 2;  // ISO 4217
+    repeated Adjustment adjustments = 3;
+
+    message Adjustment {
+      string reason = 1;
+      int64 amount_minor = 2;
+    }
+  }
+  Fare fare = 11;
+
+  oneof payment {
+    string card_token = 12 [(sensitive) = true];
+    string pass_id = 13;
+    PromoCode promo = 14;
+  }
+
+  message PromoCode {
+    string code = 1;
+    uint32 free_minutes = 2;
+  }
+
+  bytes route_polyline = 15;  // encoded polyline, may be empty
+}
+
+// ---- requests and responses ------------------------------------------------
+
+message GetStationRequest { string id = 1; }
+
+message ListStationsRequest {
+  LatLng near = 1;
+  uint32 radius_meters = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+  oneof filter {
+    BikeKind has_kind = 5;
+    bool has_free_dock = 6;
+  }
+}
+
+message ListStationsResponse {
+  repeated Station stations = 1;
+  string next_page_token = 2;
+}
+
+message StartRideRequest {
+  string rider_id = 1;
+  string station_id = 2;
+  BikeKind kind = 3;
+  string idempotency_key = 4;
+}
+
+message UpdateRideRequest {
+  Ride ride = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+// Telemetry is sent once a second while a ride is active, batched by the bike's modem when coverage drops, and replayed in order when it returns; the server keeps the last 24 hours of points per ride for disputes and the route map, then keeps only the encoded polyline on the Ride message and drops the raw points for good.
+message Telemetry {
+  string ride_id = 1;
+  LatLng position = 2;
+  float speed_kmh = 3;
+  float battery_percent = 4;
+  google.protobuf.Timestamp at = 5;
+}
+
+message TelemetryAck {
+  uint64 accepted = 1;
+  uint64 dropped = 2;
+}
+
+message StationEvent {
+  string station_id = 1;
+  oneof change {
+    uint32 docks_free = 2;
+    uint32 bikes_available = 3;
+    string notice = 4;  // "Closed for the marathon / マラソンのため閉鎖 / 마라톤으로 폐쇄"
+  }
+}
+
+message ChatMessage {
+  string ride_id = 1;
+  string text = 2;
+  google.protobuf.Timestamp sent_at = 3;
+}
+
+// ---- the service -----------------------------------------------------------
+
+service RideService {
+  option deprecated = false;
+
+  rpc GetStation(GetStationRequest) returns (Station) {
+    option (rate_limit) = { requests_per_minute: 600 burst: 60 };
+  }
+
+  rpc ListStations(ListStationsRequest) returns (ListStationsResponse);
+
+  rpc StartRide(StartRideRequest) returns (Ride) {
+    option idempotency_level = IDEMPOTENT;
+    option (rate_limit).requests_per_minute = 30;
+  }
+
+  rpc UpdateRide(UpdateRideRequest) returns (Ride);
+  rpc EndRide(Ride) returns (Ride);
+  rpc CancelRide(Ride) returns (google.protobuf.Empty);
+
+  // Client streaming: a bike sends a point a second, gets one ack at the end.
+  rpc SendTelemetry(stream Telemetry) returns (TelemetryAck);
+
+  // Server streaming: live dock counts for a map screen.
+  rpc WatchStations(ListStationsRequest) returns (stream StationEvent);
+
+  // Bidirectional: rider and support chat during a ride.
+  rpc Support(stream ChatMessage) returns (stream ChatMessage);
+}

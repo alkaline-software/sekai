@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json.schemastore.org/prettierrc",
+  "printWidth": 100,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": true,
+  "quoteProps": "consistent",
+  "jsxSingleQuote": false,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "bracketSameLine": false,
+  "objectWrap": "preserve",
+  "arrowParens": "always",
+  "proseWrap": "never",
+  "htmlWhitespaceSensitivity": "css",
+  "vueIndentScriptAndStyle": false,
+  "endOfLine": "lf",
+  "embeddedLanguageFormatting": "auto",
+  "singleAttributePerLine": false,
+  "plugins": [
+    "prettier-plugin-svelte",
+    "prettier-plugin-astro",
+    "@prettier/plugin-xml"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "*.md",
+        "*.mdx",
+        "*.qmd"
+      ],
+      "options": {
+        "proseWrap": "never",
+        "embeddedLanguageFormatting": "off"
+      }
+    },
+    {
+      "files": [
+        "*.json",
+        "*.jsonc",
+        ".prettierrc",
+        "*.webmanifest",
+        "*.geojson"
+      ],
+      "excludeFiles": [
+        "package-lock.json",
+        "**/fixtures/**/*.json"
+      ],
+      "options": {
+        "printWidth": 120,
+        "trailingComma": "none"
+      }
+    },
+    {
+      "files": "*.jsonc",
+      "options": {
+        "parser": "jsonc",
+        "trailingComma": "all"
+      }
+    },
+    {
+      "files": [
+        "*.css",
+        "*.scss",
+        "*.sass",
+        "*.less"
+      ],
+      "options": {
+        "singleQuote": false,
+        "printWidth": 120
+      }
+    },
+    {
+      "files": "*.svelte",
+      "options": {
+        "parser": "svelte",
+        "svelteSortOrder": "options-scripts-markup-styles",
+        "svelteIndentScriptAndStyle": true
+      }
+    },
+    {
+      "files": "*.astro",
+      "options": {
+        "parser": "astro"
+      }
+    },
+    {
+      "files": [
+        "*.xml",
+        "*.xsl",
+        "*.xhtml",
+        "*.rss",
+        "*.plist",
+        "*.svg"
+      ],
+      "options": {
+        "parser": "xml",
+        "xmlWhitespaceSensitivity": "ignore",
+        "xmlSelfClosingSpace": true,
+        "printWidth": 140
+      }
+    },
+    {
+      "files": [
+        "legacy/**/*.{js,cjs}",
+        "vendor/**"
+      ],
+      "options": {
+        "semi": false,
+        "singleQuote": false,
+        "trailingComma": "es5",
+        "tabWidth": 4
+      }
+    },
+    {
+      "files": [
+        "*.yml",
+        "*.yaml"
+      ],
+      "options": {
+        "singleQuote": false,
+        "bracketSpacing": false
+      }
+    },
+    {
+      "files": "docs/ja/**/*.md",
+      "options": {
+        "proseWrap": "preserve",
+        "endOfLine": "auto"
+      }
+    }
+  ]
+}

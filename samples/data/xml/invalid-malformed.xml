@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- Malformed on purpose: mismatched and unclosed tags, a bare ampersand, a duplicate attribute. -->
+<order id="7" id="8">
+  <item>Fish & chips</item>
+  <price>9.50</cost>
+  <note>never closed
+</order>

@@ -1,0 +1,167 @@
+# Lecture notes: linear systems and differential equations
+
+These notes exercise display math the way a course handout does: aligned derivations, matrices of every bracket, piecewise functions, and inline math in running text.
+
+## 1. Inline math in prose
+
+Let $A \in \mathbb{R}^{n \times n}$ with eigenvalues $\lambda_1, \dots, \lambda_n$. If $\det(A - \lambda I) = 0$ has distinct roots, then $A = P D P^{-1}$ where $D = \operatorname{diag}(\lambda_1, \ldots, \lambda_n)$. The spectral radius is $\rho(A) = \max_i |\lambda_i|$, and the iteration $x_{k+1} = A x_k$ converges iff $\rho(A) < 1$. Prices like $5 and $10 should stay text.
+
+## 2. Aligned derivation
+
+$$
+\begin{aligned}
+(a + b)^3 &= (a + b)(a + b)^2 \\
+          &= (a + b)(a^2 + 2ab + b^2) \\
+          &= a^3 + 2a^2 b + a b^2 + a^2 b + 2 a b^2 + b^3 \\
+          &= a^3 + 3a^2 b + 3 a b^2 + b^3
+\end{aligned}
+$$
+
+$$
+\begin{align}
+\nabla \cdot \mathbf{E} &= \frac{\rho}{\varepsilon_0} \tag{Gauss} \\
+\nabla \cdot \mathbf{B} &= 0 \\
+\nabla \times \mathbf{E} &= -\frac{\partial \mathbf{B}}{\partial t} \\
+\nabla \times \mathbf{B} &= \mu_0 \mathbf{J} + \mu_0 \varepsilon_0 \frac{\partial \mathbf{E}}{\partial t}
+\end{align}
+$$
+
+## 3. Matrices
+
+$$
+A = \begin{pmatrix} 2 & -1 & 0 \\ -1 & 2 & -1 \\ 0 & -1 & 2 \end{pmatrix},\quad
+B = \begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix},\quad
+\det\begin{vmatrix} a & b \\ c & d \end{vmatrix} = ad - bc,\quad
+\begin{Vmatrix} x \end{Vmatrix},\quad
+\begin{Bmatrix} p & q \end{Bmatrix}
+$$
+
+$$
+\mathbf{X} = \begin{bmatrix}
+x_{11} & x_{12} & \cdots & x_{1p} \\
+x_{21} & x_{22} & \cdots & x_{2p} \\
+\vdots & \vdots & \ddots & \vdots \\
+x_{n1} & x_{n2} & \cdots & x_{np}
+\end{bmatrix},
+\qquad
+\hat{\boldsymbol\beta} = (\mathbf{X}^\top \mathbf{X})^{-1} \mathbf{X}^\top \mathbf{y}
+$$
+
+Augmented matrix:
+
+$$
+\left[\begin{array}{ccc|c}
+1 & 2 & 3 & 6 \\
+0 & 1 & 4 & 5 \\
+0 & 0 & 1 & 1
+\end{array}\right]
+$$
+
+## 4. Cases
+
+$$
+f(x) = \begin{cases}
+  x^2 \sin\!\left(\frac{1}{x}\right) & \text{if } x \neq 0, \\
+  0 & \text{if } x = 0.
+\end{cases}
+$$
+
+$$
+|x| = \begin{cases} x, & x \ge 0 \\ -x, & x < 0 \end{cases}
+\qquad
+\operatorname{sgn}(x) = \left\{ \begin{array}{rl} 1 & x > 0 \\ 0 & x = 0 \\ -1 & x < 0 \end{array} \right.
+$$
+
+## 5. Calculus
+
+$$
+\frac{d}{dx}\left[ \int_{a(x)}^{b(x)} f(x, t)\, dt \right]
+= f\big(x, b(x)\big)\, b'(x) - f\big(x, a(x)\big)\, a'(x) + \int_{a(x)}^{b(x)} \frac{\partial f}{\partial x}(x, t)\, dt
+$$
+
+$$
+\oint_{\partial \Sigma} \mathbf{F} \cdot d\mathbf{r} = \iint_{\Sigma} (\nabla \times \mathbf{F}) \cdot d\mathbf{S}
+\qquad
+\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^n = e
+$$
+
+$$
+\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6},
+\qquad
+\prod_{p \text{ prime}} \frac{1}{1 - p^{-s}} = \zeta(s),
+\qquad
+\binom{n}{k} = \frac{n!}{k!\,(n-k)!}
+$$
+
+## 6. A linear ODE system
+
+Consider $\mathbf{x}'(t) = A\mathbf{x}(t)$ with
+
+$$
+A = \begin{pmatrix} 0 & 1 \\ -\omega^2 & -2\zeta\omega \end{pmatrix}.
+$$
+
+The characteristic polynomial is $\lambda^2 + 2\zeta\omega\lambda + \omega^2 = 0$, so
+
+$$
+\lambda_{\pm} = -\zeta\omega \pm \omega\sqrt{\zeta^2 - 1},
+$$
+
+and the solution is
+
+$$
+x(t) = \begin{cases}
+e^{-\zeta\omega t}\left( c_1 \cos \omega_d t + c_2 \sin \omega_d t \right), & 0 \le \zeta < 1, \\[4pt]
+(c_1 + c_2 t)\, e^{-\omega t}, & \zeta = 1, \\[4pt]
+c_1 e^{\lambda_+ t} + c_2 e^{\lambda_- t}, & \zeta > 1,
+\end{cases}
+\qquad \omega_d = \omega\sqrt{1 - \zeta^2}.
+$$
+
+## 7. Probability
+
+$$
+p(\theta \mid y) = \frac{p(y \mid \theta)\, p(\theta)}{\int p(y \mid \theta')\, p(\theta')\, d\theta'}
+\propto \underbrace{p(y \mid \theta)}_{\text{likelihood}}\; \overbrace{p(\theta)}^{\text{prior}}
+$$
+
+$$
+\mathcal{N}(x \mid \mu, \Sigma) = \frac{1}{(2\pi)^{k/2} |\Sigma|^{1/2}} \exp\!\left( -\tfrac{1}{2} (x - \mu)^\top \Sigma^{-1} (x - \mu) \right)
+$$
+
+## 8. Symbols and fonts
+
+$$
+\mathbb{N} \subset \mathbb{Z} \subset \mathbb{Q} \subset \mathbb{R} \subset \mathbb{C},\quad
+\mathcal{L}, \mathscr{F}, \mathfrak{g}, \mathsf{T}, \mathtt{x}, \mathrm{d}x,\quad
+\aleph_0, \hbar, \ell, \nabla, \partial, \infty, \emptyset
+$$
+
+$$
+\forall \varepsilon > 0\ \exists \delta > 0 : |x - a| < \delta \implies |f(x) - f(a)| < \varepsilon
+$$
+
+$$
+a \equiv b \pmod{n}, \quad a \mid b, \quad \gcd(a, b) = 1, \quad \lfloor x \rfloor \le x < \lceil x \rceil + 1
+$$
+
+## 9. Things that are not math
+
+- A shell variable: `echo $HOME and $PATH`
+- Money in a sentence: it costs $3.50, or $4 with tax.
+- An escaped dollar: \$x\$ stays literal.
+- A code block:
+
+```latex
+\begin{equation}
+  E = mc^2
+\end{equation}
+```
+
+## 10. A malformed one on purpose
+
+$$
+\frac{1}{2 \left( x + 1
+$$
+
+The renderer should show the error and carry on with this paragraph.

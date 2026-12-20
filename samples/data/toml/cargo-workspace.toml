@@ -1,0 +1,110 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "tools/xtask"]
+exclude = ["crates/experimental-*"]
+default-members = ["crates/lumen-app"]
+
+[workspace.package]
+version = "0.4.2"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+authors = ["Northwind Labs <dev@example.test>"]
+repository = "https://example.test/northwind/lumen"
+
+[workspace.dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.42", default-features = false, features = ["rt-multi-thread", "macros", "fs"] }
+tracing = "0.1"
+gpui = { git = "https://example.test/vendor/gpui", rev = "a1b2c3d4e5f6" }
+lumen-core = { path = "crates/lumen-core", version = "0.4.2" }
+
+[package]
+name = "lumen-app"
+description = "A photo viewer that reads a folder of pictures, quickly."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme = "README.md"
+keywords = ["photo", "viewer", "gpui"]
+categories = ["multimedia::images", "gui"]
+build = "build.rs"
+publish = false
+
+[[bin]]
+name = "lumen"
+path = "src/main.rs"
+
+[[bench]]
+name = "decode"
+harness = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = ["heic", "raw"]
+heic = ["dep:libheif-rs"]
+raw = ["dep:rawloader"]
+nightly-simd = []
+full = ["heic", "raw", "nightly-simd"]
+
+[dependencies]
+anyhow.workspace = true
+serde = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+lumen-core.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "tiff"] }
+libheif-rs = { version = "1.0", optional = true }
+rawloader = { version = "0.37", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSImage"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Win32_UI_Shell", "Win32_Foundation"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+ashpd = "0.10"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+tempfile = "3"
+
+[build-dependencies]
+cc = "1.2"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+strip = "symbols"
+panic = "abort"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = false
+
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+
+[package.metadata.bundle]
+name = "Lumen"
+identifier = "test.example.lumen"
+icon = ["assets/icon.icns", "assets/icon.png"]
+osx_minimum_system_version = "13.0"
+
+[patch.crates-io]
+image = { git = "https://example.test/forks/image", branch = "fix-tiff-strips" }

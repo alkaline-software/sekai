@@ -76,6 +76,12 @@ impl WordPane {
                     self.zoom_to(Zoom::At(to / 100.), None, cx);
                 }
             }
+            id if id.starts_with("align-") => {
+                self.run("para.align", json!({"value": &id[6..]}), cx);
+            }
+            "insert-table" => {
+                self.run("insert.table", json!({"rows": 3, "cols": 3}), cx);
+            }
             id if id.starts_with("paper-") => {
                 self.run("layout.size", json!({"name": &id[6..]}), cx);
             }

@@ -10,8 +10,9 @@ use deckcraft_model::style::ColorRef;
 use deckcraft_model::text::{Align, Bullet, Paragraph, RunProps, Strike};
 
 use super::*;
-use crate::office_ui::{color_button, divider, drop_button, strip_button, Card, Cell as Cell2, Cells, Colors, Entry, Face, List as Rows, Lit, Row, Swatch};
+use crate::office_ui::{color_button, divider, drop_button, fold_button, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Card, Cell as Cell2, Cells, Colors, Entry, Face, Group, List as Rows, Lit, Row, Swatch, HAIRLINE, PAGE_W, STEP};
 use crate::widgets::swallow_click;
+use gpui_component::Sizable as _;
 
 /// The most runs of letters looked through for what they share.
 const MOST: usize = 600;
@@ -238,14 +239,14 @@ const WIDTHS: [f64; 6] = [0.5, 1., 1.5, 2.25, 3., 6.];
 
 impl DeckPane {
     /// The strip, its parts in the order they are reached for.
-    pub fn strip(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The tools, folded as far as `room` asks.
+    pub fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let look = Look::of(self);
         let st = self.state();
         let chosen = st.is_some_and(|d| !d.selection.shapes.is_empty());
         let (undo, redo) = st.map_or((false, false), |d| (!d.history.undo.is_empty(), !d.history.redo.is_empty()));
         let any = st.is_some_and(|d| !d.doc.slides.is_empty());
-        let sep = || divider(&theme);
         let button = |id: &'static str, icon: &'static str, words: &'static str, lit: Lit, live: bool, cx: &mut Context<Self>, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             strip_button(id, icon, t(words), lit, live, &theme).when(live, |d| {
                 d.on_click(cx.listener(move |this, _, window, cx| {
@@ -257,9 +258,10 @@ impl DeckPane {
         };
         let size = match look.size {
             Some(s) if look.words => format!("{}", (s * 10.).round() / 10.),
-            _ => String::new(),
+            _ => "–".into(),
         };
-        let font = look.font.clone().filter(|_| look.words).unwrap_or_default();
+        // With no words chosen the boxes say so, pale.
+        let font = look.font.clone().filter(|_| look.words).unwrap_or_else(|| "–".into());
         let (fill, line) = self.shape_colors();
         let tool = match &self.session.tool.kind {
             ToolKind::TextBox => 1,
@@ -268,78 +270,237 @@ impl DeckPane {
         };
         let on = |yes: bool| if yes { Lit::On } else { Lit::Off };
         let align = look.align.filter(|_| look.words);
-        h_flex()
-            .flex_shrink_0()
-            .gap(px(2.))
-            .items_center()
-            .child(button("deck-undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), Lit::Off, undo, cx, |this, _, cx| {
-                this.run("edit.undo", json!({}), cx);
-            }))
-            .child(button("deck-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), Lit::Off, redo, cx, |this, _, cx| {
-                this.run("edit.redo", json!({}), cx);
-            }))
-            .child(sep())
-            .child(button("deck-new", "icons/slide-plus.svg", phrase("New Slide"), Lit::Off, true, cx, |this, _, cx| {
-                this.run("slide.new", json!({}), cx);
-                this.list_in_view();
-            }))
-            .child(
-                strip_button("deck-layout", "icons/layout-dashboard.svg", t("Layout"), Lit::Off, any, &theme)
-                    .child(crate::widgets::anchor(&self.anchors, "deck-layout"))
-                    .when(any, |d| {
-                        d.on_click(cx.listener(|this, _, window, cx| {
-                            swallow_click(window, cx);
-                            this.drop_layouts(window, cx);
-                        }))
-                    }),
-            )
-            .child(sep())
-            .child(drop_button("deck-font", font, t("Font"), 132., look.words, &self.anchors, &theme).when(look.words, |d| {
-                d.on_click(cx.listener(|this, _, window, cx| {
-                    swallow_click(window, cx);
-                    this.drop_fonts(window, cx);
+        // A folded group drops its tools as a menu, each answered by
+        // `menu_do`.
+        let fold = |id: &'static str, icon: &'static str, words: &'static str, lit: Lit, live: bool, items: Vec<(&'static str, MenuDo)>, cx: &mut Context<Self>| {
+            fold_button(id, icon, t(words), lit, live, &self.anchors, &theme)
+                .when(live, |d| {
+                    d.on_click(cx.listener(move |this, _, window, cx| {
+                        swallow_click(window, cx);
+                        this.close_picker(window, cx);
+                        if let Some(under) = this.anchors.borrow().get(id).copied() {
+                            cx.emit(DeckEvent::Menu(point(under.left(), under.bottom() + px(4.)), items.clone()));
+                        }
+                    }))
+                })
+                .into_any_element()
+        };
+        let item = |id: &'static str, words: &'static str| (t(words), MenuDo::Deck(id));
+        let align_icon = match align {
+            Some(Align::Center) => "icons/align-center.svg",
+            Some(Align::Right) => "icons/align-right.svg",
+            _ => "icons/align-left.svg",
+        };
+        let groups = vec![
+            Group::whole(
+                vec![
+                    button("deck-undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), Lit::Off, undo, cx, |this, _, cx| {
+                        this.run("edit.undo", json!({}), cx);
+                    })
+                    .into_any_element(),
+                    button("deck-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), Lit::Off, redo, cx, |this, _, cx| {
+                        this.run("edit.redo", json!({}), cx);
+                    })
+                    .into_any_element(),
+                ],
+                2. * STEP,
+            ),
+            Group::whole(
+                vec![
+                    button("deck-new", "icons/slide-plus.svg", phrase("New Slide"), Lit::Off, true, cx, |this, _, cx| {
+                        this.run("slide.new", json!({}), cx);
+                        this.list_in_view();
+                    })
+                    .into_any_element(),
+                    strip_button("deck-layout", "icons/layout-dashboard.svg", t("Layout"), Lit::Off, any, &theme)
+                        .child(crate::widgets::anchor(&self.anchors, "deck-layout"))
+                        .when(any, |d| {
+                            d.on_click(cx.listener(|this, _, window, cx| {
+                                swallow_click(window, cx);
+                                this.drop_layouts(window, cx);
+                            }))
+                        })
+                        .into_any_element(),
+                ],
+                2. * STEP,
+            ),
+            Group::whole(
+                vec![
+                    drop_button("deck-font", font, t("Font"), 112., look.words, &self.anchors, &theme)
+                        .when(look.words, |d| {
+                            d.on_click(cx.listener(|this, _, window, cx| {
+                                swallow_click(window, cx);
+                                this.drop_fonts(window, cx);
+                            }))
+                        })
+                        .into_any_element(),
+                    div().w(px(3.)).into_any_element(),
+                    drop_button("deck-size", size, t("Font Size"), 58., look.words, &self.anchors, &theme)
+                        .when(look.words, |d| {
+                            d.on_click(cx.listener(|this, _, window, cx| {
+                                swallow_click(window, cx);
+                                this.drop_sizes(window, cx);
+                            }))
+                        })
+                        .into_any_element(),
+                    div().w(px(3.)).into_any_element(),
+                    button("deck-bold", "icons/bold.svg", phrase("Bold (⌘B)"), look.bold, look.words, cx, |this, _, cx| this.toggle("format.bold", cx)).into_any_element(),
+                    button("deck-italic", "icons/italic.svg", phrase("Italic (⌘I)"), look.italic, look.words, cx, |this, _, cx| this.toggle("format.italic", cx)).into_any_element(),
+                    button("deck-underline", "icons/underline.svg", phrase("Underline (⌘U)"), look.underline, look.words, cx, |this, _, cx| this.toggle("format.underline", cx)).into_any_element(),
+                    button("deck-strike", "icons/strikethrough.svg", phrase("Strikethrough (⌘⇧X)"), look.strike, look.words, cx, |this, _, cx| this.toggle("format.strikethrough", cx)).into_any_element(),
+                    self.color_drop("deck-color", "icons/text-color.svg", t("Text Color"), look.color.filter(|_| look.words).map(hsla), look.words, &theme, cx).into_any_element(),
+                ],
+                112. + 58. + 6. + 10. + 5. * STEP,
+            ),
+            Group {
+                gives: 2,
+                full: vec![
+                    button("deck-left", "icons/align-left.svg", phrase("Align left (⌘L)"), on(align == Some(Align::Left)), look.words, cx, |this, _, cx| this.format("format.alignLeft", json!({}), cx)).into_any_element(),
+                    button("deck-center", "icons/align-center.svg", phrase("Center (⌘E)"), on(align == Some(Align::Center)), look.words, cx, |this, _, cx| this.format("format.alignCenter", json!({}), cx)).into_any_element(),
+                    button("deck-right", "icons/align-right.svg", phrase("Align right (⌘R)"), on(align == Some(Align::Right)), look.words, cx, |this, _, cx| this.format("format.alignRight", json!({}), cx)).into_any_element(),
+                ],
+                folded: vec![fold("deck-align", align_icon, phrase("Alignment"), Lit::Off, look.words, vec![item("format.alignLeft", phrase("Align Left")), item("format.alignCenter", phrase("Center")), item("format.alignRight", phrase("Align Right"))], cx)],
+                wide: (3. * STEP, STEP),
+            },
+            Group {
+                gives: 1,
+                full: vec![
+                    button("deck-bullets", "icons/list-bullets.svg", phrase("Bullets"), look.bullets, look.words, cx, |this, _, cx| {
+                        let on = Look::of(this).bullets != Lit::On;
+                        this.format("format.bullets", json!({"on": on}), cx)
+                    })
+                    .into_any_element(),
+                    button("deck-numbers", "icons/list-numbers.svg", phrase("Numbering"), look.numbers, look.words, cx, |this, _, cx| {
+                        let on = Look::of(this).numbers != Lit::On;
+                        this.format("format.numbering", json!({"on": on}), cx)
+                    })
+                    .into_any_element(),
+                ],
+                folded: vec![fold("deck-lists", if look.numbers == Lit::On { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" }, phrase("Lists"), if look.bullets == Lit::On || look.numbers == Lit::On { Lit::On } else { Lit::Off }, look.words, vec![item("format.bullets", phrase("Bullets")), item("format.numbering", phrase("Numbering"))], cx)],
+                wide: (2. * STEP, STEP),
+            },
+            Group {
+                gives: 3,
+                full: vec![
+                    button("deck-text", "icons/text-box.svg", phrase("Text Box"), on(tool == 1), any, cx, |this, window, cx| {
+                        let next = if this.session.tool.kind == ToolKind::TextBox { ToolKind::Select } else { ToolKind::TextBox };
+                        this.hold(next, window, cx);
+                    })
+                    .into_any_element(),
+                    self.drop_tool("deck-shape", "icons/shapes.svg", t("Shape"), on(tool == 2), any, &theme, cx, Self::drop_shapes).into_any_element(),
+                    button("deck-picture", "icons/insert-photo.svg", phrase("Insert Picture…"), Lit::Off, any, cx, |this, _, cx| this.ask_picture(cx)).into_any_element(),
+                    self.drop_tool("deck-table", "icons/insert-table.svg", t("Insert Table"), Lit::Off, any, &theme, cx, |this, window, cx| this.drop("deck-table", Card::Table(7, 9), window, cx)).into_any_element(),
+                ],
+                folded: vec![
+                    self.drop_tool("deck-shape", "icons/shapes.svg", t("Shape"), on(tool == 2), any, &theme, cx, Self::drop_shapes).into_any_element(),
+                    fold("deck-insert", "icons/insert.svg", phrase("Insert"), on(tool == 1), any, vec![item("text-box", phrase("Text Box")), item("insert-picture", phrase("Picture…")), item("insert-table", phrase("Table"))], cx),
+                ],
+                wide: (4. * STEP, 2. * STEP),
+            },
+            Group::whole(vec![self.color_drop("deck-fill", "icons/paint-bucket.svg", t("Fill"), fill, chosen, &theme, cx).into_any_element(), self.color_drop("deck-line", "icons/pencil-simple.svg", t("Outline"), line, chosen, &theme, cx).into_any_element()], 2. * STEP),
+            Group::whole(vec![button("deck-present", "icons/play.svg", phrase("Present (F5)"), Lit::Off, any, cx, |this, window, cx| this.present(false, false, window, cx)).into_any_element()], STEP),
+        ];
+        fold_row(groups, room, &theme).into_any_element()
+    }
+
+    /// Which slide of how many, and how large: at the strip's right end, as
+    /// every pane has its place and its zoom.
+    pub fn view_strip(&self, full: bool, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let (n, at) = self.state().map_or((0, 0), |d| (d.doc.slides.len(), d.selection.slide));
+        let hidden = self.state().and_then(|d| d.current_slide()).is_some_and(|s| s.hidden);
+        let inside = match &self.slide_field {
+            Some(field) => gpui_component::input::Input::new(field).appearance(false).bordered(false).px(px(0.)).with_size(gpui_component::Size::Size(px(12. / 0.875))).into_any_element(),
+            None => div().child(if n == 0 { String::new() } else { (at + 1).to_string() }).into_any_element(),
+        };
+        let page = page_box("deck-slide-box", inside, n, n > 0, t("Go to Slide").into(), &theme)
+            .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation()
+            })
+            .when(n > 0, |d| {
+                d.on_click(cx.listener(move |this, _, window, cx| {
+                    if this.slide_field.is_none() {
+                        this.ask_slide(at + 1, window, cx);
+                    }
                 }))
+            });
+        let percent = self.slide_at.get().1 * 0.75;
+        let [out, how, closer] = zoom_parts(["deck-zoom-out", "deck-zoom", "deck-zoom-in"], percent, n > 0, &self.anchors, &theme);
+        let note = |words: &'static str| div().flex_shrink_1().min_w_0().truncate().pr(px(10.)).text_size(px(12.)).text_color(theme.muted_foreground).child(t(words)).into_any_element();
+        let mut parts = Vec::new();
+        if matches!(self.kept, Kept::Apart) {
+            parts.push(note(phrase("Saved only under another name")));
+        }
+        if hidden {
+            parts.push(note(phrase("Hidden")));
+        }
+        parts.extend([
+            page.into_any_element(),
+            divider(&theme).into_any_element(),
+            out.on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                this.zoom(Some(false), cx);
             }))
-            .child(div().w(px(3.)))
-            .child(drop_button("deck-size", size, t("Font Size"), 58., look.words, &self.anchors, &theme).when(look.words, |d| {
-                d.on_click(cx.listener(|this, _, window, cx| {
+            .into_any_element(),
+            how.on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                let Some(under) = this.anchors.borrow().get("deck-zoom").copied() else { return };
+                let items = vec![(t("Fit Slide"), MenuDo::Deck("zoom-fit")), ("", MenuDo::Rule), ("50%", MenuDo::Deck("zoom-50")), ("75%", MenuDo::Deck("zoom-75")), ("100%", MenuDo::Deck("zoom-100")), ("150%", MenuDo::Deck("zoom-150")), ("200%", MenuDo::Deck("zoom-200"))];
+                cx.emit(DeckEvent::Menu(point(under.left(), under.bottom() + px(4.)), items));
+            }))
+            .into_any_element(),
+            closer
+                .on_click(cx.listener(|this, _, window, cx| {
                     swallow_click(window, cx);
-                    this.drop_sizes(window, cx);
+                    this.zoom(Some(true), cx);
                 }))
-            }))
-            .child(div().w(px(3.)))
-            .child(button("deck-bold", "icons/bold.svg", phrase("Bold (⌘B)"), look.bold, look.words, cx, |this, _, cx| this.toggle("format.bold", cx)))
-            .child(button("deck-italic", "icons/italic.svg", phrase("Italic (⌘I)"), look.italic, look.words, cx, |this, _, cx| this.toggle("format.italic", cx)))
-            .child(button("deck-underline", "icons/underline.svg", phrase("Underline (⌘U)"), look.underline, look.words, cx, |this, _, cx| this.toggle("format.underline", cx)))
-            .child(button("deck-strike", "icons/strikethrough.svg", phrase("Strikethrough (⌘⇧X)"), look.strike, look.words, cx, |this, _, cx| this.toggle("format.strikethrough", cx)))
-            .child(self.color_drop("deck-color", "icons/text-color.svg", t("Text Color"), look.color.filter(|_| look.words).map(hsla), look.words, &theme, cx))
-            .child(sep())
-            .child(button("deck-left", "icons/align-left.svg", phrase("Align left (⌘L)"), on(align == Some(Align::Left)), look.words, cx, |this, _, cx| this.format("format.alignLeft", json!({}), cx)))
-            .child(button("deck-center", "icons/align-center.svg", phrase("Center (⌘E)"), on(align == Some(Align::Center)), look.words, cx, |this, _, cx| this.format("format.alignCenter", json!({}), cx)))
-            .child(button("deck-right", "icons/align-right.svg", phrase("Align right (⌘R)"), on(align == Some(Align::Right)), look.words, cx, |this, _, cx| this.format("format.alignRight", json!({}), cx)))
-            .child(sep())
-            .child(button("deck-bullets", "icons/list-bullets.svg", phrase("Bullets"), look.bullets, look.words, cx, |this, _, cx| {
-                let on = Look::of(this).bullets != Lit::On;
-                this.format("format.bullets", json!({"on": on}), cx)
-            }))
-            .child(button("deck-numbers", "icons/list-numbers.svg", phrase("Numbering"), look.numbers, look.words, cx, |this, _, cx| {
-                let on = Look::of(this).numbers != Lit::On;
-                this.format("format.numbering", json!({"on": on}), cx)
-            }))
-            .child(sep())
-            .child(button("deck-text", "icons/text-box.svg", phrase("Text Box"), on(tool == 1), any, cx, |this, window, cx| {
-                let next = if this.session.tool.kind == ToolKind::TextBox { ToolKind::Select } else { ToolKind::TextBox };
-                this.hold(next, window, cx);
-            }))
-            .child(self.drop_tool("deck-shape", "icons/shapes.svg", t("Shape"), on(tool == 2), any, &theme, cx, Self::drop_shapes))
-            .child(button("deck-picture", "icons/insert-photo.svg", phrase("Insert Picture…"), Lit::Off, any, cx, |this, _, cx| this.ask_picture(cx)))
-            .child(self.drop_tool("deck-table", "icons/insert-table.svg", t("Insert Table"), Lit::Off, any, &theme, cx, |this, window, cx| this.drop("deck-table", Card::Table(7, 9), window, cx)))
-            .child(sep())
-            .child(self.color_drop("deck-fill", "icons/paint-bucket.svg", t("Fill"), fill, chosen, &theme, cx))
-            .child(self.color_drop("deck-line", "icons/pencil-simple.svg", t("Outline"), line, chosen, &theme, cx))
-            .child(sep())
-            .child(button("deck-present", "icons/play.svg", phrase("Present (F5)"), Lit::Off, any, cx, |this, window, cx| this.present(false, false, window, cx)))
-            .into_any_element()
+                .into_any_element(),
+        ]);
+        if !full {
+            let n = parts.len();
+            parts.remove(n - 1);
+            parts.remove(n - 3);
+        }
+        view_row(parts).into_any_element()
+    }
+
+    /// How wide `view_strip` stands, its notes left out: they give way.
+    pub fn view_wide(&self, full: bool) -> f32 {
+        PAGE_W + HAIRLINE + zoom_w(full)
+    }
+
+    /// The field a slide's number is typed in, out in the strip.
+    fn ask_slide(&mut self, here: usize, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_component::input::{InputEvent, InputState};
+        swallow_click(window, cx);
+        let field = cx.new(|cx| InputState::new(window, cx));
+        field.update(cx, |s, cx| {
+            s.set_value(here.to_string(), window, cx);
+            s.focus(window, cx);
+            s.select_all(window, cx);
+        });
+        cx.subscribe_in(&field, window, |this, field, e: &InputEvent, window, cx| match e {
+            InputEvent::PressEnter { .. } => {
+                if let Ok(n) = field.read(cx).value().trim().parse::<usize>() {
+                    let last = this.state().map_or(0, |d| d.doc.slides.len());
+                    if last > 0 {
+                        this.go(n.clamp(1, last) - 1, cx);
+                    }
+                }
+                this.slide_field = None;
+                this.take_side(Side::Stage, window, cx);
+                cx.notify();
+            }
+            InputEvent::Blur => {
+                this.slide_field = None;
+                cx.notify();
+            }
+            _ => {}
+        })
+        .detach();
+        self.slide_field = Some(field);
+        cx.notify();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -376,7 +537,7 @@ impl DeckPane {
         (one(&fill, ph), one(&line.fill, line_ph))
     }
 
-    fn hold(&mut self, tool: ToolKind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn hold(&mut self, tool: ToolKind, window: &mut Window, cx: &mut Context<Self>) {
         if self.writing().is_some() {
             self.leave_words(cx);
         }

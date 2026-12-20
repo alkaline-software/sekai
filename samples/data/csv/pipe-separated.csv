@@ -1,0 +1,8 @@
+id|host|status|latency_ms|path|user_agent
+1|api.example.test|200|12.4|/v1/orders?id=7&sort=desc|Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)
+2|api.example.test|404|3.1|/v1/orders/does-not-exist|curl/8.4.0
+3|cdn.example.test|304|0.8|/static/app.css|Mozilla/5.0, compatible
+4|api.example.test|500|1203.77|/v1/reports/quarterly|"Python-urllib/3.12 | custom"
+5|auth.example.test|401||/login|
+6|api.example.test|200|45|/v1/搜索?q=咖啡|Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)
+7|api.example.test|201|88.25|/v1/orders|okhttp/4.12.0

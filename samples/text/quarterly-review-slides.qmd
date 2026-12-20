@@ -1,0 +1,161 @@
+---
+title: "Q3 2026 Review"
+subtitle: "Harbor Analytics, platform team"
+author: "Ines Varga and Kofi Mensah"
+date: 2026-10-07
+format:
+  revealjs:
+    theme: [default, custom.scss]
+    slide-number: c/t
+    show-slide-number: all
+    transition: slide
+    background-transition: fade
+    incremental: false
+    chalkboard: true
+    preview-links: auto
+    code-line-numbers: true
+    footer: "Harbor Analytics · Internal"
+    logo: ../images/photo-landscape.jpg
+    width: 1600
+    height: 900
+    menu:
+      side: left
+execute:
+  echo: true
+---
+
+## Agenda {.smaller}
+
+1. Where we landed
+2. Incidents
+3. Latency work
+4. Q4 plan
+
+::: {.notes}
+Speaker notes: keep the intro under two minutes. Mention the new hires.
+:::
+
+# Where we landed {background-color="#1f3a5f"}
+
+## Headline numbers
+
+:::: {.columns}
+
+::: {.column width="50%"}
+- Uptime **99.97%**
+- p95 latency **182 ms** (target 200)
+- Cost per request down **11%**
+:::
+
+::: {.column width="50%"}
+| Metric | Q2 | Q3 |
+|---|---:|---:|
+| Requests (bn) | 4.1 | 4.9 |
+| Incidents (Sev1) | 3 | 1 |
+| On-call pages | 212 | 147 |
+:::
+
+::::
+
+## Step by step {auto-animate="true"}
+
+::: {.incremental}
+- We moved the cache in front of the auth service
+- We cut two network hops
+- We batched writes to the ledger
+:::
+
+. . .
+
+And then the latency dropped.
+
+## Fragments
+
+::: {.fragment .fade-in}
+Fade in
+:::
+
+::: {.fragment .highlight-red}
+Turns red
+:::
+
+::: {.fragment .fade-up}
+Slides up
+:::
+
+[A span fragment]{.fragment .strike}
+
+# Incidents {background-image="../images/photo-landscape.jpg" background-opacity="0.35"}
+
+## The 12 August outage
+
+```{.python code-line-numbers="|3|5-7"}
+def handle(req):
+    token = req.headers.get("Authorization")
+    user = cache.get(token)          # the cache returned stale entries
+    if user is None:
+        user = auth.lookup(token)
+        cache.set(token, user, ttl=300)
+        metrics.incr("cache.miss")
+    return route(req, user)
+```
+
+::: {.callout-warning}
+Root cause: a TTL of 300 s outlived token revocation.
+:::
+
+## Timeline {.scrollable}
+
+| Time (UTC) | Event |
+|---|---|
+| 14:02 | Alerts fire for 401 spike |
+| 14:09 | On-call acknowledges |
+| 14:20 | Cache flushed, errors stop |
+| 14:45 | Fix deployed: TTL tied to token expiry |
+| 15:30 | Postmortem scheduled |
+| 16:00 | Customer notice sent |
+| 17:10 | Status page closed |
+
+# Latency work
+
+## p95 by week
+
+```{r}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 4.5
+weeks <- 1:13
+p95 <- c(241, 236, 239, 228, 219, 214, 205, 201, 196, 190, 188, 184, 182)
+plot(weeks, p95, type = "b", pch = 19, ylim = c(150, 260),
+     xlab = "Week of Q3", ylab = "p95 (ms)")
+abline(h = 200, lty = 2)
+```
+
+## The formula we optimize
+
+$$
+\text{cost} = \sum_{s \in \text{services}} \left( c_s^{\text{cpu}} \cdot h_s + c_s^{\text{egress}} \cdot g_s \right)
+$$
+
+## Code with a diff {.smaller}
+
+```diff
+- for item in items:
+-     ledger.write(item)
++ for batch in chunks(items, 500):
++     ledger.write_many(batch)
+```
+
+# Q4 plan
+
+## Goals
+
+- [ ] Multi-region failover drill
+- [ ] p95 under **150 ms**
+- [ ] Retire the legacy queue
+
+## 谢谢 · ありがとう · 감사합니다 · Merci {.center}
+
+Questions?
+
+![](../images/photo-landscape.jpg){.absolute top=600 right=50 width="300"}

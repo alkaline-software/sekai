@@ -1,0 +1,138 @@
+---
+title: "Weekly Sales Analysis: Copper Kettle Bakery"
+author: "Lena Hoffmann"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: hide
+    df_print: paged
+    theme: cosmo
+  pdf_document:
+    latex_engine: xelatex
+    keep_tex: false
+params:
+  store: "Riverside"
+  week_start: !r as.Date("2026-11-02")
+  min_units: 5
+  show_code: false
+bibliography: references.bib
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = params$show_code, message = FALSE, warning = FALSE,
+                      fig.width = 7, fig.height = 4, fig.align = "center")
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(knitr)
+```
+
+```{r data}
+set.seed(11)
+products <- c("Sourdough", "Croissant", "Pain au chocolat", "Rye loaf",
+              "Cinnamon bun", "Baguette", "Matcha roll (抹茶ロール)", "Brezel")
+days <- seq(params$week_start, by = "day", length.out = 7)
+sales <- expand_grid(day = days, product = products) |>
+  mutate(units = rpois(n(), lambda = ifelse(product %in% c("Croissant", "Baguette"), 60, 25)),
+         price = case_when(
+           product == "Sourdough" ~ 7.50,
+           product == "Rye loaf" ~ 6.80,
+           product == "Baguette" ~ 3.20,
+           TRUE ~ 3.90
+         ),
+         revenue = units * price)
+```
+
+# Summary
+
+This report covers the **`r params$store`** store for the week starting `r format(params$week_start, "%A %d %B %Y")`. The store sold `r format(sum(sales$units), big.mark = ",")` items for a revenue of $`r format(round(sum(sales$revenue), 2), nsmall = 2, big.mark = ",")`. The best seller was `r sales |> count(product, wt = units) |> slice_max(n, n = 1) |> pull(product)`.
+
+Products below `r params$min_units` units on any day are flagged in Table \@ref(tab:low).
+
+# Revenue by product
+
+```{r revenue-table}
+by_product <- sales |>
+  group_by(product) |>
+  summarise(units = sum(units), revenue = sum(revenue), .groups = "drop") |>
+  arrange(desc(revenue)) |>
+  mutate(share = revenue / sum(revenue))
+
+kable(by_product, digits = c(0, 0, 2, 3),
+      col.names = c("Product", "Units", "Revenue ($)", "Share"),
+      caption = "Revenue by product, whole week", align = "lrrr")
+```
+
+```{r revenue-plot, fig.cap="Daily revenue, stacked by product."}
+ggplot(sales, aes(day, revenue, fill = product)) +
+  geom_col() +
+  scale_y_continuous(labels = scales::dollar) +
+  labs(x = NULL, y = "Revenue", fill = NULL) +
+  theme_minimal(base_size = 12)
+```
+
+# Day of week
+
+```{r weekday, results='asis'}
+wide <- sales |>
+  mutate(weekday = weekdays(day, abbreviate = TRUE)) |>
+  select(product, weekday, units) |>
+  pivot_wider(names_from = weekday, values_from = units)
+cat("Units by weekday:\n\n")
+print(kable(wide, format = "markdown"))
+```
+
+| Day | Opening | Closing | Staff |
+|:----|:-------:|:-------:|------:|
+| Mon–Fri | 06:30 | 18:00 | 4 |
+| Sat | 07:00 | 16:00 | 5 |
+| Sun | 08:00 | 14:00 | 3 |
+
+# Low stock days
+
+```{r low}
+low <- sales |> filter(units < params$min_units)
+if (nrow(low) == 0) {
+  low <- tibble(day = as.Date(NA), product = "none", units = NA_integer_)
+}
+kable(low, caption = "Product-days below the threshold")
+```
+
+# Model
+
+A Poisson model for units with a weekend effect:
+
+$$
+\log \mathbb{E}[\text{units}_{pd}] = \alpha_p + \beta \cdot \mathbb{1}[\text{weekend}_d]
+$$
+
+```{r model, echo=TRUE}
+fit <- glm(units ~ product + I(weekdays(day) %in% c("Saturday", "Sunday")),
+           family = poisson, data = sales)
+broom::tidy(fit) |> kable(digits = 3)
+```
+
+The weekend coefficient is `r round(coef(fit)[length(coef(fit))], 3)`, a multiplier of `r round(exp(coef(fit)[length(coef(fit))]), 2)` on expected units.
+
+```{python, eval=FALSE}
+# The same model in Python, for reference
+import statsmodels.formula.api as smf
+smf.poisson("units ~ C(product) + weekend", data=sales).fit().summary()
+```
+
+```{bash, eval=FALSE}
+Rscript -e 'rmarkdown::render("bakery-sales-analysis.rmd", params = list(store = "Old Town"))'
+```
+
+# Notes
+
+- Prices include tax.
+- Kaiserschmarrn was trialed on Saturday and is not in the table.
+- La boulangère du matin (Mme Dubois) started on Wednesday.
+
+```{r session, echo=FALSE}
+sessionInfo()
+```

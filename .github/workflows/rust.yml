@@ -6,9 +6,9 @@ name: rust
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "*.md"]
+    paths-ignore: ["docs/**", "*.md", "samples/**"]
   pull_request:
-    paths-ignore: ["docs/**", "*.md"]
+    paths-ignore: ["docs/**", "*.md", "samples/**"]
   workflow_dispatch:
 
 env:

@@ -1,0 +1,221 @@
+{
+  "level": 1,
+  "name": "level-1",
+  "siblings": [
+    1,
+    2
+  ],
+  "child": {
+    "level": 2,
+    "name": "level-2",
+    "siblings": [
+      2,
+      4
+    ],
+    "child": {
+      "level": 3,
+      "name": "level-3",
+      "siblings": [
+        3,
+        6
+      ],
+      "child": {
+        "level": 4,
+        "name": "level-4",
+        "siblings": [
+          4,
+          8
+        ],
+        "child": {
+          "level": 5,
+          "name": "level-5",
+          "siblings": [
+            5,
+            10
+          ],
+          "child": {
+            "level": 6,
+            "name": "level-6",
+            "siblings": [
+              6,
+              12
+            ],
+            "child": {
+              "level": 7,
+              "name": "level-7",
+              "siblings": [
+                7,
+                14
+              ],
+              "child": {
+                "level": 8,
+                "name": "level-8",
+                "siblings": [
+                  8,
+                  16
+                ],
+                "child": {
+                  "level": 9,
+                  "name": "level-9",
+                  "siblings": [
+                    9,
+                    18
+                  ],
+                  "child": {
+                    "level": 10,
+                    "name": "level-10",
+                    "siblings": [
+                      10,
+                      20
+                    ],
+                    "child": {
+                      "level": 11,
+                      "name": "level-11",
+                      "siblings": [
+                        11,
+                        22
+                      ],
+                      "child": {
+                        "level": 12,
+                        "name": "level-12",
+                        "siblings": [
+                          12,
+                          24
+                        ],
+                        "child": {
+                          "level": 13,
+                          "name": "level-13",
+                          "siblings": [
+                            13,
+                            26
+                          ],
+                          "child": {
+                            "level": 14,
+                            "name": "level-14",
+                            "siblings": [
+                              14,
+                              28
+                            ],
+                            "child": {
+                              "level": 15,
+                              "name": "level-15",
+                              "siblings": [
+                                15,
+                                30
+                              ],
+                              "child": {
+                                "level": 16,
+                                "name": "level-16",
+                                "siblings": [
+                                  16,
+                                  32
+                                ],
+                                "child": {
+                                  "level": 17,
+                                  "name": "level-17",
+                                  "siblings": [
+                                    17,
+                                    34
+                                  ],
+                                  "child": {
+                                    "level": 18,
+                                    "name": "level-18",
+                                    "siblings": [
+                                      18,
+                                      36
+                                    ],
+                                    "child": {
+                                      "level": 19,
+                                      "name": "level-19",
+                                      "siblings": [
+                                        19,
+                                        38
+                                      ],
+                                      "child": {
+                                        "level": 20,
+                                        "name": "level-20",
+                                        "siblings": [
+                                          20,
+                                          40
+                                        ],
+                                        "child": {
+                                          "bottom": true,
+                                          "depth": 20,
+                                          "values": [
+                                            1,
+                                            "two",
+                                            null,
+                                            [],
+                                            {}
+                                          ]
+                                        },
+                                        "array_child": [
+                                          [
+                                            [
+                                              20
+                                            ]
+                                          ]
+                                        ]
+                                      },
+                                      "array_child": []
+                                    },
+                                    "array_child": []
+                                  },
+                                  "array_child": []
+                                },
+                                "array_child": [
+                                  [
+                                    [
+                                      16
+                                    ]
+                                  ]
+                                ]
+                              },
+                              "array_child": []
+                            },
+                            "array_child": []
+                          },
+                          "array_child": []
+                        },
+                        "array_child": [
+                          [
+                            [
+                              12
+                            ]
+                          ]
+                        ]
+                      },
+                      "array_child": []
+                    },
+                    "array_child": []
+                  },
+                  "array_child": []
+                },
+                "array_child": [
+                  [
+                    [
+                      8
+                    ]
+                  ]
+                ]
+              },
+              "array_child": []
+            },
+            "array_child": []
+          },
+          "array_child": []
+        },
+        "array_child": [
+          [
+            [
+              4
+            ]
+          ]
+        ]
+      },
+      "array_child": []
+    },
+    "array_child": []
+  },
+  "array_child": []
+}

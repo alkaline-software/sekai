@@ -293,7 +293,8 @@ pub(crate) enum Widget {
     /// An indent guide: a hairline at `x` down the whole row.
     Guide { x: f32 },
     /// A quote's bar at `x`.
-    Bar { x: f32 },
+    /// A quote's bar, in a GitHub alert's color where it is one.
+    Bar { x: f32, color: Option<Rgb> },
 }
 
 /// How a table's columns stand: each column's width and left edge, from
@@ -700,6 +701,7 @@ impl<'a> Reader<'a> {
             info.task_done.hash(&mut h);
             info.list_depth.hash(&mut h);
             info.quote_depth.hash(&mut h);
+            info.alert.hash(&mut h);
             info.lead.hash(&mut h);
             revealed.hash(&mut h);
             (line == 0).hash(&mut h);
@@ -1276,7 +1278,7 @@ impl<'a> Reader<'a> {
             }
         }
         for d in 0..info.quote_depth {
-            widgets.push(Widget::Bar { x: QUOTE_INDENT * d as f32 + 2. });
+            widgets.push(Widget::Bar { x: QUOTE_INDENT * d as f32 + 2., color: info.alert });
         }
         widgets
     }

@@ -11,7 +11,7 @@ DeckCraft (`deckcraft-engine` and the crates under it) holds the deck, the selec
 | `deck.rs` | the pane: reading, saving, typing, the clipboard, the keys, the find, the notes |
 | `deck/stage.rs` | the slide in the middle: what is drawn over it, the pointer, the input method |
 | `deck/slides.rs` | the slides at the left |
-| `deck/strip.rs` | the strip, and what it says of the selection (`Look`) |
+| `deck/strip.rs` | the strip, what it says of the selection (`Look`), and the slide and zoom at the row's right end |
 | `deck/draw.rs` | slides as pictures, off the main thread |
 | `deck/place.rs` | where words stand, in a cell and in a group too; the find's places |
 | `deck/faces.rs` | faces for Chinese, Japanese and Korean letters |

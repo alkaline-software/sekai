@@ -1,0 +1,23 @@
+Zero-width and combining characters. Each line names what it hides.
+
+Zero-width space between every letter: S​e​k​a​i
+Zero-width non-joiner in Persian: می‌خواهم
+Zero-width joiner in an emoji family: 👩‍👩‍👧
+Word joiner: no⁠break⁠here
+Byte order mark in the middle of a line: [﻿]
+Soft hyphens: in­com­pre­hen­si­ble
+Left-to-right mark: [‎] Right-to-left mark: [‏]
+Right-to-left override (a classic spoofing trick): invoice_‮gnp.exe‬
+Bidi isolates: [⁦LRI⁩] [⁧RLI⁩] [⁨FSI⁩]
+Variation selectors: ☃︎ ☃️, 葛󠄀 葛󠄁
+Combining acute on e, decomposed: é (2 code points) vs é (1 code point)
+Many combining marks on one base: à́̂̃̄̅̆̇̈̉̊̋
+Combining enclosing circle: 1⃝ A⃝
+Hangul jamo composing one syllable: 한 (vs 한)
+Devanagari conjuncts: क्ष त्र ज्ञ
+Thai with stacked tone marks: กี่ ปู่ น้ำ
+Combining grapheme joiner: a͏b
+Hangul filler that looks empty: [ㅤ] [ᅟ]
+Braille blank: [⠀]
+Tag characters (invisible): [󠁁󠁂]
+Cursor movement should step over each grapheme cluster, not each code point.

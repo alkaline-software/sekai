@@ -224,6 +224,8 @@ pub fn lang_for_path(path: &str) -> &'static str {
     // A file known by its whole name.
     match name.as_str() {
         "makefile" | "gnumakefile" => return "make",
+        // A Dockerfile's lines are shell's, most of them.
+        "dockerfile" | "containerfile" => return "bash",
         "cmakelists.txt" => return "cmake",
         ".bashrc" | ".bash_profile" | ".zshrc" | ".zprofile" | ".zshenv" | ".profile" => return "bash",
         ".rprofile" => return "r",

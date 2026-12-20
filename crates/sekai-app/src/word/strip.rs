@@ -7,7 +7,7 @@ use wordcraft_engine::cmd::{format, lists};
 
 use super::*;
 use crate::menu::Entry as MenuEntry;
-use crate::office_ui::{color_button, divider, drop_button, strip_button, Card, Colors, Entry, List, Lit, Row, Swatch};
+use crate::office_ui::{color_button, divider, drop_button, fold_button, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Card, Colors, Entry, Group, List, Lit, Row, Swatch, HAIRLINE, PAGE_W, STEP};
 use crate::widgets::{anchor, swallow_click};
 
 const SIZES: [f64; 18] = [8., 9., 10., 10.5, 11., 12., 14., 16., 18., 20., 22., 24., 26., 28., 36., 48., 60., 72.];
@@ -35,7 +35,8 @@ impl WordPane {
             .into_any_element()
     }
 
-    pub fn strip(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The tools, folded as far as `room` asks.
+    pub fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let st = format::state(&self.session);
         let on = |key: &str| if st.get(key).and_then(Value::as_bool).unwrap_or(false) { Lit::On } else { Lit::Off };
@@ -48,7 +49,7 @@ impl WordPane {
         let size = st.get("size").and_then(Value::as_f64).map(neat).unwrap_or_default();
         let ink = st.get("color").and_then(Value::as_str).and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok()).map(|c| Hsla::from(rgb(c)));
         let marker = st.get("highlight").and_then(Value::as_str).and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok()).map(|c| Hsla::from(rgb(c)));
-        let gap = || div().flex_shrink_0().w(px(4.));
+        let gap = || div().flex_shrink_0().w(px(4.)).into_any_element();
         let a = &self.anchors;
         macro_rules! tool {
             ($id:literal, $icon:literal, $words:literal, $lit:expr, $run:literal $(, $with:tt)?) => {{
@@ -58,53 +59,150 @@ impl WordPane {
                 self.tool($id, concat!("icons/", $icon, ".svg"), phrase($words), $lit, live, ($run, with), &theme, cx)
             }};
         }
-        h_flex()
-            .flex_shrink_0()
-            .gap(px(2.))
-            .items_center()
-            .child(self.tool("word-undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), Lit::Off, self.session.can_undo(), ("edit.undo", json!({})), &theme, cx))
-            .child(self.tool("word-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), Lit::Off, self.session.can_redo(), ("edit.redo", json!({})), &theme, cx))
-            .child(divider(&theme))
-            .child(drop_button("word-style", words("styleName"), t("Style"), 98., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_styles(window, cx))))
-            .child(gap())
-            .child(drop_button("word-font", words("font"), t("Font"), 104., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_fonts(window, cx))))
-            .child(gap())
-            .child(drop_button("word-size", size, t("Size"), 54., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_sizes(window, cx))))
-            .child(divider(&theme))
-            .child(tool!("word-bold", "bold", "Bold (⌘B)", on("bold"), "format.bold"))
-            .child(tool!("word-italic", "italic", "Italic (⌘I)", on("italic"), "format.italic"))
-            .child(tool!("word-underline", "underline", "Underline (⌘U)", on("underline"), "format.underline"))
-            .child(tool!("word-strike", "strikethrough", "Strikethrough", on("strike"), "format.strikethrough"))
-            .child(color_button("word-ink", "icons/text-color.svg", t("Text Color"), ink.or(Some(theme.foreground)), live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_colors(false, window, cx))))
-            .child(color_button("word-marker", "icons/highlight.svg", t("Highlight"), marker, live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_colors(true, window, cx))))
-            .child(divider(&theme))
-            .child(tool!("word-left", "align-left", "Align left (⌘L)", of(matches!(align, None | Some(Align::Left))), "para.align", {"value": "left"}))
-            .child(tool!("word-center", "align-center", "Center (⌘E)", of(align == Some(Align::Center)), "para.align", {"value": "center"}))
-            .child(tool!("word-right", "align-right", "Align right (⌘R)", of(align == Some(Align::Right)), "para.align", {"value": "right"}))
-            .child(tool!("word-justify", "align-justified", "Justify (⌘J)", of(align == Some(Align::Justify)), "para.align", {"value": "justify"}))
-            .child(strip_button("word-spacing", "icons/line-height.svg", t("Line Spacing"), Lit::Off, live, &theme).child(anchor(a, "word-spacing")).on_click(cx.listener(|this, _, window, cx| this.drop_spacing(window, cx))))
-            .child(divider(&theme))
-            .child(tool!("word-bullets", "list-bullets", "Bullets", of(list == Some(true)), "para.bullets"))
-            .child(tool!("word-numbers", "list-numbers", "Numbering", of(list == Some(false)), "para.numbering"))
-            .child(tool!("word-outdent", "indent-decrease", "Decrease indent", Lit::Off, "para.outdent"))
-            .child(tool!("word-indent", "indent-increase", "Increase indent", Lit::Off, "para.indent"))
-            .child(divider(&theme))
-            .child(strip_button("word-table", "icons/insert-table.svg", t("Insert Table"), Lit::Off, live, &theme).child(anchor(a, "word-table")).on_click(cx.listener(|this, _, window, cx| this.drop("word-table", Card::Table(8, 10), window, cx))))
-            .child(strip_button("word-picture", "icons/photo.svg", t("Insert Picture"), Lit::Off, live, &theme).on_click(cx.listener(|this, _, window, cx| {
-                swallow_click(window, cx);
-                this.ask_picture(window, cx);
-            })))
-            .child(strip_button("word-link", "icons/link.svg", t("Link (⌘K)"), Lit::Off, live, &theme).on_click(cx.listener(|this, _, window, cx| {
-                swallow_click(window, cx);
-                this.ask_link(cx);
-            })))
-            .child(divider(&theme))
-            .child(strip_button("word-find-tool", "icons/search.svg", t("Find (⌘F)"), of(self.find.open), true, &theme).on_click(cx.listener(|this, _, window, cx| {
-                swallow_click(window, cx);
-                if this.find.open { this.find_close(window, cx) } else { this.find_open(false, window, cx) }
-            })))
-            .child(strip_button("word-more", "icons/ellipsis.svg", t("More"), Lit::Off, true, &theme).child(anchor(a, "word-more")).on_click(cx.listener(|this, _, window, cx| this.drop_more(window, cx))))
-            .into_any_element()
+        // A folded group drops its tools as a menu, each answered by
+        // `menu_act`.
+        let fold = |id: &'static str, icon: &'static str, words: &'static str, lit: Lit, entries: Vec<MenuEntry>, cx: &mut Context<Self>| {
+            fold_button(id, icon, t(words), lit, live, a, &theme)
+                .when(live, |d| {
+                    d.on_click(cx.listener(move |this, _, window, cx| {
+                        swallow_click(window, cx);
+                        if let Some(under) = this.anchors.borrow().get(id).copied() {
+                            this.menus.show_under("word", under, entries.clone());
+                        }
+                        cx.notify();
+                    }))
+                })
+                .into_any_element()
+        };
+        let choice = |id: &'static str, icon: &'static str, words: &'static str, chosen: bool| MenuEntry::Choice { id: id.into(), icon, label: t(words).into(), picture: false, chosen };
+        let align_icon = match align {
+            Some(Align::Center) => "icons/align-center.svg",
+            Some(Align::Right) => "icons/align-right.svg",
+            Some(Align::Justify) => "icons/align-justified.svg",
+            _ => "icons/align-left.svg",
+        };
+        let left = matches!(align, None | Some(Align::Left));
+        let spacing = |cx: &mut Context<Self>| strip_button("word-spacing", "icons/line-height.svg", t("Line Spacing"), Lit::Off, live, &theme).child(anchor(a, "word-spacing")).on_click(cx.listener(|this, _, window, cx| this.drop_spacing(window, cx))).into_any_element();
+        let groups = vec![
+            Group::whole(
+                vec![
+                    self.tool("word-undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), Lit::Off, self.session.can_undo(), ("edit.undo", json!({})), &theme, cx),
+                    self.tool("word-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), Lit::Off, self.session.can_redo(), ("edit.redo", json!({})), &theme, cx),
+                ],
+                2. * STEP,
+            ),
+            Group::whole(
+                vec![
+                    drop_button("word-style", words("styleName"), t("Style"), 98., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_styles(window, cx))).into_any_element(),
+                    gap(),
+                    drop_button("word-font", words("font"), t("Font"), 104., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_fonts(window, cx))).into_any_element(),
+                    gap(),
+                    drop_button("word-size", size, t("Size"), 54., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_sizes(window, cx))).into_any_element(),
+                ],
+                98. + 104. + 54. + 8. + 8.,
+            ),
+            Group::whole(
+                vec![
+                    tool!("word-bold", "bold", "Bold (⌘B)", on("bold"), "format.bold"),
+                    tool!("word-italic", "italic", "Italic (⌘I)", on("italic"), "format.italic"),
+                    tool!("word-underline", "underline", "Underline (⌘U)", on("underline"), "format.underline"),
+                    tool!("word-strike", "strikethrough", "Strikethrough", on("strike"), "format.strikethrough"),
+                    color_button("word-ink", "icons/text-color.svg", t("Text Color"), ink.or(Some(theme.foreground)), live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_colors(false, window, cx))).into_any_element(),
+                    color_button("word-marker", "icons/highlight.svg", t("Highlight"), marker, live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_colors(true, window, cx))).into_any_element(),
+                ],
+                6. * STEP,
+            ),
+            Group {
+                gives: 2,
+                full: vec![
+                    tool!("word-left", "align-left", "Align left (⌘L)", of(left), "para.align", {"value": "left"}),
+                    tool!("word-center", "align-center", "Center (⌘E)", of(align == Some(Align::Center)), "para.align", {"value": "center"}),
+                    tool!("word-right", "align-right", "Align right (⌘R)", of(align == Some(Align::Right)), "para.align", {"value": "right"}),
+                    tool!("word-justify", "align-justified", "Justify (⌘J)", of(align == Some(Align::Justify)), "para.align", {"value": "justify"}),
+                    spacing(cx),
+                ],
+                folded: vec![
+                    fold(
+                        "word-align",
+                        align_icon,
+                        phrase("Alignment"),
+                        Lit::Off,
+                        vec![
+                            choice("align-left", "icons/align-left.svg", phrase("Align Left"), left),
+                            choice("align-center", "icons/align-center.svg", phrase("Center"), align == Some(Align::Center)),
+                            choice("align-right", "icons/align-right.svg", phrase("Align Right"), align == Some(Align::Right)),
+                            choice("align-justify", "icons/align-justified.svg", phrase("Justify"), align == Some(Align::Justify)),
+                        ],
+                        cx,
+                    ),
+                    spacing(cx),
+                ],
+                wide: (5. * STEP, 2. * STEP),
+            },
+            Group {
+                gives: 1,
+                full: vec![
+                    tool!("word-bullets", "list-bullets", "Bullets", of(list == Some(true)), "para.bullets"),
+                    tool!("word-numbers", "list-numbers", "Numbering", of(list == Some(false)), "para.numbering"),
+                    tool!("word-outdent", "indent-decrease", "Decrease indent", Lit::Off, "para.outdent"),
+                    tool!("word-indent", "indent-increase", "Increase indent", Lit::Off, "para.indent"),
+                ],
+                folded: vec![fold(
+                    "word-lists",
+                    if list == Some(false) { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" },
+                    phrase("Lists"),
+                    of(list.is_some()),
+                    vec![
+                        choice("para.bullets", "icons/list-bullets.svg", phrase("Bullets"), list == Some(true)),
+                        choice("para.numbering", "icons/list-numbers.svg", phrase("Numbering"), list == Some(false)),
+                        choice("para.outdent", "icons/indent-decrease.svg", phrase("Decrease indent"), false),
+                        choice("para.indent", "icons/indent-increase.svg", phrase("Increase indent"), false),
+                    ],
+                    cx,
+                )],
+                wide: (4. * STEP, STEP),
+            },
+            Group {
+                gives: 3,
+                full: vec![
+                    strip_button("word-table", "icons/insert-table.svg", t("Insert Table"), Lit::Off, live, &theme).child(anchor(a, "word-table")).on_click(cx.listener(|this, _, window, cx| this.drop("word-table", Card::Table(8, 10), window, cx))).into_any_element(),
+                    strip_button("word-picture", "icons/photo.svg", t("Insert Picture"), Lit::Off, live, &theme)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            swallow_click(window, cx);
+                            this.ask_picture(window, cx);
+                        }))
+                        .into_any_element(),
+                    strip_button("word-link", "icons/link.svg", t("Link (⌘K)"), Lit::Off, live, &theme)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            swallow_click(window, cx);
+                            this.ask_link(cx);
+                        }))
+                        .into_any_element(),
+                ],
+                folded: vec![fold(
+                    "word-insert",
+                    "icons/insert.svg",
+                    phrase("Insert"),
+                    Lit::Off,
+                    vec![choice("insert-table", "icons/insert-table.svg", phrase("Table"), false), choice("picture", "icons/photo.svg", phrase("Picture…"), false), choice("link", "icons/link.svg", phrase("Link…"), false)],
+                    cx,
+                )],
+                wide: (3. * STEP, STEP),
+            },
+            Group::whole(
+                vec![
+                    strip_button("word-find-tool", "icons/search.svg", t("Find (⌘F)"), of(self.find.open), true, &theme)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            swallow_click(window, cx);
+                            if this.find.open { this.find_close(window, cx) } else { this.find_open(false, window, cx) }
+                        }))
+                        .into_any_element(),
+                    strip_button("word-more", "icons/ellipsis.svg", t("More"), Lit::Off, true, &theme).child(anchor(a, "word-more")).on_click(cx.listener(|this, _, window, cx| this.drop_more(window, cx))).into_any_element(),
+                ],
+                2. * STEP,
+            ),
+        ];
+        fold_row(groups, room, &theme).into_any_element()
     }
 
     fn drop(&mut self, what: &'static str, card: Card, window: &mut Window, cx: &mut Context<Self>) {
@@ -228,6 +326,8 @@ impl WordPane {
         let one = |id: &'static str, icon: &'static str, words: &'static str| MenuEntry::choice(id, icon, t(words));
         let on = |id: &'static str, icon: &'static str, words: &'static str, chosen: bool| MenuEntry::Choice { id: id.into(), icon, label: t(words).into(), picture: false, chosen };
         let list = vec![
+            MenuEntry::Note(self.words_said().into()),
+            MenuEntry::Rule,
             one("format.superscript", "icons/superscript.svg", phrase("Superscript")),
             one("format.subscript", "icons/subscript.svg", phrase("Subscript")),
             one("format.clear", "icons/eraser.svg", phrase("Clear Formatting")),
@@ -252,40 +352,43 @@ impl WordPane {
         cx.notify();
     }
 
-    /// The foot: which page of how many, the words, and how large.
-    pub(super) fn foot(&self, layout: &DocLayout, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> AnyElement {
-        let wash = theme.foreground.opacity(0.07);
-        let press = |id: &'static str, words: String| div().id(id).relative().flex_shrink_0().h(px(20.)).px(px(6.)).flex().items_center().rounded(px(5.)).hover(move |d| d.bg(wash)).cursor_pointer().child(anchor(&self.anchors, id)).child(words).on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
-        let zoom = self.zoom(layout);
+    /// The words there are, which page of how many, and how large: at the
+    /// strip's right end, as every pane has its place and its zoom. With
+    /// `words` short of room the count of words is left out.
+    pub fn view_strip(&mut self, words: bool, full: bool, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let layout = self.session.layout();
+        let zoom = self.zoom(&layout);
         let all = layout.pages.len();
-        // The page the middle of the view is on.
-        let middle = -f32::from(self.scroll.offset().y) + f32::from(self.scroll.bounds().size.height) / 2.;
-        let here = Self::tops(layout, zoom).iter().rposition(|top| *top <= middle).map_or(1, |i| i + 1).min(all.max(1));
-        let some = !self.session.sel.is_collapsed();
-        let total = self.session.word_count();
-        let words = if some {
-            let chosen = wordcraft_doc::Document::from_text(&self.session.selected_text()).word_count();
-            tf("{n} of {all} words", &[("n", &crate::i18n::thousands(chosen)), ("all", &crate::i18n::thousands(total))])
-        } else {
-            tf(if total == 1 { phrase("{n} word") } else { phrase("{n} words") }, &[("n", &crate::i18n::thousands(total))])
+        let here = self.page_here.get().clamp(1, all.max(1));
+        let inside = match &self.page_field {
+            Some(field) => gpui_component::input::Input::new(field).appearance(false).bordered(false).px(px(0.)).with_size(gpui_component::Size::Size(px(12. / 0.875))).into_any_element(),
+            None => div().child(here.to_string()).into_any_element(),
         };
-        let page = match &self.page_field {
-            Some(field) => h_flex().gap(px(6.)).px(px(6.)).child(t("Page")).child(div().w(px(46.)).child(gpui_component::input::Input::new(field).with_size(gpui_component::Size::Size(px(11. / 0.875))).h(px(20.)))).child(format!("/ {all}")).into_any_element(),
-            None => press("word-page-now", tf("Page {n} of {all}", &[("n", &here), ("all", &all)])).on_click(cx.listener(move |this, _, window, cx| this.ask_page(here, window, cx))).into_any_element(),
-        };
-        h_flex()
-            .flex_shrink_0()
-            .h(px(28.))
-            .px(px(8.))
-            .gap(px(4.))
-            .border_t_1()
-            .border_color(theme.border)
-            .text_size(px(11.))
-            .text_color(theme.muted_foreground)
-            .child(page)
-            .child(div().px(px(6.)).child(words))
-            .child(div().flex_1())
-            .child(press("word-zoom", format!("{:.0}%", zoom / FULL * 100.)).on_click(cx.listener(|this, _, window, cx| {
+        let page = page_box("word-page", inside, all, true, crate::shortcuts::keyed(t("Go to Page"), "pdf-go").into(), &theme)
+            .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation()
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if this.page_field.is_none() {
+                    this.ask_page(here, window, cx);
+                }
+            }));
+        let [out, how, closer] = zoom_parts(["word-zoom-out", "word-zoom", "word-zoom-in"], zoom / FULL, true, &self.anchors, &theme);
+        let mut parts = Vec::new();
+        if words {
+            parts.push(div().flex_shrink_0().pr(px(10.)).text_size(px(12.)).text_color(theme.muted_foreground).child(self.words_said()).into_any_element());
+        }
+        parts.extend([
+            page.into_any_element(),
+            divider(&theme).into_any_element(),
+            out.on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                this.zoom_step(Some(false), cx);
+            }))
+            .into_any_element(),
+            how.on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
                 let Some(under) = this.anchors.borrow().get("word-zoom").copied() else { return };
                 let on = |z: Zoom| this.zoom == z;
@@ -297,8 +400,40 @@ impl WordPane {
                 list.extend([50, 75, 100, 125, 150, 200].map(|z| MenuEntry::Choice { id: format!("zoom-{z}").into(), icon: "icons/search.svg", label: format!("{z}%").into(), picture: false, chosen: on(Zoom::At(z as f32 / 100.)) }));
                 this.menus.show_under("word", under, list);
                 cx.notify();
-            })))
-            .into_any_element()
+            }))
+            .into_any_element(),
+            closer
+                .on_click(cx.listener(|this, _, window, cx| {
+                    swallow_click(window, cx);
+                    this.zoom_step(Some(true), cx);
+                }))
+                .into_any_element(),
+        ]);
+        if !full {
+            // Short of room the zoom is its percent alone: the steps are
+            // its keys'.
+            let n = parts.len();
+            parts.remove(n - 1);
+            parts.remove(n - 3);
+        }
+        view_row(parts).into_any_element()
+    }
+
+    /// How many words there are, or are chosen of them.
+    pub fn words_said(&self) -> String {
+        let total = self.session.word_count();
+        if !self.session.sel.is_collapsed() {
+            let chosen = wordcraft_doc::Document::from_text(&self.session.selected_text()).word_count();
+            tf("{n} of {all} words", &[("n", &crate::i18n::thousands(chosen)), ("all", &crate::i18n::thousands(total))])
+        } else {
+            tf(if total == 1 { phrase("{n} word") } else { phrase("{n} words") }, &[("n", &crate::i18n::thousands(total))])
+        }
+    }
+
+    /// How wide the strip's right end stands, with the words or without.
+    pub fn view_wide(&self, words: bool, full: bool) -> f32 {
+        let said = if words { self.words_said().chars().count() as f32 * 6.6 + 10. } else { 0. };
+        said + PAGE_W + HAIRLINE + zoom_w(full)
     }
 
     fn ask_page(&mut self, here: usize, window: &mut Window, cx: &mut Context<Self>) {

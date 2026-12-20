@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<menu lang="fr">
+  <plat prix="12,50">Crème brûlée à l'orange</plat>
+  <plat prix="18,00">Boeuf bourguignon</plat>
+  <plat prix="9,00">Salade niçoise, oeufs durs</plat>
+  <boisson>Café ou thé, ½ litre d'eau</boisson>
+</menu>

@@ -1,0 +1,317 @@
+% !TEX program = xelatex
+% !BIB program = biber
+% A full article that uses the matching nco-report.cls, nco-macros.sty and references.bib.
+% Build: xelatex turbidity-article && biber turbidity-article && xelatex turbidity-article && xelatex turbidity-article
+\documentclass[cjk,draft]{nco-report}
+
+%% ---- Packages ------------------------------------------------------------
+\usepackage[boldvectors,comments,turbidityunit=FNU]{nco-macros}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{siunitx}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathmorphing,shapes.geometric,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[style=authoryear,backend=biber,maxcitenames=2,uniquename=false]{biblatex}
+\addbibresource{references.bib}
+\usepackage[colorlinks=true,linkcolor=ncoblue,citecolor=ncoblue,urlcolor=ncoblue]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\sisetup{separate-uncertainty=true,per-mode=symbol}
+
+%% ---- Fonts ---------------------------------------------------------------
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{}
+
+%% ---- Theorems ------------------------------------------------------------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem*{corollary*}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}{Assumption}
+\renewcommand{\theassumption}{A\arabic{assumption}}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+%% ---- Local macros --------------------------------------------------------
+\newcommand{\Mtwo}{\ensuremath{\mathrm{M}_2}\xspace}
+\newcommand{\MSf}{\ensuremath{\mathrm{MS_f}}\xspace}
+\DeclarePairedDelimiter{\ceil}{\lceil}{\rceil}
+\renewcommand{\vec}[1]{\bm{#1}}
+
+\lstdefinestyle{rcode}{language=R,basicstyle=\ttfamily\small,keywordstyle=\color{ncoblue}\bfseries,
+  commentstyle=\color{gray}\itshape,stringstyle=\color{red!60!black},numbers=left,numberstyle=\tiny,
+  frame=single,breaklines=true,showstringspaces=false}
+
+%% ---- Metadata ------------------------------------------------------------
+\title{Tidal Forcing of Nearshore Turbidity:\\ Evidence from a Decade of Volunteer Data}
+\author{Chiamaka Okafor \and Åsa Lindqvist \and 张伟 (Zhang Wei)}
+\affiliation{Northwind Coastal Observatory, Port Ashby}
+\reportnumber{NCO-TR-2026-11}
+\date{30 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We combine ten years of hourly turbidity records from twelve volunteer-run stations with tide gauge data. Turbidity rises by \SI{38(6)}{\percent} on spring tides relative to neap tides and lags the tidal range by about \SI{14}{\hour}. A harmonic model with a storm term explains 71\% of the variance (\cref{sec:results}).
+\end{abstract}
+
+\begin{keywordlist}
+turbidity; tides; harmonic analysis; citizen science; 浊度
+\end{keywordlist}
+
+\tableofcontents
+
+\section{Introduction}\label{sec:intro}
+
+Nearshore turbidity sets the light available to seagrass and the cost of treating drinking water \parencite{okafor2023tides,haddad2020chapter}. Most records are short, so the tidal signal is hard to separate from storms \parencite[see][4--9]{muller2021bayes}. \textcite{tanaka2019waves} covers the wave physics, and \textcite{zhang2024sensor} describe the sensors our volunteers use.\footnote{Each sensor costs about \$80 in parts. Volunteers build them at monthly workshops; see \textcite{guide2017}.} Analysis used R \parencite{rcore2026} and the \texttt{tidekit} library \parencite{sekaitide2026}.\todo{Add the 2025 calibration paper.}
+
+Our contributions are:
+\begin{enumerate}[label=(\roman*),itemsep=2pt]
+  \item a cleaned, drift-corrected record from 12 stations (\cref{sec:data});
+  \item a harmonic model with autocorrelated errors (\cref{sec:model}), and
+  \item evidence of a 14-hour lag between tidal range and turbidity (\cref{fig:lag}).
+\end{enumerate}
+
+\section{Data}\label{sec:data}
+
+\Cref{tab:stations} lists the stations. Each logs turbidity in \meas[FNU]{} every hour, along with temperature and conductivity.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Station metadata, grouped by site type. Depth is relative to mean lower low water.}
+  \label{tab:stations}
+  \begin{tabular}{@{}llS[table-format=2.1]S[table-format=1.2]c@{}}
+    \toprule
+    \multirow{2}{*}{Site type} & \multirow{2}{*}{Station} & {Depth} & {Median turbidity} & \multirow{2}{*}{Years} \\
+    \cmidrule(lr){3-3}\cmidrule(lr){4-4}
+     & & {(\si{\metre})} & {(FNU)} & \\
+    \midrule
+    \multirow{3}{*}{Estuary}   & \station{K1}  & 2.4  & 8.31 & 10 \\
+                               & \station{K2}  & 3.1  & 7.02 & 10 \\
+                               & \station{K3}  & 4.8  & 5.66 & 9  \\
+    \midrule
+    \multirow{2}{*}{Open coast} & \station{K6}  & 11.2 & 2.10 & 10 \\
+                               & \station{K7}  & 17.9 & 1.44 & 8  \\
+    \midrule
+    Harbor & \station{K11} & 6.0 & \multicolumn{1}{c}{--} & 3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{fieldnote}[Field note, K4]
+The K4 sensor was moved \SI{300}{\metre} north in 2021, so its record is split at that date.
+\end{fieldnote}
+
+\subsection{Quality control}
+
+Values were removed when any of the following held:
+\begin{itemize}
+  \item the wiper failed (flagged by the logger);
+  \item turbidity exceeded \meas{4000}, the sensor's range;
+  \begin{itemize}
+    \item except during the three named storms, which were checked by hand;
+  \end{itemize}
+  \item the value differed from the 24-hour running median by more than $5\,\mathrm{MAD}$.
+\end{itemize}
+
+\begin{description}
+  \item[FNU] Formazin nephelometric unit, measured at \SI{860}{\nano\metre}.
+  \item[MLLW] Mean lower low water.
+\end{description}
+
+\section{Model}\label{sec:model}
+
+\begin{definition}[Harmonic turbidity model]\label{def:model}
+Let $y_t > 0$ be turbidity at hour $t$. The model is
+\begin{equation}\label{eq:model}
+  \log y_t = \beta_0 + \sum_{k=1}^{K} \bigl[ a_k \cos(\omega_k t) + b_k \sin(\omega_k t) \bigr] + \gamma\, W_{t-\tau} + \varepsilon_t ,
+\end{equation}
+where $\omega_k$ are the constituent frequencies, $W_t$ is wind stress, and $\varepsilon_t$ follows an AR(1) process.
+\end{definition}
+
+\begin{assumption}\label{as:stationary}
+The AR(1) errors are stationary: $\varepsilon_t = \phi\,\varepsilon_{t-1} + \eta_t$ with $\abs{\phi} < 1$ and $\eta_t \iid$.
+\end{assumption}
+
+Stacking the harmonics into a design matrix gives the least-squares estimate
+\begin{align}
+  \hat{\vec\beta} &= \argmin_{\vec\beta \in \R^{p}} \norm{\vec y - \mathbf{X}\vec\beta}^2_{\Sigma^{-1}} \label{eq:gls}\\
+                  &= \left( \mathbf{X}^\top \Sigma^{-1} \mathbf{X} \right)^{-1} \mathbf{X}^\top \Sigma^{-1} \vec y, \nonumber\\
+  \Sigma_{ij}     &= \frac{\sigma_\eta^2}{1 - \phi^2}\, \phi^{\abs{i-j}}. \label{eq:sigma}
+\end{align}
+
+\begin{lemma}\label{lem:variance}
+Under \cref{as:stationary}, $\Var(\varepsilon_t) = \sigma_\eta^2 / (1 - \phi^2)$.
+\end{lemma}
+\begin{proof}
+Taking variances on both sides of the AR(1) recursion and using stationarity,
+$\Var(\varepsilon_t) = \phi^2 \Var(\varepsilon_t) + \sigma_\eta^2$. Solving gives the result.
+\end{proof}
+
+\begin{theorem}\label{thm:consistency}
+If \cref{as:stationary} holds and the frequencies $\omega_k$ are distinct, the estimator \eqref{eq:gls} is consistent as $T \to \infty$.
+\end{theorem}
+
+\begin{remark}
+\Cref{thm:consistency} needs at least one full \MSf cycle (about \SI{14.8}{\day}) of data; the \Mtwo term alone needs only \SI{12.42}{\hour}.
+\end{remark}
+
+The amplitude of the spring--neap modulation is piecewise in the tidal range $r$:
+\begin{equation}\label{eq:piecewise}
+  A(r) =
+  \begin{cases}
+    0, & r < r_0, \\
+    \alpha\,(r - r_0), & r_0 \le r < r_1, \\
+    \alpha\,(r_1 - r_0) + \alpha' (r - r_1), & r \ge r_1 .
+  \end{cases}
+\end{equation}
+
+For three stations the cross-covariance matrix at lag zero is
+\[
+  \mathbf{C} =
+  \begin{pmatrix}
+    1     & 0.82 & 0.41 \\
+    0.82  & 1    & 0.57 \\
+    0.41  & 0.57 & 1
+  \end{pmatrix},
+  \qquad
+  \det \mathbf{C} = \begin{vmatrix} 1 & 0.82 \\ 0.82 & 1 \end{vmatrix} \cdot \bigl(1 - \ldots\bigr).
+\]
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      node distance=1.4cm and 1.8cm,
+      box/.style={draw=ncoblue,thick,rounded corners,fill=ncosand,minimum width=2.6cm,minimum height=0.9cm,align=center,font=\small},
+      arrow/.style={-{Stealth[length=3mm]},thick,ncoblue}]
+    \node[box] (tide) {Tidal range\\$r_t$};
+    \node[box,right=of tide] (shear) {Bed shear\\$\tau_b \propto u^2$};
+    \node[box,right=of shear] (turb) {Turbidity\\$y_t$};
+    \node[box,below=of shear] (wind) {Wind stress\\$W_t$};
+    \draw[arrow] (tide) -- (shear);
+    \draw[arrow] (shear) -- node[above,font=\scriptsize]{resuspension} (turb);
+    \draw[arrow] (wind) -| (turb);
+    \draw[arrow,decorate,decoration={snake,amplitude=1.2pt,segment length=6pt,post length=3mm}] (wind) -| (tide);
+    \node[draw,dashed,gray,fit=(tide)(shear)(turb)(wind),inner sep=8pt,label={[gray,font=\scriptsize]above right:process model}] {};
+  \end{tikzpicture}
+  \caption{Process diagram for \cref{eq:model}.}
+  \label{fig:process}
+\end{figure}
+
+\section{Results}\label{sec:results}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=4.5cm,xlabel={Lag (h)},ylabel={Correlation},ymin=-0.1,ymax=0.7,grid=major,tick label style={font=\scriptsize}]
+        \addplot[ycomb,mark=*,mark size=1pt,ncoblue,domain=-48:48,samples=49] {0.62*exp(-((x-14)/10)^2)};
+      \end{axis}
+    \end{tikzpicture}
+    \caption{Cross-correlation}\label{fig:lag}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[width=\linewidth,height=4.5cm,xlabel={Day},ylabel={FNU},grid=major,tick label style={font=\scriptsize},legend style={font=\tiny,at={(0.98,0.98)},anchor=north east}]
+        \addplot[ncoblue,thick,domain=0:29,samples=200] {exp(1.2+0.4*cos(deg(2*pi*x/14.77)))};
+        \addplot[orange,dashed,domain=0:29,samples=200] {exp(0.9+0.3*cos(deg(2*pi*(x-0.6)/14.77)))};
+        \legend{K1,K6}
+      \end{axis}
+    \end{tikzpicture}
+    \caption{Spring--neap cycle}\label{fig:springneap}
+  \end{subfigure}
+  \caption{Main results. (\subref{fig:lag}) peaks at a lag of \SI{14}{\hour}; (\subref{fig:springneap}) shows two cycles.}
+  \label{fig:results}
+\end{figure}
+
+\Cref{tab:fit} compares models. Adding wind and AR(1) errors lowers the AIC by more than 2\,300.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Model comparison. Best values in bold.}
+  \label{tab:fit}
+  \begin{tabularx}{0.8\linewidth}{@{}Xrrr@{}}
+    \toprule
+    Model & {$R^2$} & {AIC} & {$\hat\phi$} \\
+    \midrule
+    Harmonics only           & 0.52 & 18\,204 & -- \\
+    Harmonics + wind         & 0.66 & 16\,931 & -- \\
+    Harmonics + wind + AR(1) & \textbf{0.71} & \textbf{15\,877} & 0.83 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Implementation}
+
+The fit in R, printed with \texttt{listings}:
+
+\begin{lstlisting}[style=rcode,caption={Fitting the model with \texttt{nlme}.}]
+library(nlme)
+fit <- gls(log(ntu) ~ cos(w_m2 * t) + sin(w_m2 * t) + wind_lag14,
+           data = obs, correlation = corAR1(form = ~ t | station))
+summary(fit)  # phi is reported as "Parameter estimate(s)"
+\end{lstlisting}
+
+The logger's raw output, verbatim:
+
+\begin{verbatim}
+2026-03-14T02:00:00Z K1 ntu=8.41 temp=7.9 cond=31.2 wiper=OK
+2026-03-14T03:00:00Z K1 ntu=9.02 temp=7.8 cond=31.0 wiper=OK
+2026-03-14T04:00:00Z K1 ntu=----  temp=7.8 cond=30.9 wiper=FAIL  % not a comment here
+\end{verbatim}
+
+\begin{Verbatim}[frame=single,fontsize=\small,commandchars=\\\{\}]
+$ tidekit fit --constituents M2,S2,N2,K1,O1,MSf obs.csv
+\textcolor{ncoblue}{fitted 6 constituents in 0.41 s}
+\end{Verbatim}
+
+Inline verbatim: \verb|tidekit --help| and \verb+a|b+.
+
+\section{Discussion}
+
+The lag in \cref{fig:lag} suggests resuspension on the flood followed by slow settling \parencite{cohen2022thesis,silva2018masters}. The same pattern appears in \textcite{noaa2025report} and in a blog post by \textcite{blog2024}. See also \textcite{fischer2015} and the data set \parencite{dataset2025}.
+
+\begin{corollary*}
+The lag $\tau$ in \cref{eq:model} satisfies $\tau \approx \ceil{T_{\Mtwo}} + 1$ hours at the estuary stations.
+\end{corollary*}
+
+\section*{Acknowledgments}
+We thank the volunteers of the Coastal Volunteers Network. Merci à l'équipe de Brest; danke an die Gruppe in Kiel; 感谢上海的同事们。
+
+\appendix
+\section{Constituent table}\label{app:constituents}
+
+\begin{center}
+\begin{tabular}{lS[table-format=3.2]l}
+  \toprule
+  Name & {Period (h)} & Origin \\
+  \midrule
+  M\textsubscript{2} & 12.42 & Principal lunar semidiurnal \\
+  S\textsubscript{2} & 12.00 & Principal solar semidiurnal \\
+  K\textsubscript{1} & 23.93 & Lunisolar diurnal \\
+  MS\textsubscript{f} & 354.37 & Lunisolar synodic fortnightly \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\nocite{draft2026,workshop2024,muller2021bayes}
+\printbibliography[heading=bibintoc,title={References}]
+
+\end{document}

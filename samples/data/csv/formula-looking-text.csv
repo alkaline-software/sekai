@@ -1,0 +1,11 @@
+label,input,expected
+sum,=SUM(A1:A3),stays text
+plus,+1,stays text
+minus,-1,may be a number
+at,@x,stays text
+hyperlink,"=HYPERLINK(""http://example.test"",""click"")",stays text
+dde,=cmd|' /C calc'!A0,stays text
+tab first,"	=1+1",stays text
+percent,50%,number or text
+fraction,1/2,not a date
+dash,-,text

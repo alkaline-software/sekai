@@ -24,6 +24,8 @@ SEKAI_HOME=<scratch>/home SEKAI_GO=x SEKAI_SHOT=<file.png> ./target/debug/Sekai
 | `SEKAI_TIMING` | prints when each part of the launch was done and each of the first five frames was on the screen, from the start of the process |
 | `SEKAI_SHOT` | a picture of the window (the settings when they are open) after it is drawn, then quit; `SEKAI_SHOT_FRAME=1` keeps the system's shadow and rim; `SEKAI_SHOT_WAIT=<ms>` takes it that long after launch instead (7000 shows a note gone after its six seconds) |
 
+`samples/` has files of every kind Sekai opens, each using the hard parts of its format, and edge cases named for what they are (`crlf-line-endings.txt`, `password-is-sekai.xlsx`): open them with `open=<path>`. Open a copy when the probe edits or saves.
+
 A process may take a picture of its own windows without Screen Recording access, which a terminal running a probe usually lacks.
 
 ## A press, checked

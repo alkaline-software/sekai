@@ -1,0 +1,66 @@
+HARBOR ANALYTICS                                          INTERNAL MEMO
+=========================================================================
+
+To:       Platform team, Support leads
+From:     Ines Varga (Release manager)
+Date:     2026-11-24
+Subject:  Release 2.4 "Cormorant": what ships, what moves, what breaks
+Ref:      MEMO-2026-117
+
+-------------------------------------------------------------------------
+
+1. SUMMARY
+
+Release 2.4 ships on Tuesday 2 December. It brings regional failover, a faster ledger, and the removal of the legacy auth flag. This memo lists the changes support needs to know about, the migration steps for customers on self-hosted installs, and the known issues we are shipping with.
+
+2. SCHEDULE
+
+    +------------+----------------------------+----------------+
+    | Date       | Milestone                  | Owner          |
+    +------------+----------------------------+----------------+
+    | 2026-11-26 | Release candidate 2        | I. Varga       |
+    | 2026-11-28 | Support briefing (14:00)   | K. Mensah      |
+    | 2026-12-01 | Go / no-go                 | Release board  |
+    | 2026-12-02 | General availability       | I. Varga       |
+    | 2026-12-09 | Legacy auth hard cutoff    | Security       |
+    +------------+----------------------------+----------------+
+
+3. CHANGES
+
+   3.1  Regional failover
+
+        Traffic now fails over between eu-west and us-east within 30 seconds of a health-check failure. Customers do not need to change anything. Dashboards will show a new "region" column.
+
+   3.2  Ledger batching
+
+        Writes to the ledger are batched in groups of up to 500. Latency at p95 drops from about 240 ms to about 180 ms. Batching is on by default; it can be turned off with
+
+            ledger:
+              batch_size: 1
+
+   3.3  Legacy auth removed  [BREAKING]
+
+        The --legacy-auth flag and the LEGACY_AUTH environment variable are gone. Scripts that use them will fail with:
+
+            error: unexpected argument '--legacy-auth' found
+
+        Fix: issue a token in Settings > Tokens and use
+
+            harbor-sync login --token "$HARBOR_TOKEN"
+
+4. KNOWN ISSUES
+
+   * (#1288) The region column is blank for events older than 2026-11-01.
+   * (#1291) Exports over 2 GB time out in the browser; use the CLI.
+   * (#1302) The French and German UI strings for "failover" are placeholders. Proposed: FR "basculement", DE "Ausfallsicherung". The Japanese string 「フェイルオーバー」 is final.
+
+5. CONTACTS
+
+   Release        Ines Varga        ext. 4410
+   Support        Kofi Mensah       ext. 4402
+   Security       Dana Ruiz-Olmos   ext. 4499
+   On call        see the rota at  https://intranet.example.com/oncall
+
+-------------------------------------------------------------------------
+                                                    Harbor Analytics, Ltd.
+                                            CONFIDENTIAL. Do not forward.

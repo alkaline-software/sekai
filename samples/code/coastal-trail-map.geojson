@@ -1,0 +1,172 @@
+{
+  "type": "FeatureCollection",
+  "name": "coastal-trail-map",
+  "bbox": [-180.0, -16.7, 180.0, 51.6],
+  "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "trailhead-1",
+      "geometry": { "type": "Point", "coordinates": [139.7671, 35.6812] },
+      "properties": {
+        "kind": "trailhead",
+        "name": { "en": "Marunouchi Gate", "ja": "丸の内口", "ko": "마루노우치 출구", "zh-Hans": "丸之内口" },
+        "elevation_m": 4.2,
+        "amenities": ["water", "toilets", "bike-rack"],
+        "open": true,
+        "note": "Meet at the clock. 時計の前で集合 🕰️"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "viewpoint-3d",
+      "geometry": { "type": "Point", "coordinates": [126.9780, 37.5665, 38.5] },
+      "properties": {
+        "kind": "viewpoint",
+        "name": { "en": "Plaza Lookout", "ko": "광장 전망대" },
+        "elevation_m": 38.5,
+        "rating": 4.5,
+        "photos": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "route-north",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-0.1276, 51.5072], [-0.1210, 51.5085], [-0.1145, 51.5101], [-0.1079, 51.5094],
+          [-0.1003, 51.5079], [-0.0927, 51.5068], [-0.0860, 51.5055], [-0.0761, 51.5081]
+        ]
+      },
+      "properties": {
+        "kind": "route",
+        "name": { "en": "Riverside Stretch", "fr": "Promenade du fleuve", "de": "Uferweg" },
+        "length_km": 3.62,
+        "difficulty": "easy",
+        "surface": ["paved", "boardwalk"],
+        "stroke": "#2f6f8f",
+        "stroke-width": 3
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "park-with-pond",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [[35.2100, 31.7700], [35.2400, 31.7700], [35.2400, 31.7950], [35.2100, 31.7950], [35.2100, 31.7700]],
+          [[35.2200, 31.7780], [35.2200, 31.7860], [35.2300, 31.7860], [35.2300, 31.7780], [35.2200, 31.7780]]
+        ]
+      },
+      "properties": {
+        "kind": "park",
+        "name": { "en": "Garden of Cedars", "he": "גן הארזים", "ar": "حديقة الأرز" },
+        "area_ha": 6.4,
+        "hole": "The inner ring is a pond, outside the park area.",
+        "fill": "#5f8a52",
+        "fill-opacity": 0.35,
+        "hours": { "mon-fri": "06:00-21:00", "sat-sun": "07:00-22:00" }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "islands",
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [[121.50, 25.03], [121.54, 25.03], [121.54, 25.06], [121.50, 25.06], [121.50, 25.03]]
+          ],
+          [
+            [[121.56, 25.04], [121.60, 25.04], [121.60, 25.08], [121.56, 25.08], [121.56, 25.04]],
+            [[121.57, 25.05], [121.57, 25.07], [121.59, 25.07], [121.59, 25.05], [121.57, 25.05]]
+          ],
+          [
+            [[121.62, 25.02], [121.63, 25.02], [121.625, 25.03], [121.62, 25.02]]
+          ]
+        ]
+      },
+      "properties": {
+        "kind": "nature-reserve",
+        "name": { "en": "Three Egret Islets", "zh-Hant": "三鷺嶼", "zh-Hans": "三鹭屿" },
+        "protected": true,
+        "visitors_per_day": 250,
+        "warning": "潮汐注意：退潮後兩小時內必須離開。Leave within two hours of low tide ⚠️"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "rest-stop-cluster",
+      "geometry": {
+        "type": "GeometryCollection",
+        "geometries": [
+          { "type": "Point", "coordinates": [2.3522, 48.8566] },
+          { "type": "MultiPoint", "coordinates": [[2.3530, 48.8570], [2.3541, 48.8562], [2.3518, 48.8559]] },
+          { "type": "LineString", "coordinates": [[2.3522, 48.8566], [2.3530, 48.8570], [2.3541, 48.8562]] },
+          {
+            "type": "Polygon",
+            "coordinates": [[[2.3510, 48.8555], [2.3545, 48.8555], [2.3545, 48.8575], [2.3510, 48.8575], [2.3510, 48.8555]]]
+          }
+        ]
+      },
+      "properties": {
+        "kind": "rest-stop",
+        "name": { "en": "Café Square", "fr": "Place du Café", "es": "Plaza del Café" },
+        "benches": 12,
+        "menu": [
+          { "item": "Café crème", "price_eur": 3.2 },
+          { "item": "Croissant au beurre", "price_eur": 1.6 },
+          { "item": "Thé vert 緑茶", "price_eur": 2.9 }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "ferry-lines",
+      "geometry": {
+        "type": "MultiLineString",
+        "coordinates": [
+          [[129.0756, 35.1796], [129.5, 34.6], [130.4017, 33.5902]],
+          [[129.0756, 35.1796], [129.3, 34.9], [129.68, 34.20]]
+        ]
+      },
+      "properties": {
+        "kind": "ferry",
+        "name": { "en": "Strait Ferries", "ko": "해협 페리", "ja": "海峡フェリー" },
+        "operator": "Harborlight Lines (fictional)",
+        "departures": ["08:30", "13:15", "18:45"],
+        "seasonal": false
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "antimeridian-segment",
+      "geometry": { "type": "LineString", "coordinates": [[179.5, -16.5], [180.0, -16.6], [-179.6, -16.7]] },
+      "properties": {
+        "kind": "edge-case",
+        "name": { "en": "Line across the antimeridian" },
+        "comment": "Longitudes jump from +180 to -179.6; a naive renderer draws a line around the world."
+      }
+    },
+    {
+      "type": "Feature",
+      "id": null,
+      "geometry": null,
+      "properties": {
+        "kind": "edge-case",
+        "name": { "en": "Feature with no geometry", "ar": "معلم بلا شكل هندسي" },
+        "comment": "Valid GeoJSON: geometry may be null. id may be omitted or null."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [0, 0] },
+      "properties": {
+        "kind": "edge-case",
+        "name": { "en": "Null Island", "es": "Isla Nula" },
+        "description": "Where bad geocoding lands. Escapes: \"quoted\", back\\slash, tab\there, \u00e9t\u00e9 \ud83c\udfdd\ufe0f"
+      }
+    }
+  ]
+}

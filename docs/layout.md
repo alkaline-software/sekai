@@ -40,7 +40,8 @@ crates/sekai-app/          the window
   src/widgets.rs menu.rs scroll.rs ambient.rs look.rs fonts.rs assets.rs file_icons.rs i18n.rs sys.rs csd.rs ui_state.rs empty.rs  the studio's shared parts
   assets/ themes/ locales/   icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs
-vendor/                    the toolkit, gpui, the PDF rasterizer and the blocks crate, each with an UPSTREAM.md
+vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX and the blocks crate, each with an UPSTREAM.md
 scripts/                   the dev build, the icon, the README's picture, the release, the checks on a press and a corner
 docs/                      a doc a part
+samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps
 ```

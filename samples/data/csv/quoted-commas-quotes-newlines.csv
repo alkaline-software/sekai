@@ -1,0 +1,18 @@
+id,title,author,quote,tags
+1,Alice's Adventures in Wonderland,"Carroll, Lewis","""Curiouser and curiouser!"" cried Alice (she was so much surprised, that for the moment she quite forgot how to speak good English).","classic,fantasy"
+2,Pride and Prejudice,"Austen, Jane","It is a truth universally acknowledged,
+that a single man in possession of a good fortune,
+must be in want of a wife.","classic,romance"
+3,Through the Looking-Glass,"Carroll, Lewis","'Twas brillig, and the slithy toves
+Did gyre and gimble in the wabe:
+All mimsy were the borogoves,
+And the mome raths outgrabe.",poem
+4,Empty quotes,,"""""",
+5,Only a quote mark,Nobody,"""",edge
+6,"Comma at the end,","Somebody,",",",",,,"
+7,Spaces kept,  leading and trailing  ,   ,space
+8,Windows line end inside,Anon,"first line
+second line",crlf
+9,吾輩は猫である,夏目漱石,"吾輩は猫である。名前はまだ無い。
+どこで生れたかとんと見当がつかぬ。","日本,小説"
+10,"Emoji, quoted",🙂,"She said ""hi 👋"", then left 🚪",emoji

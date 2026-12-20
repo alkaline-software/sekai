@@ -1,0 +1,82 @@
+# frozen_string_literal: true
+
+# Rakefile for "Tidemark", the fictional ferry booking site: builds the
+# printed timetables, loads fares, and checks translations.
+
+require "rake/clean"
+require "json"
+require "yaml"
+require "date"
+
+LOCALES = %w[en zh-CN zh-TW ja ko ar fr de es].freeze
+ROUTES = FileList["data/routes/*.yml"]
+TIMETABLES = ROUTES.pathmap("build/timetables/%n.pdf")
+FARES_SQL = "build/fares.sql"
+
+CLEAN.include("build/**/*.tmp", "build/*.log")
+CLOBBER.include("build")
+
+directory "build/timetables"
+
+desc "Build every printed timetable"
+task timetables: TIMETABLES
+
+# A rule: build/timetables/<route>.pdf comes from data/routes/<route>.yml.
+rule %r{\Abuild/timetables/.+\.pdf\z} => [->(pdf) { pdf.pathmap("data/routes/%n.yml") }, "build/timetables"] do |t|
+  route = YAML.safe_load_file(t.source, permitted_classes: [Date, Symbol])
+  stops = route.fetch("stops").map { |s| s["name_#{ENV.fetch("LOCALE", "en")}"] || s.fetch("name") }
+  sh "bin/render-timetable", "--title", route.fetch("title"), "--stops", stops.join("|"), "--out", t.name
+end
+
+file FARES_SQL => ["data/fares.json", "build/timetables"] do |t|
+  fares = JSON.parse(File.read(t.prerequisites.first), symbolize_names: true)
+  rows = fares.map do |f|
+    format("('%<from>s', '%<to>s', %<cents>d, '%<class>s')", from: f[:from].gsub("'", "''"), to: f[:to].gsub("'", "''"), cents: (f[:price] * 100).round, class: f.fetch(:class, "standard"))
+  end
+  File.write(t.name, <<~SQL)
+    BEGIN;
+    DELETE FROM fares WHERE valid_from = DATE '#{Date.today.next_month.strftime("%Y-%m-01")}';
+    INSERT INTO fares (origin, destination, price_cents, fare_class)
+    VALUES
+      #{rows.join(",\n  ")};
+    COMMIT;
+  SQL
+end
+
+namespace :db do
+  desc "Load fares into the database named by DATABASE_URL"
+  task load_fares: FARES_SQL do
+    abort "DATABASE_URL is not set" if ENV["DATABASE_URL"].to_s.empty?
+    sh %(psql "#{ENV["DATABASE_URL"]}" -v ON_ERROR_STOP=1 -f #{FARES_SQL})
+  end
+
+  desc "Seed sample bookings (COUNT=50)"
+  task :seed, [:count] => :environment do |_t, args|
+    count = Integer(args[:count] || ENV.fetch("COUNT", 50))
+    puts "Seeding #{count} bookings 🚢"
+    ruby "bin/seed-bookings.rb", count.to_s
+  end
+end
+
+namespace :i18n do
+  desc "List keys missing from any locale"
+  task :missing do
+    base = YAML.load_file("config/locales/en.yml").dig("en")
+    keys = ->(h, prefix = nil) { h.flat_map { |k, v| v.is_a?(Hash) ? keys.(v, [prefix, k].compact.join(".")) : [[prefix, k].compact.join(".")] } }
+    expected = keys.(base)
+    LOCALES.drop(1).each do |loc|
+      path = "config/locales/#{loc}.yml"
+      have = File.exist?(path) ? keys.(YAML.load_file(path).fetch(loc, {})) : []
+      missing = expected - have
+      status = missing.empty? ? "✓ complete" : "#{missing.size} missing, e.g. #{missing.first(3).join(", ")}"
+      printf "%-6s %s\n", loc, status
+    end
+  end
+end
+
+task :environment do
+  require_relative "config/environment" if File.exist?("config/environment.rb")
+end
+
+desc "Build everything and check translations"
+multitask default: [:timetables, FARES_SQL, "i18n:missing"]

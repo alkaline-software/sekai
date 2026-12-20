@@ -1,0 +1,9 @@
+sample	time_s	temp_c	ph	operator	remark
+S-01	0	21.4	7.02	Dr. Ito	
+S-01	30	24.9	6.98	Dr. Ito	"lid	closed"
+S-01	60	31.2	6.91	Dr. Ito	"bubbles observed,
+slight foam"
+S-02	0	21.1	7.10	M. Dubois	témoin
+S-02	30		7.11	M. Dubois	sensor dropout
+S-02	60	28.7	NaN	M. Dubois	"""pH probe""	recalibrated"
+S-03	0	-4.5	8.40	김민수	cold start ❄️

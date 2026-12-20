@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/css" href="field-guide.css"?>
+<!DOCTYPE html>
+<!--
+  field-guide-entry.xhtml: one page of "Birds of the Littoral", a fictional
+  multilingual field guide. XHTML5 served as application/xhtml+xml, so it must
+  be well-formed XML. Exercises: XML declaration and processing instruction,
+  default and prefixed namespaces, inline MathML and SVG, CDATA in script and
+  style, character and entity references, xml:lang, dir="rtl", ruby, and
+  custom data attributes.
+-->
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:svg="http://www.w3.org/2000/svg"
+      xmlns:m="http://www.w3.org/1998/Math/MathML"
+      xmlns:xlink="http://www.w3.org/1999/xlink"
+      xmlns:epub="http://www.idpf.org/2007/ops"
+      xml:lang="en" lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Grey Heron · アオサギ · 왜가리 · 苍鹭 · مالك الحزين</title>
+  <link rel="stylesheet" href="field-guide.css"/>
+  <style type="text/css">
+  /*<![CDATA[*/
+    .names td:lang(ar), .names td:lang(he) { text-align: right; }
+    .wingspan > span::after { content: " \2194"; }
+    figure > svg { max-width: 100%; height: auto; }
+    a[href^="http"]:not([href*="example.org"])::after { content: " \2197"; }
+  /*]]>*/
+  </style>
+  <script type="text/javascript">
+  //<![CDATA[
+    document.addEventListener('DOMContentLoaded', () => {
+      const cells = document.querySelectorAll('td[data-ipa]');
+      for (const td of cells) {
+        if (td.dataset.ipa && td.textContent.length < 40 && !td.title) td.title = `/${td.dataset.ipa}/`;
+      }
+    });
+  //]]>
+  </script>
+</head>
+<body>
+  <article epub:type="chapter" id="ardea-cinerea" data-plate="47" data-status="least-concern">
+    <header>
+      <h1>Grey Heron <i xml:lang="la" lang="la">Ardea cinerea</i></h1>
+      <p class="byline">Entry by Dr. Halvard Lindqvist &amp; Mi-rae Seo, revised 2026-11-04</p>
+    </header>
+
+    <section id="names">
+      <h2>Names</h2>
+      <table class="names">
+        <thead><tr><th scope="col">Language</th><th scope="col">Name</th><th scope="col">Note</th></tr></thead>
+        <tbody>
+          <tr><td>Japanese</td><td xml:lang="ja" lang="ja"><ruby>青<rp>(</rp><rt>あお</rt><rp>)</rp>鷺<rp>(</rp><rt>さぎ</rt><rp>)</rp></ruby></td><td>Common in rice paddies</td></tr>
+          <tr><td>Korean</td><td xml:lang="ko" lang="ko" data-ipa="wɛɡɾi">왜가리</td><td>Seen year-round</td></tr>
+          <tr><td>Chinese (Simplified)</td><td xml:lang="zh-Hans" lang="zh-Hans">苍鹭</td><td>“苍” means grey-blue</td></tr>
+          <tr><td>Chinese (Traditional)</td><td xml:lang="zh-Hant" lang="zh-Hant">蒼鷺</td><td/></tr>
+          <tr><td>Arabic</td><td xml:lang="ar" lang="ar" dir="rtl">مالك الحزين الرمادي</td><td>Literally “the sad owner”</td></tr>
+          <tr><td>Hebrew</td><td xml:lang="he" lang="he" dir="rtl">אנפה אפורה</td><td/></tr>
+          <tr><td>French</td><td xml:lang="fr" lang="fr">Héron cendré</td><td>« cendré » = ash-colored</td></tr>
+          <tr><td>German</td><td xml:lang="de" lang="de">Graureiher</td><td>Also „Fischreiher“</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="measurements">
+      <h2>Measurements</h2>
+      <ul>
+        <li>Length: 84&#x2013;102&#160;cm</li>
+        <li class="wingspan"><span>Wingspan</span>: 155&#8211;195&#xA0;cm</li>
+        <li>Mass: 1.0&#x2013;2.1&#x202F;kg</li>
+      </ul>
+      <p>
+        Wing loading, from mass <m:math display="inline"><m:mi>m</m:mi></m:math> and wing area
+        <m:math display="inline"><m:mi>S</m:mi></m:math>, is
+      </p>
+      <m:math display="block" alttext="w = m g / S">
+        <m:mrow>
+          <m:mi>w</m:mi>
+          <m:mo>=</m:mo>
+          <m:mfrac>
+            <m:mrow><m:mi>m</m:mi><m:mo>&#x2062;</m:mo><m:mi>g</m:mi></m:mrow>
+            <m:mi>S</m:mi>
+          </m:mfrac>
+          <m:mo>&#x2248;</m:mo>
+          <m:mfrac>
+            <m:mrow><m:mn>1.5</m:mn><m:mtext>&#xA0;kg</m:mtext><m:mo>&#xD7;</m:mo><m:mn>9.81</m:mn><m:mtext>&#xA0;m/s</m:mtext><m:msup><m:mi/><m:mn>2</m:mn></m:msup></m:mrow>
+            <m:mrow><m:mn>0.38</m:mn><m:mtext>&#xA0;m</m:mtext><m:msup><m:mi/><m:mn>2</m:mn></m:msup></m:mrow>
+          </m:mfrac>
+          <m:mo>&#x2248;</m:mo>
+          <m:mn>38.7</m:mn>
+          <m:mtext>&#xA0;N/m²</m:mtext>
+        </m:mrow>
+      </m:math>
+      <p>The sum over a flock of <m:math><m:mi>n</m:mi></m:math> birds:
+        <m:math><m:mrow><m:munderover><m:mo>&#x2211;</m:mo><m:mrow><m:mi>i</m:mi><m:mo>=</m:mo><m:mn>1</m:mn></m:mrow><m:mi>n</m:mi></m:munderover><m:msub><m:mi>w</m:mi><m:mi>i</m:mi></m:msub><m:mo>&#x2264;</m:mo><m:msqrt><m:mi>n</m:mi></m:msqrt><m:mo>&#x22C5;</m:mo><m:msub><m:mi>w</m:mi><m:mi>max</m:mi></m:msub></m:mrow></m:math>.
+      </p>
+    </section>
+
+    <section id="silhouette">
+      <h2>Silhouette in flight</h2>
+      <figure>
+        <svg:svg viewBox="0 0 240 120" width="480" height="240" role="img" aria-labelledby="sil-title">
+          <svg:title id="sil-title">Heron in flight, neck folded, legs trailing</svg:title>
+          <svg:defs>
+            <svg:linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <svg:stop offset="0%" stop-color="#dfe9f3"/>
+              <svg:stop offset="100%" stop-color="#ffffff"/>
+            </svg:linearGradient>
+            <svg:path id="wing" d="M0 0 C 30 -40, 70 -45, 100 -10 L 60 0 Z"/>
+          </svg:defs>
+          <svg:rect width="240" height="120" fill="url(#sky)"/>
+          <svg:g transform="translate(120 64)" fill="#4a5560">
+            <svg:use xlink:href="#wing" transform="translate(-10 -4)"/>
+            <svg:use xlink:href="#wing" transform="scale(-1 1) translate(-10 -4)" opacity="0.85"/>
+            <svg:ellipse cx="0" cy="0" rx="28" ry="9"/>
+            <svg:path d="M -26 -2 q -10 -12 -4 -16 q 6 -2 8 6" fill="none" stroke="#4a5560" stroke-width="4" stroke-linecap="round"/>
+            <svg:path d="M 26 2 L 78 6" stroke="#3b3f44" stroke-width="2.5"/>
+          </svg:g>
+          <svg:text x="8" y="112" font-size="9" fill="#667">Wingspan ≈ 1.8 m · 翼開長 約1.8 m · 날개폭 약 1.8 m</svg:text>
+        </svg:svg>
+        <figcaption>Plate 47, after a sketch made at the Noordhoek estuary.</figcaption>
+      </figure>
+    </section>
+
+    <section id="notes" xml:lang="ja" lang="ja">
+      <h2>観察メモ</h2>
+      <p>夜明け前、干潟の浅瀬でじっと獲物を待つ姿がよく見られる。首を<em>S</em>字に曲げて飛ぶのが、ツルとの見分け方。</p>
+    </section>
+
+    <section id="notes-ar" xml:lang="ar" lang="ar" dir="rtl">
+      <h2>ملاحظات ميدانية</h2>
+      <p>يقف ساكنًا لفترات طويلة في المياه الضحلة، ثم ينقضّ على السمك بسرعة. يبلغ طول جناحيه نحو <bdi dir="ltr">1.8 m</bdi>.</p>
+    </section>
+
+    <footer>
+      <p>See also: <a href="#ardea-alba">Great Egret</a>, <a href="https://birds.example.org/heron?lang=ja&amp;plate=47">online plate</a>. Status: <abbr title="International Union for Conservation of Nature">IUCN</abbr> Least Concern ✅</p>
+      <p><small>&#169; 2026 Littoral Press. Text CC BY-SA 4.0. Emoji test: 🪶🐟🌊</small></p>
+    </footer>
+  </article>
+</body>
+</html>

@@ -1,0 +1,19 @@
+Name	Role	Ext	Notes
+Ines Varga	Release	4410	prefers mornings   
+Kofi Mensah	Support	4402		
+Dana Ruiz-Olmos	Security	4499	 on leave in Dec	 
+
+	One leading tab
+		Two leading tabs
+    Four leading spaces
+  	  Spaces, tab, spaces
+Trailing tab	
+Trailing spaces     
+Trailing mix 	 	 
+   
+	
+a	b	c	d	e	f	g	h	i	j	k (tab stops at every column)
+1234567	8 (tab after 7 chars)
+12345678	9 (tab after 8 chars)
+全角	文字	の後のタブ
+The line above this one has CJK before tabs; widths should line up by display columns.

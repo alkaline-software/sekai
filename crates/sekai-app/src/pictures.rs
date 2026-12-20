@@ -92,7 +92,19 @@ static FAILED: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::defaul
 
 /// Width and height of a picture gpui draws, from its header.
 pub fn dims(path: &Path) -> Option<(u32, u32)> {
-    crate::widgets::file_image_dims(path).or_else(|| image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_dimensions().ok())
+    let (w, h) = crate::widgets::file_image_dims(path).or_else(|| image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_dimensions().ok())?;
+    // A photo whose camera was turned is stored on its side and shown
+    // upright: its size is the one it shows at.
+    Some(if turned(path) { (h, w) } else { (w, h) })
+}
+
+/// Whether a picture's own orientation turns it a quarter, as a photo
+/// taken with the camera on its side says in its EXIF.
+fn turned(path: &Path) -> bool {
+    use image::metadata::Orientation::*;
+    use image::ImageDecoder as _;
+    let Some(mut decoder) = image::ImageReader::open(path).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.into_decoder().ok()) else { return false };
+    matches!(decoder.orientation(), Ok(Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH))
 }
 
 impl Pane {
@@ -162,7 +174,7 @@ pub fn kind(name: &str) -> Kind {
         "doc" | "docx" | "docm" | "dotx" | "odt" | "rtf" | "pages" => k("icons/kinds/file-word.svg", 0x2F6BC4, 0x8DB1EE),
         "xls" | "xlsx" | "xlsm" | "ods" | "numbers" | "csv" | "tsv" | "parquet" => k("icons/kinds/file-spreadsheet.svg", 0x2B8050, 0x74C798),
         "ppt" | "pptx" | "pps" | "ppsx" | "odp" | "key" => k("icons/kinds/presentation.svg", 0xBF5E17, 0xEDA36D),
-        "md" | "markdown" | "mdx" | "qmd" | "rmd" => k("icons/kinds/markdown.svg", 0x566273, 0xADB8C6),
+        "md" | "markdown" | "mdown" | "mkd" | "mdx" | "qmd" | "rmd" => k("icons/kinds/markdown.svg", 0x566273, 0xADB8C6),
         "txt" | "log" | "tex" | "rst" | "org" => k("icons/kinds/file-text.svg", 0x566273, 0xADB8C6),
         "rs" | "py" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "go" | "c" | "h" | "cc" | "cpp" | "hpp" | "java" | "kt" | "rb" | "swift" | "sh" | "zsh" | "bash" | "fish" | "lua" | "r" | "jl" | "php" | "cs" | "html" | "htm" | "css" | "scss" | "vue" | "svelte" | "sql" | "ipynb" => {
             k("icons/kinds/file-code.svg", 0x7353BF, 0xB6A2F2)

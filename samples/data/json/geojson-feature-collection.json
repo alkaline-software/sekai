@@ -1,0 +1,44 @@
+{
+  "type": "FeatureCollection",
+  "name": "Coffee shops and a cycling route (fictional)",
+  "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}},
+  "features": [
+    {
+      "type": "Feature",
+      "id": "cafe-001",
+      "properties": {"name": "Café Lumière", "rating": 4.6, "open_late": true, "tags": ["espresso", "wifi"], "opened": "2019-05-01"},
+      "geometry": {"type": "Point", "coordinates": [2.3522, 48.8566]}
+    },
+    {
+      "type": "Feature",
+      "id": "cafe-002",
+      "properties": {"name": "喫茶 こもれび", "rating": 4.9, "open_late": false, "tags": ["pour-over", "静か"], "opened": "2008-11-23"},
+      "geometry": {"type": "Point", "coordinates": [139.7671, 35.6812, 41.2]}
+    },
+    {
+      "type": "Feature",
+      "id": "route-7",
+      "properties": {"name": "Riverside loop", "length_km": 18.4, "surface": null},
+      "geometry": {"type": "LineString", "coordinates": [[-0.1276, 51.5072], [-0.1180, 51.5100], [-0.1050, 51.5085], [-0.0950, 51.5052], [-0.0870, 51.5033]]}
+    },
+    {
+      "type": "Feature",
+      "id": "park-3",
+      "properties": {"name": "Parque del Retiro (simplified)", "area_ha": 125},
+      "geometry": {"type": "Polygon", "coordinates": [[[-3.6880, 40.4170], [-3.6780, 40.4170], [-3.6780, 40.4110], [-3.6880, 40.4110], [-3.6880, 40.4170]], [[-3.6840, 40.4150], [-3.6820, 40.4150], [-3.6820, 40.4140], [-3.6840, 40.4140], [-3.6840, 40.4150]]]}
+    },
+    {
+      "type": "Feature",
+      "id": "islands",
+      "properties": {"name": "Two islands"},
+      "geometry": {"type": "MultiPolygon", "coordinates": [[[[10.0, 0.0], [10.5, 0.0], [10.5, 0.5], [10.0, 0.0]]], [[[11.0, 1.0], [11.4, 1.0], [11.4, 1.4], [11.0, 1.0]]]]}
+    },
+    {
+      "type": "Feature",
+      "id": "mixed",
+      "properties": {},
+      "geometry": {"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [0, 0]}, {"type": "LineString", "coordinates": [[0, 0], [1, 1]]}]}
+    },
+    {"type": "Feature", "id": "no-geometry", "properties": {"note": "geometry is null"}, "geometry": null}
+  ]
+}

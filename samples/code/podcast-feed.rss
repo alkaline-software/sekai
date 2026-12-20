@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="feed-style.xsl"?>
+<!--
+  RSS 2.0 feed of "Night Market Radio", a fictional multilingual food podcast.
+  Exercises: several namespaces (atom, content, dc, media, itunes, podcast),
+  CDATA with HTML inside, escaped HTML in description, enclosures, GUIDs that
+  are and are not permalinks, categories with domains, and items in English,
+  Japanese, Korean, Traditional Chinese, Arabic, Hebrew and French.
+-->
+<rss version="2.0"
+     xmlns:atom="http://www.w3.org/2005/Atom"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:media="http://search.yahoo.com/mrss/"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <title>Night Market Radio · 夜市ラジオ · 야시장 라디오</title>
+    <link>https://nightmarket.example.com/</link>
+    <atom:link href="https://nightmarket.example.com/feed.rss" rel="self" type="application/rss+xml"/>
+    <description>Street food stories from around the world, told by the people who cook it. Hosted by Lucía Ferreyra &amp; Kenji Abe.</description>
+    <language>en</language>
+    <copyright>© 2026 Night Market Radio</copyright>
+    <managingEditor>editor@nightmarket.example.com (Lucía Ferreyra)</managingEditor>
+    <pubDate>Mon, 14 Dec 2026 06:00:00 +0900</pubDate>
+    <lastBuildDate>Mon, 14 Dec 2026 06:05:12 +0900</lastBuildDate>
+    <generator>hand-written XML, 100% artisanal</generator>
+    <ttl>60</ttl>
+    <image>
+      <url>https://nightmarket.example.com/art/cover-1400.jpg</url>
+      <title>Night Market Radio · 夜市ラジオ · 야시장 라디오</title>
+      <link>https://nightmarket.example.com/</link>
+      <width>144</width>
+      <height>144</height>
+    </image>
+    <itunes:author>Night Market Radio</itunes:author>
+    <itunes:image href="https://nightmarket.example.com/art/cover-3000.jpg"/>
+    <itunes:category text="Arts"><itunes:category text="Food"/></itunes:category>
+    <itunes:explicit>false</itunes:explicit>
+    <podcast:locked>no</podcast:locked>
+    <podcast:funding url="https://nightmarket.example.com/support">Buy us a bowl of noodles 🍜</podcast:funding>
+
+    <item>
+      <title>Ep. 52: The last oden cart in Hakata</title>
+      <link>https://nightmarket.example.com/episodes/52-hakata-oden</link>
+      <guid isPermaLink="true">https://nightmarket.example.com/episodes/52-hakata-oden</guid>
+      <pubDate>Mon, 14 Dec 2026 06:00:00 +0900</pubDate>
+      <dc:creator>Kenji Abe</dc:creator>
+      <category domain="https://nightmarket.example.com/tags">Japan</category>
+      <category>Yatai</category>
+      <description>Mrs. Tanaka has run her &lt;em&gt;yatai&lt;/em&gt; by the Naka River for 41 years. We spent one night with her.</description>
+      <content:encoded><![CDATA[
+        <p>Mrs. Tanaka has run her <em>yatai</em> (屋台) by the Naka River for 41 years. We spent one night with her, from setting up at 17:30 to the last customer at 02:10.</p>
+        <h3>In this episode</h3>
+        <ul>
+          <li>00:00 Setting up the cart &amp; lighting the brazier</li>
+          <li>08:45 Why the dashi uses <strong>three</strong> kinds of kelp</li>
+          <li>23:10 Regulars: “いつもの” means the same thing every night</li>
+        </ul>
+        <blockquote lang="ja">「おでんは、待つ料理なんよ。」</blockquote>
+        <p>Recipe card: <a href="https://nightmarket.example.com/recipes/oden?serves=4&amp;lang=en">oden for four</a>.</p>
+        <script>/* this would be stripped by a careful reader; the CDATA keeps it raw: if (a < b && c > d) {} */</script>
+      ]]></content:encoded>
+      <enclosure url="https://cdn.nightmarket.example.com/audio/ep52.mp3" length="48211347" type="audio/mpeg"/>
+      <media:content url="https://cdn.nightmarket.example.com/audio/ep52.mp3" type="audio/mpeg" medium="audio" duration="2987" lang="en">
+        <media:title type="plain">The last oden cart in Hakata</media:title>
+        <media:thumbnail url="https://nightmarket.example.com/art/ep52.jpg" width="640" height="640"/>
+        <media:credit role="host">Kenji Abe</media:credit>
+      </media:content>
+      <itunes:duration>49:47</itunes:duration>
+      <itunes:episode>52</itunes:episode>
+      <podcast:transcript url="https://nightmarket.example.com/episodes/52.vtt" type="text/vtt" language="en"/>
+    </item>
+
+    <item>
+      <title>제51화: 광장시장의 빈대떡 장인</title>
+      <link>https://nightmarket.example.com/ko/episodes/51-gwangjang</link>
+      <guid isPermaLink="false">nmr-ep-051-ko</guid>
+      <pubDate>Mon, 07 Dec 2026 06:00:00 +0900</pubDate>
+      <dc:creator>서하은</dc:creator>
+      <dc:language>ko</dc:language>
+      <category>Korea</category>
+      <description>새벽 다섯 시, 녹두를 가는 소리로 하루가 시작됩니다.</description>
+      <content:encoded><![CDATA[<p>새벽 다섯 시, 녹두를 가는 소리로 하루가 시작됩니다. 40년째 같은 자리에서 <b>빈대떡</b>을 부치는 김 사장님 이야기.</p><p>메뉴판: 빈대떡 ₩6,000 · 마약김밥 ₩3,500 · 막걸리 한 병 ₩5,000</p>]]></content:encoded>
+      <enclosure url="https://cdn.nightmarket.example.com/audio/ep51-ko.mp3" length="39100212" type="audio/mpeg"/>
+      <media:content url="https://cdn.nightmarket.example.com/audio/ep51-ko.mp3" type="audio/mpeg" medium="audio" duration="2433" lang="ko"/>
+      <itunes:duration>40:33</itunes:duration>
+    </item>
+
+    <item>
+      <title>第50集：士林夜市的蚵仔煎</title>
+      <link>https://nightmarket.example.com/zh-hant/episodes/50-shilin</link>
+      <guid isPermaLink="false">nmr-ep-050-zh-hant</guid>
+      <pubDate>Mon, 30 Nov 2026 06:00:00 +0800</pubDate>
+      <dc:creator>林雅婷</dc:creator>
+      <description><![CDATA[蚵仔要新鮮，粉漿要「剛剛好」。<br/>我們跟著第三代老闆學了一整晚。]]></description>
+      <enclosure url="https://cdn.nightmarket.example.com/audio/ep50-zh.mp3" length="35554210" type="audio/mpeg"/>
+      <itunes:duration>37:02</itunes:duration>
+    </item>
+
+    <item>
+      <title>الحلقة ٤٩: فلافل منتصف الليل في عمّان</title>
+      <link>https://nightmarket.example.com/ar/episodes/49-amman</link>
+      <guid isPermaLink="false">nmr-ep-049-ar</guid>
+      <pubDate>Mon, 23 Nov 2026 06:00:00 +0300</pubDate>
+      <dc:creator>رنا الخطيب</dc:creator>
+      <description>في شارع الرينبو، لا يُطفأ الزيت قبل الفجر. نلتقي بعائلة تبيع الفلافل منذ ١٩٦٨.</description>
+      <content:encoded><![CDATA[<div dir="rtl" lang="ar"><p>في شارع الرينبو، لا يُطفأ الزيت قبل الفجر.</p><p>السعر: ٠٫٥٠ دينار للساندويش (0.50 JOD)</p></div>]]></content:encoded>
+      <enclosure url="https://cdn.nightmarket.example.com/audio/ep49-ar.mp3" length="30120044" type="audio/mpeg"/>
+      <itunes:duration>31:22</itunes:duration>
+    </item>
+
+    <item>
+      <title>פרק 48: סביח בשוק הכרמל</title>
+      <link>https://nightmarket.example.com/he/episodes/48-carmel</link>
+      <guid isPermaLink="false">nmr-ep-048-he</guid>
+      <pubDate>Mon, 16 Nov 2026 06:00:00 +0200</pubDate>
+      <description>חציל מטוגן, ביצה חומה ועמבה: הסיפור של הכריך שנולד בשבת בבוקר.</description>
+      <enclosure url="https://cdn.nightmarket.example.com/audio/ep48-he.mp3" length="28990100" type="audio/mpeg"/>
+      <itunes:duration>30:11</itunes:duration>
+    </item>
+
+    <item>
+      <title>Ép. 47 : Les crêpes du marché de nuit de Rennes</title>
+      <link>https://nightmarket.example.com/fr/episodes/47-rennes</link>
+      <guid isPermaLink="false">nmr-ep-047-fr</guid>
+      <pubDate>Mon, 09 Nov 2026 06:00:00 +0100</pubDate>
+      <dc:creator>Aurélie Le Goff</dc:creator>
+      <description>Galette complète, œuf miroir, et un bol de cidre : « c’est ça, la Bretagne ».</description>
+      <content:encoded><![CDATA[<p>Galette complète, œuf miroir, et un bol de cidre : « c’est ça, la Bretagne ».</p><p><a href="https://nightmarket.example.com/fr/recettes/galette?farine=sarrasin&portions=6">Recette</a> (attention : l’esperluette n’est pas échappée dans ce CDATA, c’est voulu).</p>]]></content:encoded>
+      <enclosure url="https://cdn.nightmarket.example.com/audio/ep47-fr.mp3" length="33320987" type="audio/mpeg"/>
+      <itunes:duration>34:40</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+    </item>
+  </channel>
+</rss>

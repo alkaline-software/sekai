@@ -1,0 +1,178 @@
+// design-tokens.scss
+// The token layer of the Fennwick design system (fictional). Dart Sass 1.80+.
+//
+// Exercises: @use with configuration, maps (nested), @each with
+// destructuring, @for, @while, @function with @return, @mixin with content
+// blocks and arguments, placeholder selectors with @extend, interpolation in
+// selectors, properties and media queries, string functions, and !default.
+
+@use "sass:map";
+@use "sass:math";
+@use "sass:color";
+@use "sass:string";
+@use "sass:list";
+@use "./breakpoints" as bp with ($mobile-first: true, $base: 16px);
+
+/// Base spacing unit.
+/// @type Number
+$unit: 4px !default;
+
+/// Palette. Each hue is a map of steps.
+$palette: (
+  "ink":    ("50": #f6f5f3, "500": #4a4640, "900": #1c1a17),
+  "clay":   ("50": #fbf1ec, "500": #c56a45, "900": #4d2112),
+  "moss":   ("50": #f0f5ee, "500": #5f8a52, "900": #1f3319),
+  "indigo": ("50": #eef0fb, "500": #4b55b8, "900": #171b4a),
+) !default;
+
+$themes: (
+  light: (bg: map.get($palette, "ink", "50"), fg: map.get($palette, "ink", "900"), accent: map.get($palette, "clay", "500")),
+  dark:  (bg: map.get($palette, "ink", "900"), fg: map.get($palette, "ink", "50"), accent: color.adjust(map.get($palette, "clay", "500"), $lightness: 12%)),
+);
+
+$scripts: (
+  latin: ("Fennwick Sans", system-ui, sans-serif),
+  ja:    ("Fennwick Sans", "Hiragino Sans", "Noto Sans JP", sans-serif),
+  ko:    ("Fennwick Sans", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif),
+  zh:    ("Fennwick Sans", "PingFang SC", "Noto Sans SC", sans-serif),
+  ar:    ("Fennwick Arabic", "Geeza Pro", "Noto Naskh Arabic", serif),
+);
+
+// ─── Functions ──────────────────────────────────────────────────────
+
+/// Spacing: `space(3)` → 12px; `space(0.5)` → 2px.
+@function space($n) {
+  @if not math.is-unitless($n) {
+    @error "space() takes a unitless number, got #{$n}.";
+  }
+  @return $n * $unit;
+}
+
+/// px → rem against the configured base.
+@function rem($px, $base: bp.$base) {
+  @return math.div($px, $base) * 1rem;
+}
+
+/// A modular type scale: step(0) = 1rem, step(n) = ratio^n.
+@function step($n, $ratio: 1.2) {
+  $value: 1;
+  @if $n > 0 {
+    @for $i from 1 through $n { $value: $value * $ratio; }
+  } @else if $n < 0 {
+    @for $i from 1 through math.abs($n) { $value: math.div($value, $ratio); }
+  }
+  @return math.round($value * 1000) * 0.001rem;
+}
+
+/// Contrast-safe text color for a background.
+@function on($bg, $light: #fff, $dark: #111) {
+  @if color.channel($bg, "lightness", $space: hsl) > 55% {
+    @return $dark;
+  }
+  @return $light;
+}
+
+/// Replace every `$search` in `$string`.
+@function str-replace($string, $search, $replace: "") {
+  $index: string.index($string, $search);
+  @while $index {
+    $string: string.slice($string, 1, $index - 1) + $replace + string.slice($string, $index + string.length($search));
+    $index: string.index($string, $search);
+  }
+  @return $string;
+}
+
+// ─── Mixins ─────────────────────────────────────────────────────────
+
+@mixin focus-ring($color: currentColor, $offset: 2px) {
+  &:focus-visible {
+    outline: 2px solid $color;
+    outline-offset: $offset;
+    @content;
+  }
+}
+
+@mixin theme($name) {
+  $t: map.get($themes, $name);
+  @if not $t { @error "Unknown theme `#{$name}`; known: #{map.keys($themes)}"; }
+  --bg: #{map.get($t, bg)};
+  --fg: #{map.get($t, fg)};
+  --accent: #{map.get($t, accent)};
+  --on-accent: #{on(map.get($t, accent))};
+}
+
+@mixin respond($from, $to: null) {
+  $query: "(min-width: #{map.get(bp.$sizes, $from)})";
+  @if $to { $query: "#{$query} and (max-width: #{map.get(bp.$sizes, $to) - 0.02px})"; }
+  @media #{$query} { @content; }
+}
+
+// ─── Placeholders ───────────────────────────────────────────────────
+
+%truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+%card-surface {
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
+  border-radius: space(3);
+}
+
+// ─── Output ─────────────────────────────────────────────────────────
+
+:root { @include theme(light); }
+[data-theme="dark"] { @include theme(dark); }
+
+@each $hue, $steps in $palette {
+  @each $step, $value in $steps {
+    :root { --#{$hue}-#{$step}: #{$value}; }
+    .bg-#{$hue}-#{$step} { background-color: $value; color: on($value); }
+  }
+}
+
+@each $script, $stack in $scripts {
+  :lang(#{$script}) { font-family: $stack; }
+}
+
+@for $i from 0 through 8 {
+  .gap-#{$i} { gap: space($i); }
+  .p-#{$i}   { padding: space($i); }
+}
+
+@for $n from -2 through 5 {
+  $name: $n;
+  @if $n < 0 { $name: "minus-#{math.abs($n)}"; }
+  .text-#{$name} { font-size: step($n); }
+}
+
+.card {
+  @extend %card-surface;
+  padding: space(4) space(5);
+
+  &__title {
+    @extend %truncate;
+    font-size: step(2);
+    font-feature-settings: "palt" 1; // proportional CJK punctuation
+  }
+
+  &__body > * + * { margin-block-start: space(2); }
+
+  &--featured { border-color: var(--accent); }
+
+  @include focus-ring(var(--accent)) {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+
+  @include respond(md) { padding: space(6); }
+  @include respond(sm, lg) { &__title { font-size: step(1); } }
+}
+
+.badge::before {
+  content: "#{str-replace("★ Featured · 注目 · 추천 · مميز", " · ", " \2022 ")}";
+  margin-inline-end: rem(6px);
+}
+
+@debug "Generated #{list.length(map.keys($palette)) * 3} color classes and #{9 * 2} spacing classes";

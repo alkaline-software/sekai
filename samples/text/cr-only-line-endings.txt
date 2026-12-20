@@ -1,0 +1,1 @@
+Classic Mac OS text fileEvery line ends with a lone carriage return (0x0D).No line feeds appear anywhere.An editor that only splits on LF will show this as one line.

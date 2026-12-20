@@ -1,0 +1,307 @@
+---
+title: "Tidal Forcing of Nearshore Turbidity"
+subtitle: "Evidence from a decade of volunteer sensor data"
+author:
+  - name: Chiamaka Okafor
+    orcid: 0000-0000-0000-0001
+    email: c.okafor@example.org
+    affiliations:
+      - ref: nco
+    corresponding: true
+  - name: Åsa Lindqvist
+    affiliations:
+      - ref: nco
+      - name: Fictional Institute of Marine Science
+        city: Göteborg
+        country: Sweden
+  - name: 张伟 (Zhang Wei)
+    affiliations:
+      - ref: nco
+affiliations:
+  - id: nco
+    name: Northwind Coastal Observatory
+    city: Port Ashby
+date: 2026-11-30
+date-format: long
+abstract: |
+  We combine ten years of hourly turbidity records from twelve volunteer-run stations with tide gauge data. Turbidity rises by $38 \pm 6\%$ on spring tides relative to neap tides, and the effect lags the tidal range by about 14 hours. A harmonic model with a storm term explains 71% of the variance.
+keywords: [turbidity, tides, citizen science, harmonic analysis]
+lang: en-US
+bibliography: references.bib
+link-citations: true
+number-sections: true
+crossref:
+  fig-prefix: Figure
+  tbl-prefix: Table
+  eq-prefix: Equation
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    code-fold: true
+    code-tools: true
+    theme:
+      light: flatly
+      dark: darkly
+    fig-width: 7
+    fig-height: 4
+    embed-resources: false
+  pdf:
+    documentclass: scrartcl
+    papersize: a4
+    geometry:
+      - margin=2.5cm
+    mainfont: "Source Serif 4"
+    CJKmainfont: "Noto Serif CJK SC"
+    pdf-engine: xelatex
+    keep-tex: false
+    include-in-header:
+      text: |
+        \usepackage{siunitx}
+execute:
+  echo: false
+  warning: false
+  message: false
+  cache: true
+knitr:
+  opts_chunk:
+    dev: ragg_png
+jupyter: python3
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(dplyr)
+library(ggplot2)
+set.seed(2026)
+stations <- tibble::tibble(
+  id = sprintf("K%d", 1:12),
+  lat = runif(12, 47.0, 47.6),
+  depth_m = round(runif(12, 2, 18), 1)
+)
+```
+
+# Introduction {#sec-intro}
+
+Nearshore turbidity controls light for seagrass and the cost of treating drinking water [@okafor2023tides; @haddad2020chapter]. Most records are short, so the tidal signal is hard to separate from storms [see @muller2021bayes, pp. 4--9]. @tanaka2019waves gives the wave physics, and @zhang2024sensor describe the low-cost sensors our volunteers use. Software was written in R [@rcore2026] and Rust [-@sekaitide2026].
+
+::: {.callout-note}
+## Data availability
+The full data set is published as @dataset2025.
+:::
+
+::: {.callout-tip collapse="true"}
+## Reproducing the figures
+Run `quarto render turbidity-paper.qmd`. Cached chunks live in `_cache/`.
+:::
+
+::: {.callout-warning}
+Station K4 was moved 300 m north in 2021; its record is split at that date.
+:::
+
+::: {.callout-important icon="false"}
+## Sensor drift
+All values are drift-corrected using monthly field calibrations.
+:::
+
+::: {.callout-caution appearance="simple"}
+Turbidity is not suspended sediment concentration. The conversion depends on grain size.
+:::
+
+# Methods {#sec-methods}
+
+## Sites
+
+The twelve stations span depths from `r min(stations$depth_m)` m to `r max(stations$depth_m)` m (@tbl-stations). Their positions are shown in @fig-site.
+
+```{r}
+#| label: tbl-stations
+#| tbl-cap: "Station metadata. Depth is mean lower low water."
+#| tbl-colwidths: [20, 40, 40]
+knitr::kable(stations, digits = c(0, 4, 1), col.names = c("Station", "Latitude (°N)", "Depth (m)"))
+```
+
+![The study coast at low tide, looking north from station K1.](../images/photo-landscape.jpg){#fig-site width=80% fig-alt="A wide coastal landscape"}
+
+## Model
+
+We model log turbidity $y_t$ at hour $t$ as a sum of tidal harmonics, a storm term and noise (@eq-model):
+
+$$
+\log y_t = \beta_0 + \sum_{k=1}^{K} \left[ a_k \cos(\omega_k t) + b_k \sin(\omega_k t) \right] + \gamma\, W_{t-\tau} + \varepsilon_t
+$$ {#eq-model}
+
+where $\omega_k$ are the constituent frequencies (@tbl-constituents), $W_t$ is wind stress, and $\varepsilon_t \sim \mathcal{N}(0, \sigma^2)$ with AR(1) structure,
+
+$$
+\varepsilon_t = \phi\, \varepsilon_{t-1} + \eta_t, \qquad |\phi| < 1.
+$$ {#eq-ar1}
+
+| Constituent | Period (h) | Origin |
+|:------------|-----------:|:-------|
+| M2 | 12.42 | Principal lunar semidiurnal |
+| S2 | 12.00 | Principal solar semidiurnal |
+| N2 | 12.66 | Larger lunar elliptic |
+| K1 | 23.93 | Lunisolar diurnal |
+| O1 | 25.82 | Lunar diurnal |
+| MSf | 354.37 | Lunisolar synodic fortnightly |
+
+: Tidal constituents in the model. {#tbl-constituents}
+
+## Fitting
+
+::: {.panel-tabset}
+
+### R
+
+```{r}
+#| label: fit-r
+#| echo: true
+#| eval: false
+library(mgcv)
+fit <- gam(log(ntu) ~ s(hour_of_cycle, bs = "cc") + s(wind_lag14) + station,
+           data = obs, correlation = corAR1(form = ~ t | station))
+summary(fit)
+```
+
+### Python
+
+```{python}
+#| label: fit-py
+#| echo: true
+#| eval: false
+import statsmodels.formula.api as smf
+
+model = smf.ols("np.log(ntu) ~ np.cos(w_m2 * t) + np.sin(w_m2 * t) + wind_lag14 + C(station)", data=obs)
+res = model.fit(cov_type="HAC", cov_kwds={"maxlags": 24})
+print(res.summary())
+```
+
+### Rust
+
+```rust
+let fit = tidekit::Harmonic::new(&["M2", "S2", "N2", "K1", "O1", "MSf"])
+    .with_exogenous("wind_lag14")
+    .fit(&series)?;
+println!("{fit}");
+```
+
+:::
+
+# Results {#sec-results}
+
+```{r}
+#| label: fig-springneap
+#| fig-cap: "Turbidity over two spring–neap cycles at three stations. Shading marks spring tides."
+#| fig-subcap:
+#|   - "Raw hourly values"
+#|   - "Daily medians"
+#| layout-ncol: 2
+#| fig-width: 5
+#| fig-height: 3.5
+hours <- 0:(24 * 29)
+obs <- expand.grid(hour = hours, station = c("K1", "K6", "K11")) |>
+  mutate(ntu = exp(1.2 + 0.4 * cos(2 * pi * hour / 354.37) + 0.2 * cos(2 * pi * hour / 12.42) + rnorm(n(), 0, 0.15)))
+ggplot(obs, aes(hour / 24, ntu, colour = station)) + geom_line(linewidth = 0.3) + labs(x = "Day", y = "NTU")
+obs |>
+  mutate(day = hour %/% 24) |>
+  summarise(ntu = median(ntu), .by = c(day, station)) |>
+  ggplot(aes(day, ntu, colour = station)) + geom_line() + geom_point(size = 0.8) + labs(x = "Day", y = "Median NTU")
+```
+
+Spring tides raise turbidity by 38% (@fig-springneap-1), and the daily medians show the fortnightly cycle clearly (@fig-springneap-2). The fit of @eq-model gives $\hat\phi = 0.83$ for @eq-ar1.
+
+```{python}
+#| label: fig-lag
+#| fig-cap: "Cross-correlation between tidal range and turbidity peaks at a 14-hour lag."
+#| echo: false
+import numpy as np
+import matplotlib.pyplot as plt
+
+lags = np.arange(-48, 49)
+ccf = np.exp(-((lags - 14) / 10.0) ** 2) * 0.62
+fig, ax = plt.subplots(figsize=(6, 3))
+ax.stem(lags, ccf)
+ax.set_xlabel("Lag (h)")
+ax.set_ylabel("Correlation")
+plt.show()
+```
+
+:::: {.columns}
+
+::: {.column width="60%"}
+### Variance explained
+
+| Model | $R^2$ | AIC |
+|---|---:|---:|
+| Harmonics only | 0.52 | 18 204 |
+| + wind | 0.66 | 16 931 |
+| + wind, AR(1) | **0.71** | **15 877** |
+:::
+
+::: {.column width="40%"}
+### Takeaways
+
+- The fortnightly MSf term dominates.
+- Wind matters most in winter.
+- AR(1) errors fix the residual plots.
+:::
+
+::::
+
+::: {layout="[[1,1],[1]]"}
+![Station K1](../images/photo-landscape.jpg){#fig-k1}
+
+![Station K6](../images/photo-landscape.jpg){#fig-k6}
+
+![Station K11 during the 2024 storm](../images/photo-landscape.jpg){#fig-k11}
+:::
+
+# Discussion {#sec-discussion}
+
+The 14-hour lag (@fig-lag) suggests resuspension on the flood followed by slow settling [@cohen2022thesis; @silva2018masters]. Similar lags appear in the technical report of @noaa2025report.[^lag]
+
+[^lag]: A lag of half a semidiurnal cycle would be about 6 hours, so this is not an aliasing artifact.
+
+> "Volunteers measured what we could not afford to." (station K7 log book)
+
+{{< pagebreak >}}
+
+Shortcodes used in this document: {{< meta title >}}, version {{< var version >}}, an icon {{< fa water >}}, a video embed:
+
+{{< video https://www.example.com/watch?v=coastal-timelapse title="Time-lapse of the K1 site" >}}
+
+A keyboard shortcut is {{< kbd mac=Cmd-Shift-P win=Ctrl-Shift-P >}}.
+
+## Limitations
+
+::: {.content-visible when-format="html"}
+Interactive maps are available in the HTML version only.
+:::
+
+::: {.content-visible when-format="pdf"}
+See the HTML version for interactive maps.
+:::
+
+```{=latex}
+\begin{center}\small Printed copies are uncontrolled.\end{center}
+```
+
+```{=html}
+<p class="small">Printed copies are uncontrolled.</p>
+```
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+# Appendix {.appendix}
+
+## Station list in 中文 {.unnumbered}
+
+十二个站点均由志愿者维护。每月校准一次。
+
+[This span has a class]{.mark} and [this one is small caps]{.smallcaps}. Inline footnote.^[Pandoc-style inline footnote.]

@@ -1,0 +1,17 @@
+{
+  "name": "inventory-service",
+  "version": "2.4.1",
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.11.0",
+  },
+  "scripts": {
+    "start": "node server.js"
+    "test": "node --test"
+  },
+  "settings": {
+    'quote': 'single quotes are not JSON',
+    "max": NaN,
+    "unterminated": "this string never ends
+  }
+}

@@ -1,0 +1,188 @@
+diff --git a/src/reader/mod.rs b/src/reader/mod.rs
+index 3f2a9c1..8b7e0d4 100644
+--- a/src/reader/mod.rs
++++ b/src/reader/mod.rs
+@@ -1,17 +1,21 @@
+ //! Readers for every kind of file the library knows.
+ //!
+-//! Each reader returns a `Document`; the caller decides how to draw it.
++//! Each reader returns a `Document`. A reader never blocks the caller's
++//! thread: slow work goes through `Pool::spawn`.
+ 
+ use std::io::{self, Read};
+ use std::path::Path;
++use std::sync::Arc;
+ 
+-use crate::document::Document;
++use crate::document::{Document, Encoding};
++use crate::pool::Pool;
+ 
+ mod csv;
+ mod markdown;
++mod notebook;
+ mod plain;
+ 
+-pub fn read(path: &Path) -> io::Result<Document> {
++pub fn read(path: &Path, pool: &Arc<Pool>) -> io::Result<Document> {
+     let ext = path
+         .extension()
+         .and_then(|e| e.to_str())
+@@ -20,13 +24,22 @@ pub fn read(path: &Path) -> io::Result<Document> {
+         .to_ascii_lowercase();
+     match ext.as_str() {
+         "csv" | "tsv" => csv::read(path),
+-        "md" | "markdown" => markdown::read(path),
++        "md" | "markdown" | "qmd" => markdown::read(path),
++        "ipynb" => notebook::read(path, pool),
+         _ => plain::read(path),
+     }
+ }
+ 
+-fn sniff(bytes: &[u8]) -> bool {
+-    !bytes.contains(&0)
++/// Guesses the encoding from a byte-order mark, then from the bytes.
++fn sniff(bytes: &[u8]) -> Option<Encoding> {
++    match bytes {
++        [0xEF, 0xBB, 0xBF, ..] => Some(Encoding::Utf8),
++        [0xFF, 0xFE, ..] => Some(Encoding::Utf16Le),
++        [0xFE, 0xFF, ..] => Some(Encoding::Utf16Be),
++        _ if bytes.contains(&0) => None,
++        _ if std::str::from_utf8(bytes).is_ok() => Some(Encoding::Utf8),
++        _ => Some(Encoding::Latin1),
++    }
+ }
+ 
+ #[cfg(test)]
+@@ -35,8 +50,19 @@ mod tests {
+     use super::*;
+ 
+     #[test]
+-    fn sniffs_text() {
+-        assert!(sniff(b"hello"));
+-        assert!(!sniff(b"\x00\x01"));
++    fn sniffs_boms() {
++        assert_eq!(sniff(b"\xEF\xBB\xBFhi"), Some(Encoding::Utf8));
++        assert_eq!(sniff(b"\xFF\xFEh\0i\0"), Some(Encoding::Utf16Le));
++    }
++
++    #[test]
++    fn sniffs_cjk_as_utf8() {
++        let text = "世界、こんにちは。안녕하세요 🌏";
++        assert_eq!(sniff(text.as_bytes()), Some(Encoding::Utf8));
++    }
++
++    #[test]
++    fn rejects_binary() {
++        assert_eq!(sniff(b"\x00\x01\x02"), None);
+     }
+ }
+diff --git a/src/reader/notebook.rs b/src/reader/notebook.rs
+new file mode 100644
+index 0000000..c41d2e7
+--- /dev/null
++++ b/src/reader/notebook.rs
+@@ -0,0 +1,40 @@
++//! Jupyter notebooks (nbformat 4).
++
++use std::io;
++use std::path::Path;
++use std::sync::Arc;
++
++use serde::Deserialize;
++
++use crate::document::{Block, Document};
++use crate::pool::Pool;
++
++#[derive(Deserialize)]
++struct Notebook {
++    nbformat: u32,
++    cells: Vec<Cell>,
++}
++
++#[derive(Deserialize)]
++#[serde(tag = "cell_type", rename_all = "lowercase")]
++enum Cell {
++    Markdown { source: Source },
++    Code { source: Source, execution_count: Option<u32> },
++    Raw { source: Source },
++}
++
++#[derive(Deserialize)]
++#[serde(untagged)]
++enum Source {
++    One(String),
++    Lines(Vec<String>),
++}
++
++pub fn read(path: &Path, _pool: &Arc<Pool>) -> io::Result<Document> {
++    let bytes = std::fs::read(path)?;
++    let nb: Notebook = serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
++    if nb.nbformat != 4 {
++        return Err(io::Error::new(io::ErrorKind::Unsupported, format!("nbformat {} is not supported", nb.nbformat)));
++    }
++    Ok(Document::from_blocks(nb.cells.into_iter().map(Block::from).collect()))
++}
+diff --git a/src/reader/legacy.rs b/src/reader/legacy.rs
+deleted file mode 100644
+index 77ab1e2..0000000
+--- a/src/reader/legacy.rs
++++ /dev/null
+@@ -1,9 +0,0 @@
+-// Old reader kept for files written before 0.3.
+-
+-use std::path::Path;
+-
+-#[deprecated(since = "0.3.0", note = "use reader::read")]
+-pub fn read_legacy(path: &Path) -> String {
+-    std::fs::read_to_string(path).unwrap_or_default()
+-}
+-
+diff --git a/docs/readers.md b/docs/guide/readers.md
+similarity 87%
+rename from docs/readers.md
+rename to docs/guide/readers.md
+index 5d1e0aa..f02bb31 100644
+--- a/docs/readers.md
++++ b/docs/guide/readers.md
+@@ -1,11 +1,13 @@
+ # Readers
+ 
+-The library reads three kinds of file: plain text, CSV and markdown.
++The library reads four kinds of file: plain text, CSV, markdown (and
++Quarto) and Jupyter notebooks.
+ 
+ | Kind      | Extensions        | Notes                       |
+ |-----------|-------------------|-----------------------------|
+ | Plain     | anything else     | encoding sniffed from bytes |
+ | CSV       | `.csv`, `.tsv`    | first row is the header     |
+-| Markdown  | `.md`, `.markdown`| CommonMark plus tables      |
++| Markdown  | `.md`, `.qmd`     | CommonMark plus tables      |
++| Notebook  | `.ipynb`          | nbformat 4 only             |
+ 
+ ## 多语言 / 多言語 / 다국어
+
+@@ -15,3 +17,3 @@ Every reader keeps text as UTF-8 internally; files in UTF-16 are converted
+ on load and written back in their own encoding.
+ 
+-Questions go to the issue tracker.
+\ No newline at end of file
++Questions go to the issue tracker. 質問はイシューへどうぞ。
+diff --git a/assets/icon.png b/assets/icon.png
+index 1b2c3d4..5e6f7a8 100644
+Binary files a/assets/icon.png and b/assets/icon.png differ
+diff --git a/scripts/release.sh b/scripts/release.sh
+old mode 100644
+new mode 100755
+diff --git a/Cargo.toml b/Cargo.toml
+index a1b2c3d..d4e5f6a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -9,6 +9,8 @@ license = "MIT OR Apache-2.0"
+ [dependencies]
+ anyhow = "1"
+ memchr = "2.7"
++serde = { version = "1", features = ["derive"] }
++serde_json = "1"
+ 
+ [dev-dependencies]
+ tempfile = "3"
