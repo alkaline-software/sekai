@@ -1,0 +1,162 @@
+//! The settings: defaults, then `~/.alkaline/sekai/config.json`, then the
+//! environment. Loading never fails; a file that does not parse is the
+//! defaults. Every field has a default, so a file written by an older
+//! version, or edited by hand with a field missing, still loads.
+
+use serde::{Deserialize, Serialize};
+
+use crate::paths;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct AppConfig {
+    /// `system` follows the OS; `light` and `dark` pin one look.
+    pub appearance: String,
+    /// The accent, by its key in the app's `look::ACCENTS`.
+    pub accent: String,
+    /// `system`, or a language's code. On a Mac the app's own
+    /// `AppleLanguages` is the setting and this is not read.
+    pub language: String,
+    /// Ask for the newest release once a day and say so in Settings.
+    /// Nothing is installed without the person's press.
+    pub check_updates: bool,
+    /// The face a document's words are set in, by its key in the app's
+    /// `fonts::SERIFS` or `fonts::SANS`, or `custom` for `text_custom`.
+    pub text_face: String,
+    /// The face code is set in, by its key in `fonts::MONOS`, or `custom`.
+    pub mono_face: String,
+    /// The face Chinese, Japanese and Korean are set in, by its key in
+    /// `fonts::CJK` (`auto` matches the words' face, a serif behind a
+    /// serif), or `custom`.
+    pub cjk_face: String,
+    /// A font installed on the machine, by its family, for each of the
+    /// three: what its `custom` stands for, kept while a carried face is
+    /// chosen so the Custom tile still shows it.
+    pub text_custom: String,
+    pub mono_custom: String,
+    pub cjk_custom: String,
+    /// How large text is set in each place it is read or written.
+    pub size: TextSizes,
+    /// How a file that shows two ways opens at each launch: `rendered`
+    /// (as it reads) or `raw` (as it is written).
+    pub file_view: String,
+    /// The Editing Tools stand over a file that takes them. Off, the page
+    /// is the file alone.
+    pub tools: bool,
+    /// Spelling and grammar are marked in a file of prose.
+    pub check_writing: bool,
+    /// The language they are checked in; see `check::LANGUAGES`.
+    pub writing_language: String,
+    /// A file saved is put in its language's form first, where the
+    /// language has a formatter (`format`).
+    pub format_on_save: bool,
+    /// The languages a save formats, by `format::LANGS`' keys, while
+    /// `format_on_save` is on.
+    pub format_langs: Vec<String>,
+    /// The files open when the app was quit are open at the next launch.
+    pub reopen: bool,
+    /// The keys chosen for the commands in place of their own, by the
+    /// command (`shortcuts.rs` in the app), each as gpui writes a
+    /// keystroke (`cmd-shift-s`). A command not named has its own.
+    pub shortcuts: std::collections::BTreeMap<String, String>,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            appearance: "system".into(),
+            accent: "jade".into(),
+            language: "system".into(),
+            check_updates: true,
+            text_face: "source-serif".into(),
+            mono_face: "jetbrains".into(),
+            cjk_face: "auto".into(),
+            text_custom: String::new(),
+            mono_custom: String::new(),
+            cjk_custom: String::new(),
+            size: TextSizes::default(),
+            file_view: "rendered".into(),
+            tools: true,
+            check_writing: true,
+            writing_language: "en-US".into(),
+            format_on_save: false,
+            format_langs: crate::format::all_keys(),
+            reopen: false,
+            shortcuts: Default::default(),
+        }
+    }
+}
+
+/// How large text is set, in points.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TextSizes {
+    /// A file as it reads: markdown, a notebook, a document.
+    pub preview: f32,
+    /// A file as it is written, in the code editor.
+    pub editor: f32,
+}
+
+impl Default for TextSizes {
+    fn default() -> Self {
+        Self { preview: 16., editor: 13. }
+    }
+}
+
+impl TextSizes {
+    /// What a size may be set to.
+    pub const LEAST: f32 = 9.;
+    pub const MOST: f32 = 32.;
+
+    /// A step up or down from `value`: a whole point.
+    pub fn step(value: f32, up: bool) -> f32 {
+        let to = if up { value.floor() + 1. } else { value.ceil() - 1. };
+        to.clamp(Self::LEAST, Self::MOST)
+    }
+
+    /// Each size in range: one written by hand in `config.json` reads as
+    /// one the settings can set.
+    pub fn clamped(self) -> Self {
+        let c = |v: f32| ((v * 10.).round() / 10.).clamp(Self::LEAST, Self::MOST);
+        Self { preview: c(self.preview), editor: c(self.editor) }
+    }
+}
+
+impl AppConfig {
+    pub fn text_sizes(&self) -> TextSizes {
+        self.size.clamped()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    pub app: AppConfig,
+}
+
+impl Config {
+    /// The settings as the app runs with them: the file, then the
+    /// environment's overrides (`SEKAI_APPEARANCE` for a probe).
+    pub fn load() -> Config {
+        let mut cfg = Self::on_disk();
+        if let Ok(v) = std::env::var("SEKAI_APPEARANCE") {
+            if !v.is_empty() {
+                cfg.app.appearance = v;
+            }
+        }
+        cfg
+    }
+
+    fn on_disk() -> Config {
+        paths::read_json(&paths::config_file()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    }
+
+    /// Change the file on disk. It starts from the file, not from `load`,
+    /// so an override in the environment is never written back.
+    pub fn edit(change: impl FnOnce(&mut Config)) -> std::io::Result<()> {
+        let mut cfg = Self::on_disk();
+        change(&mut cfg);
+        paths::ensure_dirs()?;
+        paths::write_json(&paths::config_file(), &serde_json::to_value(&cfg)?)
+    }
+}

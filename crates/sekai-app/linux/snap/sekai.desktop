@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sekai
+Comment=A minimal desktop app to start a product from.
+Exec=sekai
+Icon=${SNAP}/meta/gui/icon.png
+StartupWMClass=Sekai
+Categories=Development;
+Terminal=false
