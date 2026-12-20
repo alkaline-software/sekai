@@ -488,6 +488,9 @@ impl Shell {
                 was.update(cx, |p, cx| {
                     p.shown = false;
                     p.html_web_sync(window, cx);
+                    if let Some(reader) = p.reader.clone() {
+                        reader.update(cx, |r, cx| r.away(cx));
+                    }
                 });
             }
         }
@@ -573,6 +576,11 @@ impl Shell {
             }
             PaneEvent::Gone => self.shut(pane.entity_id(), window, cx),
             PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
+            PaneEvent::Tools => {
+                if !self.cfg.app.tools {
+                    self.toggle_tools(cx);
+                }
+            }
             PaneEvent::Changed => {}
             PaneEvent::Settled => {
                 let (learned, ignored) = (pane.read(cx).learned.clone(), pane.read(cx).ignored.clone());
@@ -594,7 +602,7 @@ impl Shell {
         let (dir, name) = {
             let p = pane.read(cx);
             let home = self.tree.root.clone().or_else(|| self.recent.first().and_then(|p| p.parent().map(Path::to_path_buf))).unwrap_or_else(|| sekai_core::paths::home().join("Documents"));
-            (if p.untitled.is_some() { home } else { p.path.parent().map(Path::to_path_buf).unwrap_or(home) }, p.name())
+            (if p.untitled.is_some() { home } else { p.path.parent().map(Path::to_path_buf).unwrap_or(home) }, p.name_to_save(cx))
         };
         let ask = cx.prompt_for_new_path(&dir, Some(&name));
         cx.spawn_in(window, async move |this, cx| {
@@ -684,7 +692,10 @@ impl Shell {
                     self.ask_save_as(ask.pane, Some(ask.then), window, cx);
                     return;
                 }
-                ask.pane.update(cx, |p, cx| p.save(window, cx));
+                ask.pane.update(cx, |p, cx| {
+                    p.closing = true;
+                    p.save(window, cx)
+                });
                 // Not saved after all (the file changed on disk, or could
                 // not be written): the notice says why, and nothing goes on.
                 if ask.pane.read(cx).dirty(cx) {

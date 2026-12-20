@@ -14,6 +14,7 @@ use std::sync::RwLock;
 use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, Modifiers};
 
 use crate::i18n::phrase;
+use crate::reader;
 use crate::shell::{self, KEY_CONTEXT};
 use crate::sublime;
 
@@ -42,8 +43,9 @@ const fn os(mac: &'static str, pc: &'static str) -> &'static str {
 /// A group of commands as Settings shows it: its name and its commands.
 pub(crate) type Group = (&'static str, &'static [Command]);
 
-/// The window's commands, in two groups.
-pub(crate) static WINDOW: [Group; 2] = [
+/// The window's commands, and those heard where a PDF has the keyboard
+/// (`context_of`), in three groups.
+pub(crate) static WINDOW: [Group; 3] = [
     (
         phrase("Files"),
         &[
@@ -66,6 +68,21 @@ pub(crate) static WINDOW: [Group; 2] = [
             Command { id: "zoom-in", name: phrase("Zoom In"), keys: "secondary-=", aliases: &["secondary-+"], editor: false, action: || Box::new(shell::ZoomIn) },
             Command { id: "zoom-out", name: phrase("Zoom Out"), keys: "secondary--", aliases: &[], editor: false, action: || Box::new(shell::ZoomOut) },
             Command { id: "zoom-reset", name: phrase("Reset Zoom"), keys: "secondary-0", aliases: &[], editor: false, action: || Box::new(shell::ZoomReset) },
+        ],
+    ),
+    (
+        phrase("PDF"),
+        &[
+            Command { id: "pdf-next", name: phrase("Next Page"), keys: "alt-down", aliases: &[], editor: false, action: || Box::new(reader::NextPage) },
+            Command { id: "pdf-previous", name: phrase("Previous Page"), keys: "alt-up", aliases: &[], editor: false, action: || Box::new(reader::PreviousPage) },
+            Command { id: "pdf-back", name: phrase("Back"), keys: "secondary-[", aliases: &[], editor: false, action: || Box::new(reader::GoBack) },
+            Command { id: "pdf-forward", name: phrase("Forward"), keys: "secondary-]", aliases: &[], editor: false, action: || Box::new(reader::GoForward) },
+            Command { id: "pdf-go", name: phrase("Go to Page"), keys: "secondary-alt-g", aliases: &[], editor: false, action: || Box::new(reader::GoToPage) },
+            Command { id: "pdf-fit", name: phrase("Fit Page"), keys: "secondary-alt-0", aliases: &[], editor: false, action: || Box::new(reader::FitPage) },
+            Command { id: "pdf-left", name: phrase("Rotate Left"), keys: "secondary-l", aliases: &[], editor: false, action: || Box::new(reader::TurnLeft) },
+            Command { id: "pdf-right", name: phrase("Rotate Right"), keys: "secondary-r", aliases: &[], editor: false, action: || Box::new(reader::TurnRight) },
+            Command { id: "pdf-two", name: phrase("Two Pages"), keys: "secondary-alt-2", aliases: &[], editor: false, action: || Box::new(reader::TwoPages) },
+            Command { id: "pdf-dark", name: phrase("Dark Pages"), keys: "secondary-alt-i", aliases: &[], editor: false, action: || Box::new(reader::DarkPages) },
         ],
     ),
 ];
@@ -248,9 +265,10 @@ pub(crate) fn conflict(keys: &str, but: &str, cx: &App) -> Option<&'static str> 
     })
 }
 
-/// Where a command's keys are heard: the window, or the editor's text.
+/// Where a command's keys are heard: the window, a PDF's pages, or the
+/// editor's text.
 fn context_of(c: &Command) -> Option<Rc<KeyBindingContextPredicate>> {
-    KeyBindingContextPredicate::parse(if c.editor { sublime::CONTEXT } else { KEY_CONTEXT }).ok().map(Rc::new)
+    KeyBindingContextPredicate::parse(if c.editor { sublime::CONTEXT } else if c.id.starts_with("pdf-") { reader::READER_CONTEXT } else { KEY_CONTEXT }).ok().map(Rc::new)
 }
 
 /// The window's bindings of the commands, with the keys now chosen. They

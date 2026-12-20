@@ -12,20 +12,22 @@ struct New {
     ext: &'static str,
 }
 
-/// Five a row: the documents, then what is plainer.
+/// Six a row: the documents, then what is plainer.
 const NEW: &[New] = &[
+    New { name: "Word", ext: "docx" },
+    New { name: "Excel", ext: "xlsx" },
+    New { name: "PowerPoint", ext: "pptx" },
     New { name: "Markdown", ext: "md" },
     New { name: "Quarto", ext: "qmd" },
-    New { name: "Word", ext: "docx" },
+    New { name: phrase("Table"), ext: "csv" },
     New { name: "LaTeX", ext: "tex" },
     New { name: "Typst", ext: "typ" },
     New { name: phrase("Plain Text"), ext: "txt" },
+    New { name: "HTML", ext: "html" },
     New { name: "R", ext: "R" },
     New { name: "Python", ext: "py" },
-    New { name: phrase("Table"), ext: "csv" },
-    New { name: "HTML", ext: "html" },
 ];
-const ACROSS: usize = 5;
+const ACROSS: usize = 6;
 
 const HOME_W: f32 = 640.;
 const GAP: f32 = 10.;

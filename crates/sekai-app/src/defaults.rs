@@ -204,7 +204,8 @@ mod plist {
     #[test]
     fn the_bundle_opens_the_kinds_there_are() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/macos/Info.plist");
-        let now = std::fs::read_to_string(path).unwrap();
+        // Windows may have checked it out with its own line ends.
+        let now = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
         let head = now.split("  <key>CFBundleDocumentTypes</key>").next().unwrap().trim_end_matches("</dict>\n</plist>\n").to_string();
         let want = format!("{head}{}</dict>\n</plist>\n", document_types());
         if std::env::var_os("SEKAI_WRITE_PLIST").is_some() {

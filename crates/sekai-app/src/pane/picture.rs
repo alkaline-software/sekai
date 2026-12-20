@@ -88,11 +88,30 @@ impl Pane {
     /// Whether what shows is drawn larger and smaller by itself: a picture
     /// or pages. Words go by the size in the settings.
     pub(crate) fn zooms(&self) -> bool {
-        !self.raw && self.view.as_ref().is_some_and(|v| matches!(v.body, FileBody::Picture(..) | FileBody::Pages(_)))
+        !self.raw && self.view.as_ref().is_some_and(|v| matches!(v.body, FileBody::Picture(..) | FileBody::Grid(_) | FileBody::Word | FileBody::Deck | FileBody::Pdf))
     }
 
     /// A step of the zoom, or with none the whole of it in the sheet.
     pub(crate) fn zoom_step(&mut self, closer: Option<bool>, cx: &mut Context<Self>) {
+        if let Some(grid) = self.grid().cloned() {
+            let by = match closer {
+                Some(true) => 1,
+                Some(false) => -1,
+                None => 0,
+            };
+            return grid.update(cx, |s, cx| s.zoom_step(by, cx));
+        }
+        if let Some(word) = self.word_here() {
+            return word.update(cx, |w, cx| w.zoom_step(closer, cx));
+        }
+        if let Some(deck) = self.deck() {
+            deck.update(cx, |d, cx| d.zoom(closer, cx));
+            return;
+        }
+        if let Some(reader) = self.reader.clone() {
+            reader.update(cx, |r, cx| r.zoom_step(closer, cx));
+            return;
+        }
         let was = self.zoom;
         self.zoom = match closer {
             Some(true) => (was * ZOOM_STEP).min(ZOOM_MOST),

@@ -7,7 +7,6 @@
 use super::*;
 use crate::live::{Here, Listed};
 use crate::pane::{Tool, ToolSet};
-use sekai_core::grid::GridEdit;
 
 const HISTORY: &[Tool] = &[Tool::Save, Tool::Undo, Tool::Redo];
 const HEADINGS: &[Tool] = &[Tool::Heading(1), Tool::Heading(2), Tool::Heading(3)];
@@ -43,9 +42,6 @@ const CODE: &[Group] = &[
     Group { id: "tools-find", icon: "", tools: FINDS, gives: 0 },
 ];
 
-const ROWS: &[Tool] = &[Tool::Grid(GridEdit::RowAbove), Tool::Grid(GridEdit::RowBelow), Tool::Grid(GridEdit::RowOut)];
-const COLUMNS: &[Tool] = &[Tool::Grid(GridEdit::ColumnLeft), Tool::Grid(GridEdit::ColumnRight), Tool::Grid(GridEdit::ColumnOut)];
-const GRID: &[Group] = &[Group { id: "tools-history", icon: "", tools: HISTORY, gives: 0 }, Group { id: "tools-rows", icon: "", tools: ROWS, gives: 0 }, Group { id: "tools-columns", icon: "", tools: COLUMNS, gives: 0 }];
 
 impl Group {
     fn name(&self) -> &'static str {
@@ -86,12 +82,6 @@ impl Tool {
             Tool::MoveDown => "tool-down",
             Tool::Duplicate => "tool-duplicate",
             Tool::Find => "tool-find",
-            Tool::Grid(GridEdit::ColumnOut) => "tool-column-out",
-            Tool::Grid(GridEdit::ColumnRight) => "tool-column-right",
-            Tool::Grid(GridEdit::ColumnLeft) => "tool-column-left",
-            Tool::Grid(GridEdit::RowOut) => "tool-row-out",
-            Tool::Grid(GridEdit::RowBelow) => "tool-row-below",
-            Tool::Grid(GridEdit::RowAbove) => "tool-row-above",
         }
     }
 
@@ -122,12 +112,6 @@ impl Tool {
             Tool::MoveDown => "icons/arrow-down.svg",
             Tool::Duplicate => "icons/copy-plus.svg",
             Tool::Find => "icons/search.svg",
-            Tool::Grid(GridEdit::ColumnOut) => "icons/column-remove.svg",
-            Tool::Grid(GridEdit::ColumnRight) => "icons/column-insert-right.svg",
-            Tool::Grid(GridEdit::ColumnLeft) => "icons/column-insert-left.svg",
-            Tool::Grid(GridEdit::RowOut) => "icons/row-remove.svg",
-            Tool::Grid(GridEdit::RowBelow) => "icons/row-insert-bottom.svg",
-            Tool::Grid(GridEdit::RowAbove) => "icons/row-insert-top.svg",
         }
     }
 
@@ -158,12 +142,6 @@ impl Tool {
             Tool::MoveDown => t("Move Line Down"),
             Tool::Duplicate => t("Duplicate Line"),
             Tool::Find => t("Find"),
-            Tool::Grid(GridEdit::ColumnOut) => t("Delete Column"),
-            Tool::Grid(GridEdit::ColumnRight) => t("Insert Column Right"),
-            Tool::Grid(GridEdit::ColumnLeft) => t("Insert Column Left"),
-            Tool::Grid(GridEdit::RowOut) => t("Delete Row"),
-            Tool::Grid(GridEdit::RowBelow) => t("Insert Row Below"),
-            Tool::Grid(GridEdit::RowAbove) => t("Insert Row Above"),
         }
     }
 
@@ -207,7 +185,7 @@ impl Tool {
     }
 
     fn of(id: &str) -> Option<Tool> {
-        PROSE.iter().chain(CODE).chain(GRID).flat_map(|g| g.tools).copied().find(|t| t.id() == id)
+        PROSE.iter().chain(CODE).flat_map(|g| g.tools).copied().find(|t| t.id() == id)
     }
 }
 
@@ -237,8 +215,7 @@ impl Shell {
         match self.shown_pane()?.read(cx).tool_set() {
             ToolSet::Prose => Some(PROSE),
             ToolSet::Code => Some(CODE),
-            ToolSet::Grid => Some(GRID),
-            ToolSet::Word | ToolSet::None => None,
+            ToolSet::Grid | ToolSet::Word | ToolSet::Pages | ToolSet::None => None,
         }
     }
 
@@ -251,21 +228,36 @@ impl Shell {
     pub(super) fn render_tools(&self, room: f32, cx: &mut Context<Self>) -> (Option<AnyElement>, f32) {
         let groups = self.tool_groups(cx);
         let word = self.shown_pane().and_then(|p| p.read(cx).word.clone());
-        let on = self.cfg.app.tools && (groups.is_some() || word.is_some());
+        let sheet = self.shown_pane().and_then(|p| p.read(cx).grid().cloned());
+        let deck = self.shown_pane().and_then(|p| p.read(cx).deck().cloned());
+        let reader = self.shown_pane().and_then(|p| p.read(cx).reader.clone());
+        let on = self.cfg.app.tools && (groups.is_some() || word.is_some() || sheet.is_some() || deck.is_some() || reader.is_some());
         let moving = self.motion.amount("tools", on, cx);
         let at = moving.unwrap_or(if on { 1. } else { 0. });
         // Going with its file, the row is the one it was.
-        let groups = groups.or(self.tools_were.get().filter(|_| word.is_none()));
+        let groups = groups.or(self.tools_were.get().filter(|_| word.is_none() && sheet.is_none() && deck.is_none() && reader.is_none()));
         self.tools_were.set(groups);
         if at <= 0. {
             return (None, 0.);
         }
         let row = match (word, groups) {
+            _ if sheet.is_some() => {
+                let sheet = sheet.expect("there is one");
+                let dirty = sheet.read(cx).dirty();
+                let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
+                h_flex().id("sheet-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(sheet.update(cx, |s, cx| s.strip(cx))).into_any_element()
+            }
+            _ if reader.is_some() => h_flex().id("pdf-tools").max_w_full().overflow_x_scroll().children(reader.map(|r| r.update(cx, |r, cx| r.strip(cx)))).into_any_element(),
             (Some(word), _) => {
                 let dirty = word.read(cx).dirty();
                 let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
                 // Wider than a narrow window, it moves sideways.
                 h_flex().id("word-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(word.update(cx, |w, cx| w.strip(cx))).into_any_element()
+            }
+            (None, _) if deck.is_some() => {
+                let dirty = self.shown_pane().is_some_and(|p| p.read(cx).dirty(cx));
+                let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
+                h_flex().id("deck-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).children(deck.map(|d| d.update(cx, |d, cx| d.strip(cx)))).into_any_element()
             }
             (None, Some(groups)) => self.render_groups(groups, room, cx),
             (None, None) => return (None, 0.),
@@ -406,7 +398,7 @@ impl ToolsWere {
 
 #[cfg(test)]
 mod tests {
-    use super::{bar_w, giving, Tool, CODE, GRID, PROSE};
+    use super::{bar_w, giving, Tool, CODE, PROSE};
 
     #[test]
     fn the_groups_give_way_one_at_a_time_and_every_tool_is_found() {
@@ -414,7 +406,7 @@ mod tests {
         assert_eq!(giving(PROSE, bar_w(PROSE, 0)), 0);
         assert_eq!(giving(PROSE, bar_w(PROSE, 0) - 1.), 1);
         assert_eq!(giving(PROSE, 0.), 4);
-        for tool in PROSE.iter().chain(CODE).chain(GRID).flat_map(|g| g.tools) {
+        for tool in PROSE.iter().chain(CODE).flat_map(|g| g.tools) {
             assert_eq!(Tool::of(tool.id()), Some(*tool));
         }
     }

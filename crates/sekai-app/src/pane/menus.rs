@@ -56,6 +56,11 @@ impl Pane {
         use sekai_core::check::{self, Kind};
         match what {
             MenuDo::Fix(range, with) => self.fix(range, with, window, cx),
+            MenuDo::Deck(what) => {
+                if let Some(deck) = self.deck() {
+                    deck.update(cx, |d, cx| d.menu_do(what, window, cx));
+                }
+            }
             MenuDo::Learn(word) => {
                 if let Err(e) = check::learn(&word) {
                     cx.emit(PaneEvent::Bad(tf("The word could not be kept: {e}", &[("e", &e)])));
@@ -81,7 +86,11 @@ impl Pane {
                 self.keep_issues(cx);
                 cx.emit(PaneEvent::Settled);
             }
-            MenuDo::Pdf(what) => self.pdf_do(what, cx),
+            MenuDo::Read(what, _) => {
+                if let Some(reader) = self.reader.clone() {
+                    reader.update(cx, |r, cx| r.do_it(what, cx));
+                }
+            }
             MenuDo::Table(what, at, _) => {
                 if let Some(editor) = self.doc_canvas.as_ref().map(|c| c.editor.clone()) {
                     editor.update(cx, |e, cx| e.table_do(what, at, cx));

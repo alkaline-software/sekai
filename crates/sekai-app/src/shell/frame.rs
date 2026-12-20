@@ -166,20 +166,16 @@ impl Shell {
     /// that list is out.
     fn contents_of(&self, cx: &mut Context<Self>) -> (bool, bool) {
         let Some(pane) = self.shown_pane() else { return (false, false) };
-        let (pages, side) = (pane.read(cx).pdf_doc().is_some(), pane.read(cx).pdf_side.is_some());
-        if pages {
-            return (true, side);
+        if let Some(reader) = pane.read(cx).reader.clone() {
+            return (reader.read(cx).is_open(), reader.read(cx).side_out());
         }
         let any = pane.update(cx, |p, cx| p.heads_now(cx)).is_some_and(|h| !h.is_empty());
         (any, self.contents_on)
     }
 
     pub(super) fn toggle_contents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(pane) = self.shown_pane().filter(|p| p.read(cx).pdf_doc().is_some()) {
-            pane.update(cx, |p, cx| {
-                let pages = p.pdf_side.unwrap_or_else(|| p.pdf_doc().is_none_or(|d| d.contents.is_empty()));
-                p.pdf_side_toggle(pages, cx)
-            });
+        if let Some(reader) = self.shown_pane().and_then(|p| p.read(cx).reader.clone()) {
+            reader.update(cx, |r, cx| r.toggle_side(cx));
         } else {
             self.contents_on = !self.contents_on;
             self.save_ui(window);
@@ -274,7 +270,7 @@ impl Shell {
     /// one the reader is under lit. And how wide the column stands now.
     pub(super) fn render_contents(&mut self, room: f32, cx: &mut Context<Self>) -> (Option<AnyElement>, f32) {
         let pane = self.shown_pane();
-        let heads: Option<Rc<Vec<FileHead>>> = pane.as_ref().filter(|p| p.read(cx).pdf_doc().is_none()).and_then(|p| p.update(cx, |p, cx| p.heads_now(cx))).filter(|h| !h.is_empty());
+        let heads: Option<Rc<Vec<FileHead>>> = pane.as_ref().filter(|p| p.read(cx).reader.is_none()).and_then(|p| p.update(cx, |p, cx| p.heads_now(cx))).filter(|h| !h.is_empty());
         let on = self.contents_on && heads.is_some() && room >= CONTENTS_W + SHEET_LEAST;
         let moving = self.motion.amount("contents", on, cx);
         let k = moving.unwrap_or(if on { 1. } else { 0. });
@@ -663,10 +659,16 @@ impl Render for Shell {
         let ask = self.render_ask(window, cx);
         // What git has where a mark in the margin was pressed.
         let peek = self.shown_pane().filter(|p| p.read(cx).peek.is_some()).map(|p| p.update(cx, |p, cx| p.render_peek(window, cx)));
-        // A Word document's list of styles or sizes, over the sheet.
-        let pick_list = self.shown_pane().and_then(|p| p.read(cx).word.clone()).and_then(|w| w.update(cx, |w, cx| w.pick_list(cx)));
+        // A Word document's menus and cards, over the sheet.
+        let word = self.shown_pane().and_then(|p| p.read(cx).word.clone());
+        let word_over = word.as_ref().map(|w| w.update(cx, |w, cx| w.over(cx))).unwrap_or_default();
+        // A table's menus and cards.
+        let grid = self.shown_pane().and_then(|p| p.read(cx).grid().cloned());
+        let sheet_over = grid.as_ref().map(|s| s.update(cx, |s, cx| s.over(window, cx))).unwrap_or_default();
+        // A deck's, over its stage.
+        let deck_over = self.shown_pane().and_then(|p| p.read(cx).deck().map(|d| d.read(cx).picker.clone().into_any_element()));
         // Over the window nothing under it scrolls.
-        if ask.is_some() || self.menus.open.as_ref().is_some_and(ours) {
+        if grid.is_some_and(|s| s.read(cx).is_over()) || word.is_some_and(|w| w.read(cx).is_over(cx)) || ask.is_some() || self.menus.open.as_ref().is_some_and(ours) {
             self.scrollers.over();
         }
         let this = cx.entity().downgrade();
@@ -785,7 +787,9 @@ impl Render for Shell {
             .child(self.render_strip(cx))
             .children(crate::csd::chrome(window, px(1.) + FRAME / 2. + TITLEBAR_H / 2. - px(12.), |window, cx| window.dispatch_action(Box::new(crate::CloseWindow), cx), cx))
             .children(peek)
-            .children(pick_list)
+            .children(word_over)
+            .children(deck_over)
+            .children(sheet_over)
             .children(menu)
             .children(ask)
             .child(self.ambient.clone())

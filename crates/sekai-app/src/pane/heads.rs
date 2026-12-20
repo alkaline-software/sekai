@@ -97,6 +97,9 @@ impl Pane {
     /// not saved), else of the file as read. Made once a text.
     pub(crate) fn heads_now(&mut self, cx: &mut Context<Self>) -> Option<Rc<Vec<FileHead>>> {
         use std::hash::{Hash, Hasher};
+        if let Some((heads, _)) = self.deck_heads(cx) {
+            return Some(heads);
+        }
         let v = self.view.as_ref()?;
         let FileBody::Markdown(read) = &v.body else { return None };
         // As it reads, the structure is the read text's: a Quarto file
@@ -164,6 +167,9 @@ impl Pane {
     /// heading at or above the caret in the file as written, or above the
     /// top of the pane as it reads. None before the first.
     pub(crate) fn head_at(&self, heads: &[FileHead], cx: &App) -> Option<usize> {
+        if let Some((_, at)) = self.deck_heads(cx) {
+            return Some(at);
+        }
         if self.raw {
             let state = self.editor.as_ref()?.state.read(cx);
             let value = state.value();
@@ -197,6 +203,10 @@ impl Pane {
     /// its section under it, not on the pane's last line. One in view
     /// stays where it is.
     pub(crate) fn head_go(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(deck) = self.deck() {
+            deck.update(cx, |d, cx| d.go(ix, cx));
+            return;
+        }
         let Some((_, heads)) = self.heads.clone() else { return };
         let Some(head) = heads.get(ix) else { return };
         if self.raw {

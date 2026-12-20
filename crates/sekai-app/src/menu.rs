@@ -38,10 +38,12 @@ pub enum MenuDo {
     /// Leave these marked words alone: the rule that marked them, and the
     /// words.
     Ignore(String, String),
-    /// Copy or select all in the PDF showing.
-    Pdf(crate::pane::PdfDo),
+    /// What is done to a PDF's pages and words, and whether it is how they are now.
+    Read(crate::reader::ReadDo, bool),
     /// A change to a table of the rendered editor, by its cell.
     Table(&'static str, crate::live::CellAt, bool),
+    /// A command of the deck showing (`deck::MENU_WORDS`).
+    Deck(&'static str),
     /// Not a choice: a word the menu says.
     Note(String),
     /// Not a choice: a line between two groups.
@@ -59,12 +61,12 @@ pub enum EditDo {
 impl MenuDo {
     pub fn icon(&self) -> &'static str {
         match self {
-            MenuDo::Copy(_) | MenuDo::Edit(EditDo::Copy, _) | MenuDo::Pdf(crate::pane::PdfDo::Copy) => "icons/copy.svg",
+            MenuDo::Copy(_) | MenuDo::Edit(EditDo::Copy, _) => "icons/copy.svg",
             MenuDo::CopyAs(icon, _) => icon,
             MenuDo::CopyImage(_) => "icons/photo.svg",
             MenuDo::Edit(EditDo::Cut, _) => "icons/scissors.svg",
             MenuDo::Edit(EditDo::Paste, _) => "icons/clipboard.svg",
-            MenuDo::Edit(EditDo::SelectAll, _) | MenuDo::Pdf(_) => "icons/select-all.svg",
+            MenuDo::Edit(EditDo::SelectAll, _) => "icons/select-all.svg",
             MenuDo::Fix(..) => "icons/check.svg",
             MenuDo::Learn(_) => "icons/plus.svg",
             MenuDo::Ignore(..) => "icons/eye-off.svg",
@@ -87,7 +89,10 @@ impl MenuDo {
                 "sort-down" => "icons/sort-descending.svg",
                 _ => "icons/trash.svg",
             },
-            MenuDo::Note(_) | MenuDo::Rule => "",
+            MenuDo::Deck(what) => crate::deck::menu_icon(what),
+            MenuDo::Read(crate::reader::ReadDo::Copy, _) => "icons/copy.svg",
+            MenuDo::Read(crate::reader::ReadDo::SelectAll, _) => "icons/select-all.svg",
+            MenuDo::Read(..) | MenuDo::Note(_) | MenuDo::Rule => "",
         }
     }
 
@@ -102,6 +107,7 @@ impl MenuDo {
                 MenuDo::Note(words) => Entry::Note(words.clone().into()),
                 MenuDo::Fix(_, with) => Entry::choice(ix.to_string(), what.icon(), with.clone()),
                 MenuDo::Table(_, _, chosen) => Entry::Choice { id: ix.to_string().into(), icon: what.icon(), label: (*label).into(), picture: false, chosen: *chosen },
+                MenuDo::Read(_, chosen) => Entry::Choice { id: ix.to_string().into(), icon: what.icon(), label: (*label).into(), picture: false, chosen: *chosen },
                 _ => Entry::choice(ix.to_string(), what.icon(), *label),
             })
             .collect()

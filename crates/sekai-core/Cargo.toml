@@ -21,6 +21,9 @@ sha2 = "0.10"
 zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # A text file in another encoding, read and written back as it was (`coding.rs`).
 encoding_rs = "0.8"
+# The table's index of a file (`table.rs`) looks for a separator, a quote or
+# a line break many bytes at a time.
+memchr = "2"
 # English grammar and spelling for the editor, offline and in process.
 harper-core = { version = "2.11", default-features = false, features = ["concurrent"] }
 
@@ -44,19 +47,6 @@ dprint-plugin-json = "0.25"
 dprint-plugin-markdown = "0.26"
 dprint-plugin-toml = "0.9"
 
-# Office files for the file's pane, read only. A workbook is calamine's;
-# a document and a deck are zips of XML read here. zip and quick-xml are
-# the versions calamine itself builds on, zip with deflate alone.
-calamine = "0.36"
-quick-xml = "0.41"
-# A workbook's cells as the sheet shows them: 50% and not 0.5, a date
-# and not its serial. GridCraft's reader and number formats
-# (storytold/gridcraft, MIT OR Apache-2.0), pure Rust; not on crates.io,
-# so pinned to a commit. calamine still reads what this does not.
-gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
-gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
-gridcraft-numfmt = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
-gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
 # A Parquet file's columns and first rows for the file's pane: Apache's
 # own reader, by rows, without Arrow. The codecs are the ones files are
 # written with; all but zstd are Rust.

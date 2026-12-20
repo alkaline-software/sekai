@@ -586,7 +586,8 @@ mod tests {
         let same = |s: &str| (s.to_string(), s.to_string());
         assert_eq!(stops("比较严重的问题"), same("比较|严重|的|问题"));
         assert_eq!(stops("日本語の文章"), if cfg!(target_os = "macos") { same("日本|語|の|文章") } else { same("日本語|の|文章") });
-        assert_eq!(stops("在Sekai上用foo_bar中文"), same("在|Sekai|上|用|foo_bar|中文"));
+        // 上用 is one word to some versions of macOS.
+        assert_eq!(stops("在Sekai用foo_bar中文"), same("在|Sekai|用|foo_bar|中文"));
         assert_eq!(stops("中文，问题 test"), ("中文，|问题 |test".into(), "中文|，问题| test".into()));
         assert_eq!(stops("don't 문장을"), ("don't |문장을".into(), "don't| 문장을".into()));
         assert_eq!(stops("foo.bar 3.14"), ("foo.|bar |3.14".into(), "foo|.bar| 3.14".into()));

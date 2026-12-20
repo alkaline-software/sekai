@@ -778,3 +778,45 @@ pub fn dimmed(el: impl IntoElement, off: bool) -> AnyElement {
     }
     div().relative().opacity(0.45).child(el).child(div().absolute().inset_0().occlude()).into_any_element()
 }
+
+/// A small button of a card that stands over a document: its find's. The
+/// keyboard stays in the card's field.
+pub fn card_button(id: &'static str, icon: &'static str, words: impl Into<SharedString>, on: bool, live: bool, theme: &gpui_component::Theme) -> Stateful<Div> {
+    use gpui_component::tooltip::ManagedTooltipExt as _;
+    let (wash, words) = (theme.foreground.opacity(0.07), words.into());
+    div()
+        .id(id)
+        .flex_shrink_0()
+        .size(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .text_color(if on { theme.primary } else { theme.muted_foreground })
+        .when(on, |d| d.bg(theme.primary.opacity(0.14)))
+        .when(!live, |d| d.opacity(0.4))
+        .when(live && !on, |d| d.hover(move |d| d.bg(wash)))
+        .cursor_pointer()
+        .child(Icon::default().path(icon).with_size(px(14.)))
+        .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+}
+
+/// The card itself, at the top right of what it is over.
+pub fn find_card(id: &'static str, top: f32, theme: &gpui_component::Theme) -> Stateful<Div> {
+    gpui_component::v_flex()
+        .id(id)
+        .absolute()
+        .top(px(top))
+        .right(px(16.))
+        .p(px(6.))
+        .gap(px(4.))
+        .rounded(px(10.))
+        .bg(theme.popover)
+        .border_1()
+        .border_color(theme.border)
+        .shadow(float_shadow(theme))
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+}

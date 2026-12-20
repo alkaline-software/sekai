@@ -29,11 +29,13 @@ pub struct Textarea {
     context_menu_builder: Option<Rc<dyn Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu>>,
     /// (Emaki addition.)
     secondary_click: Option<Rc<dyn Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App)>>,
+    size: Option<crate::Size>,
 }
 
 impl Textarea {
     pub fn new(state: &Entity<TextareaState>) -> Self {
         Self {
+            size: None,
             state: state.clone(),
             style: StyleRefinement::default(),
             height: None,
@@ -118,6 +120,13 @@ impl Textarea {
     }
 }
 
+impl crate::Sizable for Textarea {
+    fn with_size(mut self, size: impl Into<crate::Size>) -> Self {
+        self.size = Some(size.into());
+        self
+    }
+}
+
 impl Styled for Textarea {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
@@ -127,6 +136,7 @@ impl Styled for Textarea {
 impl RenderOnce for Textarea {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         Input::from_state(self.state.clone())
+            .when_some(self.size, |this, size| crate::Sizable::with_size(this, size))
             .appearance(self.appearance)
             .bordered(self.bordered)
             .disabled(self.disabled)

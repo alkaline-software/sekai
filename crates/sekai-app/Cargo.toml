@@ -58,11 +58,21 @@ whoami = "1"
 # A PDF's pages as pictures, for the file shown beside a conversation:
 # pure Rust, so the same on every OS.
 hayro = "0.8"
+# The find in a PDF: a letter with an accent, a ligature, as the plain letters they are (`reader/search.rs`).
+unicode-normalization = "0.1"
 # A Word document's pages as pictures, laid out and drawn by WordCraft
 # (storytold/wordcraft, MIT OR Apache-2.0): pure Rust, with faces of its
 # own for a font the machine lacks. It is not on crates.io, so it is
 # pinned to a commit here.
+# A workbook read, calculated, changed and saved (`sheet.rs`): the same
+# revision the core reads one with.
+gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
+gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
+gridcraft-numfmt = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
+gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
+gridcraft-chart = { git = "https://github.com/storytold/gridcraft", rev = "b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b" }
 wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "325e5a6157930d076816f41425d89fa37022cdf3" }
+wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "325e5a6157930d076816f41425d89fa37022cdf3" }
 wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "325e5a6157930d076816f41425d89fa37022cdf3" }
 wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "325e5a6157930d076816f41425d89fa37022cdf3" }
 wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "325e5a6157930d076816f41425d89fa37022cdf3" }
@@ -77,6 +87,17 @@ gif = "0.14"
 deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
 deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
 deckcraft-render = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
+# The same deck written in (`deck.rs`): the engine's commands and undo,
+# where its words stand, and a show's builds and transitions.
+deckcraft-engine = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
+deckcraft-anim = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
+deckcraft-text = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
+deckcraft-geom = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
+deckcraft-color = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
+deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "0ec0cc5e815caea982a7deec51bc437f3ba187ad" }
+
+# A deck's package, written back with only what was changed in it (`deck/keep.rs`): the version and the features `sekai-core` has.
+zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # The system's preferred languages, for the window's (`i18n::pick`):
 # off a Mac, and on one when the defaults have none.

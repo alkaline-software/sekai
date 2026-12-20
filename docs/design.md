@@ -20,9 +20,9 @@ The page is the app. A file fills the window in the way its kind is read, and ev
 - **Rendered and raw are a pair, never a split.** An eye and a page of code in the strip, the one showing on a plate that slides. Two panes side by side show one text twice and halve the page.
 - **The Editing Tools are one row and one switch.** With them off the sheet rises to the strip. A file with nothing to write in has no row.
 - **A YAML header is a card** over the text, its fields a row each.
-- **The first page is the new-file page.** Ten tiles, five a row, documents first; then Open; then Recent. It has no greeting.
+- **The first page is the new-file page.** Eleven tiles, six a row, documents first; then Open; then Recent. It has no greeting.
 - **The sidebar begins folded.** A person who opened one file asked for that file.
-- **Pages are paper**: white in both appearances, and cut at the sheet's edge with no fade.
+- **Pages are paper**, cut at the sheet's edge with no fade. A Word document's are white in both appearances; a PDF's are dark in the dark one, its pictures as they are, with a button that turns them white.
 - **Default Apps shows one group of kinds at a time**, so the section fits the window as it opens.
 
 ## Checking

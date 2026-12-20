@@ -31,6 +31,7 @@ use crate::scroll::Scrollers;
 use crate::widgets::{choice_pill, float_shadow, swallow_click, Motion, Press};
 
 mod body;
+mod deck;
 mod doc;
 mod find;
 mod grid;
@@ -38,7 +39,6 @@ mod heads;
 mod marks;
 mod menus;
 mod page;
-mod pdf;
 mod picture;
 mod save;
 mod tools;
@@ -48,7 +48,7 @@ pub(crate) use doc::DocCanvas;
 pub(crate) use grid::*;
 pub(crate) use heads::*;
 pub(crate) use marks::*;
-pub(crate) use pdf::*;
+pub(crate) use menus::edit_items;
 pub(crate) use save::*;
 pub(crate) use tools::{Tool, ToolSet};
 
@@ -83,6 +83,8 @@ pub(crate) enum PaneEvent {
     Changed,
     /// It has no place yet: the window asks for one.
     SaveAs,
+    /// Its tools are wanted, where they are put away.
+    Tools,
     /// The words never marked again, for every tab.
     Settled,
 }
@@ -134,6 +136,15 @@ pub(crate) struct Pane {
     // -- a Word document
     pub(crate) word: Option<Entity<crate::word::WordPane>>,
     word_scroll: Option<ScrollHandle>,
+    /// A document read and not yet given its view.
+    word_due: Option<(PathBuf, wordcraft_doc::Document)>,
+    // -- a deck
+    deck: deck::DeckHere,
+    /// The window is about to close on the file: a save of it is waited
+    /// on to its end.
+    pub(crate) closing: bool,
+    // -- a PDF
+    pub(crate) reader: Option<Entity<crate::reader::Reader>>,
     // -- a page of HTML, a video, a sound
     html_shot: Option<(HtmlKey, Arc<crate::html_shot::Shot>)>,
     html_want: std::cell::Cell<f32>,
@@ -141,32 +152,15 @@ pub(crate) struct Pane {
     html_busy: bool,
     pub(crate) html_web: Option<crate::html_web::Web>,
     html_web_none: bool,
-    // -- pages
-    pub(crate) pdf_side: Option<bool>,
-    pdf_side_anim: Option<(Option<bool>, std::time::Instant, u64)>,
-    pdf_side_scroll: ScrollHandle,
-    /// How wide a page is shown, where the first one's top left stands, and
-    /// the pages in view, as last laid out.
-    pdf_room: std::cell::Cell<f32>,
-    pdf_origin: Rc<std::cell::Cell<Point<Pixels>>>,
-    pdf_side_seen: std::ops::Range<usize>,
-    pdf_shots: PdfShots,
-    pdf_sel: Option<(usize, usize)>,
-    pdf_drag: Option<usize>,
-    pdf_find_open: bool,
-    pub(crate) pdf_find_input: Entity<gpui_component::input::InputState>,
-    pdf_hits: Vec<(usize, usize)>,
-    pdf_hit: usize,
+    pub(crate) find_input: Entity<gpui_component::input::InputState>,
     // -- the find of a file as it reads
     pub(crate) text_find: gpui_component::text::TextFind,
     pub(crate) text_find_open: bool,
     text_find_due: std::cell::Cell<bool>,
-    // -- a grid
-    table_at: Option<TableAt>,
-    table_drag: bool,
-    grid_pull: std::cell::Cell<GridPull>,
-    table_input: Entity<gpui_component::input::InputState>,
-    sheet_at: Option<(PathBuf, usize)>,
+    // -- a table, and its text on its way to the code editor
+    pub(crate) sheet: Option<Entity<crate::sheet::SheetPane>>,
+    pub(crate) grid_text: Option<Arc<str>>,
+    pub(crate) password_input: Entity<gpui_component::input::InputState>,
     // -- the headings
     heads_spots: gpui_component::text::HeadingSpots,
     heads: Option<(u64, Rc<Vec<FileHead>>)>,
@@ -211,9 +205,15 @@ impl Pane {
         me.untitled = Some(name.to_string());
         let word = path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::word::opens(&e.to_ascii_lowercase()) == Some(true));
         if word {
-            me.take_word(&path, wordcraft_doc::Document::new(), cx);
+            me.take_word(&path, wordcraft_doc::Document::new(), window, cx);
         }
-        me.view = Some(FileView { path: path.clone(), mtime: None, body: if word { FileBody::Word } else { edited_body(&path, "") }, source: (!word).then(|| "".into()), kinds: Vec::new(), rows_all: None, coding: Default::default() });
+        if path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::deck::opens(&e.to_ascii_lowercase())) {
+            me.new_deck(&path);
+            me.view = Some(FileView { path: path.clone(), mtime: None, body: FileBody::Deck, source: None, coding: Default::default() });
+            return me;
+        }
+        let book = path.extension().is_some_and(|e| e == "xlsx");
+        me.view = Some(FileView { path: path.clone(), mtime: None, body: if word { FileBody::Word } else if book { FileBody::Grid(Arc::new(std::sync::Mutex::new(Some(crate::sheet::blank(&path))))) } else { edited_body(&path, "") }, source: (!word && !book).then(|| "".into()), coding: Default::default() });
         if !text.is_empty() {
             me.draft = Some(Draft { text, base: None });
         }
@@ -222,21 +222,20 @@ impl Pane {
 
     fn new(path: &Path, cfg: Rc<Config>, scrollers: Rc<Scrollers>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         use gpui_component::input::{InputEvent, InputState};
-        let pdf_find_input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find")));
-        let table_input = cx.new(|cx| InputState::new(window, cx));
+        let password_input = cx.new(|cx| InputState::new(window, cx).masked(true).placeholder(t("Password")));
+        let find_input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find")));
         let subs = vec![
-            cx.subscribe_in(&pdf_find_input, window, |this, _, ev: &InputEvent, _, cx| match ev {
-                InputEvent::Change if this.text_find_open => this.text_find_run(cx),
-                InputEvent::Change => this.pdf_find(cx),
-                InputEvent::PressEnter { shift, .. } => {
-                    let by = if *shift { -1 } else { 1 };
-                    if this.text_find_open { this.text_find_step(by, cx) } else { this.pdf_find_step(by, cx) }
+            cx.subscribe_in(&password_input, window, |this, _, ev: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    this.unlock(window, cx);
                 }
-                _ => {}
             }),
-            cx.subscribe_in(&table_input, window, |this, _, ev: &InputEvent, window, cx| match ev {
-                InputEvent::PressEnter { .. } => this.table_commit(Some((1, 0)), window, cx),
-                InputEvent::Blur => this.table_commit(None, window, cx),
+            cx.subscribe_in(&find_input, window, |this, _, ev: &InputEvent, _, cx| match ev {
+                InputEvent::Change if this.text_find_open => this.text_find_run(cx),
+                InputEvent::PressEnter { shift, .. } if this.text_find_open => {
+                    let by = if *shift { -1 } else { 1 };
+                    this.text_find_step(by, cx)
+                }
                 _ => {}
             }),
         ];
@@ -273,33 +272,23 @@ impl Pane {
             album: Default::default(),
             word: None,
             word_scroll: None,
+            word_due: None,
+            deck: Default::default(),
+            closing: false,
+            reader: None,
             html_shot: None,
             html_want: Default::default(),
             html_fit_at: None,
             html_busy: false,
             html_web: None,
             html_web_none: false,
-            pdf_side: None,
-            pdf_side_anim: None,
-            pdf_side_scroll: ScrollHandle::new(),
-            pdf_room: Default::default(),
-            pdf_origin: Default::default(),
-            pdf_side_seen: 0..0,
-            pdf_shots: Default::default(),
-            pdf_sel: None,
-            pdf_drag: None,
-            pdf_find_open: false,
-            pdf_find_input,
-            pdf_hits: Vec::new(),
-            pdf_hit: 0,
-            text_find: Default::default(),
+                                                                                            find_input,
+                            text_find: Default::default(),
             text_find_open: false,
             text_find_due: Default::default(),
-            table_at: None,
-            table_drag: false,
-            grid_pull: Default::default(),
-            table_input,
-            sheet_at: None,
+            sheet: None,
+            grid_text: None,
+            password_input,
             heads_spots: Default::default(),
             heads: None,
             heads_asked: None,
@@ -320,6 +309,19 @@ impl Pane {
     /// The name on the file's tab.
     pub(crate) fn name(&self) -> String {
         self.untitled.clone().unwrap_or_else(|| self.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+    }
+
+    /// The name offered as it is saved somewhere: one of a kind that can
+    /// be written, where its own cannot.
+    pub(crate) fn name_to_save(&self, cx: &App) -> String {
+        let name = self.name();
+        let Some(grid) = self.grid() else { return name };
+        let path = Path::new(&name);
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        if crate::sheet::opens(&ext) == Some(true) {
+            return name;
+        }
+        path.with_extension(if grid.read(cx).data.book().is_some() { "xlsx" } else { "csv" }).to_string_lossy().to_string()
     }
 
     /// The folder the file's own links and pages are read from.
@@ -379,11 +381,16 @@ impl Pane {
     /// it before it draws the tab showing.
     pub(crate) fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ui_scale = window.scale_factor();
+        self.sync_deck(window, cx);
         self.sync_editor(window, cx);
+        self.grid_sync(window, cx);
+        if let Some((path, doc)) = self.word_due.take().filter(|(path, _)| self.view.as_ref().is_some_and(|v| v.path == *path)) {
+            self.take_word(&path, doc, window, cx);
+        }
+        self.sync_reader(window, cx);
         self.sync_album(cx);
         self.focus_land(window, cx);
         self.writing_sync(cx);
-        self.pdf_fit(cx);
         self.html_web_sync(window, cx);
         self.html_fit(cx);
         self.text_find_show(window, cx);
@@ -601,7 +608,9 @@ impl Pane {
                 match (got, this.word.clone().filter(|w| w.read(cx).path == path)) {
                     (Ok(doc), Some(pane)) => pane.update(cx, |pane, cx| pane.reload(doc, cx)),
                     (Ok(doc), None) => {
-                        this.take_word(&path, doc, cx);
+                        // The view is made where the window is at hand
+                        // (`sync`).
+                        this.word_due = Some((path, doc));
                     }
                     (Err(why), _) => {
                         this.word = None;
@@ -617,9 +626,45 @@ impl Pane {
         .detach();
     }
 
+    /// A PDF's reader, made when the file is first drawn and kept while the
+    /// tab shows it; one whose file was written anew reads it again.
+    fn sync_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.view.as_ref().filter(|v| matches!(v.body, FileBody::Pdf)).map(|v| v.path.clone()) else {
+            self.reader = None;
+            return;
+        };
+        let room = (self.room, self.ui_scale);
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |r, _| {
+                r.path = path;
+                r.set_room(room.0, room.1);
+            });
+            return;
+        }
+        let reader = cx.new(|cx| crate::reader::Reader::new(&path, window, cx));
+        cx.subscribe(&reader, |this, _, said: &crate::reader::ReaderEvent, cx| {
+            match said {
+                crate::reader::ReaderEvent::Shut(why) => {
+                    if let Some(v) = this.view.as_mut() {
+                        v.body = FileBody::None(why.clone());
+                    }
+                    this.serial += 1;
+                }
+                crate::reader::ReaderEvent::Strip => cx.emit(PaneEvent::Tools),
+                crate::reader::ReaderEvent::Menu(at, items) => this.open_menu(*at, items.clone(), cx),
+            }
+            cx.notify();
+        })
+        .detach();
+        cx.observe(&reader, |_, _, cx| cx.notify()).detach();
+        reader.update(cx, |r, _| r.set_room(room.0, room.1));
+        self.reader = Some(reader);
+        self.focus_due = true;
+    }
+
     /// A Word document in a pane of its own, to be written in.
-    fn take_word(&mut self, path: &Path, doc: wordcraft_doc::Document, cx: &mut Context<Self>) {
-        let pane = cx.new(|cx| crate::word::WordPane::new(path, doc, cx));
+    fn take_word(&mut self, path: &Path, doc: wordcraft_doc::Document, window: &mut Window, cx: &mut Context<Self>) {
+        let pane = cx.new(|cx| crate::word::WordPane::new(path, doc, window, cx));
         cx.subscribe(&pane, |_, _, said: &crate::word::WordEvent, cx| {
             if let crate::word::WordEvent::Said(words) = said {
                 cx.emit(PaneEvent::Bad(words.clone()));
@@ -652,7 +697,7 @@ impl Pane {
             Err(rest) => {
                 self.reading = true;
                 if self.view.as_ref().is_none_or(|v| v.path != path) {
-                    self.view = Some(FileView { path: path.to_path_buf(), mtime: None, body: FileBody::Reading, source: None, kinds: Vec::new(), rows_all: None, coding: Default::default() });
+                    self.view = Some(FileView { path: path.to_path_buf(), mtime: None, body: FileBody::Reading, source: None, coding: Default::default() });
                 }
                 cx.spawn(async move |this, cx| {
                     let view = rest.await;
@@ -678,42 +723,23 @@ impl Pane {
     pub(crate) fn put(&mut self, view: FileView, cx: &mut Context<Self>) {
         let path = view.path.clone();
         let path = path.as_path();
-        let pdf = matches!(view.body, FileBody::Pages(None));
-        // The pages drawn so far stay while a changed file is drawn again.
-        let kept = self.view.take().filter(|was| pdf && was.path == path).map(|was| was.body);
         let word = matches!(view.body, FileBody::Word);
-        self.view = Some(FileView { body: kept.unwrap_or(view.body.clone()), ..view });
+        let deck = matches!(view.body, FileBody::Deck);
+        if let Some(reader) = self.reader.clone().filter(|_| matches!(view.body, FileBody::Pdf)) {
+            reader.update(cx, |r, cx| r.look_again(cx));
+        }
+        self.view = Some(view.clone());
         if word {
             self.show_word(path, cx);
         } else {
             self.word = None;
             self.word_scroll = None;
         }
-        if !pdf {
-            return;
+        if deck {
+            self.show_deck(path, cx);
+        } else {
+            self.deck = Default::default();
         }
-        let path = path.to_path_buf();
-        cx.spawn(async move |this, cx| {
-            let from = path.clone();
-            let got = cx.background_executor().spawn(async move { open_pages(&from) }).await;
-            let _ = this.update(cx, |this, cx| {
-                if let Some(v) = this.view.as_mut().filter(|v| v.path == path) {
-                    let doc = got.map(Arc::new);
-                    v.body = match &doc {
-                        Ok(doc) => FileBody::Pages(Some(doc.clone())),
-                        Err(why) => FileBody::None(why.clone()),
-                    };
-                    this.pdf_let_go(cx);
-                    if let Ok(doc) = doc {
-                        this.pdf_read(doc, cx);
-                    }
-                    this.pdf_sel = None;
-                    this.pdf_find(cx);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     /// Escape with the keyboard in the file's pane lets go of what is
@@ -721,6 +747,9 @@ impl Pane {
     /// selected in a file as it reads, a block of a table's cells.
     /// Whether there was anything to let go.
     pub(crate) fn unselect(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if let Some(reader) = self.reader.clone() {
+            return reader.update(cx, |r, cx| r.unselect(window, cx));
+        }
         if self.view.is_none() || !self.focus.contains_focused(window, cx) {
             return false;
         }
@@ -737,11 +766,6 @@ impl Pane {
         }
         if gpui_base::TextSelection::has_selection(window, cx) {
             gpui_base::TextSelection::clear(window, cx);
-            cx.notify();
-            return true;
-        }
-        if let Some(at) = self.table_at.as_mut().filter(|at| at.to.is_some()) {
-            at.to = None;
             cx.notify();
             return true;
         }
@@ -798,11 +822,21 @@ impl Pane {
         // words in it is read first, with no mark of its markup showing.
         let empty = v.source.as_ref().is_some_and(|s| s.trim().is_empty());
         let canvas = self.doc_canvas.as_ref().filter(|_| empty && self.doc_editable()).map(|c| c.editor.read(cx).keyboard());
+        if matches!(v.body, FileBody::Locked(_)) {
+            self.password_input.update(cx, |s, cx| s.focus(window, cx));
+            return;
+        }
+        if let Some(sheet) = self.grid() {
+            let handle = sheet.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
+            return;
+        }
         let handle = match (self.editor.as_ref().filter(|_| written), canvas, &self.word) {
             (Some(ed), ..) => ed.state.read(cx).focus_handle(cx),
             (None, Some(canvas), _) => canvas,
             (None, None, Some(word)) => word.read(cx).focus_handle(cx),
-            _ => self.focus.clone(),
+            _ if self.deck().is_some() => self.deck().map_or(self.focus.clone(), |d| d.read(cx).focus_handle(cx)),
+            _ => self.reader.as_ref().map_or(self.focus.clone(), |r| r.read(cx).focus_handle(cx)),
         };
         window.focus(&handle, cx);
     }
@@ -921,10 +955,7 @@ impl Pane {
             FileBody::Markdown(text) if v.source.is_some() && text.len() <= doc::DOC_MOST => (v.source.clone()?, if written_as(&v.path).is_some() { sekai_core::files::lang_for_path(&v.path.to_string_lossy()) } else { "markdown" }),
             FileBody::Html(text) if self.raw => (v.source.clone().unwrap_or_else(|| text.as_str().into()), "html"),
             FileBody::Notebook(_) if self.raw => (v.source.clone()?, "json"),
-            // A table has its editor whichever way it shows: a cell
-            // written in the grid is written in the editor's text, so
-            // undo, the dot and saving are the editor's either way.
-            FileBody::Table(..) => (v.source.clone()?, if v.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("tsv")) { "tsv" } else { "csv" }),
+            FileBody::Grid(_) if self.raw => (v.source.clone()?, if v.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("tsv")) { "tsv" } else { "csv" }),
             FileBody::Picture(..) if self.raw => (v.source.clone()?, "html"),
             _ => return None,
         };
@@ -945,12 +976,15 @@ impl Pane {
     /// Markdown as it reads, or as it is written.
     pub(crate) fn set_raw(&mut self, raw: bool, cx: &mut Context<Self>) {
         if self.raw != raw {
+            if self.view.as_ref().is_some_and(|v| matches!(v.body, FileBody::Grid(_))) {
+                self.grid_turn(raw, cx);
+            }
             // As it reads, with changes not saved in its editor: it reads
             // as the editor has it, not as the disk does.
             if !raw {
                 let edited = self.editor.as_ref().filter(|ed| ed.saved.is_some()).map(|ed| (ed.path.clone(), ed.state.read(cx).value().to_string()));
                 if let (Some((path, text)), Some(v)) = (edited, self.view.as_mut()) {
-                    if v.path == path {
+                    if v.path == path && !matches!(v.body, FileBody::Grid(_)) {
                         v.body = edited_body(&path, &text);
                     }
                 }
@@ -1067,6 +1101,16 @@ impl Pane {
         if let Some(v) = self.view.as_mut() {
             v.path = to.clone();
         }
+        // Each kind's own pane saves to where the file is now.
+        if let Some(d) = &self.deck.pane {
+            d.update(cx, |d, _| d.path = to.clone());
+        }
+        if let Some(w) = &self.word {
+            w.update(cx, |w, _| w.moved(&to));
+        }
+        if let Some(s) = &self.sheet {
+            s.update(cx, |s, _| s.path = to.clone());
+        }
         if let Some(ed) = self.editor.as_mut() {
             ed.path = to.clone();
         }
@@ -1176,23 +1220,17 @@ impl Pane {
         let name = self.name();
         let open_too = v.path.clone();
         // A table's grid runs to the pane's edges.
-        let grid = (matches!(v.body, FileBody::Table(..)) && !self.raw) || matches!(v.body, FileBody::Sheets(_));
+        let sheet = self.grid().cloned();
+        let grid = sheet.is_some();
         // Words stand in one column, as wide as a line reads well, in the
         // middle of the sheet; pages and pictures have the sheet.
-        let prose = !self.raw && matches!(v.body, FileBody::Markdown(_) | FileBody::Notebook(_) | FileBody::Doc(_));
+        let prose = !self.raw && matches!(v.body, FileBody::Markdown(_) | FileBody::Notebook(_));
         let pad_y = if grid { 0. } else { FILE_PAD.1 };
         let pad_x = if grid { 0. } else if prose { FILE_PAD.0.max((f32::from(w) - READ_W) / 2.) } else { FILE_PAD.0.min(f32::from(w) * 0.04) };
-        // A PDF's pages give the list beside them its room.
-        let beside = if matches!(v.body, FileBody::Pages(Some(_))) && self.pdf_side.is_some() { PDF_SIDE_W } else { 0. };
-        let room = ((f32::from(w) - beside - 2. * pad_x - 1.).max(120.) * self.zoom).round();
-        if matches!(v.body, FileBody::Pages(_)) {
-            self.pdf_room.set(room);
-        }
+        let room = ((f32::from(w) - 2. * pad_x - 1.).max(120.) * self.zoom).round();
         let quiet = |words: String| div().text_size(px(12.)).text_color(theme.muted_foreground).child(words);
-        let mut wide = false;
-        let mut heads: Option<(AnyElement, AnyElement)> = None;
+        let wide = false;
         let markdown = matches!(v.body, FileBody::Markdown(_));
-        let pdf = matches!(v.body, FileBody::Pages(Some(_)));
         let body: AnyElement = match &v.body {
             // Code, and markdown as it is written, are the editor's.
             FileBody::Markdown(_) if self.raw => div().into_any_element(),
@@ -1275,123 +1313,21 @@ impl Pane {
                     None => div().text_size(px(self.cfg.app.text_sizes().preview)).line_height(relative(1.6)).child(gpui_component::text::TextView::html(SharedString::from(format!("file-html-{}-{}", v.path.display(), self.serial)), text.clone()).selectable(true)).into_any_element(),
                 }
             }
+            // A PDF's reader has the sheet whole and scrolls itself.
+            FileBody::Pdf => {
+                if let Some(reader) = &self.reader {
+                    crate::reader::Reader::name(reader, &self.scrollers, cx);
+                }
+                return div().size_full().children(self.reader.clone()).into_any_element();
+            }
             FileBody::Picture(size, drawn) => return self.draw_picture(v, *size, drawn.as_ref(), w, cx),
             // The document's own pane stands in the body's place.
             FileBody::Word if self.word.is_some() => div().into_any_element(),
-            FileBody::Word => v_flex().py(px(60.)).items_center().child(quiet(t("Opening the document…").into())).into_any_element(),
-            FileBody::Pages(None) => v_flex().py(px(60.)).items_center().child(quiet(t("Drawing the pages…").into())).into_any_element(),
+            FileBody::Deck if self.deck().is_some() => div().into_any_element(),
+            FileBody::Word | FileBody::Deck => v_flex().py(px(60.)).items_center().child(quiet(t("Opening the document…").into())).into_any_element(),
             FileBody::Reading => div().into_any_element(),
-            FileBody::Pages(Some(doc)) => {
-                let (sel, hits, on) = (self.pdf_sel, std::rc::Rc::new(self.pdf_hits.clone()), self.pdf_hits.get(self.pdf_hit).copied());
-                let showing = self.pdf_find_open;
-                let (ink_sel, ink_hit, ink_on) = (gpui::rgba(0x2f7cf655), gpui::rgba(0xffd43b66), gpui::rgba(0xff922bb0));
-                wide = self.zoom > 1.;
-                let top = -f32::from(self.scroll.offset().y);
-                // A page on each side of those in view, so a flick finds
-                // them laid out.
-                let seen = doc.between(top, top + self.room.1, room);
-                let drawn = seen.start.saturating_sub(1)..(seen.end + 1).min(doc.len());
-                let pages = drawn.map(|ix| {
-                    let (doc, hits) = (doc.clone(), hits.clone());
-                    let unit = doc.units[ix];
-                    let tall = room * unit.1 / unit.0.max(1.);
-                    div()
-                        .id(("pdf-page", ix))
-                        .absolute()
-                        .left_0()
-                        .top(px(doc.top(ix, room)))
-                        .w(px(room))
-                        .h(px(tall))
-                        .bg(gpui::white())
-                        .cursor(CursorStyle::IBeam)
-                        .children(self.pdf_shots.pages.get(&ix).map(|shot| img(ImageSource::Render(shot.image.clone())).absolute().top_0().left_0().size_full()))
-                        // Over the picture: the marks of what is selected
-                        // and found, a line at a time.
-                        .child(
-                            canvas(
-                                |_, _, _| (),
-                                move |bounds, _, window, _| {
-                                    let (on_page, glyphs) = (doc.on_page(ix), doc.glyphs());
-                                    let scale = f32::from(bounds.size.width) / unit.0.max(1.);
-                                    let mut mark = |from: usize, to: usize, ink: gpui::Rgba| {
-                                        let (from, to) = (from.max(on_page.start), to.min(on_page.end.saturating_sub(1)));
-                                        if on_page.is_empty() || from > to {
-                                            return;
-                                        }
-                                        let mut run: Option<(f32, f32, f32, f32)> = None;
-                                        let mut flush = |run: &mut Option<(f32, f32, f32, f32)>| {
-                                            if let Some((x0, x1, base, em)) = run.take() {
-                                                let at = bounds.origin + point(px(x0 * scale), px((base - em * 0.85) * scale));
-                                                window.paint_quad(fill(Bounds::new(at, size(px((x1 - x0) * scale), px(em * 1.15 * scale))), ink));
-                                            }
-                                        };
-                                        for g in &glyphs[from..=to] {
-                                            match &mut run {
-                                                Some((_, x1, base, em)) if g.gap != 2 && (g.base - *base).abs() < *em * 0.5 => {
-                                                    *x1 = x1.max(g.x1);
-                                                    *em = em.max(g.em);
-                                                }
-                                                _ => {
-                                                    flush(&mut run);
-                                                    run = Some((g.x0, g.x1, g.base, g.em));
-                                                }
-                                            }
-                                        }
-                                        flush(&mut run);
-                                    };
-                                    if showing {
-                                        for (from, to) in hits.iter() {
-                                            mark(*from, *to, if on == Some((*from, *to)) { ink_on } else { ink_hit });
-                                        }
-                                    }
-                                    if let Some((from, to)) = sel {
-                                        mark(from, to, ink_sel);
-                                    }
-                                },
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                        .child(div().absolute().inset_0().border_1().border_color(theme.border))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                                this.pdf_mouse_down(e, window, cx);
-                                swallow_click(window, cx);
-                            }),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                                cx.stop_propagation();
-                                this.pdf_menu(e.position, window, cx);
-                            }),
-                        )
-                });
-                let origin = self.pdf_origin.clone();
-                div()
-                    .relative()
-                    .mx_auto()
-                    .w(px(room))
-                    .h(px(doc.top(doc.len(), room) - PDF_GAP))
-                    .child(canvas(move |b, _, _| origin.set(b.origin), |_, _, _, _| ()).absolute().inset_0())
-                    .children(pages)
-                    .into_any_element()
-            }
-            FileBody::Table(rows, widths, more) => {
-                wide = true;
-                heads = Some(self.render_table_heads(v, rows.len(), widths, cx));
-                self.render_table(v, rows, widths, *more, cx)
-            }
-            FileBody::Doc(text) => div().text_size(px(self.cfg.app.text_sizes().preview)).line_height(relative(1.6)).child(crate::prose::md_view_find(format!("file-{}", v.path.display()), text.clone(), self.text_find_open.then(|| self.text_find.clone()), None, crate::fonts::code_px(self.cfg.app.text_sizes().preview), cx)).into_any_element(),
-            FileBody::Sheets(sheets) => match sheets.get(self.sheet_of(&v.path, sheets.len())) {
-                Some((_, rows, widths, more)) if !rows.is_empty() => {
-                    wide = true;
-                    heads = Some(self.render_table_heads(v, rows.len(), widths, cx));
-                    self.render_table(v, rows, widths, *more, cx)
-                }
-                _ => div().p(px(18.)).child(quiet(t("This sheet is empty.").into())).into_any_element(),
-            },
+            FileBody::Grid(_) => div().into_any_element(),
+            FileBody::Locked(wrong) => self.draw_locked(*wrong, &name, &theme),
             FileBody::None(why) => v_flex()
                 .py(px(60.))
                 .gap(px(12.))
@@ -1463,11 +1399,13 @@ impl Pane {
         });
         let editor_fades = editor_fades.into_iter().flatten();
         let word = self.word.as_ref().filter(|w| matches!(v.body, FileBody::Word) && w.read(cx).path == v.path).map(|w| {
-            // Its list over the pages keeps the gesture begun on it.
-            if let Some(list) = w.read(cx).pick_scroll() {
-                self.scrollers.name(&list);
-            }
             w.clone().into_any_element()
+        });
+        let word = word.or_else(|| {
+            self.deck().map(|d| {
+                d.read(cx).name_scrollers(&self.scrollers);
+                d.clone().into_any_element()
+            })
         });
         let cut = match &v.body {
             FileBody::Code(_, _, dropped) if *dropped > 0 => Some(div().flex_shrink_0().px(px(pad_x)).py(px(8.)).border_t_1().border_color(theme.border).child(quiet(tf("Only the first {n} lines are shown. Open the file for the rest.", &[("n", &PREVIEW_LINES)])))),
@@ -1476,111 +1414,17 @@ impl Pane {
         // What the file is drawn again as, so a new one fades in. Markdown
         // as it reads fades by itself (`FileDoc`).
         let body = if markdown && !self.raw { div().child(body).into_any_element() } else { div().child(body).with_animation(ElementId::Name(format!("file-body-{}", self.serial).into()), Animation::new(FILE_ANIM), |d, t| d.opacity(t)).into_any_element() };
-        // Beside a PDF's pages: the pages small, or the file's table of
-        // contents. A click goes to the page; the one in view is marked.
-        let side_live = self.pdf_side_anim.filter(|(_, at, _)| at.elapsed() < FILE_ANIM);
-        let side_what = self.pdf_side.or(side_live.and_then(|(was, _, _)| was));
-        let side = match (&v.body, side_what) {
-            (FileBody::Pages(Some(doc)), Some(pages)) => {
-                let now = self.pdf_page_now();
-                let list: AnyElement = if pages {
-                    // Only the rows in view, as the pages are.
-                    let row = |ix: usize| doc.top(ix, PDF_THUMB_W) - PDF_GAP * ix as f32 + PDF_THUMB_ROW * ix as f32;
-                    let top = -f32::from(self.pdf_side_scroll.offset().y);
-                    let from = (0..doc.len()).find(|p| row(p + 1) > top).unwrap_or(0).saturating_sub(1);
-                    let to = (from..doc.len()).find(|p| row(*p) > top + self.room.1).unwrap_or(doc.len());
-                    div()
-                        .relative()
-                        .w_full()
-                        .h(px(row(doc.len())))
-                        .children((from..to).map(|ix| {
-                            let unit = doc.units[ix];
-                            v_flex()
-                                .id(("pdf-thumb", ix))
-                                .absolute()
-                                .top(px(row(ix)))
-                                .left(px((PDF_SIDE_W - 13. - PDF_THUMB_W - 10.) / 2.))
-                                .p(px(5.))
-                                .gap(px(3.))
-                                .items_center()
-                                .rounded(px(8.))
-                                .cursor_pointer()
-                                .when(ix == now, |d| d.bg(theme.primary.opacity(0.16)))
-                                .when(ix != now, |d| d.hover(|s| s.bg(theme.muted)))
-                                .on_click(cx.listener(move |this, _, _, cx| this.pdf_go_page(ix, cx)))
-                                .child(
-                                    div()
-                                        .relative()
-                                        .w(px(PDF_THUMB_W))
-                                        .h(px(PDF_THUMB_W * unit.1 / unit.0.max(1.)))
-                                        .border_1()
-                                        .border_color(theme.border)
-                                        .bg(gpui::white())
-                                        .children(self.pdf_shots.thumbs.get(&ix).map(|shot| img(ImageSource::Render(shot.image.clone())).size_full())),
-                                )
-                                .child(div().h(px(16.)).text_size(px(10.5)).text_color(if ix == now { theme.foreground } else { theme.muted_foreground }).child((ix + 1).to_string()))
-                        }))
-                        .into_any_element()
-                } else if doc.contents.is_empty() {
-                    div().px(px(10.)).py(px(14.)).text_size(px(11.5)).text_color(theme.muted_foreground).child(t("This file has no table of contents.")).into_any_element()
-                } else {
-                    // The heading the page in view is under: the last one at or before it.
-                    let here = doc.contents.iter().rposition(|(_, page, _)| page.is_some_and(|p| p <= now));
-                    v_flex()
-                        .gap(px(1.))
-                        .children(doc.contents.iter().enumerate().map(|(ix, (title, page, depth))| {
-                            let page = *page;
-                            div()
-                                .id(("pdf-heading", ix))
-                                .w_full()
-                                .pl(px(8. + 9. * *depth as f32))
-                                .pr(px(6.))
-                                .py(px(4.))
-                                .text_size(px(11.5))
-                                .line_height(px(15.))
-                                .text_color(if Some(ix) == here { theme.foreground } else { theme.muted_foreground })
-                                .relative()
-                                .group("pdf-heading")
-                                .child(crate::look::row_plate(6., (false, false)).when(Some(ix) == here, |d| d.bg(theme.primary.opacity(0.16))).when(page.is_some() && Some(ix) != here, |d| d.group_hover("pdf-heading", |s| s.bg(theme.muted))))
-                                .when(Some(ix) == here, |d| d.font_weight(FontWeight::MEDIUM))
-                                .when(page.is_some(), |d| d.cursor_pointer().hover(|s| s.text_color(theme.foreground)))
-                                .when_some(page, |d, page| d.on_click(cx.listener(move |this, _, _, cx| this.pdf_go_page(page, cx))))
-                                .child(title.clone())
-                        }))
-                        .into_any_element()
-                };
-                // (widens or narrows, comes or goes)
-                let play = side_live.map(|(was, at, _)| (was.is_none(), self.pdf_side.is_some(), at));
-                self.scrollers.name(&self.pdf_side_scroll);
-                Some(
-                    div()
-                        .h_full()
-                        .flex_shrink_0()
-                        .overflow_hidden()
-                        .child(div().relative().h_full().child(div().id("pdf-side").w(px(PDF_SIDE_W)).h_full().border_r_1().border_color(theme.border).bg(theme.muted.opacity(0.25)).overflow_y_scroll().track_scroll(&self.pdf_side_scroll).px(px(6.)).py(px(8.)).child(list)).vertical_scrollbar(&self.pdf_side_scroll))
-                        // Off the change's own clock with no id, as `panel_in`.
-                        .map(|d| match play {
-                            Some((wide, comes, at)) if wide || !comes => {
-                                let t = crate::widgets::amount_of(comes, crate::widgets::run(at, FILE_ANIM).0);
-                                d.w(px((PDF_SIDE_W * t).round())).opacity(t).child(crate::widgets::next_frame())
-                            }
-                            _ => d,
-                        }),
-                )
-            }
-            _ => None,
-        };
-        // The file's own find, under the head while it is asked for: a
-        // PDF's, or a file's as it reads. A card as the code editor's
+        // The file's own find, under the head while it is asked for, as
+        // it reads. A card as the code editor's
         // find is, without its replace, opening and closing in motion with
         // its room around it inside what is cut (`FIND_CARD_H`).
         let text_find = self.text_find_open && self.text_find_here();
-        let find_open = (pdf && self.pdf_find_open) || text_find;
+        let find_open = text_find;
         let moving = self.motion.presence("file-find", find_open, cx);
         let find = (find_open || moving.is_some()).then(|| {
-            let focus = self.pdf_find_input.read(cx).focus_handle(cx);
-            let value = self.pdf_find_input.read(cx).value().to_string();
-            let (n, at) = if text_find { (self.text_find.count(), self.text_find.current()) } else { (self.pdf_hits.len(), self.pdf_hit) };
+            let focus = self.find_input.read(cx).focus_handle(cx);
+            let value = self.find_input.read(cx).value().to_string();
+            let (n, at) = (self.text_find.count(), self.text_find.current());
             let count = if value.trim().is_empty() { String::new() } else if n == 0 { t("no matches").into() } else { tf("{n} of {total}", &[("n", &(at + 1)), ("total", &n)]) };
             let hover = theme.foreground.opacity(0.07);
             let tool = |id: &'static str, icon: Icon, tip: &'static str, able: bool| {
@@ -1624,12 +1468,12 @@ impl Pane {
                         .border_1()
                         .map(|d| if dark { d.bg(theme.muted).border_color(theme.transparent) } else { d.bg(theme.background).border_color(theme.input) })
                         .text_size(px(12.5))
-                        .child(gpui_component::input::Input::new(&self.pdf_find_input).appearance(false).bordered(false).on_secondary_click(self.input_menu(&self.pdf_find_input, cx))),
+                        .child(gpui_component::input::Input::new(&self.find_input).appearance(false).bordered(false).on_secondary_click(self.input_menu(&self.find_input, cx))),
                 )
                 .when(!count.is_empty(), |d| d.child(div().flex_shrink_0().px(px(2.)).text_size(px(11.5)).text_color(if n == 0 { theme.danger } else { theme.muted_foreground }).child(count)))
-                .child(tool("file-find-prev", Icon::new(IconName::ChevronUp), t("Previous (⇧↩)"), n > 0).on_click(cx.listener(move |this, _, _, cx| if text_find { this.text_find_step(-1, cx) } else { this.pdf_find_step(-1, cx) })))
-                .child(tool("file-find-next", Icon::new(IconName::ChevronDown), t("Next (↩)"), n > 0).on_click(cx.listener(move |this, _, _, cx| if text_find { this.text_find_step(1, cx) } else { this.pdf_find_step(1, cx) })))
-                .child(tool("file-find-close", Icon::new(IconName::Close), t("Close (esc)"), true).on_click(cx.listener(move |this, _, window, cx| if text_find { this.text_find_close(window, cx) } else { this.pdf_find_close(window, cx) })));
+                .child(tool("file-find-prev", Icon::new(IconName::ChevronUp), t("Previous (⇧↩)"), n > 0).on_click(cx.listener(move |this, _, _, cx| this.text_find_step(-1, cx))))
+                .child(tool("file-find-next", Icon::new(IconName::ChevronDown), t("Next (↩)"), n > 0).on_click(cx.listener(move |this, _, _, cx| this.text_find_step(1, cx))))
+                .child(tool("file-find-close", Icon::new(IconName::Close), t("Close (esc)"), true).on_click(cx.listener(move |this, _, window, cx| this.text_find_close(window, cx))));
             let shell = div().w_full().flex_shrink_0().overflow_hidden().child(div().w_full().flex_shrink_0().px(px(8.)).pt(px(6.)).pb(px(4.)).child(card));
             // Off the presence's clock on a box with no id, so its field and
             // buttons keep their ids as it comes to rest (`docs/design.md`,
@@ -1642,60 +1486,18 @@ impl Pane {
                 None => shell.into_any_element(),
             }
         });
-        // A workbook's sheets, by name, in a row over the grid: the one
-        // showing on a plate, as a segment is.
-        let sheets = match &v.body {
-            FileBody::Sheets(all) if all.len() > 1 => {
-                let now = self.sheet_of(&v.path, all.len());
-                Some(
-                    h_flex()
-                        .id("file-sheets")
-                        .h(px(32.))
-                        .flex_shrink_0()
-                        .px(px(8.))
-                        .gap(px(2.))
-                        .items_center()
-                        .border_b_1()
-                        .border_color(theme.border)
-                        .overflow_x_scroll()
-                        .restrict_scroll_to_axis()
-                        .children(all.iter().enumerate().map(|(ix, (name, ..))| {
-                            let path = v.path.clone();
-                            div()
-                                .id(("file-sheet", ix))
-                                .h(px(22.))
-                                .px(px(9.))
-                                .flex_shrink_0()
-                                .flex()
-                                .items_center()
-                                .rounded(px(6.))
-                                .cursor_pointer()
-                                .text_size(px(12.))
-                                .when(ix == now, |d| d.bg(theme.muted).font_weight(FontWeight::MEDIUM).text_color(theme.foreground))
-                                .when(ix != now, |d| d.text_color(theme.muted_foreground).hover(|s| s.text_color(theme.foreground)))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    swallow_click(window, cx);
-                                    this.sheet_at = Some((path.clone(), ix));
-                                    this.table_at = None;
-                                    this.serial += 1;
-                                    this.scroll.set_offset(point(px(0.), px(0.)));
-                                    cx.notify();
-                                }))
-                                .child(name.clone())
-                        }))
-                        .with_animation(ElementId::Name(format!("file-sheets-{}", v.path.display()).into()), Animation::new(FILE_ANIM), |d, t| d.opacity(t)),
-                )
+        let scroller = v_flex().id("file-body").flex_1().min_h_0().px(px(pad_x)).py(px(pad_y)).track_scroll(&self.scroll)
+            .on_mouse_down(MouseButton::Right, cx.listener(|this, e: &MouseDownEvent, window, cx| this.body_menu(e.position, window, cx)))
+            // A press under the file's last line puts the caret at its end
+            // (`pane/doc.rs`).
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.doc_pane_pressed(e.position, window, cx)));
+        if let Some(sheet) = &sheet {
+            let (at, wheel) = sheet.update(cx, |s, cx| s.scroller(cx));
+            self.scrollers.name_own(at, wheel);
+            if let Some(list) = sheet.read(cx).side_scroll() {
+                self.scrollers.name(&list);
             }
-            _ => None,
-        };
-        let scroller = v_flex().id("file-body").flex_1().min_h_0().px(px(pad_x)).py(px(pad_y)).track_scroll(&self.scroll).when(!pdf, |d| {
-            // A PDF's pages and a table's cells have menus of their own.
-            d.on_mouse_down(MouseButton::Right, cx.listener(|this, e: &MouseDownEvent, window, cx| this.body_menu(e.position, window, cx)))
-                // A press under the file's last line puts the caret at its
-                // end (`pane/doc.rs`).
-                .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.doc_pane_pressed(e.position, window, cx)))
-        });
-        if grid || matches!(v.body, FileBody::Word) || editor.is_none() {
+        } else if matches!(v.body, FileBody::Word) || editor.is_none() {
             self.name_scrollers();
         } else if let Some(ed) = &self.editor {
             // The code editor scrolls by its own count: the router is told
@@ -1713,8 +1515,6 @@ impl Pane {
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                this.pdf_key(e, cx);
-                this.table_key(e, window, cx);
                 this.picture_key(e, window, cx);
                 // ⌘A with the keyboard in the pane: the whole file as it
                 // reads, selected to write over (`pane/doc.rs`).
@@ -1722,14 +1522,6 @@ impl Pane {
                     cx.stop_propagation();
                 }
             }))
-            // A table's heads stay put: they are drawn where the scroll is.
-            .when(grid, |d| d.on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify())))
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.pdf_mouse_move(e, cx)))
-            // A drag over a table's cells ends where the button is let go.
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.table_drag = false))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.table_drag = false))
-            // The page in view is marked in the list.
-            .when(pdf, |d| d.on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify())))
             .on_click(|_, window, cx| swallow_click(window, cx))
             // ⌥⌘F in a file written in as it reads: its find with the
             // replace row, as in the raw editor (`pane/doc.rs`).
@@ -1741,19 +1533,16 @@ impl Pane {
             .on_action(cx.listener(|this, _: &FindClose, window, cx| {
                 if this.text_find_open {
                     this.text_find_close(window, cx);
-                } else if this.pdf_find_open {
-                    this.pdf_find_close(window, cx);
                 } else {
                     cx.propagate();
                 }
             }))
-            .on_action(cx.listener(|this, _: &FindNextHere, _, cx| if this.text_find_open { this.text_find_step(1, cx) } else { this.pdf_find_step(1, cx) }))
-            .on_action(cx.listener(|this, _: &FindPreviousHere, _, cx| if this.text_find_open { this.text_find_step(-1, cx) } else { this.pdf_find_step(-1, cx) }))
+            .on_action(cx.listener(|this, _: &FindNextHere, _, cx| this.text_find_step(1, cx)))
+            .on_action(cx.listener(|this, _: &FindPreviousHere, _, cx| this.text_find_step(-1, cx)))
             .children(find)
             .children(self.doc_find_card(&v.path, cx))
-            .children(sheets)
             .child(
-                h_flex().flex_1().min_h_0().items_stretch().children(side).child(
+                h_flex().flex_1().min_h_0().items_stretch().child(
                     v_flex()
                         .relative()
                         .flex_1()
@@ -1767,7 +1556,7 @@ impl Pane {
                                 // The page's picture, under it until it goes.
                                 .when_some(still, |d, (still, at)| d.child(img(still).absolute().left(at.origin.x).top(at.origin.y).w(at.size.width).h(at.size.height).object_fit(gpui::ObjectFit::Fill)))
                         })
-                        .map(|d| match (word, editor) {
+                        .map(|d| match (word.or(sheet.map(|s| s.into_any_element())), editor) {
                             // The document's pane scrolls itself too.
                             (Some(word), _) => d.child(div().flex_1().min_h_0().child(word)),
                             // The editor scrolls itself; the wrapper only
@@ -1781,32 +1570,12 @@ impl Pane {
                             // column's child is, it was as wide as the
                             // pane to the scroller and never scrolled
                             // sideways.
-                            (None, None) => match heads {
-                                // A grid: the letters over the cells'
-                                // scroller and the numbers at its left,
-                                // outside it (`render_table_heads`).
-                                // The cells stand off by what a pull
-                                // past an edge has left (`grid_band`),
-                                // as the heads do, and a step of the
-                                // wheel past an edge pulls (`grid_push`).
-                                Some((top, side)) => {
-                                    let band = self.grid_band();
-                                    let moving = band != (0., 0.) && self.grid_wake(cx);
-                                    let cells = div().relative().left(px(band.0)).top(px(band.1)).child(body).when(moving, |d| d.child(crate::widgets::next_frame()));
-                                    let scroller = scroller.items_start().overflow_scroll().on_scroll_wheel(cx.listener(|this, e: &ScrollWheelEvent, _, cx| {
-                                        this.grid_push(e.delta.pixel_delta(px(20.)), e.touch_phase);
-                                        cx.notify();
-                                    }));
-                                    d.child(top).child(h_flex().flex_1().min_h_0().items_stretch().child(side).child(v_flex().relative().flex_1().min_w_0().min_h_0().child(scroller.child(cells)).vertical_scrollbar(&self.scroll)))
-                                }
-                                // What is cut says so: the file fades into
-                                // the pane at an edge with more past it.
-                                None => d
+                            // What is cut says so: the file fades into the pane at
+                            // an edge with more past it.
+                            (None, None) => d
                                     .child(if wide { scroller.items_start().overflow_scroll().child(body) } else { scroller.overflow_y_scroll().child(body) })
-                                    // Pages are paper, and cut as paper is.
-                                    .when(!pdf, |d| d.child(crate::look::edge_fade(&self.scroll, crate::look::sheet_ground(&theme), true)).child(crate::look::edge_fade(&self.scroll, crate::look::sheet_ground(&theme), false)))
+                                    .child(crate::look::edge_fade(&self.scroll, crate::look::sheet_ground(&theme), true)).child(crate::look::edge_fade(&self.scroll, crate::look::sheet_ground(&theme), false))
                                     .vertical_scrollbar(&self.scroll),
-                            },
                         }),
                 ),
             )

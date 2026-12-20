@@ -1,0 +1,734 @@
+//! The slide in the middle of the sheet: its picture, what is drawn over
+//! it (the outline and the handles of what is chosen, the guides it snaps
+//! to, the words selected, the caret), and the pointer, which the engine's
+//! tools take in the slide's own points.
+
+use deckcraft_engine::geom::Point as At2;
+use deckcraft_engine::tools::{box_handles, Hit};
+use deckcraft_engine::{PointerEvent, PointerKind, ToolKind};
+use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::tooltip::ManagedTooltipExt as _;
+use gpui_component::{Icon, IconName, Sizable as _};
+
+use super::*;
+use crate::widgets::swallow_click;
+
+/// Room around the slide at its fitted size.
+const PAD: f32 = 22.;
+/// How near a press is to a handle to be on it.
+const NEAR: f64 = 4.;
+/// The outline and the handles, the same on any slide in both appearances.
+const INK: u32 = 0x2F7CF6;
+const GUIDE: u32 = 0xE8590C;
+
+/// One thing drawn over the slide, in the slide's points.
+enum Mark {
+    Line { points: Vec<At2>, closed: bool, dashed: bool, wide: f32, ink: u32 },
+    Fill { points: Vec<At2>, ink: u32 },
+    /// A handle: round, white, with an edge; the last is its ground.
+    Dot { at: At2, r: f32, ink: u32, ground: u32 },
+    Caret { top: At2, bottom: At2 },
+}
+
+fn path(points: &[Point<Pixels>], mut b: PathBuilder, closed: bool) -> Option<gpui::Path<Pixels>> {
+    let (first, rest) = points.split_first()?;
+    b.move_to(*first);
+    rest.iter().for_each(|p| b.line_to(*p));
+    if closed {
+        b.close();
+    }
+    b.build().ok()
+}
+
+impl Mark {
+    fn paint(&self, to: &dyn Fn(At2) -> Point<Pixels>, window: &mut Window) {
+        match self {
+            Mark::Line { points, closed, dashed, wide, ink } => {
+                let points: Vec<_> = points.iter().map(|p| to(*p)).collect();
+                let mut b = PathBuilder::stroke(px(*wide));
+                if *dashed {
+                    b = b.dash_array(&[px(4.), px(3.)]);
+                }
+                if let Some(p) = path(&points, b, *closed) {
+                    window.paint_path(p, rgb(*ink));
+                }
+            }
+            Mark::Fill { points, ink } => {
+                let points: Vec<_> = points.iter().map(|p| to(*p)).collect();
+                if let Some(p) = path(&points, PathBuilder::fill(), true) {
+                    window.paint_path(p, rgba(*ink));
+                }
+            }
+            Mark::Dot { at, r, ink, ground } => {
+                let at = to(*at);
+                let b = Bounds::new(at - point(px(*r), px(*r)), size(px(r * 2.), px(r * 2.)));
+                window.paint_quad(quad(b, px(*r), rgb(*ground), px(1.25), rgb(*ink), BorderStyle::Solid));
+            }
+            Mark::Caret { top, bottom } => {
+                let (a, b) = (to(*top), to(*bottom));
+                if (a.x - b.x).abs() < px(0.5) {
+                    window.paint_quad(fill(Bounds::new(point(a.x - px(0.75), a.y), size(px(1.5), b.y - a.y)), black()));
+                } else if let Some(p) = path(&[a, b], PathBuilder::stroke(px(1.5)), false) {
+                    window.paint_path(p, black());
+                }
+            }
+        }
+    }
+}
+
+/// Words written in a shape just drawn stand in its middle, as Office has
+/// them; the engine leaves them at its corner. It is one step with the
+/// shape.
+fn middle(s: &mut Session) {
+    let steps = s.active().map_or(0, |d| d.history.undo.len());
+    let _ = s.execute("format.align", &json!({"align": "center"}));
+    let _ = s.execute("format.anchor", &json!({"anchor": "middle"}));
+    if let Some(st) = s.active_mut() {
+        st.history.undo.truncate(steps);
+    }
+}
+
+impl DeckPane {
+    /// How large the slide is drawn in a room, and how large the room it
+    /// scrolls in is.
+    fn fitted(&self, (w, h): (f32, f32)) -> (f32, (f32, f32)) {
+        let size = self.deck().map(|d| (d.slide_size.width as f32, d.slide_size.height as f32)).unwrap_or((960., 540.));
+        let pad = PAD.min(w * 0.04).max(10.);
+        let fit = ((w - pad * 2.) / size.0.max(1.)).min((h - pad * 2.) / size.1.max(1.)).max(0.02);
+        let scale = fit * self.zoom;
+        (scale, ((size.0 * scale + pad * 2.).max(w), (size.1 * scale + pad * 2.).max(h)))
+    }
+
+    pub(super) fn zoom_to(&mut self, to: f32, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        let to = to.clamp(ZOOM_LEAST, ZOOM_MOST);
+        let by = to / self.zoom;
+        if (by - 1.).abs() < 0.001 {
+            return;
+        }
+        // What is under the pointer, or in the middle, stays there.
+        let room = self.stage_at.get();
+        let at = at.unwrap_or(room.center()) - room.origin;
+        let off = self.stage_scroll.offset();
+        self.zoom = to;
+        let keep = |off: Pixels, at: Pixels| (off - at) * by + at;
+        self.stage_scroll.set_offset(point(keep(off.x, at.x).min(px(0.)), keep(off.y, at.y).min(px(0.))));
+        cx.notify();
+    }
+
+    /// The caret brought into view where the slide is larger than its room.
+    pub(super) fn caret_in_view(&mut self) {
+        let Some((st, t)) = self.state().zip(self.writing()) else { return };
+        let Some((layout, by)) = place::words(st, t) else { return };
+        let Some((x, top, bottom)) = layout.caret(place::pos(t.caret)) else { return };
+        let (origin, scale) = self.slide_at.get();
+        let on = |p: At2| origin + point(px(p.x as f32 * scale), px(p.y as f32 * scale));
+        let (a, b) = (on(by * At2::new(x, top)), on(by * At2::new(x, bottom)));
+        let (room, most, mut off) = (self.stage_at.get(), self.stage_scroll.max_offset(), self.stage_scroll.offset());
+        if most.x <= px(0.) && most.y <= px(0.) {
+            return;
+        }
+        let pad = px(18.);
+        let shift = |lo: Pixels, hi: Pixels, from: Pixels, to: Pixels| if lo < from + pad { from + pad - lo } else if hi > to - pad { to - pad - hi } else { px(0.) };
+        off.x = (off.x + shift(a.x.min(b.x), a.x.max(b.x), room.left(), room.right())).clamp(-most.x, px(0.));
+        off.y = (off.y + shift(a.y.min(b.y), a.y.max(b.y), room.top(), room.bottom())).clamp(-most.y, px(0.));
+        self.stage_scroll.set_offset(off);
+    }
+
+    pub(super) fn on_slide(&self, at: Point<Pixels>) -> At2 {
+        let (origin, scale) = self.slide_at.get();
+        At2::new((f32::from(at.x - origin.x) / scale) as f64, (f32::from(at.y - origin.y) / scale) as f64)
+    }
+
+    fn event(&self, kind: PointerKind, at: Point<Pixels>, m: &Modifiers) -> PointerEvent {
+        let p = self.on_slide(at);
+        PointerEvent { kind, x: p.x, y: p.y, mods: Mods { shift: m.shift, alt: m.alt, cmd: m.secondary() }, tol: NEAR / self.slide_at.get().1 as f64 }
+    }
+
+    fn pointer(&mut self, e: PointerEvent, cx: &mut Context<Self>) {
+        // The tools run outside the engine's commands, and so outside its
+        // guard: one that panics does nothing.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.session.pointer(e).is_ok()));
+        self.session.ui_requests.clear();
+        cx.notify();
+    }
+
+    /// The table or the group under a point that its words are written in
+    /// through here, and where in them the point is.
+    fn own_words(&self, p: At2, tol: f64) -> Option<TextSel> {
+        let st = self.state()?;
+        // The words being written in a group, while the press is on them.
+        if let Some(t) = self.writing() {
+            if t.cell.is_none() && place::group_of(st, t.shape).is_some() {
+                let shape = st.shape(t.shape)?;
+                let q = place::affine(st, shape).inverse() * p;
+                let x = shape.xfrm?;
+                return (q.x >= 0. && q.y >= 0. && q.x <= x.w && q.y <= x.h).then(|| TextSel { shape: t.shape, ..Default::default() });
+            }
+        }
+        let Some(Hit::Shape { id, .. }) = self.session.hit_test(p, tol) else { return None };
+        let shape = st.shape(id)?;
+        let ShapeKind::Table(table) = &shape.kind else { return None };
+        // A table is chosen by the first press on it, as anything is.
+        if !st.selection.shapes.contains(&id) {
+            return None;
+        }
+        // Its edge is where it is held to be moved.
+        let x = deckcraft_engine::cmd::xfrm_of(&st.doc, &st.selection, shape);
+        let q = x.affine().inverse() * p;
+        if q.x < tol || q.y < tol || q.x > x.w - tol || q.y > x.h - tol {
+            return None;
+        }
+        Some(TextSel { shape: id, cell: Some(place::cell_at(st, table, q)), ..Default::default() })
+    }
+
+    /// The caret put among the words of a cell or of a shape in a group.
+    fn into_words(&mut self, t: TextSel, p: At2, extend: bool, cx: &mut Context<Self>) {
+        let was = self.writing().filter(|w| w.shape == t.shape && w.cell == t.cell).map(|w| w.anchor);
+        let Some(at) = self.state().and_then(|st| place::words(st, &t)).map(|w| place::hit(&w, p)) else {
+            // A shape with no words yet is given some by the command.
+            self.run("text.edit", json!({"id": t.shape.0}), cx);
+            return;
+        };
+        let mut params = json!({"id": t.shape.0, "at": [at.0, at.1]});
+        if let Some((r, c)) = t.cell {
+            params["cell"] = json!([r, c]);
+        }
+        self.run("text.edit", params, cx);
+        if let (true, Some(from)) = (extend, was) {
+            self.run("text.select", json!({"anchor": [from.0, from.1], "caret": [at.0, at.1]}), cx);
+        }
+        self.words_drag = true;
+    }
+
+    fn press(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_picker(window, cx);
+        self.take_side(Side::Stage, window, cx);
+        self.settle_composing();
+        self.typing = None;
+        self.pending.clear();
+        self.blink_at = Instant::now();
+        if self.deck().is_none_or(|d| d.slides.is_empty()) {
+            self.run("slide.new", json!({"layout": "title"}), cx);
+            return;
+        }
+        let tool = self.session.tool.kind != ToolKind::Select;
+        let (p, tol) = (self.on_slide(e.position), NEAR / self.slide_at.get().1 as f64);
+        match e.click_count {
+            1 => {
+                if !tool {
+                    if let Some(t) = self.own_words(p, tol) {
+                        return self.into_words(t, p, e.modifiers.shift, cx);
+                    }
+                    self.let_words_go(p, tol, cx);
+                }
+                self.pointer(self.event(PointerKind::Down, e.position, &e.modifiers), cx);
+            }
+            2 if !tool => {
+                if self.own_words(p, tol).is_some() {
+                    self.run("text.selectWord", json!({}), cx);
+                    return;
+                }
+                // Into a group, and straight to the words pressed on.
+                let inside = self.state().and_then(|st| match self.session.hit_test(p, tol) {
+                    Some(Hit::Shape { id, .. }) if st.shape(id).is_some_and(|s| s.is_group()) => Some((st.current_slide()?.id, id, place::in_group(st, id, p)?)),
+                    _ => None,
+                });
+                if let Some((slide, group, id)) = inside {
+                    if matches!(&self.kept, Kept::File(b) if b.smart.contains(&(slide, group))) {
+                        cx.emit(DeckEvent::Said(t("SmartArt is shown and moved here, and its words are changed in PowerPoint.").into()));
+                        return;
+                    }
+                    self.into_words(TextSel { shape: id, ..Default::default() }, p, false, cx);
+                    self.run("text.selectWord", json!({}), cx);
+                    return;
+                }
+                self.pointer(self.event(PointerKind::DoubleClick, e.position, &e.modifiers), cx);
+            }
+            n if n >= 3 && self.writing().is_some() => {
+                self.run("text.selectParagraph", json!({}), cx);
+            }
+            _ => {}
+        }
+    }
+
+    /// A press off the words being written in a group ends them, with the
+    /// group chosen; one on the edge of a box takes hold of the box, as its
+    /// edge does in PowerPoint.
+    fn let_words_go(&mut self, p: At2, tol: f64, cx: &mut Context<Self>) {
+        let Some((st, t)) = self.state().zip(self.writing()) else { return };
+        if place::group_of(st, t.shape).is_some() {
+            return self.leave_words(cx);
+        }
+        let Some(shape) = st.shape(t.shape).filter(|_| t.cell.is_none()) else { return };
+        let x = deckcraft_engine::cmd::xfrm_of(&st.doc, &st.selection, shape);
+        let q = x.affine().inverse() * p;
+        let within = |m: f64| q.x >= -m && q.y >= -m && q.x <= x.w + m && q.y <= x.h + m;
+        let inner = q.x > tol && q.y > tol && q.x < x.w - tol && q.y < x.h - tol;
+        if within(tol) && !inner && !matches!(self.session.hit_test(p, tol), Some(Hit::Resize { .. } | Hit::Rotate { .. } | Hit::Adjust { .. })) {
+            self.leave_words(cx);
+        }
+    }
+
+    fn drag(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if e.pressed_button != Some(MouseButton::Left) {
+            return self.lift(e.position, &e.modifiers, cx);
+        }
+        if self.words_drag {
+            let p = self.on_slide(e.position);
+            let Some(t) = self.writing().cloned() else { return };
+            if let Some(at) = self.state().and_then(|st| place::words(st, &t)).map(|w| place::hit(&w, p)).filter(|at| *at != t.caret) {
+                self.run("text.select", json!({"anchor": [t.anchor.0, t.anchor.1], "caret": [at.0, at.1]}), cx);
+            }
+            return;
+        }
+        self.blink_at = Instant::now();
+        self.pointer(self.event(PointerKind::Drag, e.position, &e.modifiers), cx);
+    }
+
+    fn lift(&mut self, at: Point<Pixels>, m: &Modifiers, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.words_drag) || !self.session.tool.dragging() {
+            return;
+        }
+        let made = matches!(&self.session.tool.kind, ToolKind::Shape { preset } if !deckcraft_engine::geom::preset::is_line_like(preset));
+        self.pointer(self.event(PointerKind::Up, at, m), cx);
+        if made {
+            middle(&mut self.session);
+        }
+        self.after(cx);
+    }
+
+    fn hover(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if self.session.tool.dragging() || self.words_drag || e.pressed_button.is_some() {
+            return;
+        }
+        let was = self.cursor();
+        let _ = self.session.pointer(self.event(PointerKind::Move, e.position, &e.modifiers));
+        if self.cursor() != was {
+            cx.notify();
+        }
+    }
+
+    fn cursor(&self) -> CursorStyle {
+        let writing = self.writing();
+        match (&self.session.tool.kind, &self.session.tool.hover) {
+            (ToolKind::Select, Some(hit)) => match hit {
+                Hit::Resize { id, handle } => {
+                    // By where the handle is on a turned shape.
+                    let turned = self.state().and_then(|st| st.shape(*id)?.xfrm).map_or(0., |x| x.rot);
+                    match (*handle as i32 + (turned / 45.).round() as i32).rem_euclid(4) {
+                        0 => CursorStyle::ResizeUpLeftDownRight,
+                        1 => CursorStyle::ResizeUpDown,
+                        2 => CursorStyle::ResizeUpRightDownLeft,
+                        _ => CursorStyle::ResizeLeftRight,
+                    }
+                }
+                Hit::Rotate { .. } => CursorStyle::OpenHand,
+                Hit::Adjust { .. } | Hit::LineEnd { .. } => CursorStyle::PointingHand,
+                Hit::Shape { id, text: true } if writing.is_some_and(|t| t.shape == *id) => CursorStyle::IBeam,
+                Hit::Shape { .. } => CursorStyle::Arrow,
+            },
+            (ToolKind::Select, None) => CursorStyle::Arrow,
+            (ToolKind::TextBox, _) => CursorStyle::IBeam,
+            _ => CursorStyle::Crosshair,
+        }
+    }
+
+    fn wheel(&mut self, e: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        let delta = e.delta.pixel_delta(px(20.));
+        if e.modifiers.secondary() {
+            self.zoom_to(self.zoom * (1. + f32::from(delta.y) / 300.).clamp(0.8, 1.25), Some(e.position), cx);
+            cx.stop_propagation();
+            return;
+        }
+        cx.notify();
+        if self.stage_scroll.max_offset().y > px(1.) || self.session.tool.dragging() {
+            return;
+        }
+        // A slide that has nothing to scroll is turned to the next, one at
+        // a time however long a flick goes on.
+        let now = Instant::now();
+        let (sum, since) = &mut self.turned;
+        if since.is_some_and(|at| now.duration_since(at) < Duration::from_millis(350)) {
+            *sum = 0.;
+            return;
+        }
+        *sum += f32::from(delta.y);
+        if sum.abs() > 60. {
+            let id = if *sum < 0. { "slide.next" } else { "slide.previous" };
+            self.turned = (0., Some(now));
+            let at = self.slide();
+            self.run(id, json!({}), cx);
+            if self.slide() != at {
+                self.list_in_view();
+            }
+        }
+    }
+
+    fn menu(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        self.close_picker(window, cx);
+        self.take_side(Side::Stage, window, cx);
+        let (p, tol) = (self.on_slide(e.position), NEAR / self.slide_at.get().1 as f64);
+        let Some(st) = self.state() else { return };
+        let writing = self.writing().map(|t| t.shape);
+        let on = match self.session.hit_test(p, tol) {
+            Some(Hit::Shape { id, .. } | Hit::Resize { id, .. } | Hit::Rotate { id } | Hit::Adjust { id, .. } | Hit::LineEnd { id, .. }) => Some(id),
+            None => None,
+        };
+        let cell = self.writing().is_some_and(|t| t.cell.is_some());
+        if let Some(id) = on.filter(|id| !st.selection.shapes.contains(id) && writing != Some(*id)) {
+            self.run("edit.select", json!({"ids": [id.0]}), cx);
+        }
+        let Some(st) = self.state() else { return };
+        let chosen = st.selected_shapes();
+        let items = if self.writing().is_some() && on.is_some() {
+            if cell {
+                menu_of(&["cut", "copy", "paste", "", "table.insertRowAbove", "table.insertRowBelow", "table.insertColumnLeft", "table.insertColumnRight", "", "table.deleteRow", "table.deleteColumn"])
+            } else {
+                menu_of(&["cut", "copy", "paste"])
+            }
+        } else if on.is_some() {
+            let mut ids = vec!["cut", "copy", "paste", "edit.duplicate", "", "arrange.bringToFront", "arrange.bringForward", "arrange.sendBackward", "arrange.sendToBack"];
+            let smart = |s: &&Shape| matches!((&self.kept, st.current_slide()), (Kept::File(b), Some(slide)) if b.smart.contains(&(slide.id, s.id)));
+            if chosen.len() > 1 {
+                ids.extend(["", "arrange.group"]);
+            } else if chosen.iter().any(|s| s.is_group() && !smart(s)) {
+                ids.extend(["", "arrange.ungroup"]);
+            }
+            ids.extend(["", "edit.delete"]);
+            menu_of(&ids)
+        } else {
+            menu_of(&["paste", "", "slide.new", "slide.reset", "", "present"])
+        };
+        cx.emit(DeckEvent::Menu(e.position, items));
+        cx.notify();
+    }
+
+    /// What is drawn over the slide now.
+    fn marks(&self, lit: bool) -> Vec<Mark> {
+        let mut out = Vec::new();
+        let Some(st) = self.state() else { return out };
+        let scale = self.slide_at.get().1.max(0.01) as f64;
+        let writing = self.writing();
+        for id in &st.selection.shapes {
+            let Some(shape) = st.shape(*id) else { continue };
+            let x = deckcraft_engine::cmd::xfrm_of(&st.doc, &st.selection, shape);
+            let by = place::affine(st, shape);
+            let grouped = !st.shapes().iter().any(|s| s.id == *id);
+            let here = writing.is_some_and(|t| t.shape == *id);
+            if shape.is_line() {
+                let glued = match shape.kind {
+                    ShapeKind::Connector { start, end } => [start.is_some(), end.is_some()],
+                    _ => [false; 2],
+                };
+                for (at, on) in [by * At2::new(0., 0.), by * At2::new(x.w, x.h)].into_iter().zip(glued) {
+                    out.push(Mark::Dot { at, r: 4.5, ink: INK, ground: if on { INK } else { 0xFFFFFF } });
+                }
+                continue;
+            }
+            let corners = [(0., 0.), (x.w, 0.), (x.w, x.h), (0., x.h)].map(|(a, b)| by * At2::new(a, b)).to_vec();
+            out.push(Mark::Line { points: corners, closed: true, dashed: here, wide: 1.25, ink: INK });
+            if grouped {
+                continue;
+            }
+            let (handles, turn) = box_handles(&x);
+            // Too small a box has its corners alone.
+            let small = x.w.min(x.h) * scale < 28.;
+            if !here {
+                out.push(Mark::Line { points: vec![handles[1], turn], closed: false, dashed: false, wide: 1.25, ink: INK });
+                out.push(Mark::Dot { at: turn, r: 5., ink: INK, ground: 0xFFFFFF });
+            }
+            for (n, at) in handles.into_iter().enumerate().filter(|(n, _)| !small || n % 2 == 0) {
+                let _ = n;
+                out.push(Mark::Dot { at, r: 4.5, ink: INK, ground: 0xFFFFFF });
+            }
+            for h in deckcraft_render::shape_geometry(shape, x.w, x.h).handles {
+                out.push(Mark::Dot { at: by * h.pos, r: 4.5, ink: 0x8A6A00, ground: 0xFFD23F });
+            }
+        }
+        if let Some((t, (layout, by))) = writing.and_then(|t| Some((t, place::words(st, t)?))) {
+            if let (Some(at), Some(shape)) = (t.cell, st.shape(t.shape)) {
+                if let ShapeKind::Table(table) = &shape.kind {
+                    let b = place::cell_box(st, table, at);
+                    let own = place::affine(st, shape);
+                    out.push(Mark::Line { points: [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)].map(|(x, y)| own * At2::new(x, y)).to_vec(), closed: true, dashed: false, wide: 2., ink: INK });
+                }
+            }
+            // What an input method has not decided on yet, underlined.
+            if let Some(n) = self.composing.as_ref().map(|c| c.text.chars().count()).filter(|n| *n <= t.caret.1) {
+                for r in layout.selection_rects(place::pos((t.caret.0, t.caret.1 - n)), place::pos(t.caret)) {
+                    out.push(Mark::Line { points: vec![by * At2::new(r.x0, r.y1), by * At2::new(r.x1, r.y1)], closed: false, dashed: false, wide: 1.5, ink: INK });
+                }
+            }
+            let (a, b) = t.ordered();
+            if t.is_range() {
+                for r in layout.selection_rects(place::pos(a), place::pos(b)) {
+                    out.push(Mark::Fill { points: [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)].map(|(x, y)| by * At2::new(x, y)).to_vec(), ink: 0x2F7CF650 });
+                }
+            } else if let Some((x, top, bottom)) = layout.caret(place::pos(t.caret)).filter(|_| lit) {
+                out.push(Mark::Caret { top: by * At2::new(x, top), bottom: by * At2::new(x, bottom) });
+            }
+        }
+        let tool = &self.session.tool;
+        for g in &tool.guides {
+            let points = if g.vertical { vec![At2::new(g.pos, g.from), At2::new(g.pos, g.to)] } else { vec![At2::new(g.from, g.pos), At2::new(g.to, g.pos)] };
+            out.push(Mark::Line { points, closed: false, dashed: true, wide: 1., ink: GUIDE });
+        }
+        if let Some(m) = tool.marquee.filter(|m| m.width() > 0. || m.height() > 0.) {
+            let points = vec![At2::new(m.x0, m.y0), At2::new(m.x1, m.y0), At2::new(m.x1, m.y1), At2::new(m.x0, m.y1)];
+            out.push(Mark::Fill { points: points.clone(), ink: 0x2F7CF622 });
+            out.push(Mark::Line { points, closed: true, dashed: false, wide: 1., ink: INK });
+        }
+        if let Some(x) = tool.preview {
+            let by = x.affine();
+            match &tool.kind {
+                ToolKind::Shape { preset } if deckcraft_engine::geom::preset::is_line_like(preset) => out.push(Mark::Line { points: vec![by * At2::new(0., 0.), by * At2::new(x.w, x.h)], closed: false, dashed: false, wide: 1.5, ink: INK }),
+                kind => {
+                    let name = if let ToolKind::Shape { preset } = kind { preset.as_str() } else { "rect" };
+                    for points in strip::outline(name, x.w, x.h) {
+                        let points: Vec<At2> = points.into_iter().map(|p| by * p).collect();
+                        out.push(Mark::Fill { points: points.clone(), ink: 0x2F7CF622 });
+                        out.push(Mark::Line { points, closed: true, dashed: false, wide: 1.25, ink: INK });
+                    }
+                }
+            }
+        }
+        for at in &tool.sites {
+            out.push(Mark::Dot { at: *at, r: 3.5, ink: INK, ground: 0xFFFFFF });
+        }
+        if let Some(at) = tool.glue {
+            out.push(Mark::Dot { at, r: 5., ink: INK, ground: INK });
+        }
+        out
+    }
+
+    pub(super) fn render_stage(&mut self, (w, h): (f32, f32), window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let (scale, (inner_w, inner_h)) = self.fitted((w, h));
+        let focused = self.focus.is_focused(window);
+        let Some(deck) = self.deck().cloned() else { return div().into_any_element() };
+        let at = self.slide();
+        let (sw, sh) = (deck.slide_size.width as f32 * scale, deck.slide_size.height as f32 * scale);
+        let left = ((inner_w - sw) / 2.).round();
+        let top = ((inner_h - sh) / 2.).round();
+        let dense = window.scale_factor();
+
+        // The slide whole, at its own pixels or at the most drawn, then what
+        // of a nearer one is in view, then the slides beside it.
+        let wide = (sw * dense).round() as u32;
+        let whole = draw::Of::new(&deck, at, wide.min(draw::WHOLE), true);
+        let off = self.stage_scroll.offset();
+        let part = whole.clone().filter(|_| wide > draw::WHOLE).and_then(|_| {
+            let mut of = draw::Of::new(&deck, at, wide, true)?;
+            // In steps, so a slide moved a little has its picture still.
+            const STEP: f32 = 256.;
+            let from = |off: Pixels, lead: f32| (((-f32::from(off) - lead).max(0.) * dense / STEP).floor() - 1.).max(0.) * STEP;
+            let (x, y) = (from(off.x, left), from(off.y, top));
+            let most = |from: f32, room: f32, all: f32| ((room * dense / STEP).ceil() * STEP + STEP * 3.).min(all * dense - from).max(1.);
+            of.part = Some([x as i32, y as i32, most(x, w, sw) as i32, most(y, h, sh) as i32]);
+            Some(of)
+        });
+        let idle = !self.session.tool.dragging();
+        let mut wants: Vec<draw::Of> = part.clone().into_iter().chain(whole.clone()).collect();
+        if idle && part.is_none() {
+            wants.extend([at + 1, at.wrapping_sub(1)].into_iter().filter_map(|n| draw::Of::new(&deck, n, wide.min(draw::WHOLE), true)));
+        }
+        draw::want_stage(self, &deck, wants, cx);
+
+        let slide = deck.slides.get(at);
+        let picture = slide.and_then(|s| self.shots.on_stage(s.id)).map(|s| s.image.clone());
+        let near = part.as_ref().and_then(|of| self.shots.near(of)).and_then(|s| {
+            let [x, y, w, h] = s.of.part?;
+            let k = sw / s.of.wide as f32;
+            Some(img(ImageSource::Render(s.image.clone())).absolute().left(px(x as f32 * k)).top(px(y as f32 * k)).w(px(w as f32 * k)).h(px(h as f32 * k)))
+        });
+
+        let lit = focused && (self.blink_at.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2);
+        let marks = self.marks(lit);
+        // Where an input method's list goes: the caret, or the shape that
+        // typing would write in.
+        let spot = self.state().and_then(|st| {
+            if let Some(t) = self.writing() {
+                let (layout, by) = place::words(st, t)?;
+                let (x, top, bottom) = layout.caret(place::pos(t.caret))?;
+                return Some((by * At2::new(x, top), by * At2::new(x, bottom)));
+            }
+            let [id] = st.selection.shapes[..] else { return None };
+            let shape = st.shape(id).filter(|s| matches!(s.kind, ShapeKind::Shape) && !s.is_line())?;
+            let x = deckcraft_engine::cmd::xfrm_of(&st.doc, &st.selection, shape);
+            Some((At2::new(x.x, x.y), At2::new(x.x, x.y + x.h.min(40.))))
+        });
+        let (entity, focus, slide_at) = (cx.entity(), self.focus.clone(), self.slide_at.clone());
+        let dragging = self.session.tool.dragging() || self.words_drag;
+        let over = canvas(
+            move |b, _, _| slide_at.set((b.origin, scale)),
+            move |b, _, window, cx| {
+                let to = |p: At2| b.origin + point(px(p.x as f32 * scale), px(p.y as f32 * scale));
+                for m in &marks {
+                    m.paint(&to, window);
+                }
+                if let Some((a, z)) = spot {
+                    let (a, z) = (to(a), to(z));
+                    window.handle_input(&focus, ElementInputHandler::new(Bounds::new(a, size(px(1.5), (z.y - a.y).max(px(8.)))), entity.clone()), cx);
+                }
+                if dragging {
+                    // To the end of the drag, wherever the pointer goes.
+                    let mover = entity;
+                    window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Capture {
+                            mover.update(cx, |this, cx| this.drag(e, cx));
+                        }
+                    });
+                }
+            },
+        );
+        let stage_at = self.stage_at.clone();
+        let paper = div().absolute().left(px(left)).top(px(top)).w(px(sw)).h(px(sh)).bg(white()).shadow_sm().children(picture.map(|p| img(ImageSource::Render(p)).absolute().inset_0().size_full())).children(near).child(div().absolute().inset_0().border_1().border_color(theme.border)).child(over.absolute().inset_0().size_full());
+        div()
+            .id("deck-stage")
+            .key_context(STAGE_CONTEXT)
+            .relative()
+            .size_full()
+            .track_focus(&self.focus)
+            .cursor(self.cursor())
+            .on_key_down(cx.listener(Self::stage_key))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.press(e, window, cx)
+            }))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::menu))
+            // Heard here and not while a drag is drawn alone: a quick press
+            // is let go before there is a frame with it.
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, e: &MouseUpEvent, _, cx| this.lift(e.position, &e.modifiers, cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, e: &MouseUpEvent, _, cx| this.lift(e.position, &e.modifiers, cx)))
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.hover(e, cx)))
+            .on_scroll_wheel(cx.listener(|this, e: &ScrollWheelEvent, _, cx| this.wheel(e, cx)))
+            .child(canvas(move |b, _, _| stage_at.set(b), |_, _, _, _| ()).absolute().inset_0())
+            .child(
+                div()
+                    .id("deck-stage-room")
+                    .size_full()
+                    .overflow_scroll()
+                    .track_scroll(&self.stage_scroll)
+                    .child(div().relative().w(px(inner_w)).h(px(inner_h)).when(slide.is_some(), |d| d.child(paper))),
+            )
+            .when(inner_h > h + 1., |d| d.vertical_scrollbar(&self.stage_scroll))
+            .when(inner_w > w + 1., |d| d.horizontal_scrollbar(&self.stage_scroll))
+            .into_any_element()
+    }
+
+    /// The find's card, over the slide at its top right, so nothing moves
+    /// for it.
+    pub(super) fn render_find(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let moving = self.motion.amount("deck-find", self.find_open, cx);
+        let k = moving.unwrap_or(if self.find_open { 1. } else { 0. });
+        if k <= 0. {
+            return None;
+        }
+        let theme = cx.theme().clone();
+        let (n, at) = self.find.as_ref().map_or((0, 0), |f| (f.found.len(), f.at));
+        let typed = !self.find_input.read(cx).value().is_empty();
+        let count = if !typed { String::new() } else if n == 0 { t("no matches").into() } else { tf("{n} of {total}", &[("n", &(at + 1)), ("total", &n)]) };
+        let (hover, dark) = (theme.foreground.opacity(0.07), theme.mode.is_dark());
+        let tool = |id: &'static str, icon: IconName, words: &'static str, able: bool| {
+            div()
+                .id(id)
+                .size(px(22.))
+                .flex_shrink_0()
+                .rounded(px(5.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(able, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+                .managed_tooltip(move |window, cx| crate::widgets::tip(words, window, cx))
+                .child(Icon::new(icon).with_size(px(14.)).text_color(if able { theme.muted_foreground } else { theme.muted_foreground.opacity(0.45) }))
+        };
+        Some(
+            h_flex()
+                .id("deck-find")
+                .absolute()
+                .top(px(10. - 5. * (1. - k)))
+                .right(px(12.))
+                .w(px(310.))
+                .max_w(relative(0.92))
+                .occlude()
+                .opacity(k)
+                .h(px(40.))
+                .px(px(6.))
+                .gap(px(4.))
+                .items_center()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.popover)
+                .shadow(crate::widgets::float_shadow(&theme))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(64.))
+                        .h(px(28.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.))
+                        .border_1()
+                        .map(|d| if dark { d.bg(theme.muted).border_color(theme.transparent) } else { d.bg(theme.background).border_color(theme.input) })
+                        .text_size(px(12.5))
+                        .child(gpui_component::input::Input::new(&self.find_input).appearance(false).bordered(false)),
+                )
+                .when(!count.is_empty(), |d| d.child(div().flex_shrink_0().px(px(2.)).text_size(px(11.5)).text_color(if n == 0 { theme.danger } else { theme.muted_foreground }).child(count)))
+                .child(tool("deck-find-prev", IconName::ChevronUp, t("Previous (⇧↩)"), n > 0).on_click(cx.listener(|this, _, window, cx| {
+                    swallow_click(window, cx);
+                    this.find_step(-1, window, cx)
+                })))
+                .child(tool("deck-find-next", IconName::ChevronDown, t("Next (↩)"), n > 0).on_click(cx.listener(|this, _, window, cx| {
+                    swallow_click(window, cx);
+                    this.find_step(1, window, cx)
+                })))
+                .child(tool("deck-find-close", IconName::Close, t("Close (esc)"), true).on_click(cx.listener(|this, _, window, cx| {
+                    swallow_click(window, cx);
+                    this.find_close(window, cx)
+                })))
+                .when(moving.is_some(), |d| d.child(crate::widgets::next_frame()))
+                .into_any_element(),
+        )
+    }
+}
+
+impl EntityInputHandler for DeckPane {
+    fn text_for_range(&mut self, range: std::ops::Range<usize>, _: &mut Option<std::ops::Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
+        let units: Vec<u16> = self.composing.as_ref().map(|b| b.text.encode_utf16().collect()).unwrap_or_default();
+        Some(String::from_utf16_lossy(units.get(range.start.min(units.len())..range.end.min(units.len())).unwrap_or(&[])))
+    }
+
+    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
+        let at = self.composing.as_ref().map_or(0, |b| b.text.encode_utf16().count());
+        Some(UTF16Selection { range: at..at, reversed: false })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<std::ops::Range<usize>> {
+        self.composing.as_ref().map(|b| 0..b.text.encode_utf16().count())
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, _: &mut Context<Self>) {
+        self.composing = None;
+    }
+
+    fn replace_text_in_range(&mut self, _: Option<std::ops::Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
+        self.typed(text, false, cx);
+        self.caret_in_view();
+    }
+
+    fn replace_and_mark_text_in_range(&mut self, _: Option<std::ops::Range<usize>>, text: &str, _: Option<std::ops::Range<usize>>, _: &mut Window, cx: &mut Context<Self>) {
+        self.typed(text, true, cx);
+        self.caret_in_view();
+    }
+
+    fn bounds_for_range(&mut self, _: std::ops::Range<usize>, spot: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
+        Some(spot)
+    }
+
+    fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        None
+    }
+}

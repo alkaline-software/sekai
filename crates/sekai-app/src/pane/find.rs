@@ -11,7 +11,7 @@ impl Pane {
         self.showing()
             && self.view.as_ref().is_some_and(|v| match &v.body {
                 FileBody::Markdown(_) => !self.raw && !self.doc_editable(),
-                FileBody::Notebook(_) | FileBody::Doc(_) => true,
+                FileBody::Notebook(_) => true,
                 _ => false,
             })
     }
@@ -20,7 +20,7 @@ impl Pane {
     /// caret in it. False when the keyboard is elsewhere or the file is
     /// drawn another way, and the find is someone else's.
     pub(crate) fn text_find_open_here(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let here = self.focus.contains_focused(window, cx) || self.pdf_find_input.read(cx).focus_handle(cx).is_focused(window);
+        let here = self.focus.contains_focused(window, cx) || self.find_input.read(cx).focus_handle(cx).is_focused(window);
         if here && self.showing() && self.doc_find_open(false, window, cx) {
             return true;
         }
@@ -28,7 +28,7 @@ impl Pane {
             return false;
         }
         self.text_find_open = true;
-        self.pdf_find_input.update(cx, |s, cx| {
+        self.find_input.update(cx, |s, cx| {
             s.focus(window, cx);
             s.select_all(window, cx);
         });
@@ -45,7 +45,7 @@ impl Pane {
 
     /// The field's words are what the view finds, from the first place.
     pub(crate) fn text_find_run(&mut self, cx: &mut Context<Self>) {
-        let words = self.pdf_find_input.read(cx).value().to_string();
+        let words = self.find_input.read(cx).value().to_string();
         self.text_find.set_query(&words, false);
         self.text_find_due.set(true);
         cx.notify();

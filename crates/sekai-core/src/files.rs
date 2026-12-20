@@ -4,79 +4,6 @@
 
 use std::path::Path;
 
-/// Where one cell of `table`'s rows is in the text it was read from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CellAt {
-    /// The cell as written, quotes and all.
-    At(std::ops::Range<usize>),
-    /// The row is shorter than that: where it ends, and how many cells
-    /// it has.
-    Short { end: usize, cells: usize },
-}
-
-/// The place in `text` of the cell `table` gives at `row` and `col`, so
-/// that one cell can be written over and the rest of the file left as
-/// it is, quoting and line ends included. It goes by `table`'s own
-/// rules: a line with nothing on it is no row.
-pub fn cell_at(text: &str, sep: char, row: usize, col: usize) -> Option<CellAt> {
-    let bytes = text.as_bytes();
-    let sep = sep as u8;
-    let mut i = if text.starts_with('\u{feff}') { 3 } else { 0 };
-    let (mut row_ix, mut col_ix, mut start, mut quoted, mut any, mut filled) = (0usize, 0usize, i, false, false, false);
-    loop {
-        let byte = bytes.get(i).copied();
-        if quoted {
-            match byte {
-                None => quoted = false,
-                Some(b'"') if bytes.get(i + 1) == Some(&b'"') => i += 2,
-                Some(b'"') => {
-                    quoted = false;
-                    i += 1;
-                }
-                Some(_) => {
-                    filled = true;
-                    i += 1;
-                }
-            }
-            continue;
-        }
-        match byte {
-            Some(b'"') if !filled => {
-                quoted = true;
-                any = true;
-            }
-            Some(b) if b == sep => {
-                if row_ix == row && col_ix == col {
-                    return Some(CellAt::At(start..i));
-                }
-                col_ix += 1;
-                start = i + 1;
-                any = true;
-                filled = false;
-            }
-            Some(b'\r') => {}
-            Some(b'\n') | None => {
-                if any || filled {
-                    if row_ix == row {
-                        let end = if byte.is_some() && i > start && bytes[i - 1] == b'\r' { i - 1 } else { i };
-                        return Some(if col_ix == col { CellAt::At(start..end) } else { CellAt::Short { end, cells: col_ix + 1 } });
-                    }
-                    row_ix += 1;
-                }
-                if byte.is_none() {
-                    return None;
-                }
-                col_ix = 0;
-                start = i + 1;
-                any = false;
-                filled = false;
-            }
-            Some(_) => filled = true,
-        }
-        i += 1;
-    }
-}
-
 /// What a cell holds, from how it is written: the quotes around it
 /// taken off and a doubled quote made one.
 pub fn cell_value(written: &str) -> String {
@@ -92,56 +19,6 @@ pub fn cell_value(written: &str) -> String {
 pub fn cell_written(value: &str, sep: char, quoted: bool) -> String {
     let must = value.contains(sep) || value.contains(['"', '\n', '\r']) || value.starts_with(' ') || value.ends_with(' ');
     if quoted || must { format!("\"{}\"", value.replace('"', "\"\"")) } else { value.to_string() }
-}
-
-/// A comma- or tab-separated file as rows of cells, for showing: quoted
-/// cells may hold the separator, a doubled quote and line breaks. No
-/// more than `most` rows are read; the second answer says whether the
-/// text went on.
-pub fn table(text: &str, sep: char, most: usize) -> (Vec<Vec<String>>, bool) {
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    let (mut row, mut cell, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
-    let mut chars = text.strip_prefix('\u{feff}').unwrap_or(text).chars().peekable();
-    while let Some(c) = chars.next() {
-        if quoted {
-            match c {
-                '"' if chars.peek() == Some(&'"') => {
-                    chars.next();
-                    cell.push('"');
-                }
-                '"' => quoted = false,
-                c => cell.push(c),
-            }
-            continue;
-        }
-        match c {
-            '"' if cell.is_empty() => {
-                quoted = true;
-                any = true;
-            }
-            c if c == sep => {
-                row.push(std::mem::take(&mut cell));
-                any = true;
-            }
-            '\r' => {}
-            '\n' => {
-                if any || !cell.is_empty() {
-                    row.push(std::mem::take(&mut cell));
-                    rows.push(std::mem::take(&mut row));
-                }
-                any = false;
-                if rows.len() >= most {
-                    return (rows, chars.any(|c| !c.is_whitespace()));
-                }
-            }
-            c => cell.push(c),
-        }
-    }
-    if any || !cell.is_empty() {
-        row.push(cell);
-        rows.push(row);
-    }
-    (rows, false)
 }
 
 /// The YAML header a markdown file opens with, as a field a line, and

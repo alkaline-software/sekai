@@ -66,6 +66,12 @@
       <key>CFBundleTypeExtensions</key><array><string>odt</string></array>
     </dict>
     <dict>
+      <key>CFBundleTypeName</key><string>OpenDocument Spreadsheet</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>ods</string></array>
+    </dict>
+    <dict>
       <key>CFBundleTypeName</key><string>PDF</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
@@ -75,13 +81,13 @@
       <key>CFBundleTypeName</key><string>PowerPoint</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>pptx</string><string>pptm</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>pptx</string><string>pptm</string><string>ppsx</string><string>ppsm</string><string>potx</string><string>potm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Excel</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xlsm</string><string>xls</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xlsm</string><string>xls</string><string>xlsb</string><string>xltx</string><string>xltm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>HTML</string>
@@ -213,7 +219,7 @@
       <key>CFBundleTypeName</key><string>CSV</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>csv</string><string>tsv</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>csv</string><string>tsv</string><string>tab</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>JSON</string>

@@ -2,9 +2,9 @@
 
 ## What this is
 
-**Sekai** (世界, Japanese for "world") is an Alkaline Software app for reading and writing every kind of text file: markdown and Quarto, Word, LaTeX and Typst, code, tables, notebooks, with PDF, decks, web pages, pictures, video and sound to look at. A file that can be drawn as it reads shows two ways, rendered and raw, one text under both. It can be made the default app of any kind of file, and its settings choose the default app of any kind for any app. Rust and GPUI, for macOS, Windows and Linux. There is no iPhone or iPad build.
+**Sekai** (世界, Japanese for "world") is an Alkaline Software app for reading and writing every kind of text file: markdown and Quarto, Word, Excel and PowerPoint, LaTeX and Typst, code, tables, notebooks, with PDF, web pages, pictures, video and sound to look at. A file that can be drawn as it reads shows two ways, rendered and raw, one text under both. It can be made the default app of any kind of file, and its settings choose the default app of any kind for any app. Rust and GPUI, for macOS, Windows and Linux. There is no iPhone or iPad build.
 
-Where it comes from: the file pane, the rendered editor, the Word pane, the web view and Sublime Text's keys are Emaki's; the tabs' row, the Editing Tools and the font tiles are Onyx's; the window, the settings and the release are the studio's standards. A fault found in one of those parts is usually there too: say so.
+Where it comes from: the file pane, the rendered editor, the Word pane's beginning, the web view and Sublime Text's keys are Emaki's; the tabs' row, the Editing Tools and the font tiles are Onyx's; the window, the settings and the release are the studio's standards. A fault found in one of those parts is usually there too: say so.
 
 This file is the map: what the product is, the rules in a line each, and which doc to read before touching what. The detail is in `docs/`, each rule's whole story in `docs/principles.md`.
 
@@ -36,7 +36,11 @@ This file is the map: what the product is, the rules in a line each, and which d
 
 | You are about to touch | Read first |
 |---|---|
-| What a kind of file shows as, reading and saving, PDF, tables, pictures | `docs/files.md` |
+| What a kind of file shows as, reading and saving, pictures | `docs/files.md` |
+| A table or a workbook: the grid, its keys, saving it | `docs/sheet.md` |
+| A Word document: its pages, its strip, Office's faces | `docs/word.md` |
+| The PDF reader: drawing, the find, links, dark pages, its keys | `docs/pdf.md` |
+| A PowerPoint deck: its slides, its strip, saving it, presenting it | `docs/deck.md` |
 | The rendered editor, formulas, the code editor, the Editing Tools, spelling | `docs/editor.md` |
 | The window: the first page, tabs, the strip, the sidebar, the contents, questions and notices | `docs/window.md` |
 | Default apps, files handed by the system, the bundle's kinds, per-system code | `docs/platform.md` |

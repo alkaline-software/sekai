@@ -111,6 +111,18 @@ impl Pane {
             self.save_word(cx);
             return;
         }
+        if let Some(grid) = self.grid().cloned() {
+            if grid.read(cx).dirty() {
+                self.save_grid(cx);
+            }
+            return;
+        }
+        if let Some(deck) = self.deck() {
+            if deck.read(cx).dirty() {
+                self.save_deck(cx);
+            }
+            return;
+        }
         let Some(ed) = self.editor.as_ref().filter(|ed| ed.dirty(cx)) else { return };
         let (path, mut text) = (ed.path.clone(), ed.state.read(cx).value().to_string());
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -179,6 +191,31 @@ impl Pane {
             self.moved(to.to_path_buf(), cx);
             return true;
         }
+        if let Some(grid) = self.grid().cloned() {
+            if let Err(e) = grid.update(cx, |s, cx| s.save_as(to, cx)) {
+                self.could_not(to, &e, cx);
+                return false;
+            }
+            // Another kind of file is a copy, and this one stays.
+            if grid.read(cx).path == to {
+                self.untitled = None;
+                self.moved(to.to_path_buf(), cx);
+                self.grid_saved(to, cx);
+            } else {
+                cx.emit(PaneEvent::Bad(tf("Saved a copy as {name}.", &[("name", &to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())])));
+            }
+            cx.notify();
+            return true;
+        }
+        if let Some(deck) = self.deck().cloned() {
+            if let Err(e) = deck.update(cx, |d, cx| d.save_as(to, cx)) {
+                self.could_not(to, &e, cx);
+                return false;
+            }
+            self.untitled = None;
+            self.moved(to.to_path_buf(), cx);
+            return true;
+        }
         let coding = self.view.as_ref().map(|v| v.coding).unwrap_or_default();
         let wrote = match &self.editor {
             Some(ed) if ed.saved.is_some() => std::fs::write(to, coding.encode(ed.state.read(cx).value().as_ref())),
@@ -219,11 +256,13 @@ impl Pane {
     /// holds, as one step, so even this can be undone while it shows.
     pub(crate) fn revert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.draft = None;
+        self.deck = Default::default();
         if self.view.as_ref().is_some_and(|v| matches!(v.body, FileBody::Word)) {
             self.word = None;
             self.word_scroll = None;
             return;
         }
+        self.sheet = None;
         if let Some((state, saved)) = self.editor.as_ref().and_then(|ed| Some((ed.state.clone(), ed.saved.clone()?))) {
             state.update(cx, |s, cx| {
                 let len = s.value().len();
@@ -234,6 +273,10 @@ impl Pane {
 
     /// What is typed and not saved, for the drafts.
     pub(crate) fn unsaved(&self, cx: &App) -> Option<Draft> {
+        if let Some(grid) = self.grid().map(|g| g.read(cx)) {
+            // A workbook's changes are not among them.
+            return grid.text().filter(|_| grid.dirty()).map(|text| Draft { text: text.to_string(), base: grid.mtime });
+        }
         if let Some(ed) = self.editor.as_ref().filter(|ed| ed.dirty(cx)) {
             return Some(Draft { text: ed.state.read(cx).value().to_string(), base: ed.mtime });
         }
@@ -242,7 +285,10 @@ impl Pane {
 
     /// Whether the file has changes that are not saved.
     pub(crate) fn dirty(&self, cx: &App) -> bool {
-        self.editor.as_ref().is_some_and(|ed| ed.dirty(cx)) || self.draft.is_some() || self.word.as_ref().is_some_and(|w| w.read(cx).dirty())
+        if let Some(grid) = self.grid() {
+            return grid.read(cx).dirty();
+        }
+        self.editor.as_ref().is_some_and(|ed| ed.dirty(cx)) || self.draft.is_some() || self.word.as_ref().is_some_and(|w| w.read(cx).dirty()) || self.deck().is_some_and(|d| d.read(cx).dirty())
     }
 }
 

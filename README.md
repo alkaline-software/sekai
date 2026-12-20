@@ -2,7 +2,7 @@
 
 # Sekai 世界
 
-Every text file on your machine, in one quiet window. Sekai opens markdown and Quarto, Word, LaTeX and Typst, code, tables and notebooks, and shows PDFs, decks, web pages, pictures, video and sound.
+Every text file on your machine, in one quiet window. Sekai opens markdown and Quarto, Word, Excel and PowerPoint, LaTeX and Typst, code, tables and notebooks, and shows PDFs, web pages, pictures, video and sound.
 
 - **Rendered and raw.** A file that can be drawn as it reads is written in as it reads, formulas, tables and pictures in place. One press shows it as it is written.
 - **Editing Tools when you want them.** Headings, marks, lists, links, tables and pictures in one row, or nothing but the page.

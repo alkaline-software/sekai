@@ -39,8 +39,6 @@ pub(crate) enum Tool {
     MoveDown,
     Duplicate,
     Find,
-    /// A row or a column of a table, put in or taken out.
-    Grid(sekai_core::grid::GridEdit),
 }
 
 /// Which tools a file has.
@@ -52,8 +50,10 @@ pub(crate) enum ToolSet {
     Code,
     /// A table as a grid: its cells are written where they stand.
     Grid,
-    /// A Word document's, which its own strip draws.
+    /// A Word document's or a deck's, which its own strip draws.
     Word,
+    /// A PDF's, which its reader's strip draws.
+    Pages,
     /// A file nothing is written in.
     None,
 }
@@ -70,22 +70,28 @@ impl Pane {
     pub(crate) fn tool_set(&self) -> ToolSet {
         let Some(v) = self.view.as_ref() else { return ToolSet::None };
         match &v.body {
-            FileBody::Word => ToolSet::Word,
+            FileBody::Word | FileBody::Deck => ToolSet::Word,
+            FileBody::Grid(_) if !self.raw => ToolSet::Grid,
+            FileBody::Pdf => ToolSet::Pages,
             _ if v.source.is_none() => ToolSet::None,
             // Longer than the rendered editor takes, it reads as it reads
             // and is written as it is written.
             FileBody::Markdown(_) if self.raw || self.doc_writable() => ToolSet::Prose,
             FileBody::Markdown(_) => ToolSet::None,
             FileBody::Code(..) => ToolSet::Code,
-            FileBody::Table(..) if !self.raw => ToolSet::Grid,
             _ if self.raw => ToolSet::Code,
             _ => ToolSet::None,
         }
     }
 
+    /// The Word document showing.
+    pub(crate) fn word_here(&self) -> Option<Entity<crate::word::WordPane>> {
+        self.word.clone().filter(|_| self.view.as_ref().is_some_and(|v| matches!(v.body, FileBody::Word)))
+    }
+
     /// Whether a picture let go on the file is put in its words.
     pub(crate) fn takes_pictures(&self) -> bool {
-        self.tool_set() == ToolSet::Prose
+        matches!(self.tool_set(), ToolSet::Prose | ToolSet::Word)
     }
 
     /// The canvas, when the file is written in as it reads.
@@ -146,7 +152,6 @@ impl Pane {
             Tool::Undo => here.undo,
             Tool::Redo => here.redo,
             Tool::Heading(_) | Tool::Bullets | Tool::Numbers | Tool::Tasks | Tool::Quote | Tool::Outdent | Tool::Indent | Tool::Table if self.tool_set() == ToolSet::Prose => !here.fixed && self.tool_made(tool),
-            Tool::Grid(_) => self.table_editor().is_some(),
             Tool::Comment => {
                 let (line, block) = sublime::comment_marks(&self.path);
                 line.is_some() || block.is_some()
@@ -187,7 +192,6 @@ impl Pane {
             Tool::Indent => Make::Indent,
             Tool::Table => Make::Table,
             Tool::Picture => return self.bring_picture(window, cx),
-            Tool::Grid(what) => return self.grid_edit(what, window, cx),
             Tool::Comment | Tool::MoveUp | Tool::MoveDown | Tool::Duplicate | Tool::Find => return self.code_tool(tool, window, cx),
         };
         if let Some(editor) = self.canvas() {
@@ -252,8 +256,24 @@ impl Pane {
 
     /// ⌘F, and ⌥⌘F with the replace row, for whatever shows.
     pub(crate) fn find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(grid) = self.grid().cloned() {
+            grid.update(cx, |s, cx| s.find_open(replace, window, cx));
+            return;
+        }
+        if let Some(word) = self.word_here() {
+            word.update(cx, |w, cx| w.find_open(replace, window, cx));
+            return;
+        }
+        if let Some(deck) = self.deck() {
+            deck.update(cx, |d, cx| d.find_open(window, cx));
+            return;
+        }
         if self.canvas().is_some() {
             self.doc_find_open(replace, window, cx);
+            return;
+        }
+        if let Some(reader) = self.reader.clone() {
+            reader.update(cx, |r, cx| r.find_open(window, cx));
             return;
         }
         if let Some(state) = self.editor.as_ref().filter(|_| self.writes_here()).map(|ed| ed.state.clone()) {
@@ -266,9 +286,7 @@ impl Pane {
         let this = cx.entity().downgrade();
         window.defer(cx, move |window, cx| {
             let _ = this.update(cx, |this, cx| {
-                if !this.pdf_find_open(window, cx) {
-                    this.text_find_open_here(window, cx);
-                }
+                this.text_find_open_here(window, cx);
                 cx.notify();
             });
         });
@@ -292,6 +310,13 @@ impl Pane {
 
     /// Files put in at the caret as links, a picture as a picture.
     pub(crate) fn put_files(&mut self, files: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(word) = self.word_here() {
+            return word.update(cx, |w, cx| w.put_files(files, cx));
+        }
+        if let Some(deck) = self.deck() {
+            deck.update(cx, |d, cx| d.put_files(files, cx));
+            return;
+        }
         let root = self.root();
         let words: Vec<String> = files
             .iter()
@@ -307,6 +332,16 @@ impl Pane {
 
     /// Words put in at the caret, whichever way the file shows.
     pub(crate) fn type_in(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(grid) = self.grid().cloned() {
+            return grid.update(cx, |s, cx| s.type_in(words, window, cx));
+        }
+        if let Some(word) = self.word_here() {
+            return word.update(cx, |w, cx| EntityInputHandler::replace_text_in_range(w, None, words, window, cx));
+        }
+        if let Some(deck) = self.deck() {
+            deck.update(cx, |d, cx| d.type_in(words, cx));
+            return;
+        }
         if let Some(editor) = self.canvas() {
             editor.update(cx, |e, cx| EntityInputHandler::replace_text_in_range(e, None, words, window, cx));
         } else if let Some(state) = self.editor.as_ref().filter(|ed| ed.saved.is_some()).map(|ed| ed.state.clone()) {

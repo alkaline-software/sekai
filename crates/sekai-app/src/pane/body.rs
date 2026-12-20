@@ -9,16 +9,6 @@ pub(crate) const PREVIEW_BYTES: usize = 64_000_000;
 
 pub(crate) const PREVIEW_LINES: usize = 2_000_000;
 
-/// The largest Office file the pane reads: it is read whole, at once.
-pub(crate) const OFFICE_BYTES: usize = 40_000_000;
-
-/// How much of a table is shown.
-pub(crate) const TABLE_ROWS: usize = 20_000;
-
-pub(crate) const TABLE_COLS: usize = 40;
-
-pub(crate) const TABLE_CELL: usize = 48;
-
 /// A file as it was read.
 #[derive(Clone)]
 pub(crate) struct FileView {
@@ -30,12 +20,6 @@ pub(crate) struct FileView {
     /// A file cut for the preview, or one with bytes that are no text,
     /// has none and is read only.
     pub(crate) source: Option<Arc<str>>,
-    /// What each column of a table holds, where the file says: a
-    /// Parquet file's. Shown over the columns in place of their letters.
-    pub(crate) kinds: Vec<String>,
-    /// How many rows the file has, where it says without being read
-    /// through.
-    pub(crate) rows_all: Option<usize>,
     /// How its words are written on the disk: what a save writes them as.
     pub(crate) coding: Coding,
 }
@@ -59,25 +43,23 @@ pub(crate) enum FileBody {
     /// it: its words, headings, lists, tables, links and pictures. No
     /// style sheet and no script is run.
     Html(String),
-    /// A PDF: its first pages and their text. None while they are being
-    /// drawn.
-    Pages(Option<std::sync::Arc<PdfDoc>>),
-    /// A comma- or tab-separated file: rows of cells, the first the
-    /// head, each column's width in characters, and whether the file
-    /// has more rows than are shown.
-    Table(Vec<Vec<String>>, Vec<usize>, bool),
-    /// A Word document or a PowerPoint deck, read as markdown
-    /// (`sekai_core::office`). It is shown and nothing more: the file
-    /// is not text, so there is no way it is written to show.
-    Doc(String),
+    /// A PDF, read in its own pane (`reader.rs`).
+    Pdf,
+    /// A table, on a grid of its own (`sheet.rs`): a comma- or
+    /// tab-separated file, a Parquet file or a workbook, as it was read
+    /// until the grid has taken it (`pane/grid.rs`).
+    Grid(GridRead),
     /// A Word document, written in by its own pane (`word.rs`).
     Word,
+    /// A PowerPoint deck, written in by its own pane (`deck.rs`).
+    Deck,
     /// A video (true) or a sound, played by the system's web view in a
     /// page of ours (`html_web::Page::Media`). Linux has none, and there
     /// such a file is one Sekai cannot show.
     Media(bool),
-    /// An Excel workbook: each sheet's name and what a table has.
-    Sheets(Vec<(String, Vec<Vec<String>>, Vec<usize>, bool)>),
+    /// A workbook that opens with a password; true once a wrong one was
+    /// given.
+    Locked(bool),
     /// Not something the window shows, or not readable: why.
     None(String),
     /// Still being read off the main thread (`show_file`): nothing yet.
@@ -106,8 +88,6 @@ pub(crate) fn read_file_safe(path: &Path) -> FileView {
         mtime: None,
         body: FileBody::None(t("This document could not be read.").into()),
         source: None,
-        kinds: Vec::new(),
-        rows_all: None,
         coding: Coding::default(),
     })
 }
@@ -123,56 +103,29 @@ pub(crate) fn read_file(path: &Path) -> FileView {
         // and to edit.
         let text = (ext == "svg" && size as usize <= PREVIEW_BYTES).then(|| std::fs::read_to_string(path).ok()).flatten();
         let picture = text.as_ref().map(|t| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, t.as_bytes().to_vec())));
-        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Picture(crate::pictures::dims(path), picture), source: text.map(Into::into), kinds: Vec::new(), rows_all: None, coding: Coding::default() };
+        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Picture(crate::pictures::dims(path), picture), source: text.map(Into::into), coding: Coding::default() };
     }
     if crate::word::opens(&ext).is_some() {
-        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Word, source: None, kinds: Vec::new(), rows_all: None, coding: Coding::default() };
+        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Word, source: None, coding: Coding::default() };
     }
     if let Some(video) = crate::html_web::media_kind(path).filter(|_| cfg!(any(target_os = "macos", target_os = "windows"))) {
-        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Media(video), source: None, kinds: Vec::new(), rows_all: None, coding: Coding::default() };
+        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Media(video), source: None, coding: Coding::default() };
     }
-    if ext == "pdf" || ext == "pptx" {
-        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Pages(None), source: None, kinds: Vec::new(), rows_all: None, coding: Coding::default() };
+    if crate::deck::opens(&ext) {
+        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Deck, source: None, coding: Coding::default() };
     }
-    // Word, PowerPoint and Excel files are read by `sekai_core::office`,
-    // to look at: a document or a deck as markdown, a workbook as its
-    // sheets.
-    if sekai_core::office::reads(&ext) {
-        let body = if size as usize > OFFICE_BYTES {
-            FileBody::None(t("This file is too large to show here.").into())
-        } else {
-            match sekai_core::office::read(path, TABLE_ROWS) {
-                Ok(sekai_core::office::Office::Markdown(text)) if text.trim().is_empty() => FileBody::None(t("There is no text in this file to show.").into()),
-                Ok(sekai_core::office::Office::Markdown(text)) => FileBody::Doc(text),
-                Ok(sekai_core::office::Office::Sheets(sheets)) => FileBody::Sheets(
-                    sheets
-                        .into_iter()
-                        .map(|sheet| {
-                            let (rows, widths) = table_shape(sheet.rows);
-                            (sheet.name, rows, widths, sheet.more)
-                        })
-                        .collect(),
-                ),
-                Err(why) => FileBody::None(tf("Sekai cannot show this file: {why}.", &[("why", &why)])),
-            }
+    if ext == "pdf" {
+        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Pdf, source: None, coding: Coding::default() };
+    }
+    // A table is read whole for the grid that shows it (`sheet.rs`).
+    if crate::sheet::opens(&ext).is_some() {
+        let (body, source, coding) = match crate::sheet::read(path, None) {
+            Ok(read) => grid_body(read),
+            // It opens with a password, asked for where it would stand.
+            Err(why) if why.contains(gridcraft_engine::io::PASSWORD_REQUIRED) => (FileBody::Locked(false), None, Coding::default()),
+            Err(why) => (FileBody::None(tf("Sekai cannot show this file: {why}.", &[("why", &why.trim_end_matches('.'))])), None, Coding::default()),
         };
-        return FileView { path: path.to_path_buf(), mtime, body, source: None, kinds: Vec::new(), rows_all: None, coding: Coding::default() };
-    }
-    // A Parquet file is a table with its columns' names as the first
-    // row, as a comma-separated file has them.
-    if ext == "parquet" {
-        return match sekai_core::parquet_file::read(path, TABLE_ROWS) {
-            Ok(table) => {
-                let (names, kinds): (Vec<String>, Vec<String>) = table.columns.into_iter().unzip();
-                let more = table.total > table.rows.len();
-                let (rows, mut widths) = table_shape(std::iter::once(names).chain(table.rows).collect());
-                for (w, kind) in widths.iter_mut().zip(&kinds) {
-                    *w = (*w).max(kind.chars().count());
-                }
-                FileView { path: path.to_path_buf(), mtime, body: FileBody::Sheets(vec![(String::new(), rows, widths, more)]), source: None, kinds, rows_all: Some(table.total), coding: Coding::default() }
-            }
-            Err(why) => FileView { path: path.to_path_buf(), mtime, body: FileBody::None(tf("Sekai cannot show this file: {why}.", &[("why", &why)])), source: None, kinds: Vec::new(), rows_all: None, coding: Coding::default() },
-        };
+        return FileView { path: path.to_path_buf(), mtime, body, source, coding };
     }
     let mut bytes = Vec::new();
     let read = std::fs::File::open(path).and_then(|f| f.take(PREVIEW_BYTES as u64 + 1).read_to_end(&mut bytes));
@@ -190,26 +143,17 @@ pub(crate) fn read_file(path: &Path) -> FileView {
             body_of(path, bytes)
         }
     };
-    FileView { path: path.to_path_buf(), mtime, body, source, kinds: Vec::new(), rows_all: None, coding }
+    FileView { path: path.to_path_buf(), mtime, body, source, coding }
 }
 
-/// Rows as the grid shows them: every row as long as the longest, up to
-/// `TABLE_COLS`, a cell one line, and each column's width in characters.
-pub(crate) fn table_shape(mut rows: Vec<Vec<String>>) -> (Vec<Vec<String>>, Vec<usize>) {
-    let cols = rows.iter().map(Vec::len).max().unwrap_or(0).min(TABLE_COLS);
-    let mut widths = vec![3usize; cols];
-    for row in rows.iter_mut() {
-        row.resize(cols, String::new());
-        for (cell, w) in row.iter_mut().zip(widths.iter_mut()) {
-            // A cell is one line here; what it holds past that is the file's.
-            if let Some(at) = cell.find('\n') {
-                cell.truncate(at);
-                cell.push('…');
-            }
-            *w = (*w).max(cell.chars().count()).min(TABLE_CELL);
-        }
-    }
-    (rows, widths)
+/// A table as the pane holds it, with its text where that can be shown as
+/// it is written.
+fn grid_body(read: crate::sheet::Read) -> (FileBody, Option<Arc<str>>, Coding) {
+    let (source, coding) = match &read {
+        crate::sheet::Read::Table(_, coding, _, text) => (text.clone().filter(|t| t.len() <= PREVIEW_BYTES), *coding),
+        crate::sheet::Read::Book(..) => (None, Coding::default()),
+    };
+    (FileBody::Grid(Arc::new(std::sync::Mutex::new(Some(read)))), source, coding)
 }
 
 /// `text` with each picture it shows by a path relative to the file
@@ -293,15 +237,10 @@ pub(crate) fn body_of(path: &Path, mut bytes: Vec<u8>) -> (FileBody, Option<Arc<
     let mut source: Option<Arc<str>> = None;
     let body = match () {
         () if bytes.iter().take(8192).any(|b| *b == 0) => FileBody::None(t("Sekai cannot show this kind of file.").into()),
-        () if ext == "csv" || ext == "tsv" => {
-            let cut = bytes.len() > PREVIEW_BYTES;
-            bytes.truncate(PREVIEW_BYTES);
-            let (rows, more) = sekai_core::files::table(&String::from_utf8_lossy(&bytes), if ext == "tsv" { '\t' } else { ',' }, TABLE_ROWS);
-            let (rows, widths) = table_shape(rows);
-            if whole {
-                source = Some(String::from_utf8_lossy(&bytes).into());
-            }
-            FileBody::Table(rows, widths, more || cut)
+        () if crate::sheet::opens(&ext).is_some() && !crate::sheet::data::is_book(&ext) => {
+            let (body, text, _) = grid_body(crate::sheet::of_text(String::from_utf8_lossy(&bytes).into(), &ext, Coding::default()));
+            source = text;
+            body
         }
         () => {
             let cut = bytes.len() > PREVIEW_BYTES;
@@ -395,7 +334,7 @@ pub(crate) fn edited_body(path: &Path, text: &str) -> FileBody {
 /// markdown and HTML, a notebook, and a table or an SVG the pane holds
 /// whole.
 pub(crate) fn shows_two_ways(v: &FileView) -> bool {
-    matches!(v.body, FileBody::Markdown(_) | FileBody::Html(_) | FileBody::Notebook(_)) || (matches!(v.body, FileBody::Table(..) | FileBody::Picture(..)) && v.source.is_some())
+    matches!(v.body, FileBody::Markdown(_) | FileBody::Html(_) | FileBody::Notebook(_)) || (matches!(v.body, FileBody::Grid(_) | FileBody::Picture(..)) && v.source.is_some())
 }
 
 /// What an HTML file's pictures were drawn for: the file, its words (as

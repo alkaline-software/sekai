@@ -1,0 +1,1637 @@
+//! A PowerPoint deck in the file's pane, to read, write in and present:
+//! the slides small at the left, the one chosen in the middle of the
+//! sheet, its notes under it, and a strip of what is done to a slide most.
+//!
+//! What a deck is and what can be done to it is DeckCraft's
+//! (storytold/deckcraft): its engine holds the deck, the selection and the
+//! history, its tools take the pointer, its layout says where a caret is,
+//! and its renderer draws a slide. Every change is one of its commands run
+//! by its id. What is ours is the pane: what is drawn and when (`draw.rs`),
+//! where words stand in a cell or a group (`place.rs`), the pointer and
+//! what is drawn over a slide (`stage.rs`), the slides at the left
+//! (`slides.rs`), the strip (`strip.rs`), the show (`show.rs`), and the
+//! file, which is never the engine's to write (`keep.rs`).
+//!
+//! The traps of it are in `docs/deck.md`.
+
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use deckcraft_engine::{Clipboard, DocState, HistoryEntry, Mods, Selection, Session, TextSel};
+use deckcraft_model::{edit, Fill, Master, Presentation, Shape, ShapeId, ShapeKind, SlideId};
+use gpui::prelude::FluentBuilder as _;
+use gpui::*;
+use gpui_component::input::{InputEvent, InputState, TextareaState};
+use gpui_component::{h_flex, v_flex, ActiveTheme as _};
+use serde_json::{json, Value};
+
+use crate::i18n::{phrase, t, tf};
+use crate::menu::MenuDo;
+use crate::office_ui::{Picked, Picker};
+
+mod draw;
+mod faces;
+mod keep;
+mod place;
+mod show;
+mod slides;
+mod stage;
+mod strip;
+mod xml;
+
+use place::At;
+pub use show::window as show_window;
+
+actions!(deck, [Bold, AlignLeft, AlignCenter, AlignRight, Present, PresentHere, PresentBoth, FindNext, FindPrevious, Leave, NextThing, PreviousThing]);
+
+/// The key context of a deck. The keys bound in it are the ones the window
+/// binds to something else, and the show's, which the menu bar's own keys
+/// would not reach.
+pub const DECK_CONTEXT: &str = "DeckEdit";
+/// The slide's own, and the slides' at the left: keys that are another
+/// field's while the notes are written in.
+const STAGE_CONTEXT: &str = "DeckStage";
+const LIST_CONTEXT: &str = "DeckList";
+
+pub fn bind_keys(cx: &mut App) {
+    let (here, stage, list) = (Some(DECK_CONTEXT), Some(STAGE_CONTEXT), Some(LIST_CONTEXT));
+    cx.bind_keys([
+        KeyBinding::new("secondary-b", Bold, stage),
+        KeyBinding::new("secondary-l", AlignLeft, stage),
+        KeyBinding::new("secondary-e", AlignCenter, stage),
+        KeyBinding::new("secondary-r", AlignRight, stage),
+        // The window has both of these for itself.
+        KeyBinding::new("escape", Leave, here),
+        KeyBinding::new("tab", NextThing, stage),
+        KeyBinding::new("shift-tab", PreviousThing, stage),
+        KeyBinding::new("tab", NextThing, list),
+        KeyBinding::new("f5", Present, here),
+        KeyBinding::new("shift-f5", PresentHere, here),
+        KeyBinding::new("secondary-alt-p", PresentHere, here),
+        KeyBinding::new("alt-f5", PresentBoth, here),
+        KeyBinding::new("secondary-g", FindNext, here),
+        KeyBinding::new("secondary-shift-g", FindPrevious, here),
+    ]);
+    show::bind_keys(cx);
+}
+
+/// Whether a file of this extension (lowercase) opens here.
+pub fn opens(ext: &str) -> bool {
+    matches!(ext, "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm")
+}
+
+/// Said to the window the deck is in.
+pub enum DeckEvent {
+    /// It has changes to save, or no longer has.
+    Dirty,
+    Said(String),
+    Menu(Point<Pixels>, Vec<(&'static str, MenuDo)>),
+}
+
+/// A deck as it was read off the disk, with the file it was read from.
+pub struct Opened {
+    deck: Presentation,
+    /// Its masters as they were read, before they were given faces.
+    masters: Vec<Arc<Master>>,
+    base: Option<keep::Base>,
+}
+
+impl Opened {
+    fn new(mut deck: Presentation, mut base: Option<keep::Base>) -> Self {
+        let masters = deck.masters.clone();
+        faces::dress(&mut deck);
+        if let Some(base) = base.as_mut() {
+            base.masters = deck.masters.clone();
+        }
+        Opened { deck, masters, base }
+    }
+}
+
+/// A deck read from the disk, off the main thread.
+pub fn read(path: &Path) -> Result<Opened, String> {
+    let path = path.to_path_buf();
+    std::panic::catch_unwind(move || {
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let deck = deckcraft_engine::cmd::file::open_presentation(&path.to_string_lossy(), &bytes).map_err(|e| e.to_string())?;
+        let base = keep::Base::of(Arc::new(bytes), &deck);
+        Ok(Opened::new(deck, base))
+    })
+    .unwrap_or_else(|_| Err(t("This document could not be read.").into()))
+}
+
+/// What a save writes over.
+enum Kept {
+    /// Nothing: a new deck, with no file yet.
+    New,
+    File(Box<keep::Base>),
+    /// A file whose parts could not be told apart. What the engine does not
+    /// know of it would be lost, so it is written only as another file.
+    Apart,
+}
+
+/// What has the keyboard: the slides at the left, or the slide.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    List,
+    Stage,
+}
+
+/// What an input method was composing over: the deck as it stood before
+/// any of it went in.
+struct Before {
+    deck: Arc<Presentation>,
+    selection: Selection,
+    history: deckcraft_engine::History,
+    text: String,
+}
+
+/// What was copied in any deck, for another deck to paste: the clipboard
+/// carries its number, and this what the number stands for.
+static COPIED: Mutex<Option<(u64, u64, Clipboard)>> = Mutex::new(None);
+
+struct Finding {
+    found: Vec<place::Found>,
+    at: usize,
+    /// The deck the places are in.
+    of: Arc<Presentation>,
+}
+
+pub struct DeckPane {
+    pub path: PathBuf,
+    /// The file's time when it was read or last saved here.
+    pub mtime: Option<std::time::SystemTime>,
+    session: Session,
+    kept: Kept,
+    /// The masters as the file has them (`faces.rs`).
+    masters: Vec<Arc<Master>>,
+    born: keep::Born,
+    focus: FocusHandle,
+    list_focus: FocusHandle,
+    side: Side,
+    /// The sheet's room, as the pane was last given it.
+    pub room: (f32, f32),
+    /// Over the slide as large as the room has it.
+    zoom: f32,
+    stage_scroll: ScrollHandle,
+    list_scroll: ScrollHandle,
+    /// Where the slide's room is in the window, and where the slide is in
+    /// it: its corner and how many of the window's points one of its is.
+    stage_at: Rc<Cell<Bounds<Pixels>>>,
+    slide_at: Rc<Cell<(Point<Pixels>, f32)>>,
+    shots: draw::Shots,
+    composing: Option<Before>,
+    /// Where typing left the caret and when, so letters typed one after
+    /// another are one step to undo.
+    typing: Option<(SlideId, TextSel, Instant)>,
+    /// What the next words typed are to have, chosen with the caret
+    /// between words.
+    pending: Vec<(&'static str, Value)>,
+    /// A selection being dragged out over words the engine's own tools do
+    /// not reach: a cell's, a group's.
+    words_drag: bool,
+    /// How far the wheel has been turned toward another slide.
+    turned: (f32, Option<Instant>),
+    pull: Option<slides::Pull>,
+    /// The slide a run of chosen slides is counted from.
+    from_slide: Option<SlideId>,
+    notes: Entity<TextareaState>,
+    /// The words the notes' field was last given or gave.
+    notes_are: Option<(SlideId, String)>,
+    notes_h: f32,
+    notes_pull: Option<(Pixels, f32)>,
+    notes_at: Rc<Cell<Bounds<Pixels>>>,
+    anchors: crate::widgets::Anchors,
+    pub(crate) picker: Entity<Picker>,
+    fonts: Arc<Vec<String>>,
+    /// The layouts' pictures in the list of them.
+    layouts: Vec<(deckcraft_model::LayoutId, Arc<RenderImage>)>,
+    find: Option<Finding>,
+    find_open: bool,
+    find_input: Entity<InputState>,
+    motion: crate::widgets::Motion,
+    show: Option<Entity<show::Show>>,
+    blink_at: Instant,
+    was_dirty: bool,
+    saving: bool,
+    _subs: Vec<Subscription>,
+}
+
+const BLINK: Duration = Duration::from_millis(530);
+/// Letters typed with less than this between them are one step to undo.
+const TYPED: Duration = Duration::from_secs(2);
+const FOOT: f32 = 24.;
+const NOTES: (f32, f32, f32) = (36., 88., 320.);
+pub const ZOOM_MOST: f32 = 8.;
+const ZOOM_LEAST: f32 = 0.25;
+
+impl EventEmitter<DeckEvent> for DeckPane {}
+
+impl Focusable for DeckPane {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        match self.side {
+            Side::List => self.list_focus.clone(),
+            Side::Stage => self.focus.clone(),
+        }
+    }
+}
+
+impl draw::Draws for DeckPane {
+    fn shots(&mut self) -> &mut draw::Shots {
+        &mut self.shots
+    }
+}
+
+fn mtime(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).ok().and_then(|m| m.modified().ok())
+}
+
+fn ext(path: &Path) -> String {
+    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+}
+
+impl DeckPane {
+    /// `opened` is none for a new deck: a title slide with nothing on it.
+    pub fn new(path: &Path, opened: Option<Opened>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::office_faces::read_in(cx);
+        // The caret blinks while the slide has the keys.
+        cx.spawn_in(window, async move |this, cx| loop {
+            cx.background_executor().timer(BLINK).await;
+            let gone = this.update_in(cx, |this, window, cx| {
+                if this.focus.is_focused(window) && this.writing().is_some() {
+                    cx.notify()
+                }
+            });
+            if gone.is_err() {
+                break;
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let fonts = cx.background_executor().spawn(async { deckcraft_fonts::FontDb::global().families() }).await;
+            let _ = this.update(cx, |this, _| this.fonts = Arc::new(fonts));
+        })
+        .detach();
+        let notes = cx.new(|cx| TextareaState::new(window, cx).placeholder(t("Notes")));
+        let find_input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find")));
+        let picker = cx.new(|cx| Picker::new(window, cx));
+        let subs = vec![
+            cx.subscribe(&notes, |this, _, e: &InputEvent, cx| {
+                if let InputEvent::Change = e {
+                    this.notes_typed(cx);
+                }
+            }),
+            cx.subscribe_in(&find_input, window, |this, _, e: &InputEvent, window, cx| match e {
+                InputEvent::Change => this.find_run(true, window, cx),
+                InputEvent::PressEnter { shift, .. } => this.find_step(if *shift { -1 } else { 1 }, window, cx),
+                _ => {}
+            }),
+            cx.subscribe_in(&picker, window, |this, _, e: &Picked, window, cx| this.picked(e.what, &e.key, window, cx)),
+            cx.observe(&picker, |_, _, cx| cx.notify()),
+            cx.on_release(|this, cx| this.shots.let_go(cx)),
+        ];
+        let mut session = Session::new();
+        // What is typed is what is there: no dash, quote or word is put in
+        // its place, and a thing dragged goes where it is let go but for
+        // the guides.
+        (session.prefs.autocorrect, session.prefs.smart_quotes, session.prefs.snap_to_grid) = (false, false, false);
+        let mut me = DeckPane {
+            path: path.to_path_buf(),
+            mtime: mtime(path),
+            session,
+            kept: Kept::New,
+            masters: Vec::new(),
+            born: Default::default(),
+            focus: cx.focus_handle(),
+            list_focus: cx.focus_handle(),
+            side: Side::Stage,
+            room: (0., 0.),
+            zoom: 1.,
+            stage_scroll: ScrollHandle::new(),
+            list_scroll: ScrollHandle::new(),
+            stage_at: Default::default(),
+            slide_at: Rc::new(Cell::new((Point::default(), 1.))),
+            shots: Default::default(),
+            composing: None,
+            typing: None,
+            pending: Vec::new(),
+            words_drag: false,
+            turned: (0., None),
+            pull: None,
+            from_slide: None,
+            notes,
+            notes_are: None,
+            notes_h: NOTES.1,
+            notes_pull: None,
+            notes_at: Default::default(),
+            anchors: Default::default(),
+            picker,
+            fonts: Default::default(),
+            layouts: Vec::new(),
+            find: None,
+            find_open: false,
+            find_input,
+            motion: Default::default(),
+            show: None,
+            blink_at: Instant::now(),
+            was_dirty: false,
+            saving: false,
+            _subs: subs,
+        };
+        match opened {
+            Some(opened) => me.put(opened),
+            None => {
+                let _ = me.session.execute("file.new", &Value::Null);
+                if let Some(mut deck) = me.deck().map(|d| (**d).clone()) {
+                    // A face every machine with an Office has: the engine's
+                    // own is one it ships with.
+                    for master in &mut deck.masters {
+                        let fonts = &mut Arc::make_mut(master).theme.fonts;
+                        (fonts.major.latin, fonts.minor.latin) = ("Arial".into(), "Arial".into());
+                    }
+                    me.put(Opened::new(deck, None));
+                    me.kept = Kept::New;
+                }
+            }
+        }
+        me
+    }
+
+    fn put(&mut self, opened: Opened) {
+        let at = self.session.active().map_or(0, |d| d.selection.slide);
+        if self.session.active_index().is_some() {
+            self.session.close_document(0);
+        }
+        self.kept = opened.base.map_or(Kept::Apart, |b| Kept::File(Box::new(b)));
+        self.born.clear();
+        self.masters = opened.masters;
+        self.session.add_document(DocState::new(opened.deck, Some(self.path.to_string_lossy().to_string()), String::new()));
+        let _ = self.session.execute("slide.go", &json!({"index": at}));
+        (self.composing, self.typing, self.notes_are, self.find) = (None, None, None, None);
+        self.pending.clear();
+    }
+
+    /// The deck as the disk now has it, in place of the one here.
+    pub fn reload(&mut self, opened: Opened, cx: &mut Context<Self>) {
+        self.put(opened);
+        self.mtime = mtime(&self.path);
+        self.after(cx);
+    }
+
+    fn state(&self) -> Option<&DocState> {
+        self.session.active()
+    }
+
+    fn deck(&self) -> Option<&Arc<Presentation>> {
+        self.state().map(|d| &d.doc)
+    }
+
+    pub fn dirty(&self) -> bool {
+        self.state().is_some_and(|d| d.is_dirty())
+    }
+
+    // -- the file -----------------------------------------------------------------
+
+    /// Written to its file, off the main thread. It is waited on for a
+    /// moment, in which nearly every deck is written, or to its end where
+    /// the window is about to close on it.
+    pub fn save(&mut self, to_the_end: bool, cx: &mut Context<Self>) -> Result<(), String> {
+        let to = self.path.clone();
+        self.write(&to, to_the_end, cx)
+    }
+
+    /// Written to another path, which is its file from now on.
+    pub fn save_as(&mut self, to: &Path, cx: &mut Context<Self>) -> Result<(), String> {
+        if !opens(&ext(to)) {
+            return Err(t("A deck is saved as .pptx, .pptm, .ppsx or .potx.").into());
+        }
+        if matches!(self.kept, Kept::Apart) && to == self.path {
+            return Err(t("Parts of this file would be lost. Save it under another name.").into());
+        }
+        self.write(to, true, cx)
+    }
+
+    fn write(&mut self, to: &Path, to_the_end: bool, cx: &mut Context<Self>) -> Result<(), String> {
+        self.settle_composing();
+        let Some(deck) = self.deck().cloned() else { return Ok(()) };
+        if self.saving {
+            return Ok(());
+        }
+        let here = to == self.path;
+        let base = match &self.kept {
+            Kept::File(base) => Some((**base).clone()),
+            Kept::Apart if here => return Err(t("Parts of this file would be lost. Save it under another name.").into()),
+            Kept::New | Kept::Apart => None,
+        };
+        let (born, path, what, masters) = (self.born.clone(), to.to_path_buf(), deck.clone(), self.masters.clone());
+        let task = cx.background_executor().spawn(async move {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let (bytes, base) = match base {
+                    Some(base) => base.write(&what, &born, &ext(&path)).map(|(bytes, base)| (bytes, Some(base)))?,
+                    None => {
+                        let what = Presentation { masters, ..(*what).clone() };
+                        let bytes = deckcraft_pptx::export(&what).map_err(|e| e.to_string())?;
+                        let base = keep::Base::of(Arc::new(bytes.clone()), &what);
+                        (bytes, base)
+                    }
+                };
+                put_file(&path, &bytes).map_err(|e| e.to_string())?;
+                Ok(base)
+            }))
+            .unwrap_or_else(|_| Err(t("a part of it could not be read").to_string()))
+        });
+        let wait = if to_the_end { Duration::from_secs(60) } else { Duration::from_millis(60) };
+        match cx.foreground_executor().block_with_timeout(wait, task) {
+            Ok(done) => {
+                let base = done?;
+                self.path = to.to_path_buf();
+                self.wrote(deck, base, cx);
+                Ok(())
+            }
+            Err(rest) => {
+                self.saving = true;
+                cx.spawn(async move |this, cx| {
+                    let done = rest.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.saving = false;
+                        match done {
+                            Ok(base) => this.wrote(deck, base, cx),
+                            Err(e) => {
+                                let name = this.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                                cx.emit(DeckEvent::Said(tf("{name} could not be saved: {e}", &[("name", &name), ("e", &e)])))
+                            }
+                        }
+                    });
+                })
+                .detach();
+                Ok(())
+            }
+        }
+    }
+
+    /// `deck` is what the file now has.
+    fn wrote(&mut self, deck: Arc<Presentation>, base: Option<keep::Base>, cx: &mut Context<Self>) {
+        self.kept = base.map_or(Kept::Apart, |mut b| {
+            b.masters = deck.masters.clone();
+            Kept::File(Box::new(b))
+        });
+        // Copies made since are still to be written.
+        self.born.retain(|id, _| deck.slide(*id).is_none());
+        if let Ok(st) = self.session.doc_mut() {
+            st.saved_doc = deck;
+        }
+        self.mtime = mtime(&self.path);
+        self.after(cx);
+    }
+
+    // -- what is done to the deck -----------------------------------------------------
+
+    /// One of the engine's commands, by its id. A panic in one is an error
+    /// there, with the deck as it was (`deckcraft_engine::guard`).
+    fn run(&mut self, id: &str, params: Value, cx: &mut Context<Self>) -> bool {
+        self.settle_composing();
+        self.typing = None;
+        let deck = self.deck().cloned();
+        let done = self.session.execute(id, &params);
+        self.session.ui_requests.clear();
+        if let Err(e) = &done {
+            if std::env::var_os("SEKAI_GO").is_some() {
+                eprintln!("sekai: {id}: {e}");
+            }
+        }
+        if id == "slide.duplicate" || id == "edit.paste" {
+            if let Some(was) = deck {
+                self.note_births(&was);
+            }
+        }
+        self.after(cx);
+        done.is_ok()
+    }
+
+    /// Slides in the deck now that are copies of slides in `was`: each is
+    /// written from the file its slide was written from (`keep::Born`).
+    fn note_births(&mut self, was: &Presentation) {
+        let (Kept::File(base), Some(st)) = (&self.kept, self.session.active()) else { return };
+        let new: Vec<usize> = st.doc.slides.iter().enumerate().filter(|(_, s)| was.slide(s.id).is_none()).map(|(n, _)| n).collect();
+        for n in new {
+            let slide = &st.doc.slides[n];
+            // The nearest before it, where two are the same.
+            let like = was.slides.iter().take(n).rev().chain(was.slides.iter().skip(n)).find(|old| alike(old, slide));
+            if let Some(birth) = like.and_then(|old| base.birth(&self.born, old, slide)) {
+                self.born.insert(slide.id, birth);
+            }
+        }
+    }
+
+    /// Many of the engine's commands as one step to undo.
+    fn as_one(&mut self, label: &str, f: impl FnOnce(&mut Session) -> bool, cx: &mut Context<Self>) -> bool {
+        self.settle_composing();
+        self.typing = None;
+        let done = one_step(&mut self.session, label, f);
+        self.after(cx);
+        done
+    }
+
+    /// After anything that may have moved the caret or changed the deck.
+    fn after(&mut self, cx: &mut Context<Self>) {
+        self.blink_at = Instant::now();
+        if self.dirty() != self.was_dirty {
+            self.was_dirty = self.dirty();
+            cx.emit(DeckEvent::Dirty);
+        }
+        if let Some(deck) = self.deck().cloned() {
+            self.shots.sweep(&deck, cx);
+        }
+        cx.notify();
+    }
+
+    /// The words being written on the slide, if any are.
+    fn writing(&self) -> Option<&TextSel> {
+        self.state()?.selection.text.as_ref().filter(|t| !t.notes)
+    }
+
+    fn take_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.side = side;
+        let focus = self.focus_handle(cx);
+        window.focus(&focus, cx);
+    }
+
+    fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker.update(cx, |p, cx| p.close(window, cx));
+    }
+
+    /// Escape in the words of a shape in a group: the group is chosen, not
+    /// the shape, which the engine would move by itself.
+    fn leave_words(&mut self, cx: &mut Context<Self>) {
+        let group = self.writing().map(|t| t.shape).zip(self.state()).and_then(|(id, st)| place::group_of(st, id)).map(|(g, _)| g);
+        self.pending.clear();
+        self.run("text.exit", json!({}), cx);
+        if let Some(group) = group {
+            let _ = self.session.select(|_, sel| sel.shapes = vec![group]);
+        }
+    }
+
+    // -- typing ---------------------------------------------------------------------
+
+    /// Words put in where the caret is. Letters one after another are one
+    /// step to undo, and what was chosen between words is on the first.
+    fn put_words(&mut self, text: &str) -> bool {
+        let Some(st) = self.state() else { return false };
+        let Some(before) = st.selection.text.clone() else { return false };
+        let slide = st.current_slide().map(|s| s.id).unwrap_or_default();
+        let goes_on = text != "\n" && self.pending.is_empty() && self.typing.as_ref().is_some_and(|(id, at, when)| *id == slide && *at == before && when.elapsed() < TYPED);
+        let steps = st.history.undo.len();
+        let pending = std::mem::take(&mut self.pending);
+        let done = one_step(&mut self.session, "Typing", |s| {
+            if s.execute("text.insert", &json!({"text": text})).is_err() {
+                return false;
+            }
+            let after = s.active().and_then(|d| d.selection.text.clone());
+            if let (false, Some(after)) = (pending.is_empty(), after) {
+                let from = before.ordered().0;
+                let _ = s.execute("text.select", &json!({"anchor": [from.0, from.1], "caret": [after.caret.0, after.caret.1]}));
+                for (id, params) in &pending {
+                    format(s, id, params);
+                }
+                let _ = s.execute("text.select", &json!({"anchor": [after.caret.0, after.caret.1], "caret": [after.caret.0, after.caret.1]}));
+            }
+            true
+        });
+        if let Some(st) = self.session.active_mut() {
+            // The step that was there has the deck from before the first
+            // letter, which is the one to go back to.
+            if goes_on && steps > 0 && st.history.undo.len() == steps + 1 {
+                st.history.undo.pop();
+            }
+            self.typing = st.selection.text.clone().map(|t| (slide, t, Instant::now()));
+        }
+        done
+    }
+
+    /// What an input method gives: its composing letters, which stand on
+    /// the slide until it has decided, or the words it decided on. With a
+    /// shape chosen and no caret, typing writes over its words.
+    fn typed(&mut self, text: &str, composing: bool, cx: &mut Context<Self>) {
+        self.take_back_composing();
+        if text.is_empty() {
+            self.after(cx);
+            return;
+        }
+        if composing {
+            if let Some(st) = self.state() {
+                self.composing = Some(Before { deck: st.doc.clone(), selection: st.selection.clone(), history: st.history.clone(), text: text.to_string() });
+            }
+        }
+        let pending = self.pending.clone();
+        if self.writing().is_none() && !self.write_over() {
+            self.composing = None;
+            return;
+        }
+        self.put_words(text);
+        if composing {
+            // The words decided on are the ones to have it.
+            self.pending = pending;
+            self.typing = None;
+        }
+        self.after(cx);
+    }
+
+    /// The one shape chosen given a caret with its words selected.
+    fn write_over(&mut self) -> bool {
+        let Some(st) = self.state() else { return false };
+        let [id] = st.selection.shapes[..] else { return false };
+        let Some(shape) = st.shape(id) else { return false };
+        if !matches!(shape.kind, ShapeKind::Shape) || shape.is_line() {
+            return false;
+        }
+        self.session.execute("text.edit", &json!({"id": id.0})).is_ok() && self.session.execute("text.selectAll", &json!({})).is_ok()
+    }
+
+    /// The deck as it was before what is being composed.
+    fn take_back_composing(&mut self) {
+        let Some(before) = self.composing.take() else { return };
+        if let Some(st) = self.session.active_mut() {
+            (st.doc, st.selection, st.history) = (before.deck, before.selection, before.history);
+            st.revision += 1;
+        }
+    }
+
+    /// What is being composed stays as it stands: something else is done.
+    fn settle_composing(&mut self) {
+        self.composing = None;
+    }
+
+    /// The notes' field was written in: what differs from the slide's own
+    /// goes in there, so letters that were bold still are.
+    fn notes_typed(&mut self, cx: &mut Context<Self>) {
+        let now = self.notes.read(cx).value().to_string();
+        let Some((id, was)) = self.notes_are.clone() else { return };
+        if now == was {
+            return;
+        }
+        let goes_on = self.typing.as_ref().is_some_and(|(slide, t, when)| t.notes && *slide == id && when.elapsed() < TYPED);
+        let steps = self.state().map_or(0, |st| st.history.undo.len());
+        one_step(&mut self.session, "Notes", |s| {
+            s.edit(|doc, _| {
+                if let Some(n) = doc.slide_index(id) {
+                    rewrite(&mut Arc::make_mut(&mut doc.slides[n]).notes, &was, &now);
+                }
+                Ok(())
+            })
+            .is_ok()
+        });
+        if let Some(st) = self.session.active_mut().filter(|st| goes_on && steps > 0 && st.history.undo.len() == steps + 1) {
+            st.history.undo.pop();
+        }
+        self.notes_are = Some((id, now));
+        self.typing = Some((id, TextSel { notes: true, ..Default::default() }, Instant::now()));
+        self.after(cx);
+    }
+
+    /// The notes' field has the words of the slide showing.
+    fn sync_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(slide) = self.state().and_then(|d| d.current_slide()) else { return };
+        // A line broken in a paragraph is a line of the field.
+        let now = (slide.id, slide.notes.text().replace('\u{b}', "\n"));
+        if self.notes_are.as_ref() != Some(&now) {
+            let text = now.1.clone();
+            self.notes_are = Some(now);
+            self.notes.update(cx, |s, cx| s.set_value(text, window, cx));
+        }
+    }
+
+    // -- the clipboard ----------------------------------------------------------------
+
+    fn copy(&mut self, cut: bool, cx: &mut Context<Self>) {
+        let scope = if self.side == Side::List { json!({"scope": "slides"}) } else { json!({}) };
+        let Some(st) = self.state() else { return };
+        if self.side == Side::Stage && st.selection.shapes.is_empty() && st.selection.text.is_none() {
+            return;
+        }
+        if st.selection.text.as_ref().is_some_and(|t| !t.is_range()) || !self.run("edit.copy", scope.clone(), cx) {
+            return;
+        }
+        if let Some(st) = self.session.active() {
+            let looks: Vec<_> = self.session.clipboard.shapes.iter().map(|c| st.shape(c.id).and_then(|x| own_look(st, x))).collect();
+            for (shape, look) in self.session.clipboard.shapes.iter_mut().zip(looks) {
+                if look.is_some() {
+                    shape.text = look;
+                }
+            }
+        }
+        static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let uid = self.state().map_or(0, |d| d.uid);
+        *COPIED.lock().unwrap_or_else(|p| p.into_inner()) = Some((n, uid, self.session.clipboard.clone()));
+        cx.write_to_clipboard(ClipboardItem::new_string_with_json_metadata(self.session.clipboard.plain.clone(), json!({"sekai-deck": n, "pid": std::process::id()})));
+        if cut {
+            match self.side {
+                Side::List => self.run("slide.delete", json!({}), cx),
+                Side::Stage if self.writing().is_some() => self.run("text.delete", json!({}), cx),
+                Side::Stage => self.run("edit.delete", json!({}), cx),
+            };
+        }
+    }
+
+    /// What the system holds is pasted: what was copied in a deck as it
+    /// was, a picture as one, and words where the caret is or in a box of
+    /// their own.
+    fn paste(&mut self, plain: bool, cx: &mut Context<Self>) {
+        let Some(item) = cx.read_from_clipboard() else { return };
+        let mark = item.entries().iter().find_map(|e| match e {
+            ClipboardEntry::String(s) => s.metadata_json::<Value>(),
+            _ => None,
+        });
+        let number = mark.filter(|m| m["pid"] == json!(std::process::id())).and_then(|m| m["sekai-deck"].as_u64());
+        let ours = COPIED.lock().unwrap_or_else(|p| p.into_inner()).as_ref().filter(|(n, ..)| Some(*n) == number).map(|(_, uid, c)| (*uid, c.clone()));
+        if let Some((uid, clip)) = ours.filter(|_| !plain) {
+            if self.state().is_some_and(|d| d.uid != uid) {
+                if let Ok(st) = self.session.doc_mut() {
+                    self.session.clipboard = moved_in(Arc::make_mut(&mut st.doc), clip);
+                }
+            }
+            self.run("edit.paste", json!({}), cx);
+            return;
+        }
+        let picture = item.entries().iter().find_map(|e| match e {
+            ClipboardEntry::Image(i) => Some(i.clone()),
+            _ => None,
+        });
+        match (picture, item.text()) {
+            (Some(picture), None) => self.put_picture(&picture.bytes, "picture", cx),
+            (Some(picture), Some(text)) if text.is_empty() => self.put_picture(&picture.bytes, "picture", cx),
+            (_, Some(text)) if !text.is_empty() => {
+                let text = text.replace("\r\n", "\n").replace('\r', "\n");
+                self.run("edit.pasteText", json!({"text": text}), cx);
+            }
+            _ => {}
+        }
+    }
+
+    /// A picture put on the slide, in its middle, no larger than it.
+    fn put_picture(&mut self, bytes: &[u8], name: &str, cx: &mut Context<Self>) {
+        let Some(size) = self.deck().map(|d| d.slide_size) else { return };
+        let Some((w, h)) = crate::widgets::image_dims(bytes).or_else(|| image::load_from_memory(bytes).ok().map(|i| (i.width(), i.height()))) else {
+            cx.emit(DeckEvent::Said(t("This picture could not be read.").into()));
+            return;
+        };
+        // Three quarters of a point a pixel, as the screen has it.
+        let (w, h) = (w as f64 * 0.75, h as f64 * 0.75);
+        let by = (size.width * 0.8 / w).min(size.height * 0.8 / h).min(1.);
+        let (w, h) = (w * by, h * by);
+        let data = deckcraft_engine::cmd::base64_encode(bytes);
+        self.run("insert.picture", json!({"data": data, "name": name, "rect": [(size.width - w) / 2., (size.height - h) / 2., w, h]}), cx);
+    }
+
+    /// Pictures let go on the slide, or chosen.
+    pub fn put_files(&mut self, files: &[PathBuf], cx: &mut Context<Self>) {
+        for file in files {
+            match std::fs::read(file) {
+                Ok(bytes) => {
+                    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    self.put_picture(&bytes, &name, cx)
+                }
+                Err(_) => cx.emit(DeckEvent::Said(t("This picture could not be read.").into())),
+            }
+        }
+    }
+
+    fn ask_picture(&mut self, cx: &mut Context<Self>) {
+        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some(t("Insert").into()) });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(files))) = ask.await else { return };
+            let _ = this.update(cx, |this, cx| this.put_files(&files, cx));
+        })
+        .detach();
+    }
+
+    // -- the keys -----------------------------------------------------------------------
+
+    /// A key on the slide. The engine's own keys are PowerPoint's, so what
+    /// is here is what a Mac has its own way and what a press of a key
+    /// would do to a slide nobody chose.
+    fn stage_key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let (key, m) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
+        let cmd = m.secondary();
+        let mac = cfg!(target_os = "macos");
+        let named = key.chars().count() > 1 && key != "space";
+        // A letter with nothing held, or with what makes another letter of
+        // it, is the input method's to type. While it composes, so is
+        // every key.
+        if (!named && !cmd) || (self.composing.is_some() && !cmd) {
+            return;
+        }
+        let words = self.writing().is_some();
+        let chosen = self.state().is_some_and(|d| !d.selection.shapes.is_empty());
+        let go = |to: &str| Some(("text.move", json!({"to": to, "extend": m.shift})));
+        let own: Option<(&str, Value)> = match (key, words) {
+            ("left", true) if mac && cmd => self.line_end(true).map(|p| ("text.select", self.select_to(p, m.shift))).or_else(|| go("lineStart")),
+            ("right", true) if mac && cmd => self.line_end(false).map(|p| ("text.select", self.select_to(p, m.shift))).or_else(|| go("lineEnd")),
+            ("home", true) if !cmd => self.line_end(true).map(|p| ("text.select", self.select_to(p, m.shift))),
+            ("end", true) if !cmd => self.line_end(false).map(|p| ("text.select", self.select_to(p, m.shift))),
+            ("up", true) if mac && cmd => go("start"),
+            ("down", true) if mac && cmd => go("end"),
+            ("home", true) if cmd => go("start"),
+            ("end", true) if cmd => go("end"),
+            ("up" | "down", true) if !m.alt => self.line_by(key == "down").map(|p| ("text.select", self.select_to(p, m.shift))),
+            ("backspace", true) if mac && cmd => {
+                if self.writing().is_some_and(|t| !t.is_range()) {
+                    if let Some(to) = self.line_end(true) {
+                        let params = self.select_to(to, true);
+                        self.run("text.select", params, cx);
+                    }
+                }
+                Some(("text.delete", json!({"dir": "backward"})))
+            }
+            ("backspace" | "delete", true) if !cmd => {
+                self.erase(key == "delete", m.alt || (!mac && m.control), cx);
+                cx.stop_propagation();
+                return;
+            }
+            ("enter", true) if !cmd => {
+                self.put_words(if m.shift { "\u{b}" } else { "\n" });
+                self.after(cx);
+                cx.stop_propagation();
+                return;
+            }
+            // With nothing chosen on the slide there is nothing to take
+            // out, and the slide itself is the list's to take out.
+            ("backspace" | "delete" | "enter", false) if !chosen => None,
+            ("d", false) if cmd && chosen => {
+                self.as_one("Duplicate", duplicate, cx);
+                cx.stop_propagation();
+                return;
+            }
+            ("a", false) if cmd => Some(("edit.selectAll", json!({}))),
+            ("]", _) if cmd => Some((if m.alt { "arrange.bringToFront" } else { "arrange.bringForward" }, json!({}))),
+            ("[", _) if cmd => Some((if m.alt { "arrange.sendToBack" } else { "arrange.sendBackward" }, json!({}))),
+            ("z", _) if cmd => Some((if m.shift { "edit.redo" } else { "edit.undo" }, json!({}))),
+            ("c", _) if cmd && !m.shift => {
+                self.copy(false, cx);
+                cx.stop_propagation();
+                return;
+            }
+            ("x", _) if cmd && !m.shift => {
+                self.copy(true, cx);
+                cx.stop_propagation();
+                return;
+            }
+            ("v", _) if cmd => {
+                self.paste(m.shift || m.alt, cx);
+                cx.stop_propagation();
+                return;
+            }
+            ("i", _) if cmd => {
+                self.toggle("format.italic", cx);
+                cx.stop_propagation();
+                return;
+            }
+            ("u", _) if cmd => {
+                self.toggle("format.underline", cx);
+                cx.stop_propagation();
+                return;
+            }
+            ("x", _) if cmd && m.shift => {
+                self.toggle("format.strikethrough", cx);
+                cx.stop_propagation();
+                return;
+            }
+            // Saving, finding and the window's own keys are the window's.
+            (k, _) if cmd && !m.shift && !m.alt && matches!(k, "s" | "f" | "w" | "t" | "n" | "o" | "p" | "q" | "k" | "," | "m" | "h" | "0" | "-" | "=") => return,
+            _ => {
+                let name = match key {
+                    "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown" | "enter" | "tab" | "backspace" | "delete" | "escape" | "f2" => key,
+                    k if cmd && k.len() == 1 => k,
+                    _ => return,
+                };
+                if !words && !chosen && !cmd && name == "tab" && self.state().is_none_or(|d| d.shapes().is_empty()) {
+                    return;
+                }
+                self.settle_composing();
+                self.typing = None;
+                let deck = self.deck().cloned();
+                let _ = self.session.key(name, Mods { shift: m.shift, alt: m.alt, cmd });
+                // A pane or a dialog of DeckCraft's own has nothing to open
+                // here.
+                self.session.ui_requests.clear();
+                if let Some(deck) = deck.filter(|d| self.deck().is_some_and(|n| n.slides.len() > d.slides.len())) {
+                    self.note_births(&deck);
+                }
+                self.after(cx);
+                self.caret_in_view();
+                cx.stop_propagation();
+                return;
+            }
+        };
+        if let Some((id, params)) = own {
+            if id.starts_with("text.") {
+                self.pending.clear();
+            }
+            self.run(id, params, cx);
+            self.caret_in_view();
+        }
+        cx.stop_propagation();
+    }
+
+    /// Escape: out of the words, then of the shape, then of the find.
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use deckcraft_engine::ToolKind;
+        let typing = self.find_input.read(cx).focus_handle(cx).is_focused(window);
+        if self.picker.read(cx).out().is_some() {
+            self.close_picker(window, cx);
+        } else if typing {
+            self.find_close(window, cx);
+        } else if self.notes.read(cx).focus_handle(cx).is_focused(window) {
+            self.take_side(Side::Stage, window, cx);
+        } else if self.session.tool.kind != ToolKind::Select || self.session.tool.dragging() {
+            self.session.set_tool(ToolKind::Select);
+        } else if self.composing.is_some() {
+            self.take_back_composing();
+        } else if self.writing().is_some() {
+            self.leave_words(cx);
+        } else if self.state().is_some_and(|d| !d.selection.shapes.is_empty()) {
+            self.run("edit.deselect", json!({}), cx);
+        } else if self.find_open {
+            self.find_close(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Tab, which the window would take to the next of its controls.
+    fn tab(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.side == Side::List {
+            return self.take_side(Side::Stage, window, cx);
+        }
+        let keystroke = Keystroke { key: "tab".into(), modifiers: Modifiers { shift: back, ..Default::default() }, key_char: None };
+        self.stage_key(&KeyDownEvent { keystroke, is_held: false, prefer_character_input: false }, window, cx);
+    }
+
+    /// Letters taken out one after another are one step to undo.
+    fn erase(&mut self, forward: bool, word: bool, cx: &mut Context<Self>) {
+        self.settle_composing();
+        let Some(st) = self.state() else { return };
+        let (slide, before, steps) = (st.current_slide().map(|s| s.id).unwrap_or_default(), st.selection.text.clone(), st.history.undo.len());
+        let goes_on = self.typing.as_ref().is_some_and(|(id, at, when)| *id == slide && Some(at) == before.as_ref() && when.elapsed() < TYPED);
+        let dir = match (forward, word) {
+            (false, false) => "backward",
+            (false, true) => "wordBackward",
+            (true, false) => "forward",
+            (true, true) => "wordForward",
+        };
+        let _ = self.session.execute("text.delete", &json!({"dir": dir}));
+        if let Some(st) = self.session.active_mut() {
+            if goes_on && steps > 0 && st.history.undo.len() == steps + 1 {
+                st.history.undo.pop();
+            }
+            self.typing = st.selection.text.clone().map(|t| (slide, t, Instant::now()));
+        }
+        self.after(cx);
+        self.caret_in_view();
+    }
+
+    fn select_to(&self, to: At, extend: bool) -> Value {
+        let from = self.writing().map_or(to, |t| if extend { t.anchor } else { to });
+        json!({"anchor": [from.0, from.1], "caret": [to.0, to.1]})
+    }
+
+    /// An end of the line the caret is in, as the words are laid out.
+    fn line_end(&self, start: bool) -> Option<At> {
+        let t = self.writing()?;
+        let (layout, _) = place::words(self.state()?, t)?;
+        let (a, b) = layout.line_bounds(place::pos(t.caret));
+        let to = if start { a } else { b };
+        Some((to.para, to.ch))
+    }
+
+    /// The place a line up or down from the caret; from the first line the
+    /// words' start, and from the last their end.
+    fn line_by(&self, down: bool) -> Option<At> {
+        let t = self.writing()?;
+        let st = self.state()?;
+        let (layout, _) = place::words(st, t)?;
+        let at = place::pos(t.caret);
+        let (x, top, _) = layout.caret(at)?;
+        let to = layout.vertical(at, down, x);
+        let moved = layout.caret(to).is_some_and(|(_, y, _)| (y - top).abs() > 0.5);
+        Some(if moved {
+            (to.para, to.ch)
+        } else if down {
+            edit::end(place::body(st, t)?)
+        } else {
+            (0, 0)
+        })
+    }
+
+    // -- formatting ---------------------------------------------------------------------
+
+    /// A change to the letters or the lines chosen. With the caret between
+    /// words, one to the letters waits for the next words typed.
+    fn format(&mut self, id: &'static str, params: Value, cx: &mut Context<Self>) {
+        let letters = matches!(id, "format.bold" | "format.italic" | "format.underline" | "format.strikethrough" | "format.font" | "format.size" | "format.color");
+        let waits = letters && self.state().zip(self.writing()).is_some_and(|(st, t)| !t.is_range() && place::body(st, t).is_some_and(|b| place::word_in(b, t.caret).is_none()));
+        if waits {
+            self.pending.retain(|(was, _)| *was != id);
+            self.pending.push((id, params));
+            cx.notify();
+            return;
+        }
+        self.as_one("Format", |s| format(s, id, &params), cx);
+    }
+
+    fn toggle(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        let look = strip::Look::of(self);
+        let now = match id {
+            "format.bold" => look.bold,
+            "format.italic" => look.italic,
+            "format.underline" => look.underline,
+            _ => look.strike,
+        };
+        self.format(id, json!({"on": now != crate::office_ui::Lit::On}), cx);
+    }
+
+    // -- finding ------------------------------------------------------------------------
+
+    pub fn find_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find_open = true;
+        // The words selected are the ones looked for.
+        let words = self.state().zip(self.writing()).filter(|(_, t)| t.is_range()).and_then(|(st, t)| {
+            let (a, b) = t.ordered();
+            Some(edit::text_range(place::body(st, t)?, a, b)).filter(|w| !w.contains('\n'))
+        });
+        self.find_input.update(cx, |s, cx| {
+            if let Some(words) = words {
+                s.set_value(words, window, cx);
+            }
+            s.focus(window, cx);
+            s.select_all(window, cx);
+        });
+        self.find_run(false, window, cx);
+    }
+
+    fn find_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find_open = false;
+        self.find = None;
+        self.take_side(Side::Stage, window, cx);
+        cx.notify();
+    }
+
+    /// The places of the words in the field, and the first at or after the
+    /// slide showing, gone to where `go` says.
+    fn find_run(&mut self, go: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let words = self.find_input.read(cx).value().to_string();
+        let Some(st) = self.state() else { return };
+        let found = place::find(&st.doc, &words);
+        let at = found.iter().position(|f| f.slide >= st.selection.slide).unwrap_or(0);
+        self.find = Some(Finding { found, at, of: st.doc.clone() });
+        if go {
+            self.find_show(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn find_step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        // Found again in a deck that has changed since.
+        let stale = self.find.as_ref().is_none_or(|f| !self.deck().is_some_and(|d| Arc::ptr_eq(d, &f.of)));
+        if stale {
+            let at = self.find.as_ref().map(|f| f.at);
+            self.find_run(false, window, cx);
+            if let (Some(at), Some(f)) = (at, self.find.as_mut()) {
+                f.at = at.min(f.found.len().saturating_sub(1));
+            }
+        }
+        if let Some(f) = self.find.as_mut().filter(|f| !f.found.is_empty()) {
+            f.at = (f.at as isize + by).rem_euclid(f.found.len() as isize) as usize;
+        }
+        self.find_show(window, cx);
+    }
+
+    /// The place the find is on: its slide, with its words selected. The
+    /// keyboard stays in the field.
+    fn find_show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(f) = self.find.as_ref().and_then(|f| f.found.get(f.at)).cloned() else { return };
+        if self.state().is_some_and(|d| d.selection.slide != f.slide) {
+            self.run("slide.go", json!({"index": f.slide}), cx);
+        }
+        self.list_in_view();
+        match f.shape {
+            Some(id) => {
+                let mut params = json!({"id": id.0});
+                if let Some((r, c)) = f.cell {
+                    params["cell"] = json!([r, c]);
+                }
+                if self.state().is_some_and(|st| place::there(st, id)) && self.run("text.edit", params, cx) {
+                    self.run("text.select", json!({"anchor": [f.from.0, f.from.1], "caret": [f.to.0, f.to.1]}), cx);
+                }
+            }
+            // The notes' own field has no mark of ours: its words are
+            // selected there.
+            None => {
+                self.sync_notes(window, cx);
+                let text = self.notes.read(cx).value().to_string();
+                let byte = |(line, ch): At| {
+                    let start: usize = text.split('\n').take(line).map(|l| l.len() + 1).sum();
+                    start + text[start.min(text.len())..].chars().take(ch).map(char::len_utf8).sum::<usize>()
+                };
+                let range = byte(f.from)..byte(f.to);
+                self.notes.update(cx, |s, cx| s.set_selected_range(range, cx));
+            }
+        }
+        cx.notify();
+    }
+
+    // -- for the window -------------------------------------------------------------------
+
+    /// The slides by their titles, for the contents.
+    pub fn titles(&self) -> Vec<String> {
+        self.deck().map(|d| d.slides.iter().enumerate().map(|(n, s)| match s.title().trim() {
+            "" => tf("Slide {n}", &[("n", &(n + 1))]),
+            words => words.split_whitespace().collect::<Vec<_>>().join(" "),
+        }).collect()).unwrap_or_default()
+    }
+
+    pub fn slide(&self) -> usize {
+        self.state().map_or(0, |d| d.selection.slide)
+    }
+
+    pub fn go(&mut self, n: usize, cx: &mut Context<Self>) {
+        self.run("slide.go", json!({"index": n}), cx);
+        self.list_in_view();
+    }
+
+    pub fn zoom(&mut self, closer: Option<bool>, cx: &mut Context<Self>) {
+        let to = match closer {
+            Some(true) => self.zoom * 1.25,
+            Some(false) => self.zoom / 1.25,
+            None => 1.,
+        };
+        let to = if (to - 1.).abs() < 0.02 { 1. } else { to };
+        self.zoom_to(to, None, cx);
+    }
+
+    /// Words typed by a script, as an input method gives them.
+    pub fn type_in(&mut self, words: &str, cx: &mut Context<Self>) {
+        self.typed(words, false, cx);
+    }
+
+    /// What scrolls here and by what, for the window's router: the list by
+    /// its handle, the slide and the notes by themselves.
+    pub fn name_scrollers(&self, scrollers: &crate::scroll::Scrollers) {
+        let nothing: crate::scroll::Wheel = Rc::new(|_, _, _| {});
+        scrollers.name(&self.list_scroll);
+        scrollers.name_own(self.stage_at.clone(), nothing.clone());
+        scrollers.name_own(self.notes_at.clone(), nothing);
+    }
+
+    /// A choice of one of the deck's own menus.
+    pub fn menu_do(&mut self, what: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        match what {
+            "cut" => self.copy(true, cx),
+            "copy" => self.copy(false, cx),
+            "paste" => self.paste(false, cx),
+            "present" => self.present(true, false, window, cx),
+            "edit.duplicate" => {
+                self.as_one("Duplicate", duplicate, cx);
+            }
+            "slide.hide" | "slide.duplicate" | "slide.delete" | "slide.new" | "slide.reset" => {
+                self.run(what, json!({}), cx);
+                self.list_in_view();
+            }
+            id => {
+                self.run(id, json!({}), cx);
+            }
+        }
+    }
+}
+
+/// Whether one slide is the other with ids of its own.
+fn alike(old: &deckcraft_model::Slide, new: &deckcraft_model::Slide) -> bool {
+    fn same(a: &[Shape], b: &[Shape]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.name == y.name && x.xfrm == y.xfrm && x.text == y.text && same(x.children(), y.children()))
+    }
+    old.layout == new.layout && old.notes == new.notes && same(&old.shapes, &new.shapes)
+}
+
+/// What was copied in another deck, with its pictures and its layouts
+/// this deck's: an id there is something else here. Nothing of the deck is
+/// changed but the next id it gives.
+fn moved_in(deck: &mut Presentation, mut clip: Clipboard) -> Clipboard {
+    let mut ids = std::collections::HashMap::new();
+    for item in &mut clip.media {
+        let new = deckcraft_model::MediaId(deck.alloc_id());
+        ids.insert(item.id, new);
+        item.id = new;
+    }
+    let turn = |shapes: &mut Vec<Shape>| each_media(shapes, &mut |id| *id = ids.get(id).copied().unwrap_or(*id));
+    turn(&mut clip.shapes);
+    let layout = deck.masters.first().and_then(|m| m.layouts.iter().find(|l| l.kind == deckcraft_model::LayoutType::TitleAndContent).or(m.layouts.first())).map(|l| l.id);
+    for slide in &mut clip.slides {
+        turn(&mut slide.shapes);
+        slide.layout = layout.unwrap_or_default();
+    }
+    clip
+}
+
+/// A placeholder with the look and the place it takes from its layout as
+/// its own: a copy of it is a plain shape, and looked like another thing.
+fn own_look(st: &DocState, shape: &Shape) -> Option<deckcraft_model::TextBody> {
+    use deckcraft_model::resolve::{self, Ctx};
+    shape.ph.as_ref()?;
+    let ctx = Ctx::for_slide(&st.doc, st.current_slide()?)?;
+    let mut body = shape.text.clone()?;
+    body.body = resolve::body(&ctx, shape);
+    for p in &mut body.paragraphs {
+        let was = p.clone();
+        p.props = resolve::para(&ctx, shape, &was);
+        for run in &mut p.runs {
+            run.props = resolve::run(&ctx, shape, &was, &run.props);
+        }
+        p.end_props = resolve::run(&ctx, shape, &was, &was.end_props);
+    }
+    Some(body)
+}
+
+/// The shapes chosen copied beside themselves, each as it looks.
+fn duplicate(s: &mut Session) -> bool {
+    let Ok(st) = s.doc() else { return false };
+    // The engine makes its copies in the order the shapes stand.
+    let looks: Vec<_> = st.shapes().iter().filter(|x| st.selection.shapes.contains(&x.id)).map(|x| own_look(st, x)).collect();
+    if s.execute("edit.duplicate", &json!({})).is_err() {
+        return false;
+    }
+    wear(s, &looks)
+}
+
+/// The shapes chosen given the looks that are theirs, in order.
+fn wear(s: &mut Session, looks: &[Option<deckcraft_model::TextBody>]) -> bool {
+    s.edit(|doc, sel| {
+        let ids = sel.shapes.clone();
+        if let Some(list) = deckcraft_engine::shapes_mut(doc, sel) {
+            for (id, look) in ids.iter().zip(looks) {
+                if let (Some(look), Some(shape)) = (look, deckcraft_model::find_shape_mut(list, *id)) {
+                    shape.text = Some(look.clone());
+                }
+            }
+        }
+        Ok(())
+    })
+    .is_ok()
+}
+
+/// Every picture, video and sound shapes name.
+fn each_media(shapes: &mut [Shape], f: &mut dyn FnMut(&mut deckcraft_model::MediaId)) {
+    for s in shapes {
+        match &mut s.kind {
+            ShapeKind::Picture { fill } => f(&mut fill.media),
+            ShapeKind::Media(m) => {
+                f(&mut m.media);
+                if let Some(p) = m.poster.as_mut() {
+                    f(p);
+                }
+            }
+            ShapeKind::Group { children, .. } => each_media(children, f),
+            _ => {}
+        }
+        if let Some(Fill::Picture(p)) = &mut s.fill {
+            f(&mut p.media);
+        }
+    }
+}
+
+/// Runs `f` with everything it does to the deck one step to undo.
+fn one_step(s: &mut Session, label: &str, f: impl FnOnce(&mut Session) -> bool) -> bool {
+    let Ok(st) = s.doc() else { return false };
+    let (deck, selection, history) = (st.doc.clone(), st.selection.clone(), st.history.clone());
+    let done = f(s);
+    if let Ok(st) = s.doc_mut() {
+        let changed = !Arc::ptr_eq(&st.doc, &deck);
+        st.history = history;
+        if changed {
+            st.history.undo.push(HistoryEntry { label: label.into(), doc: deck, selection });
+            if st.history.undo.len() > st.history.limit.max(1) {
+                st.history.undo.remove(0);
+            }
+            st.history.redo.clear();
+        }
+    }
+    done
+}
+
+/// One change of formatting. A family with Chinese, Japanese or Korean
+/// letters is those letters' too; the engine sets a run's Latin letters
+/// alone.
+fn format(s: &mut Session, id: &str, params: &Value) -> bool {
+    if id != "format.font" {
+        return s.execute(id, params).is_ok();
+    }
+    let Some(family) = params["family"].as_str().map(str::to_string) else { return false };
+    let theirs = match family.strip_prefix('+') {
+        Some(theme) => Some(format!("+{}-ea", theme.split('-').next().unwrap_or("mn"))),
+        None => deckcraft_fonts::FontDb::global().face(&family, "Regular").covers('中').then(|| family.clone()),
+    };
+    place::format_letters(s, &move |r| {
+        r.font = Some(family.clone());
+        if let Some(theirs) = &theirs {
+            r.font_ea = Some(theirs.clone());
+        }
+    })
+}
+
+/// The one stretch in which two texts differ, put right in a slide's
+/// notes, with what was written there as it was.
+fn rewrite(body: &mut deckcraft_model::TextBody, was: &str, now: &str) {
+    let (a, b): (Vec<char>, Vec<char>) = (was.chars().collect(), now.chars().collect());
+    let head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x == y).count();
+    // A place in the field as one in the notes: a broken line there is a
+    // letter of its paragraph.
+    let own: Vec<char> = body.text().chars().collect();
+    let at = |n: usize| {
+        let before = &own[..n.min(own.len())];
+        let line = before.iter().filter(|c| **c == '\n').count();
+        (line, before.len() - before.iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1))
+    };
+    let from = edit::delete(body, at(head), at(a.len() - tail));
+    let put: String = b[head..b.len() - tail].iter().collect();
+    if !put.is_empty() {
+        edit::insert(body, from, &put, None);
+    }
+}
+
+/// A file's bytes written beside it and then put in its place, so a write
+/// cut short leaves the one there was. Where nothing may be made beside
+/// it, it is written over.
+fn put_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let beside = path.with_file_name(format!(".{name}.{}.sekai", std::process::id()));
+    let wrote = std::fs::File::create(&beside).and_then(|mut f| {
+        f.write_all(bytes)?;
+        f.sync_all()
+    });
+    let put = wrote.and_then(|_| {
+        // It keeps who may read it; a link keeps what it points at.
+        if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(std::io::ErrorKind::Unsupported.into());
+        }
+        if let Ok(meta) = std::fs::metadata(path) {
+            std::fs::set_permissions(&beside, meta.permissions())?;
+        }
+        std::fs::rename(&beside, path)
+    });
+    if put.is_err() {
+        let _ = std::fs::remove_file(&beside);
+        return std::fs::write(path, bytes);
+    }
+    Ok(())
+}
+
+impl Render for DeckPane {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        self.sync_notes(window, cx);
+        if self.focus.is_focused(window) {
+            self.side = Side::Stage;
+        } else if self.list_focus.is_focused(window) {
+            self.side = Side::List;
+        }
+        let (w, h) = self.room;
+        let list_w = slides::width(w);
+        let notes_h = self.notes_h.min((h * 0.5).max(NOTES.0));
+        let stage = (w - list_w, (h - notes_h - FOOT).max(60.));
+        let list = self.render_list(list_w, h, window, cx);
+        let slide = self.render_stage(stage, window, cx);
+        let find = self.render_find(cx);
+        let notes = self.render_notes(notes_h, cx);
+        let foot = self.render_foot(cx);
+        h_flex()
+            .id("deck-pane")
+            .key_context(DECK_CONTEXT)
+            .size_full()
+            .items_start()
+            .on_action(cx.listener(|this, _: &Bold, _, cx| this.toggle("format.bold", cx)))
+            .on_action(cx.listener(|this, _: &AlignLeft, _, cx| this.format("format.alignLeft", json!({}), cx)))
+            .on_action(cx.listener(|this, _: &AlignCenter, _, cx| this.format("format.alignCenter", json!({}), cx)))
+            .on_action(cx.listener(|this, _: &AlignRight, _, cx| this.format("format.alignRight", json!({}), cx)))
+            .on_action(cx.listener(|this, _: &Leave, window, cx| this.escape(window, cx)))
+            .on_action(cx.listener(|this, _: &NextThing, window, cx| this.tab(false, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousThing, window, cx| this.tab(true, window, cx)))
+            .on_action(cx.listener(|this, _: &Present, window, cx| this.present(false, false, window, cx)))
+            .on_action(cx.listener(|this, _: &PresentHere, window, cx| this.present(true, false, window, cx)))
+            .on_action(cx.listener(|this, _: &PresentBoth, window, cx| this.present(true, true, window, cx)))
+            .on_action(cx.listener(|this, _: &FindNext, window, cx| this.find_step(1, window, cx)))
+            .on_action(cx.listener(|this, _: &FindPrevious, window, cx| this.find_step(-1, window, cx)))
+            .child(list)
+            .child(
+                v_flex()
+                    .w(px(stage.0))
+                    .h(px(h))
+                    .child(div().relative().w_full().h(px(stage.1)).child(slide).children(find))
+                    .child(notes)
+                    .child(foot.border_t_1().border_color(theme.border)),
+            )
+    }
+}
+
+impl DeckPane {
+    /// The slide's notes, in a field of their own whose edge is dragged.
+    fn render_notes(&mut self, h: f32, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let (at, this) = (self.notes_at.clone(), cx.entity());
+        let pulling = self.notes_pull.is_some();
+        div()
+            .id("deck-notes")
+            .relative()
+            .w_full()
+            .h(px(h))
+            .flex_shrink_0()
+            .border_t_1()
+            .border_color(theme.border)
+            .child(
+                canvas(
+                    move |b, _, _| at.set(b),
+                    move |_, _, window, _| {
+                        if !pulling {
+                            return;
+                        }
+                        let (mover, upper) = (this.clone(), this.clone());
+                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Capture {
+                                mover.update(cx, |this, cx| {
+                                    if let Some((from, was)) = this.notes_pull {
+                                        this.notes_h = (was + f32::from(from - e.position.y)).clamp(NOTES.0, NOTES.2.min((this.room.1 * 0.5).max(NOTES.0)));
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        });
+                        window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Capture {
+                                upper.update(cx, |this, cx| {
+                                    this.notes_pull = None;
+                                    cx.notify();
+                                });
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .child(div().size_full().px(px(14.)).py(px(7.)).text_size(px(13.)).child(gpui_component::input::Textarea::new(&self.notes).appearance(false).bordered(false).h(relative(1.))))
+            .child(
+                div().id("deck-notes-edge").absolute().top(px(-3.)).left_0().right_0().h(px(7.)).cursor(CursorStyle::ResizeUpDown).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        this.notes_pull = Some((e.position.y, this.notes_h));
+                        cx.notify();
+                    }),
+                ),
+            )
+            .into_any_element()
+    }
+
+    fn render_foot(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme().clone();
+        let (n, at) = self.state().map_or((0, 0), |d| (d.doc.slides.len(), d.selection.slide));
+        let hidden = self.state().and_then(|d| d.current_slide()).is_some_and(|s| s.hidden);
+        let words = if n == 0 { t("No slides").to_string() } else { tf("Slide {n} of {total}", &[("n", &(at + 1)), ("total", &n)]) };
+        let percent = (self.slide_at.get().1 * 75.).round();
+        h_flex()
+            .flex_shrink_0()
+            .w_full()
+            .h(px(FOOT))
+            .px(px(14.))
+            .gap(px(12.))
+            .text_size(px(11.))
+            .text_color(theme.muted_foreground)
+            .child(words)
+            .when(hidden, |d| d.child(t("Hidden")))
+            .when(matches!(self.kept, Kept::Apart), |d| d.child(div().min_w_0().truncate().child(t("Saved only under another name"))))
+            .child(div().flex_1())
+            .child(format!("{percent}%"))
+    }
+}
+
+/// A `phrase` for each of the menus' words, so every one is in the list of
+/// words.
+pub(crate) const MENU_WORDS: &[(&str, &str, &str)] = &[
+    ("cut", "icons/scissors.svg", phrase("Cut")),
+    ("copy", "icons/copy.svg", phrase("Copy")),
+    ("paste", "icons/clipboard.svg", phrase("Paste")),
+    ("slide.new", "icons/plus.svg", phrase("New Slide")),
+    ("slide.duplicate", "icons/copy-plus.svg", phrase("Duplicate Slide")),
+    ("slide.hide", "icons/eye-off.svg", phrase("Hide or Show Slide")),
+    ("slide.reset", "icons/refresh.svg", phrase("Reset Slide")),
+    ("slide.delete", "icons/trash.svg", phrase("Delete Slide")),
+    ("present", "icons/play.svg", phrase("Present from This Slide")),
+    ("edit.duplicate", "icons/copy-plus.svg", phrase("Duplicate")),
+    ("arrange.bringToFront", "icons/bring-front.svg", phrase("Bring to Front")),
+    ("arrange.bringForward", "icons/arrow-up.svg", phrase("Bring Forward")),
+    ("arrange.sendBackward", "icons/arrow-down.svg", phrase("Send Backward")),
+    ("arrange.sendToBack", "icons/send-back.svg", phrase("Send to Back")),
+    ("arrange.group", "icons/frame.svg", phrase("Group")),
+    ("arrange.ungroup", "icons/unfold.svg", phrase("Ungroup")),
+    ("table.insertRowAbove", "icons/row-insert-top.svg", phrase("Insert Row Above")),
+    ("table.insertRowBelow", "icons/row-insert-bottom.svg", phrase("Insert Row Below")),
+    ("table.insertColumnLeft", "icons/column-insert-left.svg", phrase("Insert Column Left")),
+    ("table.insertColumnRight", "icons/column-insert-right.svg", phrase("Insert Column Right")),
+    ("table.deleteRow", "icons/row-remove.svg", phrase("Delete Row")),
+    ("table.deleteColumn", "icons/column-remove.svg", phrase("Delete Column")),
+    ("edit.delete", "icons/trash.svg", phrase("Delete")),
+];
+
+pub(crate) fn menu_icon(what: &str) -> &'static str {
+    MENU_WORDS.iter().find(|(id, ..)| *id == what).map_or("", |(_, icon, _)| icon)
+}
+
+/// Lines of a menu by their commands, an empty one a rule.
+fn menu_of(ids: &[&'static str]) -> Vec<(&'static str, MenuDo)> {
+    ids.iter()
+        .map(|id| match MENU_WORDS.iter().find(|(what, ..)| what == id) {
+            Some((_, _, words)) => (t(words), MenuDo::Deck(id)),
+            None => ("", MenuDo::Rule),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{duplicate, edit, moved_in, one_step, put_file, rewrite, Session};
+    use serde_json::json;
+    use std::sync::Arc;
+
+    #[test]
+    fn notes_change_where_they_were_written_and_keep_the_rest() {
+        let mut body = deckcraft_model::TextBody::from_text("one two\nthree");
+        edit::format(&mut body, (0, 0), (0, 3), &|r| r.bold = Some(true));
+        rewrite(&mut body, "one two\nthree", "one 2 two\nthree\nfour");
+        assert_eq!(body.text(), "one 2 two\nthree\nfour");
+        assert_eq!(edit::props_at(&body, (0, 2)).bold, Some(true));
+        assert_ne!(edit::props_at(&body, (0, 7)).bold, Some(true));
+        rewrite(&mut body, "one 2 two\nthree\nfour", "");
+        assert_eq!(body.text(), "");
+    }
+
+    #[test]
+    fn many_commands_are_one_step() {
+        let mut s = Session::with_new();
+        let was = s.doc().unwrap().doc.clone();
+        assert!(one_step(&mut s, "x", |s| s.execute("slide.new", &json!({})).is_ok() && s.execute("slide.new", &json!({})).is_ok()));
+        assert_eq!(s.doc().unwrap().doc.slides.len(), 3);
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(Arc::ptr_eq(&s.doc().unwrap().doc, &was));
+        one_step(&mut s, "x", |s| s.execute("slide.go", &json!({"index": 0})).is_ok());
+        assert!(s.doc().unwrap().history.undo.is_empty() && !s.doc().unwrap().history.redo.is_empty());
+    }
+
+    #[test]
+    fn a_copy_of_a_title_looks_as_the_title_does() {
+        let mut s = Session::with_new();
+        let id = s.doc().unwrap().doc.slides[0].shapes[0].id.0;
+        s.execute("text.set", &json!({"id": id, "text": "标题"})).unwrap();
+        s.execute("edit.select", &json!({"ids": [id]})).unwrap();
+        let size = |s: &Session| super::strip::Look::at(s.doc().unwrap(), &[]);
+        let was = size(&s);
+        assert!(duplicate(&mut s));
+        assert_ne!(s.doc().unwrap().selection.shapes[0].0, id);
+        let now = size(&s);
+        assert_eq!((now.size, now.align, now.font), (was.size, was.align, was.font));
+        assert!(was.size.unwrap() > 30.);
+    }
+
+    #[test]
+    fn a_picture_from_another_deck_is_not_taken_for_one_here() {
+        let png = |c: u8| {
+            let mut out = Vec::new();
+            image::RgbaImage::from_pixel(2, 2, image::Rgba([c, 0, 0, 255])).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+            deckcraft_engine::cmd::base64_encode(&out)
+        };
+        let (mut a, mut b) = (Session::with_new(), Session::with_new());
+        a.execute("insert.picture", &json!({"data": png(1)})).unwrap();
+        b.execute("insert.picture", &json!({"data": png(2)})).unwrap();
+        a.execute("edit.copy", &json!({})).unwrap();
+        let clip = a.clipboard.clone();
+        let data = clip.media[0].data.clone();
+        b.clipboard = moved_in(Arc::make_mut(&mut b.doc_mut().unwrap().doc), clip);
+        b.execute("edit.paste", &json!({})).unwrap();
+        let st = b.doc().unwrap();
+        let deckcraft_model::ShapeKind::Picture { fill } = &st.selected_shapes()[0].kind else { panic!() };
+        assert_eq!(st.doc.media(fill.media).unwrap().data, data);
+    }
+
+    #[test]
+    fn a_file_is_put_in_the_place_of_the_one_there() {
+        let dir = std::env::temp_dir().join(format!("sekai-deck-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.pptx");
+        std::fs::write(&path, b"old").unwrap();
+        put_file(&path, b"new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing is left beside it");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

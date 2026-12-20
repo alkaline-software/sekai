@@ -1,0 +1,24 @@
+# Attribution
+
+Code and ideas taken from others, with their notices. Crates used as they are keep theirs in their own packages.
+
+- **DeckCraft** (https://github.com/storytold/deckcraft), MIT or Apache-2.0, Copyright storytold and the DeckCraft contributors. The engine of the PowerPoint pane. `deck/place.rs` lays a table's cell out and tells its bold by the rules of DeckCraft's `render/src/table.rs`; `deck/show.rs` follows the clock of its `ui-egui/src/show.rs`; `deck/stage.rs` draws the handles its `ui-egui/src/canvas.rs` does.
+- **Ely Office** (https://office.elygpui.com), MIT, Copyright (c) 2026 Yang Zhang. ElyShow's way of covering a Mac's screen for a show, its choice of the audience's screen, and its show's keys (`deck/show.rs`).
+- **Tabler Icons** (https://tabler.io/icons), MIT, Copyright (c) 2020-2026 Paweł Kuna. The window's icons, with their license in `crates/sekai-app/assets/icons/TABLER-LICENSE`.
+- **GridCraft** and **WordCraft** (https://github.com/storytold/gridcraft, https://github.com/storytold/wordcraft), MIT or Apache-2.0, Copyright (c) 2026 ArtCraft Team and the contributors. The engines of the Excel and the Word pane, used as they are.
+- **Carlito** (Copyright 2013 The Carlito Project Authors) and **Caladea** (Copyright 2012 The Caladea Project Authors), SIL Open Font License 1.1. The faces that stand in for Calibri and Cambria, with their licenses in `crates/sekai-app/assets/fonts`.
+- **Darkline** (https://github.com/anomalyco/darkline), MIT or Apache-2.0. Its notice is below.
+
+## Darkline
+
+https://github.com/anomalyco/darkline, MIT OR Apache-2.0.
+
+Copyright (c) 2026 Anomaly
+
+The PDF reader takes from it: the dark counterpart of a paint (`vendor/hayro/src/night.rs`, from `crates/core/src/hayro/render/night.rs`), the order a page's parts are drawn in (`reader/tiles.rs`, from `crates/view-core/src/tiles.rs`), how pages are laid out (`reader/layout.rs`, from `crates/view-core/src/layout.rs`), the folding a search goes by (`reader/search.rs`, from `crates/core/src/search.rs`), and which addresses open (`reader/file.rs`, from `crates/core/src/url.rs`).
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

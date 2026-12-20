@@ -4,6 +4,7 @@
 mod ambient;
 mod assets;
 mod csd;
+mod deck;
 mod defaults;
 mod empty;
 mod fetch;
@@ -16,9 +17,12 @@ mod links;
 mod live;
 mod look;
 mod menu;
+mod office_faces;
+mod office_ui;
 mod pane;
 mod pictures;
 mod prose;
+mod reader;
 mod scroll;
 mod settings;
 mod shell;
@@ -30,6 +34,7 @@ mod tabs;
 mod tree;
 mod ui_state;
 mod widgets;
+mod sheet;
 mod word;
 
 use std::path::PathBuf;
@@ -392,6 +397,9 @@ fn main() {
         cx.set_http_client(std::sync::Arc::new(fetch::Fetcher));
         cx.bind_keys(key_bindings());
         word::bind_keys(cx);
+        deck::bind_keys(cx);
+        office_ui::bind_keys(cx);
+        reader::bind_keys(cx);
         cx.set_menus(app_menus());
 
         timed("menus");

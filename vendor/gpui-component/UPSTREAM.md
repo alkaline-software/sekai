@@ -408,3 +408,5 @@ Check out the new upstream revision, copy the four crates over these, re-apply
 the changes listed above, update the revision here, and build.
 
 95. `crates/base/src/input/base/state.rs` (`history`, `scroll_wheel`), `undo_manager.rs` (`has_redos`): whether the editor has a step to take back or do again, for the Editing Tools' buttons; and a wheel's event handed to the editor from wherever the pointer is, for the window's scroll router.
+
+96. `crates/ui/src/input/textarea.rs`: `Textarea` takes a size (`Sizable`), as `Input` does, for the field a table's cell is written in.

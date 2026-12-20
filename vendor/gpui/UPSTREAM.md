@@ -21,6 +21,7 @@ gpui's Metal renderer for a Mac, from the same revision, carried beside gpui bec
 
 1. `src/metal_renderer.rs`, `new_offscreen`, `surface_texture` and `render_to_texture`: a renderer with no layer, and a scene drawn into a texture of an IOSurface with word given once the graphics processor is done. A panel beside another app is drawn so (`docs/beside.md`). Upstream's own offscreen renderer is for tests and reads the pixels back.
 2. `src/gpui_apple.rs`: two lints allowed that zed's workspace sets.
+3. `crates/gpui/src/text_system.rs` (`font_id`): public, so a workbook's face this machine lacks is known before it is set in the system's fallback, which has no bold.
 
 ## When this copy can go
 

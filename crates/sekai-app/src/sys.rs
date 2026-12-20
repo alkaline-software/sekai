@@ -28,6 +28,31 @@ pub fn reveal(path: &std::path::Path) {
     }
 }
 
+/// A file as it is now, held open with no name: what is written over the
+/// file after this is not in it. On a Mac's own disk it takes no time and no
+/// room (a clone, whose blocks are the file's until one of the two changes);
+/// where that cannot be done there is none, and the caller reads the file.
+#[cfg(target_os = "macos")]
+pub fn snapshot(path: &std::path::Path) -> Option<std::fs::File> {
+    use std::os::unix::ffi::OsStrExt as _;
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let name = format!("sekai-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let to = std::env::temp_dir().join(name);
+    let (from_c, to_c) = (std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?, std::ffi::CString::new(to.as_os_str().as_bytes()).ok()?);
+    // SAFETY: two paths that end in a zero, read by the call and no longer.
+    if unsafe { libc::clonefile(from_c.as_ptr(), to_c.as_ptr(), 0) } != 0 {
+        return None;
+    }
+    let file = std::fs::File::open(&to).ok();
+    let _ = std::fs::remove_file(&to);
+    file
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn snapshot(_: &std::path::Path) -> Option<std::fs::File> {
+    None
+}
+
 /// What revealing is called where we are, drawn through `t`.
 pub const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
     phrase("Reveal in Finder")
@@ -403,6 +428,16 @@ pub fn shoot_window(window: &gpui::Window, path: &std::path::Path) -> Result<(),
 pub fn shoot_window(_window: &gpui::Window, _path: &std::path::Path) -> Result<(), String> {
     Err("a picture of the window is only taken on macOS".into())
 }
+
+/// The pointer is not drawn until it is moved again, over a show.
+#[cfg(target_os = "macos")]
+pub fn rest_pointer() {
+    // SAFETY: a class method with a plain argument, called on the main
+    // thread, where a window is drawn.
+    let _: () = unsafe { objc2::msg_send![objc2::class!(NSCursor), setHiddenUntilMouseMoves: true] };
+}
+#[cfg(not(target_os = "macos"))]
+pub fn rest_pointer() {}
 
 /// The window kept over every other app's, for a probe.
 #[cfg(target_os = "macos")]

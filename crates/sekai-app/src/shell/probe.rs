@@ -11,7 +11,7 @@ impl Shell {
         let wait = std::env::var("SEKAI_SHOT_WAIT").ok().and_then(|w| w.parse::<u64>().ok()).unwrap_or(900);
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(wait)).await;
-            let settings = this.update(cx, |s, _| s.settings).ok().flatten();
+            let settings = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
             let _ = cx.update(|window, cx| {
                 let shot = match settings {
                     Some(h) => h.update(cx, |_, w, _| crate::sys::shoot_window(w, &path)).unwrap_or_else(|e| Err(e.to_string())),
@@ -44,10 +44,10 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             for step in steps {
                 let (what, with) = step.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((step.clone(), String::new()));
-                if what == "click" || what == "double" || what == "right" || what == "wheel" {
+                if ["click", "double", "right", "wheel", "pinch", "press", "move", "release", "hover", "drag"].contains(&what.as_str()) {
                     // In the settings window while it is open, else this one,
                     // and after this view's own update.
-                    let target = this.update(cx, |s, _| s.settings).ok().flatten();
+                    let target = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
                     let n: Vec<f32> = with.split(',').filter_map(|n| n.trim().parse().ok()).collect();
                     let _ = cx.update(|window, cx| {
                         let handle = target.unwrap_or_else(|| window.window_handle());
@@ -56,7 +56,7 @@ impl Shell {
                         });
                     });
                 } else if what == "key" {
-                    let target = this.update(cx, |s, _| s.settings).ok().flatten();
+                    let target = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
                     let _ = cx.update(|window, cx| {
                         let handle = target.unwrap_or_else(|| window.window_handle());
                         cx.defer(move |cx| {
@@ -112,6 +112,18 @@ impl Shell {
             "save" => {
                 if let Some(pane) = pane {
                     pane.update(cx, |p, cx| p.save(window, cx));
+                }
+            }
+            // To a path, with no panel asked for it.
+            "saveas" => {
+                if let Some(pane) = pane {
+                    pane.update(cx, |p, cx| p.save_as(Path::new(with), cx));
+                }
+            }
+            // Letters an input method has not decided on yet, in a deck.
+            "compose" => {
+                if let Some(deck) = pane.and_then(|p| p.read(cx).deck().cloned()) {
+                    deck.update(cx, |d, cx| EntityInputHandler::replace_and_mark_text_in_range(d, None, with, None, window, cx));
                 }
             }
             "tab" => self.tab_at(with.parse().unwrap_or(1), window, cx),
@@ -172,11 +184,44 @@ impl Shell {
 fn press(what: &str, n: &[f32], window: &mut Window, cx: &mut App) {
     let &[x, y, ..] = n else { return };
     let position = point(px(x), px(y));
-    window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position, ..Default::default() }), cx);
+    if !["move", "release"].contains(&what) {
+        window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position, ..Default::default() }), cx);
+    }
     if what == "wheel" {
         let delta = ScrollDelta::Pixels(point(px(0.), px(-n.get(2).copied().unwrap_or(120.))));
         window.dispatch_event(PlatformInput::ScrollWheel(ScrollWheelEvent { position, delta, ..Default::default() }), cx);
         return;
+    }
+    if what == "drag" {
+        // From one point to another by steps, with the button held.
+        let to = point(px(n.get(2).copied().unwrap_or(x)), px(n.get(3).copied().unwrap_or(y)));
+        window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { position, button: MouseButton::Left, click_count: 1, ..Default::default() }), cx);
+        // What follows a drag hears of it once a frame has been drawn with
+        // the press in it.
+        for step in 1..=8 {
+            window.draw(cx).clear(cx);
+            let at = position + (to - position) * (step as f32 / 8.);
+            window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position: at, pressed_button: Some(MouseButton::Left), ..Default::default() }), cx);
+        }
+        window.draw(cx).clear(cx);
+        if n.get(4).is_none() {
+            window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { position: to, button: MouseButton::Left, click_count: 1, ..Default::default() }), cx);
+        }
+        return;
+    }
+    if what == "pinch" {
+        window.dispatch_event(PlatformInput::Pinch(PinchEvent { position, delta: n.get(2).copied().unwrap_or(0.2), ..Default::default() }), cx);
+        return;
+    }
+    // A drag a step at a time, so the window draws between (`press=x,y` or
+    // `press=x,y,2` for a second click, `move=x,y`, `release=x,y`).
+    let click_count = n.get(2).map_or(1, |n| *n as usize);
+    match what {
+        "hover" => return,
+        "press" => return drop(window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { position, button: MouseButton::Left, click_count, ..Default::default() }), cx)),
+        "move" => return drop(window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), ..Default::default() }), cx)),
+        "release" => return drop(window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { position, button: MouseButton::Left, click_count, ..Default::default() }), cx)),
+        _ => {}
     }
     let button = if what == "right" { MouseButton::Right } else { MouseButton::Left };
     for click_count in 1..=if what == "double" { 2 } else { 1 } {
