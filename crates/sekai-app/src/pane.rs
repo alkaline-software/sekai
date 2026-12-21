@@ -90,6 +90,8 @@ pub(crate) enum PaneEvent {
     /// A language whose grammar was fetched colors its code now, in
     /// every tab (`grammars.rs`).
     Colored(&'static str),
+    /// A save that waited on its formatter is over, written or not.
+    Saved,
 }
 
 impl EventEmitter<PaneEvent> for Pane {}
@@ -146,6 +148,9 @@ pub(crate) struct Pane {
     /// The window is about to close on the file: a save of it is waited
     /// on to its end.
     pub(crate) closing: bool,
+    /// A save waits on its formatter, on a thread of its own: the file is
+    /// written when it answers.
+    pub(crate) formatting: bool,
     // -- a PDF
     pub(crate) reader: Option<Entity<crate::reader::Reader>>,
     // -- a page of HTML, a video, a sound
@@ -280,6 +285,7 @@ impl Pane {
             word_due: None,
             deck: Default::default(),
             closing: false,
+            formatting: false,
             reader: None,
             html_shot: None,
             html_want: Default::default(),
@@ -909,17 +915,19 @@ impl Pane {
         let mtime = draft.as_ref().map(|d| d.base).unwrap_or(want.mtime);
         let text = draft.map(|d| d.text).unwrap_or_else(|| want.text.to_string());
         // One step of indent is the file's own, and a new line starts
-        // where the language says (`sekai_core::indent`).
-        let lang = want.lang;
-        let (columns, tabs) = sekai_core::indent::unit(lang, &text);
-        let step = if tabs { "\t".to_string() } else { " ".repeat(columns) };
+        // where the language says (`crate::editing`): its indent query
+        // over the tree, compiled now so the first Enter can read it.
+        let key = crate::editing::key(want.lang);
+        let step = sekai_core::editing::unit(key, &text);
+        let tabs = step == "\t";
+        let columns = if tabs { sekai_core::editing::lang(key).map_or(4, |l| l.tab_width.max(1)) } else { step.len() };
+        crate::editing::indent_query(language, key);
         let state = cx.new(|cx| {
             let mut state = gpui_component::input::EditorState::new(window, cx).language(language).line_number(true).soft_wrap(true).tab_size(gpui_component::input::TabSize { tab_size: columns, hard_tabs: tabs });
-            state.set_next_line_indent(move |before, above| Some(sekai_core::indent::after(lang, before, above, &step)));
+            state.set_next_line_indent(move |line| Some(crate::editing::enter(language, key, line, &step)));
             // A pair's close as its open is typed, and a pair around a
-            // selection, as VS Code has them for the language.
-            let (closing, surround) = sekai_core::pairs::for_lang(lang);
-            state.set_auto_pairs(gpui_component::input::AutoPairs { closing, surround });
+            // selection, the language's.
+            state.set_auto_pairs(crate::editing::pairs(key));
             state.set_value(text, window, cx);
             state
         });
@@ -947,7 +955,7 @@ impl Pane {
         })
         .detach();
         let path = want.path.clone();
-        self.editor = Some(FileEditor { key: want.key, path: want.path, lang, state, saved: want.saved, mtime, base: None, marks_due: false, marks_busy: false, hunks: Vec::new(), issues: Vec::new(), issues_for: String::new(), check_serial: 0, check_at_caret: true, spell_marks: None });
+        self.editor = Some(FileEditor { key: want.key, path: want.path, lang: want.lang, state, saved: want.saved, mtime, base: None, marks_due: false, marks_busy: false, hunks: Vec::new(), issues: Vec::new(), issues_for: String::new(), check_serial: 0, check_at_caret: true, spell_marks: None });
         self.read_base(path, cx);
         self.check_soon(cx);
         self.grammar_check(language, cx);

@@ -123,21 +123,53 @@ impl Pane {
             }
             return;
         }
+        if self.formatting {
+            return;
+        }
         let Some(ed) = self.editor.as_ref().filter(|ed| ed.dirty(cx)) else { return };
-        let (path, mut text) = (ed.path.clone(), ed.state.read(cx).value().to_string());
+        let (path, text, lang) = (ed.path.clone(), ed.state.read(cx).value().to_string(), ed.lang);
+        // Off in Settings, a file is saved as typed. On, its formatter
+        // runs on a thread of its own and the file is written when it
+        // answers: a program can take seconds.
+        let on = self.cfg.app.format_langs.clone();
+        if !self.cfg.app.format_on_save || !sekai_core::format::listed(lang).is_some_and(|l| on.iter().any(|k| k == l.key)) {
+            self.write_typed(text, Ok(None), window, cx);
+            return;
+        }
+        self.formatting = true;
+        let typed = text.clone();
+        let forming = cx.background_executor().spawn(async move { formatted(lang, &path, &text, &on) });
+        cx.spawn_in(window, async move |this, cx| {
+            let formed = forming.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.formatting = false;
+                this.write_typed(typed, formed, window, cx);
+                cx.emit(PaneEvent::Saved);
+            });
+        })
+        .detach();
+    }
+
+    /// The editor's text written to its file, in its formatter's form
+    /// where `formed` has it for `typed`, the text the formatter was
+    /// given. Text typed since is written as it is, unformatted: the next
+    /// save forms it.
+    fn write_typed(&mut self, typed: String, formed: Result<Option<String>, String>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self.editor.as_ref() else { return };
+        let path = ed.path.clone();
+        let mut text = ed.state.read(cx).value().to_string();
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let mut unformatted = None;
-        // Off in Settings, a file is saved as typed.
-        match if self.cfg.app.format_on_save { formatted(ed.lang, &path, &text, &self.cfg.app.format_langs) } else { Ok(None) } {
-            Ok(Some(formed)) => {
+        match formed {
+            Ok(Some(formed)) if text == typed => {
                 ed.state.update(cx, |s, cx| {
                     let caret = s.cursor().min(formed.len());
                     s.replace_bytes(0..text.len(), &formed, caret, window, cx);
                 });
                 text = formed;
             }
-            Ok(None) => {}
-            Err(why) => unformatted = Some(why),
+            Err(why) if text == typed => unformatted = Some(why),
+            _ => {}
         }
         let on_disk = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
         if on_disk != ed.mtime && self.conflict != Some(on_disk) {

@@ -189,6 +189,11 @@ impl InputHighlighter for TreeSitterInputHighlighter {
             .unwrap_or_default()
     }
 
+    fn tree_now(&self) -> Option<Box<dyn std::any::Any>> {
+        let tree = self.inner.borrow().fresh_tree().cloned()?;
+        Some(Box::new(tree))
+    }
+
     fn fold_ranges_for_edit(&self, range: Range<usize>, text: &Rope) -> Vec<FoldRange> {
         self.inner
             .borrow()

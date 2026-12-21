@@ -402,13 +402,15 @@ upstream revision finds them.
 
 94. `crates/base/src/scrollbar.rs` (`Scrollbar::shown`): a bar says in a flag of the app's whether it is drawn, set at each paint, the view drawn again when it changes; off once it has faded. Emaki's conversation and agent terminal keep the layout's seam off their bar only while the bar shows: over a faded bar's strip, a press does nothing for the bar, and the seam hid there for nothing. Marked `(Emaki addition.)`.
 
-## Updating
-
-Check out the new upstream revision, copy the four crates over these, re-apply
-the changes listed above, update the revision here, and build.
-
 95. `crates/base/src/input/base/state.rs` (`history`, `scroll_wheel`), `undo_manager.rs` (`has_redos`): whether the editor has a step to take back or do again, for the Editing Tools' buttons; and a wheel's event handed to the editor from wherever the pointer is, for the window's scroll router.
 
 96. `crates/ui/src/input/textarea.rs`: `Textarea` takes a size (`Sizable`), as `Input` does, for the field a table's cell is written in.
 
 97. `crates/ui/src/highlighter/wasm.rs` (new: `load_wasm_language`, `parser_for`), `mod.rs`, `highlighter.rs` and `input_adapter.rs` (every parser made by `parser_for`), and the `tree-sitter-wasm` feature in `crates/ui/Cargo.toml`: a grammar compiled to WebAssembly is loaded while the app runs and registered like any other, so a product colors a language it does not carry once the language's pack is fetched. A parser of such a language needs a store of the WebAssembly runtime of its own, which `parser_for` gives it; one engine is shared by every store, and the store languages are loaded into is kept for as long as the app runs. Off by default: the feature brings in tree-sitter's WebAssembly runtime (wasmtime). `crates/base/src/input/base/state.rs` (`set_highlighter`): the highlighter is built again at the next frame, so a language registered after an editor of it was made colors it at once; upstream waited for the next change of the text. Marked `(Studio addition.)`.
+
+98. `crates/base/src/input/editor/highlighting.rs` (`InputHighlighter::tree_now`), `crates/ui/src/highlighter/highlighter.rs` (`parsed`, `fresh_tree`) and `input_adapter.rs`: the highlighter says whether its tree was parsed from the text as it is or only moved along with an edit while a parse is still to come, and hands the tree on only in the first case. `crates/base/src/input/base/state.rs` (`NewLine`, `NextLine`, `set_next_line_indent`, `enter`): the rule for a new line's indent is handed the whole text, the caret's offset and that tree as well as the line, so an application reads its language's indent query over it, and answers, where the caret was between an open and its close, the indent of the line the close moves down to; Enter puts the close on a line of its own and the caret on the line between. Marked `(Studio addition.)`.
+
+## Updating
+
+Check out the new upstream revision, copy the four crates over these, re-apply
+the changes listed above, update the revision here, and build.

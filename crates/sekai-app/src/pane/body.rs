@@ -70,10 +70,10 @@ pub(crate) fn is_picture(path: &Path) -> bool {
     crate::pictures::can_draw(&path.to_string_lossy())
 }
 
-/// `text` as its formatter writes it (`sekai_core::format`). The
-/// formatters are other people's (Air, dprint) and run here, on the main
-/// thread, where a panic aborts the app: one that panics is a file left
-/// as typed, and said.
+/// `text` as its formatter writes it (`sekai_core::format`), on a thread
+/// of its own. The formatters are other people's (Air, dprint), and a
+/// panic in a task of gpui's aborts the app: one that panics is a file
+/// left as typed, and said.
 pub(crate) fn formatted(lang: &str, path: &Path, text: &str, on: &[String]) -> Result<Option<String>, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sekai_core::format::format(lang, path, text, on))).unwrap_or_else(|_| Err(t("its formatter could not read it").to_string()))
 }

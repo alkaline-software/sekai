@@ -270,24 +270,6 @@ pub(crate) fn join_lines(text: &str, sel: Range<usize>) -> Option<Edit> {
     Some(Edit { range: a..b, with: joined, select })
 }
 
-/// How a file's language comments a line, and a stretch, by its name.
-pub(crate) fn comment_marks(path: &std::path::Path) -> (Option<&'static str>, Option<(&'static str, &'static str)>) {
-    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let ext = name.rsplit('.').next().unwrap_or("");
-    match ext {
-        "rs" | "js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs" | "c" | "h" | "cc" | "cpp" | "hpp" | "cs" | "java" | "kt" | "kts" | "swift" | "go" | "scala" | "dart" | "zig" | "php" | "scss" | "less" | "jsonc" | "proto" | "gradle" => (Some("//"), Some(("/*", "*/"))),
-        "css" => (None, Some(("/*", "*/"))),
-        "py" | "r" | "rb" | "sh" | "bash" | "zsh" | "fish" | "pl" | "yaml" | "yml" | "toml" | "conf" | "ini" | "cfg" | "nix" | "jl" | "ex" | "exs" | "ps1" | "mk" | "cmake" | "dockerfile" | "gitignore" | "env" | "tf" => (Some("#"), None),
-        "sql" | "lua" | "hs" | "elm" | "ada" => (Some("--"), None),
-        "tex" | "sty" | "cls" | "bib" | "m" | "erl" | "typ" => if ext == "typ" { (Some("//"), Some(("/*", "*/"))) } else { (Some("%"), None) },
-        "lisp" | "clj" | "cljs" | "el" | "scm" | "rkt" => (Some(";"), None),
-        "vim" => (Some("\""), None),
-        "html" | "htm" | "xml" | "svg" | "md" | "markdown" | "qmd" | "rmd" | "vue" | "svelte" => (None, Some(("<!--", "-->"))),
-        _ if name == "makefile" || name == "dockerfile" => (Some("#"), None),
-        _ => (None, None),
-    }
-}
-
 /// ⌘/: each line the selection touches commented, or let go of its mark
 /// when every one with words on it has it. A language with no line
 /// comment comments the stretch (`block_comment`).
@@ -699,7 +681,7 @@ impl Pane {
             .on_action(cx.listener(|this, _: &JoinLines, window, cx| this.sublime_edit(join_lines, window, cx)))
             .on_action(cx.listener(|this, _: &ToggleComment, window, cx| {
                 let Some(path) = this.editor.as_ref().map(|ed| ed.path.clone()) else { return };
-                match comment_marks(&path) {
+                match crate::editing::comment_marks(&path) {
                     (Some(mark), _) => this.sublime_edit(|t, s| toggle_comment(t, s, mark), window, cx),
                     (None, Some(marks)) => this.sublime_edit(|t, s| Some(block_comment(t, s, marks)), window, cx),
                     (None, None) => {}
@@ -707,7 +689,7 @@ impl Pane {
             }))
             .on_action(cx.listener(|this, _: &ToggleBlockComment, window, cx| {
                 let Some(path) = this.editor.as_ref().map(|ed| ed.path.clone()) else { return };
-                if let (_, Some(marks)) = comment_marks(&path) {
+                if let (_, Some(marks)) = crate::editing::comment_marks(&path) {
                     this.sublime_edit(|t, s| Some(block_comment(t, s, marks)), window, cx);
                 }
             }))
@@ -928,8 +910,6 @@ mod tests {
         assert_eq!(on, "<!-- <p>hi</p> -->");
         let e = block_comment(&on, 0..on.len(), ("<!--", "-->"));
         assert_eq!(apply(&on, &e), "<p>hi</p>");
-        assert_eq!(comment_marks(std::path::Path::new("a.rs")).0, Some("//"));
-        assert_eq!(comment_marks(std::path::Path::new("a.qmd")).1, Some(("<!--", "-->")));
     }
 
     #[test]

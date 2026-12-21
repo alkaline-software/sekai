@@ -11,7 +11,7 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use crate::widgets::swallow_click;
 
 /// A pack's size as its tile's tip says it.
-fn size_of_pack(bytes: u64) -> String {
+pub(super) fn size_of_pack(bytes: u64) -> String {
     if bytes >= 1_000_000 { format!("{:.1} MB", bytes as f64 / 1e6) } else { format!("{} KB", bytes.div_ceil(1000)) }
 }
 

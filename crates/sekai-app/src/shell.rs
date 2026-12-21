@@ -180,6 +180,9 @@ pub struct Shell {
     home_scroll: ScrollHandle,
     notice: Option<Notice>,
     ask: Option<Ask>,
+    /// A file asked about, saved, whose formatter is still at it, and
+    /// what was being done.
+    after_save: Option<(Entity<Pane>, Then)>,
     ask_focus: FocusHandle,
     asks: u64,
     /// The frames drawn so far, while they are timed (`probe.rs`).
@@ -298,6 +301,7 @@ impl Shell {
             home_scroll: ScrollHandle::new(),
             notice: None,
             ask: None,
+            after_save: None,
             ask_focus: cx.focus_handle(),
             asks: 0,
             frames: 0,
@@ -582,6 +586,17 @@ impl Shell {
                 }
             }
             PaneEvent::Changed => {}
+            PaneEvent::Saved => {
+                if let Some((waiting, then)) = self.after_save.take() {
+                    // Not saved after all: the notice says why, and
+                    // nothing goes on.
+                    if waiting == *pane && !pane.read(cx).dirty(cx) {
+                        self.go_on(then, pane, window, cx);
+                    } else if waiting != *pane {
+                        self.after_save = Some((waiting, then));
+                    }
+                }
+            }
             PaneEvent::Colored(key) => {
                 for tab in &self.tabs {
                     tab.pane.update(cx, |p, cx| p.grammar_ready(key, cx));
@@ -701,6 +716,12 @@ impl Shell {
                     p.closing = true;
                     p.save(window, cx)
                 });
+                // Its formatter is still at it: what was being done goes
+                // on when the file is written (`PaneEvent::Saved`).
+                if ask.pane.read(cx).formatting {
+                    self.after_save = Some((ask.pane, ask.then));
+                    return;
+                }
                 // Not saved after all (the file changed on disk, or could
                 // not be written): the notice says why, and nothing goes on.
                 if ask.pane.read(cx).dirty(cx) {

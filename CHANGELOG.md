@@ -9,7 +9,8 @@
 5. **A PDF reader.** Sharp at any zoom, with links, an outline, a search that forgives accents and line breaks, and dark pages that leave pictures alone. It opens where you left off.
 6. **Editing Tools.** A row of what a file needs most, put away at a press. Every document keeps its page and zoom at the row's right end, and a narrow window folds groups of tools into one button each, then moves what is left into a More menu.
 7. **Code in every language.** Some fifty languages are colored as they open, and two hundred more the first time you open a file of one, a click away.
-8. **A first page.** Twelve kinds of new file, and the files you opened last.
-9. **Shortcuts.** Sublime Text's, each one yours to change and to put back.
-10. **Default apps.** Choose which app opens each kind of file, for any app on your Mac.
-11. **Eight languages**, light and dark, seven accents, and the faces your words and code are set in.
+8. **Code that writes itself in place.** Enter starts a line where the language puts it, a bracket's close moves down a line of its own, and a save puts the file in its formatter's form. A formatter you do not have is a click away.
+9. **A first page.** Twelve kinds of new file, and the files you opened last.
+10. **Shortcuts.** Sublime Text's, each one yours to change and to put back.
+11. **Default apps.** Choose which app opens each kind of file, for any app on your Mac.
+12. **Eight languages**, light and dark, seven accents, and the faces your words and code are set in.

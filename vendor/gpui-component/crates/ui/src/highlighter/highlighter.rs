@@ -59,6 +59,9 @@ pub struct SyntaxHighlighter {
     parser: Parser,
     /// The last parsed tree.
     tree: Option<Tree>,
+    /// Whether `tree` was parsed from `text` as it is, and not only
+    /// moved along with an edit. (Sekai addition.)
+    parsed: bool,
 
     /// Parsed injection trees.
     /// These are built once in update() and queried multiple times in match_styles().
@@ -371,6 +374,7 @@ impl SyntaxHighlighter {
             text: Rope::new(),
             parser: Parser::new(),
             tree: None,
+            parsed: false,
             injection_layers: Vec::new(),
         }
     }
@@ -490,6 +494,7 @@ impl SyntaxHighlighter {
             text: Rope::new(),
             parser,
             tree: None,
+            parsed: false,
             injection_layers: Vec::new(),
         })
     }
@@ -503,6 +508,13 @@ impl SyntaxHighlighter {
         self.tree.as_ref()
     }
 
+    /// The tree when it was parsed from the text as it is now: none
+    /// while a parse of the latest edit is still to come. (Sekai
+    /// addition.)
+    pub fn fresh_tree(&self) -> Option<&Tree> {
+        self.tree.as_ref().filter(|_| self.parsed)
+    }
+
     /// Apply only the structural `edit` to the existing tree and update the stored text,
     /// without re-parsing.
     pub fn edit_tree(&mut self, edit: Option<InputEdit>, text: &Rope) {
@@ -510,6 +522,7 @@ impl SyntaxHighlighter {
             tree.edit(&edit);
         }
         self.text = text.clone();
+        self.parsed = false;
     }
 
     /// Returns the language name for this highlighter.
@@ -543,6 +556,7 @@ impl SyntaxHighlighter {
         // If there's no grammar for the language, just update the text.
         if self.parser.language().is_none() {
             self.text = text.clone();
+            self.parsed = false;
             return true;
         }
 
@@ -594,12 +608,14 @@ impl SyntaxHighlighter {
             // Restore the old tree so highlighting continues with stale data.
             self.tree = Some(old_tree);
             self.text = text.clone();
+            self.parsed = false;
             return false;
         }
 
         let new_tree = new_tree.unwrap();
         self.tree = Some(new_tree.clone());
         self.text = text.clone();
+        self.parsed = true;
         self.parse_injection_layers(&new_tree);
         true
     }
@@ -922,6 +938,7 @@ impl SyntaxHighlighter {
         }
 
         self.tree = Some(tree);
+        self.parsed = true;
         self.injection_layers = injection_layers;
     }
 

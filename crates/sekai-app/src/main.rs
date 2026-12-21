@@ -6,6 +6,7 @@ mod assets;
 mod csd;
 mod deck;
 mod defaults;
+mod editing;
 mod empty;
 mod fetch;
 mod file_icons;

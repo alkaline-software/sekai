@@ -153,7 +153,7 @@ impl Pane {
             Tool::Redo => here.redo,
             Tool::Heading(_) | Tool::Bullets | Tool::Numbers | Tool::Tasks | Tool::Quote | Tool::Outdent | Tool::Indent | Tool::Table if self.tool_set() == ToolSet::Prose => !here.fixed && self.tool_made(tool),
             Tool::Comment => {
-                let (line, block) = sublime::comment_marks(&self.path);
+                let (line, block) = crate::editing::comment_marks(&self.path);
                 line.is_some() || block.is_some()
             }
             _ => self.tool_made(tool),
@@ -241,7 +241,7 @@ impl Pane {
         let focus = state.read(cx).focus_handle(cx);
         let act: Box<dyn Action> = match tool {
             Tool::Comment => {
-                if sublime::comment_marks(&self.path).0.is_some() { Box::new(sublime::ToggleComment) } else { Box::new(sublime::ToggleBlockComment) }
+                if crate::editing::comment_marks(&self.path).0.is_some() { Box::new(sublime::ToggleComment) } else { Box::new(sublime::ToggleBlockComment) }
             }
             Tool::MoveUp => Box::new(sublime::SwapLineUp),
             Tool::MoveDown => Box::new(sublime::SwapLineDown),

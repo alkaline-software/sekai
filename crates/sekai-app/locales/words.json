@@ -386,6 +386,15 @@
   "de": "CJK-Schrift",
   "es": "Fuente CJK"
  },
+ "CSS and SCSS": {
+  "zh-Hans": "CSS 和 SCSS",
+  "zh-Hant": "CSS 和 SCSS",
+  "ja": "CSS と SCSS",
+  "ko": "CSS 및 SCSS",
+  "fr": "CSS et SCSS",
+  "de": "CSS und SCSS",
+  "es": "CSS y SCSS"
+ },
  "Callout": {
   "zh-Hans": "标注",
   "zh-Hant": "圖說文字",
@@ -1106,6 +1115,15 @@
   "de": "Laden fehlgeschlagen",
   "es": "No se pudo descargar"
  },
+ "Download {name}": {
+  "zh-Hans": "下载 {name}",
+  "zh-Hant": "下載 {name}",
+  "ja": "{name} をダウンロード",
+  "ko": "{name} 다운로드",
+  "fr": "Télécharger {name}",
+  "de": "{name} laden",
+  "es": "Descargar {name}"
+ },
  "Download {size}": {
   "zh-Hans": "下载 {size}",
   "zh-Hant": "下載 {size}",
@@ -1600,6 +1618,15 @@
   "fr": "Grouper",
   "de": "Gruppieren",
   "es": "Agrupar"
+ },
+ "HTML and Vue": {
+  "zh-Hans": "HTML 和 Vue",
+  "zh-Hant": "HTML 和 Vue",
+  "ja": "HTML と Vue",
+  "ko": "HTML 및 Vue",
+  "fr": "HTML et Vue",
+  "de": "HTML und Vue",
+  "es": "HTML y Vue"
  },
  "Heading 1": {
   "zh-Hans": "一级标题",
@@ -2365,6 +2392,15 @@
   "fr": "Marges étroites",
   "de": "Schmale Ränder",
   "es": "Márgenes estrechos"
+ },
+ "Needs {program}": {
+  "zh-Hans": "需要 {program}",
+  "zh-Hant": "需要 {program}",
+  "ja": "{program} が必要",
+  "ko": "{program} 필요",
+  "fr": "Nécessite {program}",
+  "de": "Benötigt {program}",
+  "es": "Necesita {program}"
  },
  "New": {
   "zh-Hans": "新建",

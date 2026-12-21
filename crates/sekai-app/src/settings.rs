@@ -70,6 +70,7 @@ pub(crate) struct State {
     /// The window's own focus, where the keyboard goes back to.
     pub(crate) focus: Option<FocusHandle>,
     fonts: fonts::FontState,
+    formatters: files::FormatterState,
     apps: default_apps::AppsState,
     /// The group of kinds Default Apps shows, and whether Shortcuts shows
     /// the editor's.
@@ -84,7 +85,7 @@ pub(crate) struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { focus: None, fonts: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Text, keys_editor: false, shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None }
+        Self { focus: None, fonts: Default::default(), formatters: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Text, keys_editor: false, shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None }
     }
 }
 

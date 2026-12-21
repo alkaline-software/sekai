@@ -11,7 +11,9 @@ crates/sekai-core/         everything without a window
   src/latex.rs typst_doc.rs quarto.rs  each read as Quarto markdown, for the rendered view
   src/math.rs mitex/         formulas set by Typst; LaTeX's math written as Typst's
   src/parquet_file.rs        a Parquet file as rows
-  src/doc_edit.rs indent.rs pairs.rs   the editors' text work
+  src/doc_edit.rs            the rendered editor's text work
+  src/editing.rs editing/    the code editor's Enter, pairs and comments, and the studio's formatters, from the standards (`docs/editor.md`)
+  src/formatters.rs formatter_packs.rs  a formatter's program fetched from its own release
   src/format.rs check.rs     formatters for a save; spelling and grammar
   src/git.rs follow.rs       what git has of a file; a file found again when it is moved
   src/config.rs recent.rs    the settings; the files opened lately

@@ -31,6 +31,27 @@ use super::{
     undo_manager::{EditIntent, UndoManager},
 };
 use crate::actions::{SelectDown, SelectLeft, SelectRight, SelectUp};
+
+/// What a new line's indent is asked with (`set_next_line_indent`): the
+/// whole text, the caret's offset in it, its line up to the caret, the
+/// last line with words above that one, and the highlighter's syntax
+/// tree where it is of the text as it is (`InputHighlighter::tree_now`).
+/// (Sekai addition.)
+pub struct NewLine<'a> {
+    pub text: &'a str,
+    pub at: usize,
+    pub before: &'a str,
+    pub above: &'a str,
+    pub tree: Option<&'a dyn std::any::Any>,
+}
+
+/// The answer: the new line's indent, and, where the caret was between
+/// an open and its close, the indent of the line the close moves down
+/// to. (Sekai addition.)
+pub struct NextLine {
+    pub indent: String,
+    pub close: Option<String>,
+}
 use crate::input::blink_cursor::CURSOR_WIDTH;
 use crate::input::movement::MoveDirection;
 use crate::input::{
@@ -413,8 +434,9 @@ pub struct InputBaseState<M: InputModeKind> {
     _pending_update: bool,
     /// A flag to indicate if we should ignore the next completion event.
     pub(super) silent_replace_text: bool,
-    /// The application's rule for a new line's indent. (Emaki addition.)
-    pub(super) next_line_indent: Option<Rc<dyn Fn(&str, &str) -> Option<String>>>,
+    /// The application's rule for a new line's indent. (Emaki addition;
+    /// handed the whole text and the tree by Sekai.)
+    pub(super) next_line_indent: Option<Rc<dyn Fn(&NewLine) -> Option<NextLine>>>,
     /// The pairs the editor closes and surrounds with, and the closes it
     /// put in that the caret has stayed inside since, each as the
     /// open's offset and the close's. (Emaki addition.)
@@ -1658,7 +1680,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// rule (`set_next_line_indent`) and nothing is selected: the rule is
     /// handed the line up to the caret and the last line with words
     /// above it. (Emaki addition.)
-    fn asked_indent(&mut self) -> Option<String> {
+    fn asked_indent(&mut self) -> Option<NextLine> {
         let rule = self.next_line_indent.clone()?;
         if !self.selected_range.is_empty() {
             return None;
@@ -1671,7 +1693,11 @@ impl<M: InputModeKind> InputBaseState<M> {
         let from = self.text.clip_offset(start.saturating_sub(4000), Bias::Left);
         let head = self.text.slice(from..start).to_string();
         let above = head.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
-        rule(&before, above)
+        // The tree only where it is of the text as it is: a parse still
+        // to come leaves the rule the words of the line. (Sekai.)
+        let tree = self.mode.highlighter().and_then(|h| h.borrow().as_ref().and_then(|h| h.tree_now()));
+        let text = self.text.to_string();
+        rule(&NewLine { text: &text, at: caret, before: &before, above, tree: tree.as_deref() })
     }
 
     /// The marks in the margin, in place of what was there. Not moved
@@ -1731,7 +1757,7 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// The rule a new line's indent is asked of; `None` from it keeps
     /// the editor's own. (Emaki addition.)
-    pub fn set_next_line_indent(&mut self, rule: impl Fn(&str, &str) -> Option<String> + 'static) {
+    pub fn set_next_line_indent(&mut self, rule: impl Fn(&NewLine) -> Option<NextLine> + 'static) {
         self.next_line_indent = Some(Rc::new(rule));
     }
 
@@ -1966,16 +1992,28 @@ impl<M: InputModeKind> InputBaseState<M> {
 
         if insert_newline {
             // Get current line indent
-            let indent = if self.is_code_editor() {
+            let (indent, close) = if self.is_code_editor() {
                 let kept = self.indent_of_next_line();
-                self.asked_indent().unwrap_or(kept)
+                match self.asked_indent() {
+                    Some(next) => (next.indent, next.close),
+                    None => (kept, None),
+                }
             } else {
-                "".to_string()
+                ("".to_string(), None)
             };
 
-            // Add newline and indent
+            // Add newline and indent; between an open and its close, the
+            // close goes down a line of its own with its indent, and the
+            // caret stays on the line between. (Sekai.)
             let new_line_text = format!("\n{}", indent);
-            self.replace_text_in_range_silent(None, &new_line_text, window, cx);
+            match close {
+                Some(close) => {
+                    let at = self.selected_range.start + new_line_text.len();
+                    self.replace_text_in_range_silent(None, &format!("{new_line_text}\n{close}"), window, cx);
+                    self.selected_range = (at..at).into();
+                }
+                None => self.replace_text_in_range_silent(None, &new_line_text, window, cx),
+            }
             self.pause_blink_cursor(cx);
         } else {
             // Single line input or submit-on-enter: just emit the event
