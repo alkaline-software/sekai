@@ -140,6 +140,12 @@ pub fn open(shell: WeakEntity<Shell>, cx: &mut App) {
     let Some(s) = shell.upgrade() else { return };
     if let Some(handle) = s.read(cx).settings {
         if handle.update(cx, |_, window, _| window.activate_window()).is_ok() {
+            // The section asked for may be another, and the window may
+            // have been in front already: no activation to look again on.
+            s.update(cx, |s, cx| {
+                s.apps_due(cx);
+                s.formatters_due(cx);
+            });
             return;
         }
     }
@@ -171,13 +177,17 @@ pub fn open(shell: WeakEntity<Shell>, cx: &mut App) {
                         s.set.focus = Some(focus.clone());
                         s.settings_inputs(window, cx);
                         s.apps_due(cx);
+                        s.formatters_due(cx);
                     });
                 }
                 // The system's own settings may have changed an app while
                 // another window was in front.
                 cx.observe_window_activation(window, |this: &mut SettingsView, window, cx| {
                     if window.is_window_active() {
-                        let _ = this.shell.update(cx, |s, cx| s.apps_due(cx));
+                        let _ = this.shell.update(cx, |s, cx| {
+                            s.apps_due(cx);
+                            s.formatters_due(cx);
+                        });
                     }
                 })
                 .detach();
@@ -480,6 +490,7 @@ impl Shell {
                             this.set.shortcut_rec = None;
                             this.save_ui_now(window, cx);
                             this.apps_due(cx);
+                            this.formatters_due(cx);
                         }
                         cx.notify();
                     }))

@@ -15,6 +15,8 @@ use std::sync::Arc;
 pub(crate) struct FormatterState {
     lack: Option<HashMap<&'static str, &'static str>>,
     looking: bool,
+    /// Asked for while a look ran: it may have begun before a program came.
+    again: bool,
     fetching: HashMap<&'static str, Arc<AtomicU64>>,
     failed: HashSet<&'static str>,
 }
@@ -48,11 +50,15 @@ impl Shell {
                 let mut row = h_flex().w_full();
                 for (ix, lang) in pair.iter().enumerate() {
                     let get = self.formatter_pill(lang.key, cx);
-                    let on = app.format_langs.iter().any(|l| l == lang.key);
+                    // Off, pale and deaf while its program is not here:
+                    // turned on, it would leave the file as typed.
+                    let missing = self.set.formatters.lack.as_ref().is_some_and(|lack| lack.contains_key(lang.key));
+                    let on = !missing && app.format_langs.iter().any(|l| l == lang.key);
                     let key = lang.key;
-                    let switch = self.motion.switch(
+                    let switch = self.motion.switch_live(
                         lang.key,
                         on,
+                        !missing,
                         Rc::new(move |this: &mut Self, on, _, cx| {
                             this.change(
                                 |c| {
@@ -93,10 +99,22 @@ impl Shell {
         ]
     }
 
+    /// The programs looked for again as the Files page is shown or its
+    /// window comes to the front: one installed from a terminal (Prettier)
+    /// is found there.
+    pub(crate) fn formatters_due(&mut self, cx: &mut Context<Self>) {
+        if self.settings_section == "files" && self.set.formatters.lack.is_some() {
+            self.formatters_look(cx);
+        }
+    }
+
     /// Which formatters' programs this machine lacks, looked for on a
-    /// thread: a look is a few hundred files' stats.
+    /// thread: a look is a few hundred files' stats. A program that has
+    /// come since the last look, fetched here or installed by hand, turns
+    /// its languages on: it was had to format them.
     fn formatters_look(&mut self, cx: &mut Context<Self>) {
         if self.set.formatters.looking {
+            self.set.formatters.again = true;
             return;
         }
         self.set.formatters.looking = true;
@@ -105,7 +123,23 @@ impl Shell {
             let lack = look.await;
             let _ = this.update(cx, |this, cx| {
                 this.set.formatters.looking = false;
+                if std::mem::take(&mut this.set.formatters.again) {
+                    this.formatters_look(cx);
+                }
+                let came: Vec<&'static str> = this.set.formatters.lack.as_ref().map(|was| was.keys().filter(|k| !lack.contains_key(*k)).copied().collect()).unwrap_or_default();
                 this.set.formatters.lack = Some(lack);
+                if !came.is_empty() {
+                    this.change(
+                        |c| {
+                            for key in &came {
+                                if !c.app.format_langs.iter().any(|l| l == key) {
+                                    c.app.format_langs.push(key.to_string());
+                                }
+                            }
+                        },
+                        cx,
+                    );
+                }
                 cx.notify();
             });
         })
@@ -176,11 +210,7 @@ impl Shell {
             let _ = this.update(cx, |this, cx| {
                 this.set.formatters.fetching.remove(program);
                 match got {
-                    Ok(_) => {
-                        if let Some(lack) = this.set.formatters.lack.as_mut() {
-                            lack.retain(|_, p| *p != program);
-                        }
-                    }
+                    Ok(_) => this.formatters_look(cx),
                     Err(e) => {
                         eprintln!("sekai: {program} was not fetched: {e}");
                         this.set.formatters.failed.insert(program);

@@ -456,6 +456,13 @@ impl Motion {
     /// anywhere on it turns it.
     #[allow(clippy::type_complexity)]
     pub fn switch<V: 'static>(&self, id: &'static str, on: bool, turn: Rc<dyn Fn(&mut V, bool, &mut Window, &mut Context<V>)>, cx: &mut Context<V>) -> AnyElement {
+        self.switch_live(id, on, true, turn, cx)
+    }
+
+    /// A switch that can be dead: pale and deaf in its place while what
+    /// it turns on cannot work, the way `drop_control` dims.
+    #[allow(clippy::type_complexity)]
+    pub fn switch_live<V: 'static>(&self, id: &'static str, on: bool, live: bool, turn: Rc<dyn Fn(&mut V, bool, &mut Window, &mut Context<V>)>, cx: &mut Context<V>) -> AnyElement {
         const W: f32 = 36.;
         const H: f32 = 20.;
         const KNOB: f32 = 16.;
@@ -481,8 +488,8 @@ impl Motion {
             .h(px(H))
             .rounded_full()
             .bg(theme.switch)
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _, window, cx| turn(this, !on, window, cx)))
+            .opacity(if live { 1. } else { 0.45 })
+            .when(live, |d| d.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| turn(this, !on, window, cx))))
             .child(fill)
             .child(knob)
             .into_any_element()
