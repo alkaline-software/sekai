@@ -262,6 +262,12 @@ impl SheetPane {
     }
 
     pub(super) fn menu_act(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // A tool of the strip, from a folded group's menu or from More: one
+        // that drops a card drops it under More.
+        if let Some(tool) = ["columns", "record", "find", "ink", "fill", "borders", "sort", "chart", "number", "font", "size"].into_iter().find(|t| *t == id) {
+            crate::office_ui::under_more(&self.anchors, tool, "more");
+            return self.tool_act(tool, window, cx);
+        }
         // A key or the app's own menu, while words are being written: they
         // are the field's.
         let field = self.focus_handle(cx);

@@ -12,6 +12,16 @@ Emaki's, which is Onyx's. A span's marks hide unless the caret is in them. What 
 - A piece's height is known once it is laid out, and may change when its picture comes in: it asks for another frame with `request_animation_frame`. A `notify` while the window is drawn is dropped, and the picture stood over the words under it.
 - Past 256 KB (`DOC_MOST`) a file reads as it reads and is written raw.
 
+## Code's colors
+
+A language's colors are its grammar's, in the toolkit's highlighter's registry under the name `lang_for_path` gives its files. The toolkit carries some thirty (`tree-sitter-languages`); `look::install_languages` adds fourteen more from their crates (R, Julia, Haskell, Dart, Nix, Dockerfile, OCaml, PowerShell, Objective-C, XML, INI, HCL, MATLAB, Fortran), with the crate's queries or, where it has none, those in `src/queries/`. Every other language Helix has, some two hundred and forty, is fetched from the studio's standards as its grammar compiled to WebAssembly (`grammars.rs` in both crates, `grammar_packs.rs`), by the standards' `docs/grammars.md`.
+
+- A file's language is `lang_for_path`'s: a whole name, then an extension, then a fetched language's names and extensions (`grammars::for_path`). An `.m` file is MATLAB's and `.mm` Objective-C's.
+- A fetched language that is here is compiled at launch on a thread of its own (`grammars::install_here`), so a code block of it in markdown is colored too. A file of one that is not here shows plain, with a pill at the code's corner (`grammar_pill`), over the code so nothing moves; its press fetches the pack, a line along the pill's foot as it comes, and every tab of the language is colored once it is here (`PaneEvent::Colored`).
+- A fetched grammar is WebAssembly run by the toolkit's `tree-sitter-wasm` feature (`highlighter/wasm.rs`, `UPSTREAM.md` 97): every parser of the highlighter is made by `parser_for`, which gives one of such a language its own store of the runtime.
+- A query that does not compile against its grammar leaves the code plain and nothing says so: `look::language_tests` holds every carried language to coloring a line of it, and `grammars::install` refuses a fetched one whose queries do not compile.
+- `SEKAI_GRAMMARS` names another address for the packs, for a probe: `python3 -m http.server -d dist/grammars` in the standards' folder.
+
 ## The Editing Tools
 
 `shell/tools.rs` draws the row and `pane/tools.rs` does the work. What a row holds is by `Pane::tool_set`: prose, code, a grid, or Word's own strip in the same place. On raw prose a tool is run on a rendered editor held for it and the difference is put in the code editor, so one way of making a list serves both. In a narrow window the groups fold into a button each, one at a time (`giving`).

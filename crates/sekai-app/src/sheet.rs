@@ -241,6 +241,8 @@ pub struct SheetPane {
     figures: RefCell<Option<(Sel, (u64, u64, usize), Option<strip::Sums>)>>,
     shots: RefCell<HashMap<u32, Kept>>,
     anchors: Anchors,
+    /// The strip's groups that went to its More menu, short of room.
+    spilled: std::cell::RefCell<Vec<crate::menu::Entry>>,
     motion: Motion,
     bar_tall: bool,
     was_dirty: bool,
@@ -380,6 +382,7 @@ impl SheetPane {
             figures: Default::default(),
             shots: Default::default(),
             anchors: Default::default(),
+            spilled: Default::default(),
             motion: Motion::default(),
             bar_tall: false,
             was_dirty: false,

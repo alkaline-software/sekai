@@ -752,6 +752,10 @@ impl<M: InputModeKind> InputBaseState<M> {
             }
             _ => {}
         }
+        // (Studio addition.) Built again at the next frame, not at the
+        // next change of the text: a language registered after the editor
+        // was made colors it at once.
+        self._pending_update = true;
         cx.notify();
     }
 

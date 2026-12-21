@@ -392,8 +392,7 @@ impl SyntaxHighlighter {
             return Ok(Self::build_inert(config.name.clone()));
         };
 
-        let mut parser = Parser::new();
-        parser.set_language(grammar).context("parse set_language")?;
+        let parser = super::parser_for(grammar)?;
 
         // Concatenate the query strings, keeping track of the start offset of each section.
         let mut query_source = String::new();
@@ -867,8 +866,7 @@ impl SyntaxHighlighter {
             Some(start..end)
         }
         let config = LanguageRegistry::singleton().language(language_name)?;
-        let mut parser = Parser::new();
-        parser.set_language(config.language.as_ref()?).ok()?;
+        let mut parser = super::parser_for(config.language.as_ref()?).ok()?;
         parser.set_included_ranges(&ranges).ok()?;
         let parse_start = Instant::now();
         let mut timed_out = false;

@@ -20,7 +20,7 @@ The page is the app. A file fills the window in the way its kind is read, and ev
 - **Rendered and raw are a pair, never a split.** An eye and a page of code in the strip, the one showing on a plate that slides. Two panes side by side show one text twice and halve the page.
 - **The Editing Tools are one row and one switch.** With them off the sheet rises to the strip. A file with nothing to write in has no row.
 - **A document's place and zoom are at the row's right end, in every pane.** Word, PDF, PowerPoint and a table put which page of how many (a box a number is typed in, `office_ui::page_box`) and the zoom (closer, the percent with its menu, farther: `zoom_parts`) there, the same parts in the same order, and nothing of them at the foot. Short of room the zoom is its percent alone.
-- **A row short of room folds groups, it does not cut them.** A group of tools becomes one button that drops them as a menu (`office_ui::Group`, `fold_row`), the least used first; only past that does the row move sideways.
+- **A row short of room folds groups and moves the rest to More.** A group of tools becomes one button that drops them as a menu (`office_ui::Group`, `fold_row`), the least used first. Still short, whole groups go into the menu of the row's last button, More, from the right, a line between two groups; More is drawn only then where the row has none of its own. A tool there that drops a card drops it under More (`under_more`). The row never moves sideways.
 - **A YAML header is a card** over the text, its fields a row each.
 - **The first page is the new-file page.** Eleven tiles, six a row, documents first; then Open; then Recent. It has no greeting.
 - **The sidebar begins folded.** A person who opened one file asked for that file.

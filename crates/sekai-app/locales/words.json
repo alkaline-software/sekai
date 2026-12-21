@@ -629,6 +629,15 @@
   "de": "Alle einklappen",
   "es": "Contraer todo"
  },
+ "Color {lang} Code": {
+  "zh-Hans": "为 {lang} 代码着色",
+  "zh-Hant": "為 {lang} 程式碼著色",
+  "ja": "{lang} のコードに色を付ける",
+  "ko": "{lang} 코드에 색 입히기",
+  "fr": "Colorer le code {lang}",
+  "de": "{lang}-Code einfärben",
+  "es": "Colorear el código {lang}"
+ },
  "Column": {
   "zh-Hans": "柱形图",
   "zh-Hant": "直條圖",
@@ -4588,6 +4597,15 @@
   "fr": "aucun résultat",
   "de": "keine Treffer",
   "es": "sin coincidencias"
+ },
+ "{lang} code could not be colored: {e}": {
+  "zh-Hans": "无法为 {lang} 代码着色：{e}",
+  "zh-Hant": "無法為 {lang} 程式碼著色：{e}",
+  "ja": "{lang} のコードに色を付けられませんでした：{e}",
+  "ko": "{lang} 코드에 색을 입히지 못했습니다: {e}",
+  "fr": "Le code {lang} n’a pas pu être coloré : {e}",
+  "de": "{lang}-Code konnte nicht eingefärbt werden: {e}",
+  "es": "No se pudo colorear el código {lang}: {e}"
  },
  "{name} changed on disk since it was opened. Save again to write over it.": {
   "zh-Hans": "自打开以来，{name} 已在磁盘上被更改。再次存储即可覆盖。",

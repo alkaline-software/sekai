@@ -3,12 +3,10 @@
 
 use super::*;
 
-use gpui_component::h_flex;
-
 use crate::shortcuts::keyed;
 use crate::widgets::swallow_click;
 
-use crate::office_ui::{divider, page_box, strip_button, view_row, zoom_parts, zoom_w, Lit, HAIRLINE, PAGE_W};
+use crate::office_ui::{divider, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Folded, Group, Lit, HAIRLINE, PAGE_W, STEP};
 
 impl Reader {
     /// The page read now in its field, unless another is being typed there.
@@ -43,8 +41,9 @@ impl Reader {
     }
 
     /// The strip. The window puts it in the Editing Tools' row, its place
-    /// and zoom (`view_strip`) at the row's right end.
-    pub(crate) fn strip(&self, _room: f32, cx: &mut Context<Self>) -> AnyElement {
+    /// and zoom (`view_strip`) at the row's right end. Short of room the
+    /// page tools go to a More menu.
+    pub(crate) fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let live = self.is_open();
         let button = |id: &'static str, icon: &'static str, tip: String, on: bool, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
@@ -57,22 +56,42 @@ impl Reader {
                         cx.notify();
                     }))
                 })
+                .into_any_element()
         };
-        h_flex()
-            .id("pdf-strip")
-            .flex_shrink_0()
-            .gap(px(2.))
-            .items_center()
-            .child(button("pdf-two", "icons/book-open.svg", keyed(t("Two Pages"), "pdf-two"), self.two, |this, _, cx| this.set_two(!this.two, cx)))
-            .child(button("pdf-turn", "icons/rotate.svg", keyed(t("Rotate Right"), "pdf-right"), false, |this, _, cx| this.turn_by(1, cx)))
-            .child(button("pdf-night", "icons/moon.svg", keyed(t("Dark Pages"), "pdf-dark"), self.night, |this, _, cx| this.toggle_night(cx)))
-            .child(divider(&theme))
-            .child(button("pdf-search", "icons/search.svg", format!("{} (⌘F)", t("Find")), self.find.open, |this, window, cx| {
-                if !this.find_close(window, cx) {
-                    this.find_open(window, cx);
-                }
-            }))
-            .into_any_element()
+        let groups = vec![
+            Group::whole(
+                vec![
+                    button("pdf-two", "icons/book-open.svg", keyed(t("Two Pages"), "pdf-two"), self.two, |this, _, cx| this.set_two(!this.two, cx)),
+                    button("pdf-turn", "icons/rotate.svg", keyed(t("Rotate Right"), "pdf-right"), false, |this, _, cx| this.turn_by(1, cx)),
+                    button("pdf-night", "icons/moon.svg", keyed(t("Dark Pages"), "pdf-dark"), self.night, |this, _, cx| this.toggle_night(cx)),
+                ],
+                3. * STEP,
+            )
+            .spills(if live { vec![(t("Two Pages"), MenuDo::Read(ReadDo::Two, self.two)), (t("Rotate Right"), MenuDo::Read(ReadDo::Turn, false)), (t("Dark Pages"), MenuDo::Read(ReadDo::Night, self.night))] } else { Vec::new() }),
+            Group::whole(
+                vec![button("pdf-search", "icons/search.svg", format!("{} (⌘F)", t("Find")), self.find.open, |this, window, cx| {
+                    if !this.find_close(window, cx) {
+                        this.find_open(window, cx);
+                    }
+                })],
+                STEP,
+            ),
+        ];
+        let more = strip_button("pdf-more", "icons/ellipsis.svg", t("More"), Lit::Off, live, &theme)
+            .child(crate::widgets::anchor(&self.anchors, "pdf-more"))
+            .when(live, |d| {
+                d.on_click(cx.listener(|this, _, window, cx| {
+                    swallow_click(window, cx);
+                    if let Some(under) = this.anchors.borrow().get("pdf-more").copied() {
+                        let items = this.spilled.borrow().clone();
+                        cx.emit(ReaderEvent::Menu(point(under.left(), under.bottom() + px(4.)), items));
+                    }
+                }))
+            })
+            .into_any_element();
+        let Folded { row, spilled } = fold_row(groups, room, Some(more), &theme);
+        *self.spilled.borrow_mut() = Folded::menu(spilled, || ("", MenuDo::Rule), false);
+        row.id("pdf-strip").into_any_element()
     }
 
     /// Which page of how many, and how large: at the strip's right end, as

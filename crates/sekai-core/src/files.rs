@@ -224,8 +224,7 @@ pub fn lang_for_path(path: &str) -> &'static str {
     // A file known by its whole name.
     match name.as_str() {
         "makefile" | "gnumakefile" => return "make",
-        // A Dockerfile's lines are shell's, most of them.
-        "dockerfile" | "containerfile" => return "bash",
+        "dockerfile" | "containerfile" => return "dockerfile",
         "cmakelists.txt" => return "cmake",
         ".bashrc" | ".bash_profile" | ".zshrc" | ".zprofile" | ".zshenv" | ".profile" => return "bash",
         ".rprofile" => return "r",
@@ -247,7 +246,8 @@ pub fn lang_for_path(path: &str) -> &'static str {
         "yml" | "yaml" => "yaml",
         "toml" => "toml",
         "md" | "markdown" | "mdown" | "mkd" | "qmd" | "rmd" => "markdown",
-        "html" | "htm" | "xhtml" | "xml" | "svg" | "plist" | "xsl" | "rss" | "vue" => "html",
+        "html" | "htm" | "xhtml" | "vue" => "html",
+        "xml" | "svg" | "plist" | "xsl" | "xslt" | "rss" | "atom" | "xsd" | "csproj" | "fsproj" | "vcxproj" => "xml",
         "css" => "css",
         "scss" | "sass" | "less" => "scss",
         "sql" => "sql",
@@ -273,7 +273,21 @@ pub fn lang_for_path(path: &str) -> &'static str {
         "swift" => "swift",
         "lua" => "lua",
         "vim" => "vim",
-        _ => "",
+        "jl" => "julia",
+        "hs" => "haskell",
+        "dart" => "dart",
+        "nix" => "nix",
+        "ml" => "ocaml",
+        "pl" | "pm" => "perl",
+        "ps1" | "psm1" | "psd1" => "powershell",
+        // An `.m` file is MATLAB's far more often than Objective-C's,
+        // whose `.mm` is its own.
+        "m" => "matlab",
+        "mm" => "objc",
+        "ini" | "cfg" | "conf" => "ini",
+        "tf" | "tfvars" | "hcl" => "hcl",
+        "f90" | "f95" | "f03" | "f08" | "f" | "for" => "fortran",
+        _ => crate::grammars::for_path(path).map_or("", |g| g.key),
     }
 }
 

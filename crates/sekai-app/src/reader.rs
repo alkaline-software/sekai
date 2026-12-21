@@ -83,6 +83,9 @@ pub(crate) enum ReadDo {
     Width,
     Page,
     Zoom(f32),
+    Two,
+    Turn,
+    Night,
 }
 
 /// Where the view is over the pages. The scrollbar moves it too, so it is
@@ -161,6 +164,8 @@ pub(crate) struct Reader {
     password_input: Entity<InputState>,
     motion: Motion,
     anchors: crate::widgets::Anchors,
+    /// The strip's tools that went to its More menu, short of room.
+    spilled: std::cell::RefCell<Vec<(&'static str, MenuDo)>>,
 
     // -- how it is laid out
     /// The pane's room, and the screen's pixels a point.
@@ -303,6 +308,7 @@ impl Reader {
             password_input,
             motion: Motion::default(),
             anchors: Default::default(),
+            spilled: Default::default(),
             room: (0., 0.),
             card: 0.,
             scale: window.scale_factor(),
@@ -893,6 +899,9 @@ impl Reader {
             ReadDo::Width => self.zoom_at(Fit::Width, None, cx),
             ReadDo::Page => self.fit_page(cx),
             ReadDo::Zoom(to) => self.zoom_at(Fit::Zoom(to), None, cx),
+            ReadDo::Two => self.set_two(!self.two, cx),
+            ReadDo::Turn => self.turn_by(1, cx),
+            ReadDo::Night => self.toggle_night(cx),
         }
     }
 

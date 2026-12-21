@@ -64,7 +64,7 @@ actions!(pane, [FindNextHere, FindPreviousHere, FindClose]);
 
 /// The strip at the code editor's right edge its scrollbar and its marks
 /// stand in.
-const EDITOR_RULER: f32 = 12.;
+pub(crate) const EDITOR_RULER: f32 = 12.;
 
 /// What a pane asks of the window it is in.
 pub(crate) enum PaneEvent {
@@ -87,6 +87,9 @@ pub(crate) enum PaneEvent {
     Tools,
     /// The words never marked again, for every tab.
     Settled,
+    /// A language whose grammar was fetched colors its code now, in
+    /// every tab (`grammars.rs`).
+    Colored(&'static str),
 }
 
 impl EventEmitter<PaneEvent> for Pane {}
@@ -177,6 +180,8 @@ pub(crate) struct Pane {
     here: tools::HereKept,
     /// Where the code editor was last laid out, for the scroll router.
     editor_at: Rc<std::cell::Cell<Bounds<Pixels>>>,
+    /// The offer of a language's grammar, at the code's corner.
+    pub(crate) grammar_offer: Option<crate::grammars::Offer>,
     _subs: Vec<Subscription>,
 }
 
@@ -302,6 +307,7 @@ impl Pane {
             ignored: sekai_core::check::ignored(),
             here: Default::default(),
             editor_at: Default::default(),
+            grammar_offer: None,
             _subs: subs,
         }
     }
@@ -944,6 +950,7 @@ impl Pane {
         self.editor = Some(FileEditor { key: want.key, path: want.path, lang, state, saved: want.saved, mtime, base: None, marks_due: false, marks_busy: false, hunks: Vec::new(), issues: Vec::new(), issues_for: String::new(), check_serial: 0, check_at_caret: true, spell_marks: None });
         self.read_base(path, cx);
         self.check_soon(cx);
+        self.grammar_check(language, cx);
         cx.emit(PaneEvent::Changed);
     }
 
@@ -1190,7 +1197,22 @@ pub(crate) fn editor_language(lang: &str) -> &'static str {
         "diff" => "diff",
         "svelte" => "svelte",
         "astro" => "astro",
-        _ => "text",
+        "julia" => "julia",
+        "haskell" => "haskell",
+        "dart" => "dart",
+        "nix" => "nix",
+        "dockerfile" => "dockerfile",
+        "ocaml" => "ocaml",
+        "powershell" => "powershell",
+        "objc" => "objc",
+        "xml" => "xml",
+        "ini" => "ini",
+        "hcl" => "hcl",
+        "matlab" => "matlab",
+        "fortran" => "fortran",
+        // A language whose grammar is fetched goes by its key, colored
+        // once its grammar is here (`grammars.rs`).
+        other => sekai_core::grammars::GRAMMARS.iter().find(|g| g.key == other).map_or("text", |g| g.key),
     }
 }
 
@@ -1571,7 +1593,7 @@ impl Pane {
                             // Its lines fade at an edge with more past
                             // it, by its own offset, up to the strip its
                             // scrollbar and marks stand in.
-                            (None, Some(editor)) => d.child(div().id("file-body").relative().flex_1().min_h_0().track_scroll(&self.scroll).pt(px(8.)).child({ let at = self.editor_at.clone(); canvas(move |b, _, _| at.set(b), |_, _, _, _| ()).absolute().inset_0() }).font_family(theme.mono_font_family.clone()).text_size(px(12.5)).child(div().relative().size_full().child(editor).children(editor_fades))).children(cut),
+                            (None, Some(editor)) => d.child(div().id("file-body").relative().flex_1().min_h_0().track_scroll(&self.scroll).pt(px(8.)).child({ let at = self.editor_at.clone(); canvas(move |b, _, _| at.set(b), |_, _, _, _| ()).absolute().inset_0() }).font_family(theme.mono_font_family.clone()).text_size(px(12.5)).child(div().relative().size_full().child(editor).children(editor_fades).children(self.grammar_pill(cx)))).children(cut),
                             // What is wider than the pane keeps its own
                             // width: stretched across the scroller, as a
                             // column's child is, it was as wide as the

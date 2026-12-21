@@ -59,6 +59,18 @@ impl WordPane {
 
     pub(super) fn menu_act(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        // A tool gone to the More menu drops its card under More.
+        if let Some(tool) = ["word-style", "word-font", "word-size", "word-ink", "word-marker", "word-spacing"].into_iter().find(|t| *t == id) {
+            crate::office_ui::under_more(&self.anchors, tool, "word-more");
+            return match tool {
+                "word-style" => self.drop_styles(window, cx),
+                "word-font" => self.drop_fonts(window, cx),
+                "word-size" => self.drop_sizes(window, cx),
+                "word-ink" => self.drop_colors(false, window, cx),
+                "word-marker" => self.drop_colors(true, window, cx),
+                _ => self.drop_spacing(window, cx),
+            };
+        }
         match id {
             "cut" => self.copy(true, cx),
             "copy" => self.copy(false, cx),

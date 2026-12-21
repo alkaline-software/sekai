@@ -135,6 +135,8 @@ pub struct WordPane {
     page_field: Option<Entity<gpui_component::input::InputState>>,
     /// The page the middle of the view is on, from one, for the strip.
     page_here: Cell<usize>,
+    /// The strip's groups that went to its More menu, short of room.
+    pub(crate) spilled: std::cell::RefCell<Vec<crate::menu::Entry>>,
     pointer: Option<Point<Pixels>>,
     /// Where the controls that drop a card stand in the window.
     anchors: crate::widgets::Anchors,
@@ -189,6 +191,7 @@ impl WordPane {
             link: None,
             page_field: None,
             page_here: Cell::new(1),
+            spilled: Default::default(),
             pointer: None,
             anchors: Default::default(),
             _subs: subs,

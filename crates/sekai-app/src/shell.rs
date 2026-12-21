@@ -582,6 +582,11 @@ impl Shell {
                 }
             }
             PaneEvent::Changed => {}
+            PaneEvent::Colored(key) => {
+                for tab in &self.tabs {
+                    tab.pane.update(cx, |p, cx| p.grammar_ready(key, cx));
+                }
+            }
             PaneEvent::Settled => {
                 let (learned, ignored) = (pane.read(cx).learned.clone(), pane.read(cx).ignored.clone());
                 for tab in self.tabs.iter().filter(|t| t.pane != *pane) {

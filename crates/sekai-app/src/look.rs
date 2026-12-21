@@ -247,12 +247,74 @@ pub fn row_plate(radius: f32, joined: (bool, bool)) -> gpui::Div {
         .when(joined.1, |d| d.rounded_b(px(0.)))
 }
 
-/// The grammars the toolkit does not carry. R is one: its own crate has
-/// the grammar and the queries, and the toolkit's registry takes them
-/// under the name `lang_for_path` gives an `.R` file.
+/// The grammars the toolkit does not carry and the app does, each under
+/// the name `lang_for_path` gives its files: R, and the languages met most
+/// after the toolkit's. Each comes with its own crate's queries, or where
+/// the crate has none, the queries in `queries/`: Julia's and MATLAB's from
+/// their grammars' repositories, under their MIT licenses; HCL's from
+/// Helix, under the MPL 2.0. Every other language is fetched (`grammars.rs`).
 pub fn install_languages() {
     use gpui_component::highlighter::{LanguageConfig, LanguageRegistry};
-    LanguageRegistry::singleton().register("r", &LanguageConfig::new("r", tree_sitter_r::LANGUAGE.into(), vec![], tree_sitter_r::HIGHLIGHTS_QUERY, "", tree_sitter_r::LOCALS_QUERY));
+    let add = |name: &str, language: tree_sitter::Language, highlights: &str, injections: &str, locals: &str| {
+        LanguageRegistry::singleton().register(name, &LanguageConfig::new(name, language, vec![], highlights, injections, locals));
+    };
+    add("r", tree_sitter_r::LANGUAGE.into(), tree_sitter_r::HIGHLIGHTS_QUERY, "", tree_sitter_r::LOCALS_QUERY);
+    add("julia", tree_sitter_julia::LANGUAGE.into(), include_str!("queries/julia-highlights.scm"), "", "");
+    add("haskell", tree_sitter_haskell::LANGUAGE.into(), tree_sitter_haskell::HIGHLIGHTS_QUERY, "", tree_sitter_haskell::LOCALS_QUERY);
+    add("dart", tree_sitter_dart::LANGUAGE.into(), tree_sitter_dart::HIGHLIGHTS_QUERY, "", tree_sitter_dart::LOCALS_QUERY);
+    add("nix", tree_sitter_nix::LANGUAGE.into(), tree_sitter_nix::HIGHLIGHTS_QUERY, "", "");
+    add("dockerfile", tree_sitter_containerfile::LANGUAGE.into(), tree_sitter_containerfile::HIGHLIGHTS_QUERY, "", "");
+    add("ocaml", tree_sitter_ocaml::LANGUAGE_OCAML.into(), tree_sitter_ocaml::HIGHLIGHTS_QUERY, "", tree_sitter_ocaml::LOCALS_QUERY);
+    add("powershell", tree_sitter_powershell::LANGUAGE.into(), tree_sitter_powershell::HIGHLIGHTS_QUERY, "", "");
+    add("objc", tree_sitter_objc::LANGUAGE.into(), tree_sitter_objc::HIGHLIGHTS_QUERY, "", tree_sitter_objc::LOCALS_QUERY);
+    add("xml", tree_sitter_xml::LANGUAGE_XML.into(), tree_sitter_xml::XML_HIGHLIGHT_QUERY, "", "");
+    add("ini", tree_sitter_ini::LANGUAGE.into(), tree_sitter_ini::HIGHLIGHTS_QUERY, "", "");
+    add("hcl", tree_sitter_hcl::LANGUAGE.into(), include_str!("queries/hcl-highlights.scm"), "", "");
+    add("matlab", tree_sitter_matlab::LANGUAGE.into(), include_str!("queries/matlab-highlights.scm"), "", "");
+    add("fortran", tree_sitter_fortran::LANGUAGE.into(), tree_sitter_fortran::HIGHLIGHTS_QUERY, "", "");
+}
+
+#[cfg(test)]
+mod language_tests {
+    /// Every language the app carries colors its code: its queries compile
+    /// against its grammar, and a line of it comes out in more than one
+    /// color. A query that does not compile leaves the file uncolored, and
+    /// nothing says so.
+    #[test]
+    fn every_carried_language_colors_its_code() {
+        use gpui_component::highlighter::{LanguageRegistry, SyntaxHighlighter};
+        super::install_languages();
+        // Every language `install_languages` registers.
+        let samples = [
+            ("r", "f <- function(x) { x + 1 } # sum"),
+            ("julia", "function f(x)\n  return x + 1 # sum\nend"),
+            ("haskell", "main :: IO ()\nmain = putStrLn \"hi\" -- greet"),
+            ("dart", "void main() { print('hi'); } // greet"),
+            ("nix", "{ pkgs ? import <nixpkgs> {} }: pkgs.hello # greet"),
+            ("dockerfile", "FROM alpine:3.20\nRUN echo hi # greet"),
+            ("ocaml", "let f x = x + 1 (* sum *)"),
+            ("powershell", "$x = 1 # one\nWrite-Host \"hi\""),
+            ("objc", "@interface A : NSObject\n@end // a"),
+            ("xml", "<?xml version=\"1.0\"?>\n<a b=\"c\">d</a>"),
+            ("ini", "[main]\n; a note\nkey = value"),
+            ("hcl", "resource \"a\" \"b\" {\n  count = 1 # one\n}"),
+            ("matlab", "function y = f(x)\n  y = x + 1; % sum\nend"),
+            ("fortran", "program p\n  integer :: x = 1 ! one\nend program p"),
+        ];
+        for (lang, code) in samples {
+            let config = LanguageRegistry::singleton().language(lang).unwrap_or_else(|| panic!("{lang} is not registered"));
+            let grammar = config.language.clone().unwrap_or_else(|| panic!("{lang} has no grammar"));
+            let query = format!("{}{}{}", config.injections, config.locals, config.highlights);
+            if let Err(e) = tree_sitter::Query::new(&grammar, &query) {
+                panic!("{lang}'s queries do not compile: {e}");
+            }
+            let mut h = SyntaxHighlighter::new(lang);
+            h.update(None, &ropey::Rope::from(code), None);
+            let theme = gpui_component::highlighter::HighlightTheme::default_dark();
+            let colors: std::collections::HashSet<String> = h.styles(&(0..code.len()), &*theme).into_iter().map(|(_, s)| format!("{:?}", s.color)).collect();
+            assert!(colors.len() > 1, "{lang} came out in one color");
+        }
+    }
 }
 
 

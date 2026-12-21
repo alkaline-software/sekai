@@ -17,7 +17,7 @@ pub fn for_lang(lang: &str) -> (Vec<(char, char)>, Vec<(char, char)>) {
         "rust" | "rs" => (pairs("{}[]()\"\""), pairs("{}[]()\"\"<>")),
         "json" => (pairs("{}[]\"\""), pairs("{}[]\"\"")),
         "javascript" | "js" | "mjs" | "jsx" | "typescript" | "ts" | "tsx" | "astro" | "svelte" => (pairs("{}[]()\"\"''``"), pairs("{}[]()\"\"''``<>")),
-        "html" => (pairs("{}[]()\"\"''"), pairs("{}[]()\"\"''<>")),
+        "html" | "xml" => (pairs("{}[]()\"\"''"), pairs("{}[]()\"\"''<>")),
         "bash" | "sh" | "zsh" | "go" | "r" | "sql" | "elixir" | "ex" | "exs" | "ruby" | "rb" | "php" => (pairs("{}[]()\"\"''``"), pairs("{}[]()\"\"''``")),
         _ => (pairs("{}[]()\"\"''"), pairs("{}[]()\"\"''``<>")),
     }

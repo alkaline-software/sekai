@@ -167,6 +167,8 @@ pub struct DeckPane {
     kept: Kept,
     /// The field a slide's number is typed in, while it is.
     slide_field: Option<Entity<gpui_component::input::InputState>>,
+    /// The strip's groups that went to its More menu, short of room.
+    spilled: std::cell::RefCell<Vec<(&'static str, MenuDo)>>,
     /// The masters as the file has them (`faces.rs`).
     masters: Vec<Arc<Master>>,
     born: keep::Born,
@@ -304,6 +306,7 @@ impl DeckPane {
             session,
             kept: Kept::New,
             slide_field: None,
+            spilled: Default::default(),
             masters: Vec::new(),
             born: Default::default(),
             focus: cx.focus_handle(),
@@ -1188,7 +1191,17 @@ impl DeckPane {
 
     /// A choice of one of the deck's own menus.
     pub fn menu_do(&mut self, what: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        // A tool gone to the More menu drops its card under More.
+        if what.starts_with("deck-") && !what.starts_with("deck-zoom") {
+            crate::office_ui::under_more(&self.anchors, what, "deck-more");
+        }
         match what {
+            "deck-layout" => self.drop_layouts(window, cx),
+            "deck-font" => self.drop_fonts(window, cx),
+            "deck-size" => self.drop_sizes(window, cx),
+            "deck-shape" => self.drop_shapes(window, cx),
+            "deck-color" | "deck-fill" | "deck-line" => self.drop_colors(what, window, cx),
+            "format.bold" | "format.italic" | "format.underline" | "format.strikethrough" => self.toggle(what, cx),
             "cut" => self.copy(true, cx),
             "copy" => self.copy(false, cx),
             "paste" => self.paste(false, cx),

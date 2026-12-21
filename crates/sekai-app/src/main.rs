@@ -10,6 +10,7 @@ mod empty;
 mod fetch;
 mod file_icons;
 mod fonts;
+mod grammars;
 mod html_shot;
 mod html_web;
 mod i18n;
@@ -363,6 +364,7 @@ fn main() {
         fonts::install(&cfg.app, cx);
         timed("fonts");
         look::install_languages();
+        grammars::install_here();
         timed("languages");
         look::install(&cfg.app, cx);
         look::apply(&cfg.app.appearance, None, cx);

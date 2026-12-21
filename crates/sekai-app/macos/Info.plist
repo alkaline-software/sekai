@@ -204,6 +204,66 @@
       <key>CFBundleTypeExtensions</key><array><string>jl</string></array>
     </dict>
     <dict>
+      <key>CFBundleTypeName</key><string>Haskell</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>hs</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>OCaml</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>ml</string><string>mli</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Dart</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>dart</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Nix</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>nix</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Perl</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>pl</string><string>pm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PowerShell</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>ps1</string><string>psm1</string><string>psd1</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>MATLAB</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>m</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Fortran</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>f90</string><string>f95</string><string>f03</string><string>f08</string><string>f</string><string>for</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Objective-C++</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>mm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Terraform</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>tf</string><string>tfvars</string><string>hcl</string></array>
+    </dict>
+    <dict>
       <key>CFBundleTypeName</key><string>SQL</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>

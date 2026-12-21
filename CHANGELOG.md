@@ -7,8 +7,9 @@
 3. **Tables of any size.** CSV, TSV, Parquet and Excel on one grid, with filters, sorting, filling, find and replace, and a column's figures. Formulas, formats, charts and several sheets in a workbook. What you do not touch in a CSV is saved as it was.
 4. **Word and PowerPoint.** Fonts, colors, lists, tables and pictures, with speaker notes and a full-screen show.
 5. **A PDF reader.** Sharp at any zoom, with links, an outline, a search that forgives accents and line breaks, and dark pages that leave pictures alone. It opens where you left off.
-6. **Editing Tools.** A row of what a file needs most, put away at a press. Every document keeps its page and zoom at the row's right end, and a narrow window folds groups of tools into one button each.
-7. **A first page.** Twelve kinds of new file, and the files you opened last.
-8. **Shortcuts.** Sublime Text's, each one yours to change and to put back.
-9. **Default apps.** Choose which app opens each kind of file, for any app on your Mac.
-10. **Eight languages**, light and dark, seven accents, and the faces your words and code are set in.
+6. **Editing Tools.** A row of what a file needs most, put away at a press. Every document keeps its page and zoom at the row's right end, and a narrow window folds groups of tools into one button each, then moves what is left into a More menu.
+7. **Code in every language.** Some fifty languages are colored as they open, and two hundred more the first time you open a file of one, a click away.
+8. **A first page.** Twelve kinds of new file, and the files you opened last.
+9. **Shortcuts.** Sublime Text's, each one yours to change and to put back.
+10. **Default apps.** Choose which app opens each kind of file, for any app on your Mac.
+11. **Eight languages**, light and dark, seven accents, and the faces your words and code are set in.

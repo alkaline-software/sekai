@@ -7,7 +7,7 @@ use wordcraft_engine::cmd::{format, lists};
 
 use super::*;
 use crate::menu::Entry as MenuEntry;
-use crate::office_ui::{color_button, divider, drop_button, fold_button, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Card, Colors, Entry, Group, List, Lit, Row, Swatch, HAIRLINE, PAGE_W, STEP};
+use crate::office_ui::{color_button, divider, drop_button, fold_button, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Card, Colors, Entry, Folded, Group, List, Lit, Row, Swatch, HAIRLINE, PAGE_W, STEP};
 use crate::widgets::{anchor, swallow_click};
 
 const SIZES: [f64; 18] = [8., 9., 10., 10.5, 11., 12., 14., 16., 18., 20., 22., 24., 26., 28., 36., 48., 60., 72.];
@@ -83,6 +83,14 @@ impl WordPane {
         };
         let left = matches!(align, None | Some(Align::Left));
         let spacing = |cx: &mut Context<Self>| strip_button("word-spacing", "icons/line-height.svg", t("Line Spacing"), Lit::Off, live, &theme).child(anchor(a, "word-spacing")).on_click(cx.listener(|this, _, window, cx| this.drop_spacing(window, cx))).into_any_element();
+        let one = |id: &'static str, icon: &'static str, words: &'static str| MenuEntry::choice(id, icon, t(words));
+        let lists_menu = vec![
+            choice("para.bullets", "icons/list-bullets.svg", phrase("Bullets"), list == Some(true)),
+            choice("para.numbering", "icons/list-numbers.svg", phrase("Numbering"), list == Some(false)),
+            choice("para.outdent", "icons/indent-decrease.svg", phrase("Decrease indent"), false),
+            choice("para.indent", "icons/indent-increase.svg", phrase("Increase indent"), false),
+        ];
+        let insert_menu = vec![one("insert-table", "icons/insert-table.svg", phrase("Table")), one("picture", "icons/photo.svg", phrase("Picture…")), one("link", "icons/link.svg", phrase("Link…"))];
         let groups = vec![
             Group::whole(
                 vec![
@@ -90,7 +98,8 @@ impl WordPane {
                     self.tool("word-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), Lit::Off, self.session.can_redo(), ("edit.redo", json!({})), &theme, cx),
                 ],
                 2. * STEP,
-            ),
+            )
+            .spills(vec![one("edit.undo", "icons/arrow-back-up.svg", phrase("Undo")), one("edit.redo", "icons/arrow-forward-up.svg", phrase("Redo"))]),
             Group::whole(
                 vec![
                     drop_button("word-style", words("styleName"), t("Style"), 98., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_styles(window, cx))).into_any_element(),
@@ -100,7 +109,8 @@ impl WordPane {
                     drop_button("word-size", size, t("Size"), 54., live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_sizes(window, cx))).into_any_element(),
                 ],
                 98. + 104. + 54. + 8. + 8.,
-            ),
+            )
+            .spills(vec![one("word-style", "icons/heading.svg", phrase("Style")), one("word-font", "icons/typography.svg", phrase("Font")), one("word-size", "icons/a-large-small.svg", phrase("Size"))]),
             Group::whole(
                 vec![
                     tool!("word-bold", "bold", "Bold (⌘B)", on("bold"), "format.bold"),
@@ -111,7 +121,15 @@ impl WordPane {
                     color_button("word-marker", "icons/highlight.svg", t("Highlight"), marker, live, a, &theme).on_click(cx.listener(|this, _, window, cx| this.drop_colors(true, window, cx))).into_any_element(),
                 ],
                 6. * STEP,
-            ),
+            )
+            .spills(vec![
+                choice("format.bold", "icons/bold.svg", phrase("Bold"), on("bold") == Lit::On),
+                choice("format.italic", "icons/italic.svg", phrase("Italic"), on("italic") == Lit::On),
+                choice("format.underline", "icons/underline.svg", phrase("Underline"), on("underline") == Lit::On),
+                choice("format.strikethrough", "icons/strikethrough.svg", phrase("Strikethrough"), on("strike") == Lit::On),
+                one("word-ink", "icons/text-color.svg", phrase("Text Color")),
+                one("word-marker", "icons/highlight.svg", phrase("Highlight")),
+            ]),
             Group {
                 gives: 2,
                 full: vec![
@@ -138,6 +156,13 @@ impl WordPane {
                     spacing(cx),
                 ],
                 wide: (5. * STEP, 2. * STEP),
+                spill: Some(vec![
+                    choice("align-left", "icons/align-left.svg", phrase("Align Left"), left),
+                    choice("align-center", "icons/align-center.svg", phrase("Center"), align == Some(Align::Center)),
+                    choice("align-right", "icons/align-right.svg", phrase("Align Right"), align == Some(Align::Right)),
+                    choice("align-justify", "icons/align-justified.svg", phrase("Justify"), align == Some(Align::Justify)),
+                    one("word-spacing", "icons/line-height.svg", phrase("Line Spacing")),
+                ]),
             },
             Group {
                 gives: 1,
@@ -147,20 +172,9 @@ impl WordPane {
                     tool!("word-outdent", "indent-decrease", "Decrease indent", Lit::Off, "para.outdent"),
                     tool!("word-indent", "indent-increase", "Increase indent", Lit::Off, "para.indent"),
                 ],
-                folded: vec![fold(
-                    "word-lists",
-                    if list == Some(false) { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" },
-                    phrase("Lists"),
-                    of(list.is_some()),
-                    vec![
-                        choice("para.bullets", "icons/list-bullets.svg", phrase("Bullets"), list == Some(true)),
-                        choice("para.numbering", "icons/list-numbers.svg", phrase("Numbering"), list == Some(false)),
-                        choice("para.outdent", "icons/indent-decrease.svg", phrase("Decrease indent"), false),
-                        choice("para.indent", "icons/indent-increase.svg", phrase("Increase indent"), false),
-                    ],
-                    cx,
-                )],
+                folded: vec![fold("word-lists", if list == Some(false) { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" }, phrase("Lists"), of(list.is_some()), lists_menu.clone(), cx)],
                 wide: (4. * STEP, STEP),
+                spill: Some(lists_menu),
             },
             Group {
                 gives: 3,
@@ -179,15 +193,9 @@ impl WordPane {
                         }))
                         .into_any_element(),
                 ],
-                folded: vec![fold(
-                    "word-insert",
-                    "icons/insert.svg",
-                    phrase("Insert"),
-                    Lit::Off,
-                    vec![choice("insert-table", "icons/insert-table.svg", phrase("Table"), false), choice("picture", "icons/photo.svg", phrase("Picture…"), false), choice("link", "icons/link.svg", phrase("Link…"), false)],
-                    cx,
-                )],
+                folded: vec![fold("word-insert", "icons/insert.svg", phrase("Insert"), Lit::Off, insert_menu.clone(), cx)],
                 wide: (3. * STEP, STEP),
+                spill: Some(insert_menu),
             },
             Group::whole(
                 vec![
@@ -202,7 +210,14 @@ impl WordPane {
                 2. * STEP,
             ),
         ];
-        fold_row(groups, room, &theme).into_any_element()
+        // Read only, More offers none of them.
+        let mut groups = groups;
+        if !live {
+            groups.iter_mut().filter_map(|g| g.spill.as_mut()).for_each(Vec::clear);
+        }
+        let Folded { row, spilled } = fold_row(groups, room, None, &theme);
+        *self.spilled.borrow_mut() = Folded::menu(spilled, || MenuEntry::Rule, true);
+        row.into_any_element()
     }
 
     fn drop(&mut self, what: &'static str, card: Card, window: &mut Window, cx: &mut Context<Self>) {
@@ -220,14 +235,14 @@ impl WordPane {
         }
     }
 
-    fn drop_styles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_styles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let rows = self.session.doc.styles.gallery().into_iter().filter(|st| matches!(st.kind, wordcraft_doc::styles::StyleKind::Paragraph)).map(|st| Row::new(st.id.clone(), st.name.clone())).collect();
         let chosen = self.state("style");
         self.drop("word-style", Card::List(List { rows, chosen, width: 210., entry: Entry::None }), window, cx);
     }
 
     /// The document's own faces, then every one this machine has.
-    fn drop_fonts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_fonts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut seen = std::collections::HashSet::new();
         let now = self.state("font");
         let mut names: Vec<String> = now.iter().map(|n| n.to_string()).collect();
@@ -241,13 +256,13 @@ impl WordPane {
         self.drop("word-font", Card::List(List { rows, chosen: now, width: 250., entry: Entry::Filter }), window, cx);
     }
 
-    fn drop_sizes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_sizes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let rows = SIZES.iter().map(|s| Row::new(neat(*s), neat(*s))).collect();
         let chosen = self.state("size");
         self.drop("word-size", Card::List(List { rows, chosen, width: 76., entry: Entry::Value }), window, cx);
     }
 
-    fn drop_colors(&mut self, marker: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_colors(&mut self, marker: bool, window: &mut Window, cx: &mut Context<Self>) {
         let key = |c: &str| SharedString::from(format!("#{}", c.trim_start_matches('#').to_uppercase()));
         let card = if marker {
             let standard = MARKERS.iter().map(|(name, c)| Swatch { key: (*name).into(), color: rgb(*c).into() }).collect();
@@ -276,7 +291,7 @@ impl WordPane {
         self.drop(if marker { "word-marker" } else { "word-ink" }, Card::Colors(card), window, cx);
     }
 
-    fn drop_spacing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_spacing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.session.doc.para_at(&self.session.sel.focus).map(|p| self.session.doc.styles.resolve_para(&p.props).line_spacing);
         let chosen = match now {
             Some(LineSpacing::Multiple(v)) => Some(SharedString::from(neat((v as f64 * 100.).round() / 100.))),
@@ -325,7 +340,8 @@ impl WordPane {
         let wide = first.pages.first().is_some_and(|p| p.w > p.h);
         let one = |id: &'static str, icon: &'static str, words: &'static str| MenuEntry::choice(id, icon, t(words));
         let on = |id: &'static str, icon: &'static str, words: &'static str, chosen: bool| MenuEntry::Choice { id: id.into(), icon, label: t(words).into(), picture: false, chosen };
-        let list = vec![
+        let mut list = self.spilled.borrow().clone();
+        list.extend([
             MenuEntry::Note(self.words_said().into()),
             MenuEntry::Rule,
             one("format.superscript", "icons/superscript.svg", phrase("Superscript")),
@@ -347,7 +363,7 @@ impl WordPane {
             on("review.trackChanges", "icons/git-diff.svg", phrase("Track Changes"), tracking),
             one("review.acceptAll", "icons/check.svg", phrase("Accept All Changes")),
             one("review.rejectAll", "icons/close.svg", phrase("Reject All Changes")),
-        ];
+        ]);
         self.menus.show_under("word", under, list);
         cx.notify();
     }

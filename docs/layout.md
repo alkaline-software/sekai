@@ -16,6 +16,7 @@ crates/sekai-core/         everything without a window
   src/git.rs follow.rs       what git has of a file; a file found again when it is moved
   src/config.rs recent.rs    the settings; the files opened lately
   src/paths.rs process.rs update.rs faces.rs packs.rs  the studio's
+  src/grammars.rs grammar_packs.rs  the grammars fetched for the languages the app does not carry, by the standards' list
 crates/sekai-app/          the window
   src/main.rs                menus, key bindings, the main window, files handed by the system
   src/shell.rs               the main view: its state, files opened and closed, drafts, menus, the sidebar's motion, updates
@@ -27,6 +28,7 @@ crates/sekai-app/          the window
   src/pane/                  deck (a deck in the pane), body (what a kind shows as), doc (the rendered editor in the pane), grid, picture, page (the web view), heads, marks (git), find, save, tools, menus
   src/live.rs live/          the rendered editor
   src/sublime.rs shortcuts.rs  Sublime Text's commands; the commands whose keys may change
+  src/grammars.rs queries/   a fetched language compiled and registered, and the pill that fetches it; the queries of carried languages whose crates have none
   src/word.rs word/          the Word document's pane: strip, find, menus (`docs/word.md`)
   src/sheet.rs sheet/        the grid for tables and workbooks: data, paint, edit, menus, filter, find, side, strip, pull (`docs/sheet.md`)
   src/office_faces.rs        the faces that stand in for Office's

@@ -10,6 +10,8 @@ pub mod files;
 pub mod follow;
 pub mod format;
 pub mod git;
+mod grammar_packs;
+pub mod grammars;
 pub mod indent;
 pub mod kinds;
 pub mod latex;

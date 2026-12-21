@@ -10,7 +10,7 @@ use deckcraft_model::style::ColorRef;
 use deckcraft_model::text::{Align, Bullet, Paragraph, RunProps, Strike};
 
 use super::*;
-use crate::office_ui::{color_button, divider, drop_button, fold_button, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Card, Cell as Cell2, Cells, Colors, Entry, Face, Group, List as Rows, Lit, Row, Swatch, HAIRLINE, PAGE_W, STEP};
+use crate::office_ui::{color_button, divider, drop_button, fold_button, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Card, Cell as Cell2, Cells, Colors, Entry, Face, Folded, Group, List as Rows, Lit, Row, Swatch, HAIRLINE, PAGE_W, STEP};
 use crate::widgets::swallow_click;
 use gpui_component::Sizable as _;
 
@@ -286,11 +286,14 @@ impl DeckPane {
                 .into_any_element()
         };
         let item = |id: &'static str, words: &'static str| (t(words), MenuDo::Deck(id));
+        let aligns = vec![item("format.alignLeft", phrase("Align Left")), item("format.alignCenter", phrase("Center")), item("format.alignRight", phrase("Align Right"))];
+        let lists = vec![item("format.bullets", phrase("Bullets")), item("format.numbering", phrase("Numbering"))];
         let align_icon = match align {
             Some(Align::Center) => "icons/align-center.svg",
             Some(Align::Right) => "icons/align-right.svg",
             _ => "icons/align-left.svg",
         };
+        let words_on = |id: &'static str, words: &'static str, live: bool| if live { vec![item(id, words)] } else { Vec::new() };
         let groups = vec![
             Group::whole(
                 vec![
@@ -304,7 +307,8 @@ impl DeckPane {
                     .into_any_element(),
                 ],
                 2. * STEP,
-            ),
+            )
+            .spills([words_on("edit.undo", phrase("Undo"), undo), words_on("edit.redo", phrase("Redo"), redo)].concat()),
             Group::whole(
                 vec![
                     button("deck-new", "icons/slide-plus.svg", phrase("New Slide"), Lit::Off, true, cx, |this, _, cx| {
@@ -323,7 +327,8 @@ impl DeckPane {
                         .into_any_element(),
                 ],
                 2. * STEP,
-            ),
+            )
+            .spills([vec![item("slide.new", phrase("New Slide"))], words_on("deck-layout", phrase("Layout"), any)].concat()),
             Group::whole(
                 vec![
                     drop_button("deck-font", font, t("Font"), 112., look.words, &self.anchors, &theme)
@@ -351,7 +356,12 @@ impl DeckPane {
                     self.color_drop("deck-color", "icons/text-color.svg", t("Text Color"), look.color.filter(|_| look.words).map(hsla), look.words, &theme, cx).into_any_element(),
                 ],
                 112. + 58. + 6. + 10. + 5. * STEP,
-            ),
+            )
+            .spills(if look.words {
+                vec![item("deck-font", phrase("Font")), item("deck-size", phrase("Font Size")), item("format.bold", phrase("Bold")), item("format.italic", phrase("Italic")), item("format.underline", phrase("Underline")), item("format.strikethrough", phrase("Strikethrough")), item("deck-color", phrase("Text Color"))]
+            } else {
+                Vec::new()
+            }),
             Group {
                 gives: 2,
                 full: vec![
@@ -359,8 +369,9 @@ impl DeckPane {
                     button("deck-center", "icons/align-center.svg", phrase("Center (⌘E)"), on(align == Some(Align::Center)), look.words, cx, |this, _, cx| this.format("format.alignCenter", json!({}), cx)).into_any_element(),
                     button("deck-right", "icons/align-right.svg", phrase("Align right (⌘R)"), on(align == Some(Align::Right)), look.words, cx, |this, _, cx| this.format("format.alignRight", json!({}), cx)).into_any_element(),
                 ],
-                folded: vec![fold("deck-align", align_icon, phrase("Alignment"), Lit::Off, look.words, vec![item("format.alignLeft", phrase("Align Left")), item("format.alignCenter", phrase("Center")), item("format.alignRight", phrase("Align Right"))], cx)],
+                folded: vec![fold("deck-align", align_icon, phrase("Alignment"), Lit::Off, look.words, aligns.clone(), cx)],
                 wide: (3. * STEP, STEP),
+                spill: Some(if look.words { aligns } else { Vec::new() }),
             },
             Group {
                 gives: 1,
@@ -376,8 +387,9 @@ impl DeckPane {
                     })
                     .into_any_element(),
                 ],
-                folded: vec![fold("deck-lists", if look.numbers == Lit::On { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" }, phrase("Lists"), if look.bullets == Lit::On || look.numbers == Lit::On { Lit::On } else { Lit::Off }, look.words, vec![item("format.bullets", phrase("Bullets")), item("format.numbering", phrase("Numbering"))], cx)],
+                folded: vec![fold("deck-lists", if look.numbers == Lit::On { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" }, phrase("Lists"), if look.bullets == Lit::On || look.numbers == Lit::On { Lit::On } else { Lit::Off }, look.words, lists.clone(), cx)],
                 wide: (2. * STEP, STEP),
+                spill: Some(if look.words { lists } else { Vec::new() }),
             },
             Group {
                 gives: 3,
@@ -396,11 +408,26 @@ impl DeckPane {
                     fold("deck-insert", "icons/insert.svg", phrase("Insert"), on(tool == 1), any, vec![item("text-box", phrase("Text Box")), item("insert-picture", phrase("Picture…")), item("insert-table", phrase("Table"))], cx),
                 ],
                 wide: (4. * STEP, 2. * STEP),
+                spill: Some(if any { vec![item("text-box", phrase("Text Box")), item("deck-shape", phrase("Shape")), item("insert-picture", phrase("Picture…")), item("insert-table", phrase("Table"))] } else { Vec::new() }),
             },
-            Group::whole(vec![self.color_drop("deck-fill", "icons/paint-bucket.svg", t("Fill"), fill, chosen, &theme, cx).into_any_element(), self.color_drop("deck-line", "icons/pencil-simple.svg", t("Outline"), line, chosen, &theme, cx).into_any_element()], 2. * STEP),
+            Group::whole(vec![self.color_drop("deck-fill", "icons/paint-bucket.svg", t("Fill"), fill, chosen, &theme, cx).into_any_element(), self.color_drop("deck-line", "icons/pencil-simple.svg", t("Outline"), line, chosen, &theme, cx).into_any_element()], 2. * STEP)
+                .spills(if chosen { vec![item("deck-fill", phrase("Fill")), item("deck-line", phrase("Outline"))] } else { Vec::new() }),
             Group::whole(vec![button("deck-present", "icons/play.svg", phrase("Present (F5)"), Lit::Off, any, cx, |this, window, cx| this.present(false, false, window, cx)).into_any_element()], STEP),
         ];
-        fold_row(groups, room, &theme).into_any_element()
+        let more = strip_button("deck-more", "icons/ellipsis.svg", t("More"), Lit::Off, true, &theme)
+            .child(crate::widgets::anchor(&self.anchors, "deck-more"))
+            .on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                this.close_picker(window, cx);
+                if let Some(under) = this.anchors.borrow().get("deck-more").copied() {
+                    let items = this.spilled.borrow().clone();
+                    cx.emit(DeckEvent::Menu(point(under.left(), under.bottom() + px(4.)), items));
+                }
+            }))
+            .into_any_element();
+        let Folded { row, spilled } = fold_row(groups, room, Some(more), &theme);
+        *self.spilled.borrow_mut() = Folded::menu(spilled, || ("", MenuDo::Rule), false);
+        row.into_any_element()
     }
 
     /// Which slide of how many, and how large: at the strip's right end, as
@@ -551,7 +578,7 @@ impl DeckPane {
         self.picker.update(cx, |p, cx| p.open(what, under, card, window, cx));
     }
 
-    fn drop_fonts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_fonts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = Look::of(self).font;
         let mut rows = Vec::new();
         if let Some(ctx) = self.state().and_then(|st| Ctx::for_slide(&st.doc, st.current_slide()?)) {
@@ -564,13 +591,13 @@ impl DeckPane {
         self.drop("deck-font", Card::List(Rows { rows, chosen: now.map(Into::into), width: 260., entry: Entry::Filter }), window, cx);
     }
 
-    fn drop_sizes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_sizes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = Look::of(self).size.map(|s| format!("{}", (s * 10.).round() / 10.));
         let rows = deckcraft_engine::cmd::format::SIZES.iter().chain(&[72., 80., 96.]).map(|s| Row::new(format!("{s}"), format!("{s}"))).collect();
         self.drop("deck-size", Card::List(Rows { rows, chosen: now.map(Into::into), width: 84., entry: Entry::Value }), window, cx);
     }
 
-    fn drop_colors(&mut self, what: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_colors(&mut self, what: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(theme) = self.state().and_then(|st| Some(theme_colors(&Ctx::for_slide(&st.doc, st.current_slide()?)?))) else { return };
         let none = match what {
             "deck-fill" => Some(Row::new("none", t("No Fill"))),
@@ -585,7 +612,7 @@ impl DeckPane {
         self.drop(what, Card::Colors(Colors { theme, standard: Colors::standard(), none, chosen: now, more }), window, cx);
     }
 
-    fn drop_shapes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_shapes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = match &self.session.tool.kind {
             ToolKind::Shape { preset } => Some(preset.clone().into()),
             _ => None,
@@ -619,7 +646,7 @@ impl DeckPane {
 
     /// The layouts as they look, drawn once off the main thread; the list
     /// drops when they are.
-    fn drop_layouts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop_layouts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(deck) = self.deck().cloned() else { return };
         let Some(now) = deck.slides.get(self.slide()).map(|s| s.layout) else { return };
         let Some(m) = deck.masters.iter().position(|m| m.layout(now).is_some()) else { return };

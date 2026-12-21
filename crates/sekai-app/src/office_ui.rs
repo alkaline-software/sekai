@@ -163,19 +163,29 @@ pub const HAIRLINE: f32 = 15.;
 
 /// A group of a strip's tools. Short of room a strip folds groups into a
 /// button each that drops their tools as a menu, the lowest `gives` first;
-/// one at 0 never folds.
-pub struct Group {
+/// one at 0 never folds. Still short, groups go whole into the menu of the
+/// strip's last button, from the right; one with no `spill` stays.
+pub struct Group<S = crate::menu::Entry> {
     pub gives: u8,
     pub full: Vec<AnyElement>,
     pub folded: Vec<AnyElement>,
     /// How wide it stands whole, and folded.
     pub wide: (f32, f32),
+    /// Its rows in the last button's menu, none where it can be done
+    /// there now; `None` for one that stays.
+    pub spill: Option<Vec<S>>,
 }
 
-impl Group {
+impl<S> Group<S> {
     /// One that never folds, `wide` across.
-    pub fn whole(full: Vec<AnyElement>, wide: f32) -> Group {
-        Group { gives: 0, full, folded: Vec::new(), wide: (wide, wide) }
+    pub fn whole(full: Vec<AnyElement>, wide: f32) -> Group<S> {
+        Group { gives: 0, full, folded: Vec::new(), wide: (wide, wide), spill: None }
+    }
+
+    /// The same, its rows in the last button's menu where it has no room.
+    pub fn spills(mut self, spill: Vec<S>) -> Group<S> {
+        self.spill = Some(spill);
+        self
     }
 }
 
@@ -187,18 +197,93 @@ pub fn folding(wide: &[(u8, f32, f32)], room: f32) -> u8 {
     (0..=most).find(|l| at(*l) <= room).unwrap_or(most)
 }
 
-/// The groups in a row, folded as far as `room` asks, a hairline between
-/// two.
-pub fn fold_row(groups: Vec<Group>, room: f32, theme: &Theme) -> Div {
-    let level = folding(&groups.iter().map(|g| (g.gives, g.wide.0, g.wide.1)).collect::<Vec<_>>(), room);
+/// Which groups stay in a row of `room`, the rest gone to the last
+/// button's menu: those at the right first, each that can, until the rest
+/// fit folded. `more` is what the button adds where the row has none of
+/// its own.
+pub fn staying(wide: &[(u8, f32, f32, bool)], room: f32, more: f32) -> Vec<bool> {
+    let mut keep = vec![true; wide.len()];
+    let at = |keep: &[bool]| {
+        let kept: Vec<_> = wide.iter().zip(keep).filter(|(_, k)| **k).map(|(w, _)| (w.0, w.1, w.2)).collect();
+        let most = kept.iter().map(|w| w.0).max().unwrap_or(0);
+        kept.iter().map(|&(gives, full, folded)| if gives > 0 && gives <= most { folded } else { full }).sum::<f32>() + kept.len().saturating_sub(1) as f32 * HAIRLINE
+    };
+    if at(&keep) <= room {
+        return keep;
+    }
+    for ix in (0..wide.len()).rev() {
+        if wide[ix].3 {
+            keep[ix] = false;
+            if at(&keep) + more <= room {
+                break;
+            }
+        }
+    }
+    keep
+}
+
+/// A strip's row, and the rows of the groups that went to its last
+/// button's menu, a list a group.
+pub struct Folded<S> {
+    pub row: Div,
+    pub spilled: Vec<Vec<S>>,
+}
+
+impl<S> Folded<S> {
+    /// The groups gone, as rows of one menu with `rule` between two, and
+    /// after the last where `then` has rows of its own.
+    pub fn menu(spilled: Vec<Vec<S>>, rule: impl Fn() -> S, then: bool) -> Vec<S> {
+        let mut out = Vec::new();
+        for group in spilled.into_iter().filter(|g| !g.is_empty()) {
+            if !out.is_empty() {
+                out.push(rule());
+            }
+            out.extend(group);
+        }
+        if then && !out.is_empty() {
+            out.push(rule());
+        }
+        out
+    }
+}
+
+/// The groups in a row, folded as far as `room` asks and, short still,
+/// gone to the last button's menu from the right, a hairline between two.
+/// `more` is the button where the row has none of its own: it stands at
+/// the end only while a group is gone.
+pub fn fold_row<S>(groups: Vec<Group<S>>, room: f32, more: Option<AnyElement>, theme: &Theme) -> Folded<S> {
+    let extra = if more.is_some() { STEP + HAIRLINE } else { 0. };
+    let keep = staying(&groups.iter().map(|g| (g.gives, g.wide.0, g.wide.1, g.spill.is_some())).collect::<Vec<_>>(), room, extra);
+    let gone = keep.iter().any(|k| !k);
+    let room = if gone { room - extra } else { room };
+    let level = folding(&groups.iter().zip(&keep).filter(|(_, k)| **k).map(|(g, _)| (g.gives, g.wide.0, g.wide.1)).collect::<Vec<_>>(), room);
     let mut row = h_flex().flex_shrink_0().gap(px(2.)).items_center();
-    for (ix, g) in groups.into_iter().enumerate() {
-        if ix > 0 {
+    let mut spilled = Vec::new();
+    let mut first = true;
+    for (g, k) in groups.into_iter().zip(keep) {
+        if !k {
+            spilled.extend(g.spill);
+            continue;
+        }
+        if !first {
             row = row.child(divider(theme));
         }
+        first = false;
         row = row.children(if g.gives > 0 && g.gives <= level { g.folded } else { g.full });
     }
-    row
+    if let Some(more) = more.filter(|_| gone) {
+        row = row.child(divider(theme)).child(more);
+    }
+    Folded { row, spilled }
+}
+
+/// Where a tool that went to the last button's menu drops its card: under
+/// that button, kept under the tool's own id.
+pub fn under_more(anchors: &Anchors, tool: &'static str, more: &'static str) {
+    let at = anchors.borrow().get(more).copied();
+    if let Some(at) = at {
+        anchors.borrow_mut().insert(tool, at);
+    }
 }
 
 /// The button a folded group stands as, lit as its tools are. Where it
@@ -758,7 +843,7 @@ impl Render for Picker {
 
 #[cfg(test)]
 mod tests {
-    use super::{hex, Lit};
+    use super::{folding, hex, staying, Lit, HAIRLINE};
 
     #[test]
     fn many_answers_come_to_one() {
@@ -774,5 +859,25 @@ mod tests {
         assert_eq!(hex(" f0c ").as_deref(), Some("#FF00CC"));
         assert_eq!(hex("12345"), None);
         assert_eq!(hex("zzz"), None);
+    }
+
+    #[test]
+    fn short_of_room_groups_fold_then_go_from_the_right() {
+        // Undo, a group that folds, one that goes, and the last button's.
+        let wide = [(0, 60., 60., true), (1, 150., 30., true), (0, 90., 90., true), (0, 60., 60., false)];
+        let all = 60. + 150. + 90. + 60. + 3. * HAIRLINE;
+        let plain = |w: &[(u8, f32, f32, bool)]| w.iter().map(|x| (x.0, x.1, x.2)).collect::<Vec<_>>();
+        assert_eq!(staying(&wide, all, 0.), vec![true; 4]);
+        assert_eq!(folding(&plain(&wide), all), 0);
+        // Folded it fits, so nothing goes.
+        assert_eq!(staying(&wide, all - 120., 0.), vec![true; 4]);
+        assert_eq!(folding(&plain(&wide), all - 120.), 1);
+        // Shorter, the rightmost that can goes, and the last button stays.
+        let room = 60. + 30. + 60. + 2. * HAIRLINE;
+        assert_eq!(staying(&wide, room, 0.), vec![true, true, false, true]);
+        // Where the last button comes with the menu, its room is counted.
+        assert_eq!(staying(&wide, room, 30. + HAIRLINE), vec![true, false, false, true]);
+        // With no room at all everything that can goes.
+        assert_eq!(staying(&wide, 10., 0.), vec![false, false, false, true]);
     }
 }
