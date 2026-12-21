@@ -46,8 +46,6 @@ impl Pane {
         if web.file != path || web.page != page || web.mtime != mtime {
             web.load(&path, page, mtime);
         }
-        // Its corners are the sheet's.
-        web.round(crate::shell::SHEET_R - 1.);
         // Where it stands is the pane's to say as it is laid out
         // (`Web::placer`, in `file_pane`). Out of sight, the keyboard is
         // not left with it. While the window draws over it, a picture of

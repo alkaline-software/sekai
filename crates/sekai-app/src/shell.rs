@@ -50,31 +50,20 @@ actions!(
 pub const KEY_CONTEXT: &str = "Shell";
 pub const ASK_CONTEXT: &str = "Ask";
 
-/// The window's ground shows this far around the card.
-pub const FRAME: Pixels = px(4.);
-/// The card's corner: the window's less the frame's band, so the two
-/// curves run side by side. Off a Mac the window's corner is small.
-pub const CARD_R: Pixels = px(if cfg!(target_os = "macos") { 12. } else { 4. });
 /// The card's top strip, where the traffic lights and the strip's buttons
 /// stand on one line.
 pub const TITLEBAR_H: Pixels = px(48.);
 /// The room the traffic lights take at the window's left, in their row.
 const TRAFFIC_W: Pixels = px(85.);
 const STRIP_BTN: Pixels = px(26.);
+/// What the card's strip leaves at its left for the lights and the strip's
+/// two buttons while the sidebar is folded and the card reaches the
+/// window's left edge.
+const STRIP_LEAD: Pixels = px(if cfg!(target_os = "macos") { 85. + 2. + 26. * 2. } else { 10. + 26. * 2. });
 pub const SIDEBAR_W: Pixels = px(268.);
-/// The rail, the sidebar folded: a column at the window's left with the
-/// traffic lights stacked at its head on a Mac, then the strip's buttons,
-/// a rule and the sidebar's own, each a square on one pitch.
-pub const RAIL_W: Pixels = px(56.);
-const RAIL_ENTRY: Pixels = px(36.);
-const RAIL_GAP: Pixels = px(4.);
-/// The first rail button's top: under the lights' column on a Mac;
-/// elsewhere, with no lights to clear, as far down as the strip's row.
-const RAIL_TOP: Pixels = px(if cfg!(target_os = "macos") { 92. } else { 9. });
-/// The sidebar's grid (`docs/design.md`, The sidebar), from a card's inner
-/// edge: the gutter around the cards, the icon column and how far in it
-/// is, the room before a row's words, and how far in a row's plate is.
-const SIDE_GUTTER: f32 = 8.;
+/// The sidebar's grid (`docs/design.md`, The sidebar), from the tree's
+/// inner edge: the icon column and how far in it is, the room before a
+/// row's words, and how far in a row's plate is.
 const SIDE_LEAD: f32 = 7.;
 const SIDE_COL: f32 = 22.;
 const SIDE_GAP: f32 = 6.;
@@ -84,9 +73,9 @@ const SIDE_BAND: f32 = 36.;
 pub const MIN_W: Pixels = px(560.);
 pub const MIN_H: Pixels = px(420.);
 
-/// The card shows this much round the sheet a file stands on.
+/// The room the Editing Tools and the contents keep from the card's sides.
+/// The sheet a file stands on keeps none: it fills the card under them.
 const SHEET_MARGIN: f32 = 12.;
-pub(crate) const SHEET_R: f32 = 10.;
 /// The room each end of the strip has, so the tabs keep one center line.
 const END_W: f32 = 106.;
 const STRIP_PAD: f32 = 8.;
@@ -921,81 +910,32 @@ impl Shell {
         theme
     }
 
-    /// The sidebar folded: the way to a file and to the folder, each an
-    /// entry with its tip at the right, under the lights and the strip's
-    /// buttons. It is gone before the sidebar is half there, so the two are
-    /// never read at once.
-    fn render_rail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let shown = (1. - self.side_t() * 1.6).max(0.);
-        if shown <= 0. {
-            return None;
-        }
-        let theme = self.frame_theme(cx);
-        let lit = theme.foreground.opacity(0.1);
-        let mid = RAIL_W / 2.;
-        let top = RAIL_TOP + (RAIL_ENTRY + RAIL_GAP) * 2. + px(12.);
-        let rule = div().absolute().left(mid - px(12.)).top(top - px(7.)).w(px(24.)).h(px(1.)).bg(lit);
-        let entry = |ix: f32, id: &'static str, icon: &'static str, words: SharedString| {
-            div()
-                .id(id)
-                .absolute()
-                .left(mid - RAIL_ENTRY / 2.)
-                .top(top + (RAIL_ENTRY + RAIL_GAP) * ix)
-                .size(RAIL_ENTRY)
-                .rounded(px(9.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .hover(move |s| s.bg(lit))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .managed_tooltip_at(gpui_component::Placement::Right, move |window, cx| tip(words.clone(), window, cx))
-                .child(Icon::default().path(icon).with_size(px(18.)).text_color(theme.muted_foreground))
-        };
-        let open = entry(0., "rail-open", "icons/file.svg", crate::shortcuts::keyed(t("Open File…"), "open").into()).on_click(cx.listener(|this, _, window, cx| {
-            swallow_click(window, cx);
-            this.ask_open(false, window, cx)
-        }));
-        let folder = entry(1., "rail-folder", "icons/folder-open.svg", crate::shortcuts::keyed(t("Open Folder…"), "open-folder").into()).on_click(cx.listener(|this, _, window, cx| {
-            swallow_click(window, cx);
-            this.ask_open(true, window, cx)
-        }));
-        Some(Self::drag_region(div()).absolute().top_0().left_0().h_full().w(RAIL_W).opacity(shown).child(rule).child(open).child(folder).into_any_element())
-    }
-
     // -- the strip --------------------------------------------------------------
 
-    /// The strip's two buttons, drawn once over the window and never in the
-    /// sidebar or the rail: beside the traffic lights on the sidebar's title
-    /// row while the sidebar is there, and at the rail's head, a size larger,
-    /// while it is folded. Between the two each slides on a line, on the
-    /// sidebar's own clock, as the lights do (`sys::fold_lights`).
+    /// The strip's two buttons, drawn once over the window beside the
+    /// traffic lights, in the top row whether the sidebar is there or not:
+    /// folded, the sidebar leaves no column behind, and the card's strip
+    /// begins after them (`STRIP_LEAD`).
     fn render_strip(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let k = self.side_t();
         let theme = self.frame_theme(cx);
-        let size = STRIP_BTN + (RAIL_ENTRY - STRIP_BTN) * (1. - k);
-        let icon_size = px(16. + 2. * (1. - k));
-        let folded = k < 0.5;
         let left = if cfg!(target_os = "macos") { TRAFFIC_W + px(2.) } else { px(10.) };
-        let row = px(1.) + FRAME / 2. + (TITLEBAR_H - STRIP_BTN) / 2.;
+        let row = px(1.) + (TITLEBAR_H - STRIP_BTN) / 2.;
         let button = |ix: f32, id: &'static str, icon: IconName, label: SharedString| {
             let hover = theme.foreground.opacity(0.07);
-            let (x, y) = (left + STRIP_BTN * ix, row);
-            let (rx, ry) = (RAIL_W / 2. - RAIL_ENTRY / 2., RAIL_TOP + (RAIL_ENTRY + RAIL_GAP) * ix);
             div()
                 .id(id)
                 .absolute()
-                .left(rx + (x - rx) * k)
-                .top(ry + (y - ry) * k)
-                .size(size)
-                .rounded(px(6. + 2. * (1. - k)))
+                .left(left + STRIP_BTN * ix)
+                .top(row)
+                .size(STRIP_BTN)
+                .rounded(px(6.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .map(|d| if folded { d.managed_tooltip_at(gpui_component::Placement::Right, move |window, cx| tip(label.clone(), window, cx)) } else { d.managed_tooltip(move |window, cx| tip(label.clone(), window, cx)) })
-                .child(Icon::new(icon).with_size(icon_size).text_color(theme.muted_foreground))
+                .managed_tooltip(move |window, cx| tip(label.clone(), window, cx))
+                .child(Icon::new(icon).with_size(px(16.)).text_color(theme.muted_foreground))
         };
         // A newer version waiting: a dot on the gear, seen with the settings
         // shut, as About's in the rail is with them open.

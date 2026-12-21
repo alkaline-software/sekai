@@ -18,8 +18,9 @@ This file is the map: what the product is, the rules in a line each, and which d
 - No sharp corners. (`docs/probing.md`)
 - A motion that repeats runs on the window's clock (`ambient::phase`), never `Animation::repeat`.
 - A motion keeps no id.
-- A sidebar stands on one grid, counted from a card's inner edge, the same in every card and row.
-- A sidebar folds to a rail, and only what the two share moves: the traffic lights and the strip's buttons.
+- No room holds nothing: no frame, ring or gutter round the card, the sheet or the tree. (`docs/design.md`)
+- A sidebar stands on one grid, counted from the tree's inner edge, the same in every list and row.
+- A sidebar folds away whole, with no rail: the traffic lights and the strip's two buttons stay in the top row, and the card's strip begins after them.
 - The card's strip and its two ends' buttons are there on every page, one with nothing to act on pale in its place; a sidebar with nothing in it shows a drawing and what goes there.
 - Nothing slow is asked while a frame is built, and the main thread never waits. (`docs/probing.md`, `docs/optimize.md`)
 - Every scroller that goes up and down names itself to the router as it is drawn (`Scrollers::name`), or a flick in it scrolls whatever the pointer reaches next.

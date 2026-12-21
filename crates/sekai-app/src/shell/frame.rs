@@ -96,7 +96,9 @@ impl Shell {
                 swallow_click(window, cx);
                 this.ask_open(true, window, cx);
             })));
-        let card = v_flex().mx(px(SIDE_GUTTER)).my(px(SIDE_GUTTER)).flex_1().min_h_0().rounded(px(10.)).border_1().border_color(edge).bg(ground).child(band).child(
+        // The tree fills the sidebar under its head, edge to edge, as the sheet
+        // fills the card: a gutter round it held nothing.
+        let card = v_flex().flex_1().min_h_0().border_t_1().border_color(edge).bg(ground).child(band).child(
             div()
                 .relative()
                 .flex_1()
@@ -110,7 +112,7 @@ impl Shell {
                 .vertical_scrollbar(&self.side_scroll),
         );
         let brand = h_flex().gap(px(5.)).items_center().child(img("icon/icon-128.png").size(px(31.)).flex_shrink_0()).child(crate::widgets::wordmark("Sekai", 23.5, theme.primary, cx));
-        v_flex().w(SIDEBAR_W).h_full().child(Self::drag_region(h_flex().h(TITLEBAR_H).flex_shrink_0().pt(px(2.) + FRAME).pr(px(16.)).justify_end().items_center()).child(brand)).child(card).into_any_element()
+        v_flex().w(SIDEBAR_W).h_full().child(Self::drag_region(h_flex().h(TITLEBAR_H).flex_shrink_0().pt(px(2.)).pr(px(16.)).justify_end().items_center()).child(brand)).child(card).into_any_element()
     }
 
     /// A folder's or a file's row: a press opens the folder where it
@@ -360,23 +362,28 @@ impl Shell {
             return v_flex().size_full().children(bar).child(div().flex_1().min_h_0().child(self.render_home(w, cx))).into_any_element();
         };
         let (contents, contents_w) = self.render_contents(w, cx);
-        let top = SHEET_MARGIN * (1. - bar_h / tools::BAR_H);
-        // Whole points, so the sheet's text stands still as the tools come.
-        let sheet_w = (w - contents_w - SHEET_MARGIN * 2.).max(80.).round();
-        let sheet_h = (h - bar_h - top - SHEET_MARGIN).max(80.).round();
+        // The sheet fills the card under the strip and the tools, edge to
+        // edge: a ring of the card round it was room that held nothing. Its
+        // one line is the top, under the tabs, and a second at its left
+        // while the contents stand beside it. Whole points, so the sheet's
+        // text stands still as the tools come.
+        let beside = contents_w > 0.;
+        let sheet_w = (w - contents_w).max(80.).round();
+        let sheet_h = (h - bar_h).max(80.).round();
+        let edge_w = if beside { 1. } else { 0. };
         let covered = self.menus.open.is_some() || self.ask.is_some() || pane.read(cx).peek.is_some();
         let body = pane.update(cx, |p, cx| {
-            p.room = (sheet_w - 2., sheet_h - 2.);
+            p.room = (sheet_w - edge_w, sheet_h - 1.);
             p.covered = covered;
             p.sync(window, cx);
-            p.draw(px(sheet_w - 2.), cx)
+            p.draw(px(sheet_w - edge_w), cx)
         });
         let ground = crate::look::sheet_ground(&theme);
-        let sheet = div().relative().w(px(sheet_w)).h(px(sheet_h)).flex_shrink_0().rounded(px(SHEET_R)).border_1().border_color(theme.border).bg(ground).overflow_hidden().child(body).child(round_corners(px(SHEET_R), theme.background, Some(theme.border)));
+        let sheet = div().relative().w(px(sheet_w)).h(px(sheet_h)).flex_shrink_0().border_t_1().when(beside, |d| d.border_l_1()).border_color(theme.border).bg(ground).overflow_hidden().child(body);
         v_flex()
             .size_full()
             .children(bar)
-            .child(h_flex().flex_1().min_h_0().items_start().pt(px(top)).children(contents).child(div().ml(px(SHEET_MARGIN)).child(sheet)))
+            .child(h_flex().flex_1().min_h_0().items_start().children(contents).child(sheet))
             .into_any_element()
     }
 
@@ -609,13 +616,14 @@ impl Render for Shell {
         }
         let t_side = self.side_t();
         let side_w = (SIDEBAR_W * t_side).round();
-        // The lights go between their row and the rail's head on the same
-        // clock, and the sidebar fades in over the last part of the way.
-        crate::sys::fold_lights(window, t_side, f32::from(RAIL_W / 2.));
+        // The sidebar fades in over the last part of its way.
         let side_shown = ((t_side - 0.375) / 0.625).clamp(0., 1.);
         let room = window.viewport_size();
-        let card_w = f32::from(room.width - side_w.max(RAIL_W) - FRAME);
-        let card_h = f32::from(room.height - FRAME * 2.);
+        // The card is the window's canvas: it reaches the window's edges,
+        // with no frame round it. A band of the window's ground round it
+        // was room that held nothing.
+        let card_w = f32::from(room.width - side_w);
+        let card_h = f32::from(room.height);
         // The tabs, their widths set for this draw; a frame more while any
         // of them moves.
         let items: Vec<Item> = self.tabs.iter().map(|t| t.pane.read(cx)).map(|p| Item { path: p.path.clone(), title: p.name(), dirty: p.dirty(cx) }).collect();
@@ -625,29 +633,29 @@ impl Render for Shell {
         // In a narrow card the ends are no wider than their buttons, and the
         // tabs have the rest.
         self.ends = if card_w - END_W * 2. >= 280. { (END_W, END_W) } else { (28. * 2. + 4., EYE_W * 2. + 6. + 8. + 28.) };
-        let inner = card_w - STRIP_PAD * 2. - controls - self.ends.0 - self.ends.1 - crate::tabs::STRIP_GAP * 2.;
+        // Folded, the card reaches the window's left edge and its strip
+        // begins after the lights and the strip's buttons; the room shrinks
+        // to nothing on the sidebar's clock as the sidebar comes.
+        let lead = f32::from(STRIP_LEAD) * (1. - t_side);
+        let inner = card_w - STRIP_PAD * 2. - lead - controls - self.ends.0 - self.ends.1 - crate::tabs::STRIP_GAP * 2.;
         self.tabs_row.sync(inner, &items, shown.as_deref(), window, cx);
         if self.tabs_row.moving() {
             window.request_animation_frame();
         }
         let center = if items.is_empty() { div().flex_1().min_w_0().into_any_element() } else { self.tabs_row.render(&items, shown.as_deref(), cx) };
         let (left, right) = self.render_ends(cx);
-        let strip_h = f32::from(TITLEBAR_H - FRAME);
+        let strip_h = f32::from(TITLEBAR_H);
         let body = self.render_body(card_w, card_h - strip_h, window, cx);
         let notice = self.render_notice(cx);
         let card = v_flex()
             .flex_1()
             .min_w_0()
             .h_full()
-            .rounded(CARD_R)
             .bg(theme.background)
             .text_color(theme.foreground)
             .overflow_hidden()
-            .child(self.strip_drag(h_flex().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD)).pr(px(STRIP_PAD + controls)).items_center(), cx).child(left).child(center).child(right))
-            .child(div().relative().flex_1().min_h_0().child(body).children(notice))
-            // The page reaches the card's corners; the frame is laid back
-            // over their outsides.
-            .child(round_corners(CARD_R, frame, None));
+            .child(self.strip_drag(h_flex().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls)).items_center(), cx).child(left).child(center).child(right))
+            .child(div().relative().flex_1().min_h_0().child(body).children(notice));
         let pick = Rc::new(|this: &mut Self, what: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>| this.menu_pick(what, id, window, cx));
         let close = Rc::new(|this: &mut Self, cx: &mut Context<Self>| {
             this.menus.close(cx);
@@ -781,11 +789,10 @@ impl Render for Shell {
                     .size_full()
                     .items_stretch()
                     .when(t_side > 0., |d| d.child(div().h_full().flex_shrink_0().w(side_w).overflow_hidden().child(div().h_full().w(SIDEBAR_W).opacity(side_shown).child(self.render_sidebar(cx)))))
-                    .child(div().flex_1().min_w_0().h_full().pt(FRAME).pb(FRAME).pr(FRAME).pl((RAIL_W - side_w).max(px(0.))).child(card)),
+                    .child(div().flex_1().min_w_0().h_full().child(card)),
             )
-            .children(self.render_rail(cx))
             .child(self.render_strip(cx))
-            .children(crate::csd::chrome(window, px(1.) + FRAME / 2. + TITLEBAR_H / 2. - px(12.), |window, cx| window.dispatch_action(Box::new(crate::CloseWindow), cx), cx))
+            .children(crate::csd::chrome(window, px(1.) + TITLEBAR_H / 2. - px(12.), |window, cx| window.dispatch_action(Box::new(crate::CloseWindow), cx), cx))
             .children(peek)
             .children(word_over)
             .children(deck_over)

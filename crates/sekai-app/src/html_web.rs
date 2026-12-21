@@ -193,7 +193,6 @@ pub struct Web {
     pub mtime: Option<std::time::SystemTime>,
     placed: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     shown: bool,
-    round: Option<f32>,
     /// A picture of the page as it was on the screen, standing in its
     /// place while the window draws over it (`shoot`), and whether one
     /// was tried since the window last left the page alone.
@@ -279,7 +278,7 @@ impl Web {
             .with_url(page_url(file, &page))
             .build_as_child(window)
             .ok()?;
-        Some(Web { view: std::rc::Rc::new(view), file: file.to_path_buf(), page, mtime, placed: Default::default(), shown: false, round: None, still: None, shot: false })
+        Some(Web { view: std::rc::Rc::new(view), file: file.to_path_buf(), page, mtime, placed: Default::default(), shown: false, still: None, shot: false })
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -322,29 +321,6 @@ impl Web {
     /// Whether it has been put anywhere yet.
     pub fn is_placed(&self) -> bool {
         self.placed.get().is_some_and(|at| at.size.width > gpui::px(2.) && at.size.height > gpui::px(2.))
-    }
-
-    /// The view's four corners rounded by `r`, as the sheet it fills is.
-    pub fn round(&mut self, r: f32) {
-        if self.round == Some(r) {
-            return;
-        }
-        self.round = Some(r);
-        #[cfg(target_os = "macos")]
-        {
-            use objc2::msg_send;
-            use objc2::runtime::AnyObject;
-            use wry::WebViewExtMacOS as _;
-            let web = self.view.webview();
-            unsafe {
-                let _: () = msg_send![&*web, setWantsLayer: true];
-                let layer: *mut AnyObject = msg_send![&*web, layer];
-                if !layer.is_null() {
-                    let _: () = msg_send![layer, setMasksToBounds: true];
-                    let _: () = msg_send![layer, setCornerRadius: r as f64];
-                }
-            }
-        }
     }
 
     /// Takes a picture of the page as it is on the screen now: its
