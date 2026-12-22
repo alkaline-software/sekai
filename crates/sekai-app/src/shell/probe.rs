@@ -44,7 +44,7 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             for step in steps {
                 let (what, with) = step.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((step.clone(), String::new()));
-                if ["click", "double", "right", "wheel", "pinch", "press", "move", "release", "hover", "drag"].contains(&what.as_str()) {
+                if ["click", "double", "right", "wheel", "zoomwheel", "pinch", "press", "move", "release", "hover", "drag"].contains(&what.as_str()) {
                     // In the settings window while it is open, else this one,
                     // and after this view's own update.
                     let target = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
@@ -86,7 +86,6 @@ impl Shell {
             "sidebar" if with.is_empty() => self.toggle_sidebar(window, cx),
             "sidebar" => self.side_held = with.parse().ok(),
             "contents" => self.toggle_contents(window, cx),
-            "tools" => self.toggle_tools(cx),
             "raw" => self.toggle_raw(cx),
             "type" => {
                 if let Some(pane) = pane {
@@ -147,8 +146,8 @@ impl Shell {
             }
             "fontlist" => self.probe_font_list(crate::fonts::Slot::English, with, window, cx),
             "settings" => self.open_settings(Some(crate::settings::section_named(with)), window, cx),
-            // A newer version waits, as a check finding one says: the
-            // gear's and About's dots, the button and the link to its
+            // A newer version waits, as a check finding one says: the first
+            // page's button, About's dot, its button and the link to its
             // notes. Nothing is fetched.
             "updatefound" => self.update.found = Some("9.9.9".into()),
             // The Updates button's own press: a real check, fetched.
@@ -180,16 +179,18 @@ impl Shell {
 }
 
 /// The pointer's events at a point, as the system gives them: a press, two,
-/// one of the right button, or the wheel (`wheel=x,y,by`).
+/// one of the right button, or the wheel (`wheel=x,y,by`), with ⌘ held for
+/// `zoomwheel`.
 fn press(what: &str, n: &[f32], window: &mut Window, cx: &mut App) {
     let &[x, y, ..] = n else { return };
     let position = point(px(x), px(y));
     if !["move", "release"].contains(&what) {
         window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position, ..Default::default() }), cx);
     }
-    if what == "wheel" {
+    if what == "wheel" || what == "zoomwheel" {
+        let modifiers = if what == "wheel" { Modifiers::default() } else { Modifiers::secondary_key() };
         let delta = ScrollDelta::Pixels(point(px(0.), px(-n.get(2).copied().unwrap_or(120.))));
-        window.dispatch_event(PlatformInput::ScrollWheel(ScrollWheelEvent { position, delta, ..Default::default() }), cx);
+        window.dispatch_event(PlatformInput::ScrollWheel(ScrollWheelEvent { position, delta, modifiers, ..Default::default() }), cx);
         return;
     }
     if what == "drag" {

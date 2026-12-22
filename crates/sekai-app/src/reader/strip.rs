@@ -1,4 +1,4 @@
-//! What is done to a PDF's pages, in the Editing Tools' place: which page,
+//! What is done to a PDF's pages, in the tools' row: which page,
 //! how large, two by two, turned, dark, and the find.
 
 use super::*;
@@ -21,9 +21,8 @@ impl Reader {
         }
     }
 
-    /// ⌥⌘G: the keyboard in the page's field, the strip out for it.
+    /// ⌥⌘G: the keyboard in the page's field.
     pub(super) fn ask_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.emit(ReaderEvent::Strip);
         self.page_input.update(cx, |s, cx| {
             s.focus(window, cx);
             s.select_all(window, cx);
@@ -40,7 +39,7 @@ impl Reader {
         cx.notify();
     }
 
-    /// The strip. The window puts it in the Editing Tools' row, its place
+    /// The strip. The window puts it in the tools' row, its place
     /// and zoom (`view_strip`) at the row's right end. Short of room the
     /// page tools go to a More menu.
     pub(crate) fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {

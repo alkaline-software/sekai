@@ -18,10 +18,12 @@ mod i18n;
 mod links;
 mod live;
 mod look;
+mod magnet;
 mod menu;
 mod office_faces;
 mod office_ui;
 mod pane;
+mod panel;
 mod pictures;
 mod prose;
 mod reader;
@@ -145,8 +147,7 @@ pub(crate) fn app_menus() -> Vec<Menu> {
             t("View"),
             vec![
                 MenuItem::action(t("Rendered or Raw"), ToggleRaw),
-                MenuItem::action(t("Editing Tools"), ToggleTools),
-                MenuItem::action(t("Contents"), ToggleContents),
+                MenuItem::action(t("Navigation"), ToggleContents),
                 MenuItem::action(t("Sidebar"), ToggleSidebar),
                 MenuItem::separator(),
                 MenuItem::action(t("Zoom In"), ZoomIn),

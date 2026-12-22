@@ -1,6 +1,6 @@
 # The deck
 
-A PowerPoint file in its pane: the slides small at the left, the one chosen in the middle, its notes under it, the strip in the Editing Tools' row, and the show. `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm` open in it, and it writes each back as what it is.
+A PowerPoint file in its pane: the slides at the left in the panel every pane has (`panel.rs`), small or by their titles, the one chosen in the middle, its notes under it, the strip in the tools' row, and the show. `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm` open in it, and it writes each back as what it is.
 
 ## What does what
 

@@ -117,8 +117,9 @@ pub fn set_window_ground(window: &gpui::Window, ground: gpui::Rgba) {
 pub fn set_window_ground(_window: &gpui::Window, _ground: gpui::Rgba) {}
 
 /// Where gpui puts the traffic lights' row on the main window: the close
-/// button's top left, from the window's top left (`main.rs`).
-pub const LIGHTS_ROW: (f32, f32) = (17., 20.);
+/// button's top left, from the window's top left (`main.rs`), their middle
+/// on the top row's and the tabs'.
+pub const LIGHTS_ROW: (f32, f32) = (17., 17.);
 
 #[cfg(target_os = "macos")]
 mod languages {
@@ -294,6 +295,25 @@ pub fn rest_pointer() {
 }
 #[cfg(not(target_os = "macos"))]
 pub fn rest_pointer() {}
+
+/// A tap a hand on the trackpad feels, as a thing drawn onto a guide gives
+/// one: a zoom has come onto a notch (`magnet.rs`). A mouse feels nothing.
+#[cfg(target_os = "macos")]
+pub fn tap() {
+    // The pattern for an alignment, and at once.
+    const ALIGNMENT: isize = 1;
+    const NOW: usize = 1;
+    // SAFETY: AppKit's own performer, there on every Mac, called on the
+    // main thread, where events are heard.
+    unsafe {
+        let performer: Option<objc2::rc::Retained<objc2::runtime::AnyObject>> = objc2::msg_send![objc2::class!(NSHapticFeedbackManager), defaultPerformer];
+        if let Some(performer) = performer {
+            let _: () = objc2::msg_send![&*performer, performFeedbackPattern: ALIGNMENT, performanceTime: NOW];
+        }
+    }
+}
+#[cfg(not(target_os = "macos"))]
+pub fn tap() {}
 
 /// The window kept over every other app's, for a probe.
 #[cfg(target_os = "macos")]

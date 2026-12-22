@@ -1,4 +1,4 @@
-//! The deck's strip in the Editing Tools' row: what the words or the shape
+//! The deck's strip in the tools' row: what the words or the shape
 //! chosen are, and what is done to them most. What drops from it is the
 //! strips' own `Picker` (`office_ui.rs`).
 
@@ -452,7 +452,7 @@ impl DeckPane {
                     }
                 }))
             });
-        let percent = self.slide_at.get().1 * 0.75;
+        let percent = self.percent();
         let [out, how, closer] = zoom_parts(["deck-zoom-out", "deck-zoom", "deck-zoom-in"], percent, n > 0, &self.anchors, &theme);
         let note = |words: &'static str| div().flex_shrink_1().min_w_0().truncate().pr(px(10.)).text_size(px(12.)).text_color(theme.muted_foreground).child(t(words)).into_any_element();
         let mut parts = Vec::new();

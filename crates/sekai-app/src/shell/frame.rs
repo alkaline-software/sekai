@@ -1,17 +1,21 @@
-//! What the window is drawn as: the sidebar with its folder, the two ends
-//! of the tabs' strip, the contents beside a file, the sheet the file
-//! stands on, what is said over it, and the question a file with changes
-//! not saved is asked.
+//! What the window is drawn as: the sidebar with its folder, the tabs'
+//! strip, the headings beside a text, the sheet the file stands on, what is
+//! said over it, and the question a file with changes not saved is asked.
 
 use super::*;
-use crate::pane::{shows_two_ways, FileHead};
+use crate::panel::heads_by_level;
 
-/// The way a file is seen, two segments in the strip.
-const EYE_W: f32 = 26.;
-const EYE_H: f32 = 22.;
-/// How tall a heading's row in the contents stands.
-const HEAD_ROW: f32 = 27.;
 const NOTICE_H: f32 = 30.;
+
+/// What a file has beside it, and the pane that draws it: none while the
+/// file is still being read.
+pub(super) enum BesideOf {
+    Pdf(Option<Entity<crate::reader::Reader>>),
+    Word(Option<Entity<crate::word::WordPane>>),
+    Deck(Option<Entity<crate::deck::DeckPane>>),
+    /// A text's headings, which the window draws.
+    Text,
+}
 
 /// The rows of a list in view, with a few over on each side: a list of
 /// thousands lays out what is seen. `unseen` is how many to draw before
@@ -162,25 +166,32 @@ impl Shell {
             .into_any_element()
     }
 
-    // -- the strip's ends -------------------------------------------------------
+    // -- beside the file --------------------------------------------------------
 
-    /// Whether the file showing has a list of what is in it, and whether
-    /// that list is out.
-    fn contents_of(&self, cx: &mut Context<Self>) -> (bool, bool) {
-        let Some(pane) = self.shown_pane() else { return (false, false) };
-        if let Some(reader) = pane.read(cx).reader.clone() {
-            return (reader.read(cx).is_open(), reader.read(cx).side_out());
-        }
-        let any = pane.update(cx, |p, cx| p.heads_now(cx)).is_some_and(|h| !h.is_empty());
-        (any, self.contents_on)
+    /// What the file showing has beside it, by its kind.
+    pub(super) fn beside(&self, cx: &App) -> Option<BesideOf> {
+        use crate::pane::FileBody;
+        let pane = self.shown_pane()?;
+        let p = pane.read(cx);
+        Some(match &p.view.as_ref()?.body {
+            FileBody::Pdf => BesideOf::Pdf(p.reader.clone().filter(|r| r.read(cx).is_open())),
+            FileBody::Word => BesideOf::Word(p.word.clone()),
+            FileBody::Deck => BesideOf::Deck(p.deck().cloned()),
+            FileBody::Markdown(_) => BesideOf::Text,
+            _ => return None,
+        })
     }
 
     pub(super) fn toggle_contents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(reader) = self.shown_pane().and_then(|p| p.read(cx).reader.clone()) {
-            reader.update(cx, |r, cx| r.toggle_side(cx));
-        } else {
-            self.contents_on = !self.contents_on;
-            self.save_ui(window);
+        match self.beside(cx) {
+            Some(BesideOf::Pdf(Some(reader))) => reader.update(cx, |r, cx| r.toggle_side(cx)),
+            Some(BesideOf::Word(Some(word))) => word.update(cx, |w, cx| w.toggle_side(cx)),
+            Some(BesideOf::Deck(Some(deck))) => deck.update(cx, |d, cx| d.toggle_side(cx)),
+            Some(BesideOf::Text) => {
+                self.heads.turn(if self.heads.is_out() { Beside::None } else { Beside::Contents });
+                self.save_ui(window);
+            }
+            _ => return,
         }
         cx.notify();
     }
@@ -192,198 +203,86 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn toggle_tools(&mut self, cx: &mut Context<Self>) {
-        self.change(|c| c.app.tools = !c.app.tools, cx);
-    }
-
-    /// The strip's two ends, each the same width, so the tabs keep one
-    /// middle: the first page's button and the contents', and the way the
-    /// file is seen with the Editing Tools'.
-    pub(super) fn render_ends(&self, cx: &mut Context<Self>) -> (AnyElement, AnyElement) {
-        use crate::shortcuts::keyed;
-        let end = |w: f32| h_flex().w(px(w)).flex_shrink_0().items_center();
-        let (has, out) = self.contents_of(cx);
-        let home = self.motion.strip_button("strip-new", "icons/file-plus.svg", keyed(t("New File"), "new"), self.shown.is_none(), true, |this: &mut Self, window, cx| this.show(None, window, cx), cx);
-        let list = self.motion.strip_button("strip-contents", "icons/list-bullets.svg", keyed(t("Contents"), "contents"), out, has, |this: &mut Self, window, cx| this.toggle_contents(window, cx), cx);
-        let tools = self.motion.strip_button("strip-tools", "icons/pencil-simple.svg", keyed(t("Editing Tools"), "tools"), self.cfg.app.tools, self.has_tools(cx), |this: &mut Self, _, cx| this.toggle_tools(cx), cx);
-        (end(self.ends.0).gap(px(4.)).child(home).child(list).into_any_element(), end(self.ends.1).justify_end().gap(px(8.)).child(self.render_ways(cx)).child(tools).into_any_element())
-    }
-
-    /// As it reads, or as it is written: an eye and a page of code, the one
-    /// showing on a plate that slides between them.
-    fn render_ways(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let dark = theme.mode.is_dark();
-        let (two, raw) = self.shown_pane().map_or((false, false), |p| {
-            let p = p.read(cx);
-            (p.view.as_ref().is_some_and(shows_two_ways), p.raw)
-        });
-        let there = self.motion.amount("ways-live", two, cx);
-        let k = there.unwrap_or(if two { 1. } else { 0. });
-        let sliding = self.motion.amount("ways", raw, cx);
-        let at = sliding.unwrap_or(if raw { 1. } else { 0. });
-        let (track, plate) = if dark { (theme.tab_bar_segmented, theme.secondary_active) } else { (theme.muted, theme.popover) };
-        let pale = theme.muted_foreground.opacity(0.4 + 0.6 * k);
-        let segment = |id: &'static str, icon: &'static str, words: &'static str, to_raw: bool| {
-            let on = two && raw == to_raw;
-            let words = crate::shortcuts::keyed(words, "raw");
-            div()
-                .id(id)
-                .w(px(EYE_W))
-                .h(px(EYE_H))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(if on { theme.foreground } else { pale })
-                .when(two, |d| {
-                    d.cursor_pointer().hover(|s| s.text_color(theme.foreground)).managed_tooltip(move |window, cx| tip(words.clone(), window, cx)).on_click(cx.listener(move |this, _, window, cx| {
-                        swallow_click(window, cx);
-                        if let Some(pane) = this.shown_pane().filter(|p| p.read(cx).raw != to_raw) {
-                            pane.update(cx, |p, cx| p.toggle_raw(cx));
-                        }
-                        cx.notify();
-                    }))
-                })
-                .child(Icon::default().path(icon).with_size(px(14.5)))
+    /// The headings of the text showing, in the panel beside its sheet, the
+    /// one the reader is under lit. A text with none yet keeps the panel's
+    /// room, so the first one written moves nothing.
+    fn render_heads(&mut self, h: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.heads.takes() <= 0. {
+            return None;
+        }
+        let pane = self.shown_pane()?;
+        let heads = pane.update(cx, |p, cx| p.heads_now(cx));
+        let same = match (&self.heads_of, &heads) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
         };
-        h_flex()
-            .id("ways")
-            .relative()
-            .flex_shrink_0()
-            .p(px(3.))
-            .rounded(px(8.))
-            .bg(track.opacity(track.a * (0.5 + 0.5 * k)))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_move(|ev, _, cx| {
-                if ev.pressed_button == Some(MouseButton::Left) {
-                    cx.stop_propagation();
-                }
-            })
-            .when(k > 0., |d| d.child(div().absolute().top(px(3.)).left(px(3. + EYE_W * at)).w(px(EYE_W)).h(px(EYE_H)).rounded(px(6.)).bg(plate.opacity(k)).when(k >= 1., |d| d.shadow_sm())))
-            .child(segment("way-read", "icons/eye.svg", t("Rendered"), false))
-            .child(segment("way-raw", "icons/file-code.svg", t("Raw"), true))
-            .when(there.is_some() || sliding.is_some(), |d| d.child(crate::widgets::next_frame()))
-            .into_any_element()
-    }
-
-    // -- the contents -------------------------------------------------------------
-
-    /// The headings of the file showing, in a column beside its sheet, the
-    /// one the reader is under lit. And how wide the column stands now.
-    pub(super) fn render_contents(&mut self, room: f32, cx: &mut Context<Self>) -> (Option<AnyElement>, f32) {
-        let pane = self.shown_pane();
-        let heads: Option<Rc<Vec<FileHead>>> = pane.as_ref().filter(|p| p.read(cx).reader.is_none()).and_then(|p| p.update(cx, |p, cx| p.heads_now(cx))).filter(|h| !h.is_empty());
-        let on = self.contents_on && heads.is_some() && room >= CONTENTS_W + SHEET_LEAST;
-        let moving = self.motion.amount("contents", on, cx);
-        let k = moving.unwrap_or(if on { 1. } else { 0. });
-        if k <= 0. {
-            return (None, 0.);
+        if !same {
+            let list = heads.iter().flat_map(|h| h.iter()).map(|h| (h.level as usize, h.title.clone()));
+            self.heads.take_heads(heads_by_level(list), None);
+            self.heads_of = heads.clone();
         }
         let theme = cx.theme().clone();
-        let w = CONTENTS_W * k;
-        let body = heads.zip(pane).map(|(heads, pane)| {
-            let at = pane.read(cx).head_at(&heads, cx);
-            if at != self.contents_at {
-                self.contents_at = at;
-                if let Some(ix) = at {
-                    self.contents_scroll.keep_in_view(ix, HEAD_ROW);
-                }
-            }
-            let least = heads.iter().map(|h| h.level).min().unwrap_or(1);
-            let range = in_view(&self.contents_scroll, HEAD_ROW, heads.len());
-            let first = range.start;
-            let rows: Vec<AnyElement> = heads[range]
-                .iter()
-                .enumerate()
-                .map(|(i, head)| {
-                    let ix = first + i;
-                    let lit = at == Some(ix);
-                    let ink = if lit { theme.primary } else if head.level == least { theme.foreground } else { theme.muted_foreground };
-                    div()
-                        .id(("contents-row", ix))
-                        .group("contents-row")
-                        .absolute()
-                        .top(px(HEAD_ROW * ix as f32))
-                        .left_0()
-                        .right_0()
-                        .h(px(HEAD_ROW))
-                        .flex()
-                        .items_center()
-                        .pl(px(10. + 12. * f32::from(head.level - least)))
-                        .pr(px(8.))
-                        .cursor_pointer()
-                        .text_size(px(12.5))
-                        .text_color(ink)
-                        .when(lit, |d| d.font_weight(FontWeight::MEDIUM))
-                        .child(crate::look::row_plate(6., (false, false)).map(|d| if lit { d.bg(theme.primary.opacity(0.1)) } else { d.group_hover("contents-row", |s| s.bg(theme.foreground.opacity(0.06))) }))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            swallow_click(window, cx);
-                            if let Some(pane) = this.shown_pane() {
-                                pane.update(cx, |p, cx| p.head_go(ix, window, cx));
-                            }
-                        }))
-                        .child(div().flex_1().min_w_0().truncate().child(head.title.clone()))
-                        .into_any_element()
-                })
-                .collect();
-            div().id("contents-list").size_full().overflow_y_scroll().track_scroll(&self.contents_scroll).child(div().relative().w_full().h(px(HEAD_ROW * heads.len() as f32)).children(rows))
-        });
-        self.scrollers.name(&self.contents_scroll);
-        let column = div()
-            .relative()
-            .h_full()
-            .flex_shrink_0()
-            .w(px(w))
-            .overflow_hidden()
-            .opacity(k)
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .right_0()
-                    .w(px(CONTENTS_W))
-                    .h_full()
-                    .pl(px(SHEET_MARGIN))
-                    .py(px(SHEET_MARGIN))
-                    .child(div().relative().size_full().children(body).child(crate::look::edge_fade(&self.contents_scroll, theme.background, true)).child(crate::look::edge_fade(&self.contents_scroll, theme.background, false)).vertical_scrollbar(&self.contents_scroll)),
-            )
-            .when(moving.is_some(), |d| d.child(crate::widgets::next_frame()));
-        (Some(column.into_any_element()), w)
+        let under = heads.as_ref().and_then(|h| pane.read(cx).head_at(h, cx));
+        // Not read yet is not the same as none: nothing is said until it is.
+        let none = heads.as_ref().is_some_and(|h| h.is_empty());
+        let ground = crate::look::sheet_ground(&theme).blend(theme.muted.opacity(0.25));
+        let nothing = none.then(|| crate::empty::nothing_in(&self.heads_fig, t("Headings go here…").into(), 1., ground, &theme, cx.entity_id()));
+        let list = div().relative().size_full().children(nothing).child(self.heads.draw_heads(under, h, cx)).into_any_element();
+        if let Some(list) = self.heads.scroller() {
+            self.scrollers.name(&list);
+        }
+        let filter = self.heads.filter.clone()?;
+        let this = cx.entity().downgrade();
+        let menu = move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+            let (this, filter) = (this.clone(), filter.clone());
+            // Asked from inside the field's own update.
+            window.defer(cx, move |_, cx| {
+                let state = filter.read(cx);
+                let items = crate::pane::edit_items(!state.selected_range().is_empty(), state.focus_handle(cx), cx);
+                let _ = this.update(cx, |this, cx| {
+                    this.menus.show("doing", at, MenuDo::entries(&items));
+                    (this.doing, this.doing_for) = (items, None);
+                    cx.notify();
+                });
+            });
+        };
+        Some(self.heads.draw(false, Beside::Contents, list, menu, cx))
     }
 
     // -- the page -------------------------------------------------------------------
 
-    /// The file showing on its sheet, under the Editing Tools, or the first
-    /// page. `w` and `h` are the card's room under the strip.
+    /// The file showing on its sheet, under its tools, or the first page.
+    /// `w` and `h` are the card's room under the strip.
     pub(super) fn render_body(&mut self, w: f32, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let (bar, bar_h) = self.render_tools(w - SHEET_MARGIN * 2., cx);
+        self.card_w = w;
         let Some(pane) = self.shown_pane() else {
-            return v_flex().size_full().children(bar).child(div().flex_1().min_h_0().child(self.render_home(w, cx))).into_any_element();
+            return self.render_home(w, cx);
         };
-        let (contents, contents_w) = self.render_contents(w, cx);
+        self.heads.step(w);
+        let bar = self.render_tools(w - SHEET_MARGIN * 2., cx);
+        let bar_h = if bar.is_some() { tools::BAR_H } else { 0. };
         // The sheet fills the card under the strip and the tools, edge to
         // edge: a ring of the card round it was room that held nothing. Its
-        // one line is the top, under the tabs, and a second at its left
-        // while the contents stand beside it. Whole points, so the sheet's
-        // text stands still as the tools come.
-        let beside = contents_w > 0.;
-        let sheet_w = (w - contents_w).max(80.).round();
+        // one line is the top, under the tabs or the tools.
         let sheet_h = (h - bar_h).max(80.).round();
-        let edge_w = if beside { 1. } else { 0. };
+        let text = matches!(self.beside(cx), Some(BesideOf::Text));
+        let heads = text.then(|| self.render_heads(sheet_h - 1., cx)).flatten();
+        let sheet_w = (w - if heads.is_some() { self.heads.takes() } else { 0. }).max(80.).round();
         let covered = self.menus.open.is_some() || self.ask.is_some() || pane.read(cx).peek.is_some();
         let body = pane.update(cx, |p, cx| {
-            p.room = (sheet_w - edge_w, sheet_h - 1.);
+            p.room = (sheet_w, sheet_h - 1.);
             p.covered = covered;
             p.sync(window, cx);
-            p.draw(px(sheet_w - edge_w), cx)
+            p.draw(px(sheet_w), cx)
         });
         let ground = crate::look::sheet_ground(&theme);
-        let sheet = div().relative().w(px(sheet_w)).h(px(sheet_h)).flex_shrink_0().border_t_1().when(beside, |d| d.border_l_1()).border_color(theme.border).bg(ground).overflow_hidden().child(body);
+        let sheet = div().relative().w(px(sheet_w)).h_full().flex_shrink_0().bg(ground).overflow_hidden().child(body);
         v_flex()
             .size_full()
             .children(bar)
-            .child(h_flex().flex_1().min_h_0().items_start().children(contents).child(sheet))
+            .child(h_flex().w_full().h(px(sheet_h)).flex_shrink_0().items_stretch().border_t_1().border_color(theme.border).bg(ground).children(heads).child(sheet))
             .into_any_element()
     }
 
@@ -590,9 +489,27 @@ impl TabHost for Shell {
         self.file_menu(path, at, cx);
     }
 
-    fn pill_menu(&mut self, folder: PathBuf, at: Point<Pixels>, cx: &mut Context<Self>) {
-        self.file_menu(folder, at, cx);
+    fn tab_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(None, window, cx);
     }
+}
+
+impl Paneled for Shell {
+    fn panel(&mut self) -> &mut Panel {
+        &mut self.heads
+    }
+
+    fn panel_room(&self) -> f32 {
+        self.card_w
+    }
+
+    fn panel_head(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pane) = self.shown_pane() {
+            pane.update(cx, |p, cx| p.head_go(ix, window, cx));
+        }
+    }
+
+    fn panel_page(&mut self, _: usize, _: &mut Window, _: &mut Context<Self>) {}
 }
 
 impl Focusable for Shell {
@@ -626,24 +543,34 @@ impl Render for Shell {
         let card_h = f32::from(room.height);
         // The tabs, their widths set for this draw; a frame more while any
         // of them moves.
-        let items: Vec<Item> = self.tabs.iter().map(|t| t.pane.read(cx)).map(|p| Item { path: p.path.clone(), title: p.name(), dirty: p.dirty(cx) }).collect();
+        // A tab held at an end of the row brings the row along.
+        let (pulled, order) = self.tabs_row.pull_on(window, cx);
+        if pulled {
+            window.request_animation_frame();
+        }
+        if let Some(order) = order {
+            self.tabs_reorder(&order, window, cx);
+        }
+        let items: Vec<Item> = self
+            .tabs
+            .iter()
+            .map(|t| t.pane.read(cx))
+            .map(|p| Item { path: p.path.clone(), title: p.name(), folder: p.path.parent().filter(|_| p.untitled.is_none()).map(Path::to_path_buf), dirty: p.dirty(cx) })
+            .collect();
         let shown = self.shown_pane().map(|p| p.read(cx).path.clone());
         self.paths = self.tabs.iter().map(|t| t.pane.read(cx)).filter(|p| p.untitled.is_none()).map(|p| p.path.clone()).collect();
-        let controls = f32::from(crate::csd::room(window, cx).1);
-        // In a narrow card the ends are no wider than their buttons, and the
-        // tabs have the rest.
-        self.ends = if card_w - END_W * 2. >= 280. { (END_W, END_W) } else { (28. * 2. + 4., EYE_W * 2. + 6. + 8. + 28.) };
+        let (before, controls) = crate::csd::room(window, cx);
         // Folded, the card reaches the window's left edge and its strip
-        // begins after the lights and the strip's buttons; the room shrinks
-        // to nothing on the sidebar's clock as the sidebar comes.
-        let lead = f32::from(STRIP_LEAD) * (1. - t_side);
-        let inner = card_w - STRIP_PAD * 2. - lead - controls - self.ends.0 - self.ends.1 - crate::tabs::STRIP_GAP * 2.;
-        self.tabs_row.sync(inner, &items, shown.as_deref(), window, cx);
+        // begins after the window's own buttons; the room shrinks to nothing
+        // on the sidebar's clock as the sidebar comes. A Mac's window that
+        // fills the screen has no lights.
+        let lights = if !cfg!(target_os = "macos") { f32::from(before) } else if window.is_fullscreen() { 0. } else { TRAFFIC_W };
+        let (lead, controls) = (lights * (1. - t_side), f32::from(controls));
+        self.tabs_row.sync(card_w - STRIP_PAD * 2. - lead - controls, &items, shown.as_deref(), window, cx);
         if self.tabs_row.moving() {
             window.request_animation_frame();
         }
-        let center = if items.is_empty() { div().flex_1().min_w_0().into_any_element() } else { self.tabs_row.render(&items, shown.as_deref(), cx) };
-        let (left, right) = self.render_ends(cx);
+        let tabs = self.tabs_row.render(&items, shown.as_deref(), cx);
         let strip_h = f32::from(TITLEBAR_H);
         let body = self.render_body(card_w, card_h - strip_h, window, cx);
         let notice = self.render_notice(cx);
@@ -654,7 +581,7 @@ impl Render for Shell {
             .bg(theme.background)
             .text_color(theme.foreground)
             .overflow_hidden()
-            .child(self.strip_drag(h_flex().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls)).items_center(), cx).child(left).child(center).child(right))
+            .child(self.strip_drag(h_flex().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls)).items_center(), cx).child(tabs))
             .child(div().relative().flex_1().min_h_0().child(body).children(notice));
         let pick = Rc::new(|this: &mut Self, what: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>| this.menu_pick(what, id, window, cx));
         let close = Rc::new(|this: &mut Self, cx: &mut Context<Self>| {
@@ -720,7 +647,6 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleRaw, _, cx| this.toggle_raw(cx)))
-            .on_action(cx.listener(|this, _: &ToggleTools, _, cx| this.toggle_tools(cx)))
             .on_action(cx.listener(|this, _: &ToggleContents, window, cx| this.toggle_contents(window, cx)))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(Some(true), cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(Some(false), cx)))
@@ -767,9 +693,14 @@ impl Render for Shell {
                                         cx.stop_propagation();
                                         let _ = router.update(cx, |_, cx| cx.notify());
                                     }
-                                    Ok(crate::scroll::Route::Give(wheel)) => {
+                                    Ok(crate::scroll::Route::Give(wheel, zooms)) => {
                                         cx.stop_propagation();
-                                        wheel(e, window, cx);
+                                        let mut e = e.clone();
+                                        if !zooms {
+                                            // A scroll, whatever is held now.
+                                            e.modifiers = Modifiers::default();
+                                        }
+                                        wheel(&e, window, cx);
                                     }
                                     _ => {}
                                 }
@@ -791,7 +722,6 @@ impl Render for Shell {
                     .when(t_side > 0., |d| d.child(div().h_full().flex_shrink_0().w(side_w).overflow_hidden().child(div().h_full().w(SIDEBAR_W).opacity(side_shown).child(self.render_sidebar(cx)))))
                     .child(div().flex_1().min_w_0().h_full().child(card)),
             )
-            .child(self.render_strip(cx))
             .children(crate::csd::chrome(window, px(1.) + TITLEBAR_H / 2. - px(12.), |window, cx| window.dispatch_action(Box::new(crate::CloseWindow), cx), cx))
             .children(peek)
             .children(word_over)
@@ -827,24 +757,6 @@ impl Shell {
                 window.start_window_move();
             }
         }))
-    }
-}
-
-/// A list kept where a row of it can be seen.
-trait KeepInView {
-    fn keep_in_view(&self, ix: usize, row: f32);
-}
-
-impl KeepInView for ScrollHandle {
-    fn keep_in_view(&self, ix: usize, row: f32) {
-        let tall = f32::from(self.bounds().size.height);
-        if tall <= row {
-            return;
-        }
-        let seen = -f32::from(self.offset().y);
-        let (top, bottom) = (row * ix as f32, row * (ix + 1) as f32);
-        let to = if top < seen + row { top - row } else if bottom > seen + tall - row { bottom + row - tall } else { return };
-        self.set_offset(point(px(0.), px(-to.clamp(0., f32::from(self.max_offset().y)))));
     }
 }
 

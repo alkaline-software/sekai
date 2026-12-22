@@ -1,4 +1,4 @@
-//! The Editing Tools of a file: which there are for its kind, which have
+//! The tools of a file: which there are for its kind, which have
 //! something to act on, which are lit, and what a press of one does. The
 //! window draws them (`shell/tools.rs`).
 //!
@@ -12,7 +12,7 @@ use super::*;
 use crate::live::{Here, Listed, Make};
 use crate::sublime;
 
-/// One of the Editing Tools.
+/// One of the tools.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Tool {
     Save,

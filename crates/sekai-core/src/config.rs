@@ -40,9 +40,6 @@ pub struct AppConfig {
     /// How a file that shows two ways opens at each launch: `rendered`
     /// (as it reads) or `raw` (as it is written).
     pub file_view: String,
-    /// The Editing Tools stand over a file that takes them. Off, the page
-    /// is the file alone.
-    pub tools: bool,
     /// Spelling and grammar are marked in a file of prose.
     pub check_writing: bool,
     /// The language they are checked in; see `check::LANGUAGES`.
@@ -76,7 +73,6 @@ impl Default for AppConfig {
             cjk_custom: String::new(),
             size: TextSizes::default(),
             file_view: "rendered".into(),
-            tools: true,
             check_writing: true,
             writing_language: "en-US".into(),
             format_on_save: false,

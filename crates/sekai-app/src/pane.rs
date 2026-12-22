@@ -83,8 +83,6 @@ pub(crate) enum PaneEvent {
     Changed,
     /// It has no place yet: the window asks for one.
     SaveAs,
-    /// Its tools are wanted, where they are put away.
-    Tools,
     /// The words never marked again, for every tab.
     Settled,
     /// A language whose grammar was fetched colors its code now, in
@@ -137,6 +135,9 @@ pub(crate) struct Pane {
     picture_failed: Rc<std::cell::RefCell<Option<PathBuf>>>,
     /// How much larger than the room a picture or a page is drawn.
     pub(crate) zoom: f32,
+    pub(crate) magnet: crate::magnet::Magnet,
+    /// The picture as it was last drawn.
+    pub(crate) laid: std::cell::Cell<Option<picture::Laid>>,
     pub(crate) album: picture::Album,
     // -- a Word document
     pub(crate) word: Option<Entity<crate::word::WordPane>>,
@@ -279,6 +280,8 @@ impl Pane {
             picture_read: HashMap::new(),
             picture_failed: Default::default(),
             zoom: 1.,
+            magnet: Default::default(),
+            laid: Default::default(),
             album: Default::default(),
             word: None,
             word_scroll: None,
@@ -390,8 +393,18 @@ impl Pane {
 
     /// What a scroller of the pane's own says of itself to the window's
     /// router.
-    fn name_scrollers(&self) {
-        self.scrollers.name(&self.scroller());
+    fn name_scrollers(&self, cx: &App) {
+        let Some(word) = self.word_here() else { return self.scrollers.name(&self.scroller()) };
+        let to = word.downgrade();
+        self.scrollers.name_zoom(
+            &self.scroller(),
+            Rc::new(move |e, _, cx| {
+                let _ = to.update(cx, |w, cx| w.zoom_wheel(e, cx));
+            }),
+        );
+        if let Some(list) = word.read(cx).side_scroller() {
+            self.scrollers.name(&list);
+        }
     }
 
     /// Everything a frame is made from brought up to date. The window calls
@@ -403,6 +416,10 @@ impl Pane {
         self.grid_sync(window, cx);
         if let Some((path, doc)) = self.word_due.take().filter(|(path, _)| self.view.as_ref().is_some_and(|v| v.path == *path)) {
             self.take_word(&path, doc, window, cx);
+        }
+        if let Some(word) = self.word_here() {
+            let room = self.room;
+            word.update(cx, |w, _| w.sheet = room);
         }
         self.sync_reader(window, cx);
         self.sync_album(cx);
@@ -667,7 +684,6 @@ impl Pane {
                     }
                     this.serial += 1;
                 }
-                crate::reader::ReaderEvent::Strip => cx.emit(PaneEvent::Tools),
                 crate::reader::ReaderEvent::Menu(at, items) => this.open_menu(*at, items.clone(), cx),
             }
             cx.notify();
@@ -684,9 +700,11 @@ impl Pane {
         let pane = cx.new(|cx| crate::word::WordPane::new(path, doc, window, cx));
         let checks = self.cfg.app.check_writing;
         pane.update(cx, |w, cx| w.set_checks(checks, cx));
-        cx.subscribe(&pane, |_, _, said: &crate::word::WordEvent, cx| {
-            if let crate::word::WordEvent::Said(words) = said {
-                cx.emit(PaneEvent::Bad(words.clone()));
+        cx.subscribe(&pane, |this, _, said: &crate::word::WordEvent, cx| {
+            match said {
+                crate::word::WordEvent::Said(words) => cx.emit(PaneEvent::Bad(words.clone())),
+                crate::word::WordEvent::Menu(at, items) => this.open_menu(*at, items.clone(), cx),
+                crate::word::WordEvent::Dirty => {}
             }
             cx.notify();
         })
@@ -1530,12 +1548,12 @@ impl Pane {
             .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.doc_pane_pressed(e.position, window, cx)));
         if let Some(sheet) = &sheet {
             let (at, wheel) = sheet.update(cx, |s, cx| s.scroller(cx));
-            self.scrollers.name_own(at, wheel);
+            self.scrollers.name_own_zoom(at, wheel);
             if let Some(list) = sheet.read(cx).side_scroll() {
                 self.scrollers.name(&list);
             }
         } else if matches!(v.body, FileBody::Word) || editor.is_none() {
-            self.name_scrollers();
+            self.name_scrollers(cx);
         } else if let Some(ed) = &self.editor {
             // The code editor scrolls by its own count: the router is told
             // where it is and what moves it.

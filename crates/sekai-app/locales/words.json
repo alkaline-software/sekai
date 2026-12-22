@@ -701,15 +701,6 @@
   "de": "Enthält",
   "es": "Contiene"
  },
- "Contents": {
-  "zh-Hans": "目录",
-  "zh-Hant": "目錄",
-  "ja": "目次",
-  "ko": "목차",
-  "fr": "Sommaire",
-  "de": "Inhalt",
-  "es": "Índice"
- },
  "Copy": {
   "zh-Hans": "拷贝",
   "zh-Hant": "拷貝",
@@ -1205,15 +1196,6 @@
   "de": "Bearbeiten",
   "es": "Edición"
  },
- "Editing Tools": {
-  "zh-Hans": "编辑工具",
-  "zh-Hant": "編輯工具",
-  "ja": "編集ツール",
-  "ko": "편집 도구",
-  "fr": "Outils d’édition",
-  "de": "Bearbeitungswerkzeuge",
-  "es": "Herramientas de edición"
- },
  "Editor": {
   "zh-Hans": "编辑器",
   "zh-Hant": "編輯器",
@@ -1663,6 +1645,15 @@
   "fr": "Titres",
   "de": "Überschriften",
   "es": "Títulos"
+ },
+ "Headings go here…": {
+  "zh-Hans": "标题会显示在这里……",
+  "zh-Hant": "標題會顯示在這裡……",
+  "ja": "見出しはここに表示されます…",
+  "ko": "제목이 여기에 표시됩니다…",
+  "fr": "Les titres se placent ici…",
+  "de": "Hier stehen die Überschriften …",
+  "es": "Los títulos van aquí…"
  },
  "Heart": {
   "zh-Hans": "心形",
@@ -2392,6 +2383,15 @@
   "fr": "Marges étroites",
   "de": "Schmale Ränder",
   "es": "Márgenes estrechos"
+ },
+ "Navigation": {
+  "zh-Hans": "导航",
+  "zh-Hant": "導覽",
+  "ja": "ナビゲーション",
+  "ko": "탐색",
+  "fr": "Navigation",
+  "de": "Navigation",
+  "es": "Navegación"
  },
  "Needs {program}": {
   "zh-Hans": "需要 {program}",
@@ -3553,15 +3553,6 @@
   "fr": "Réglages",
   "de": "Einstellungen",
   "es": "Ajustes"
- },
- "Settings (⌘,)": {
-  "zh-Hans": "设置 (⌘,)",
-  "zh-Hant": "設定 (⌘,)",
-  "ja": "設定 (⌘,)",
-  "ko": "설정 (⌘,)",
-  "fr": "Réglages (⌘,)",
-  "de": "Einstellungen (⌘,)",
-  "es": "Ajustes (⌘,)"
  },
  "Settings…": {
   "zh-Hans": "设置…",

@@ -1,6 +1,6 @@
 //! A PDF in the file's pane, to read: its pages under one another or two by
 //! two, sharp at any size, with a strip of what is done to them in the
-//! Editing Tools' place and a list of pages or headings beside them.
+//! tools' row and a list of pages or headings beside them.
 //!
 //! The pages are drawn by hayro on threads of their own (`reader/work.rs`),
 //! small and whole first and then in sharp squares (`reader/tiles.rs`), and
@@ -30,8 +30,8 @@ mod faces;
 mod file;
 mod find;
 mod layout;
-mod places;
-mod search;
+pub(crate) mod places;
+pub(crate) mod search;
 mod side;
 mod strip;
 mod tiles;
@@ -40,6 +40,7 @@ mod words;
 mod work;
 
 use file::{Dest, Doc, Goes, Link, Shut};
+use crate::magnet::{Magnet, To};
 use layout::{Fit, Layout};
 use places::{Beside, Place};
 use tiles::{Look, Made, Part, Shelf, Task};
@@ -70,8 +71,6 @@ const VERY_SLOW: Duration = Duration::from_millis(40);
 pub(crate) enum ReaderEvent {
     /// It did not open: why.
     Shut(String),
-    /// A page is asked for, which is written in the strip.
-    Strip,
     Menu(Point<Pixels>, Vec<(&'static str, MenuDo)>),
 }
 
@@ -212,8 +211,12 @@ pub(crate) struct Reader {
     page_input: Entity<InputState>,
 
     // -- beside the pages
-    beside: Beside,
-    side: side::Side,
+    side: crate::panel::Panel,
+    magnet: Magnet,
+    /// Whose headings it has: which file, and how many there were by then.
+    side_of: Option<(u64, usize)>,
+    /// The file's headings have been read, whether it has any.
+    side_known: bool,
     /// The place last written down.
     kept: Place,
     keeping: bool,
@@ -338,14 +341,17 @@ impl Reader {
             find: Default::default(),
             find_input,
             page_input,
-            beside: Beside::None,
-            side: side::Side::new(filter_input),
+            side: crate::panel::Panel::new(Some(filter_input)),
+            side_of: None,
+            side_known: false,
+            magnet: Magnet::default(),
             kept: Place::default(),
             keeping: false,
             _subs: subs,
         };
         if let Some(place) = places::kept().of(path).cloned() {
-            (me.fit, me.turn, me.two, me.beside) = (place.fit(), place.turn % 4, place.two, place.beside);
+            (me.fit, me.turn, me.two) = (place.fit(), place.turn % 4, place.two);
+            me.side.set(place.beside);
             me.due = Some((place.page, place.down));
             me.kept = place;
         }
@@ -399,14 +405,16 @@ impl Reader {
                 (self.sel, self.drag) = (None, None);
                 (self.links, self.took, self.asked) = (HashMap::new(), HashMap::new(), Vec::new());
                 self.stage = Stage::Open(doc.clone());
-                self.side.read(&doc);
+                self.side_known = false;
+                self.side_read(&doc);
                 self.find_run(cx);
                 // The headings are read once the pages show.
                 cx.spawn(async move |this, cx| {
                     let of = doc.clone();
                     cx.background_executor().spawn(async move { of.headings().len() }).await;
                     let _ = this.update(cx, |this, cx| {
-                        this.side.read(&doc);
+                        this.side_known = true;
+                        this.side_read(&doc);
                         cx.notify();
                     });
                 })
@@ -500,7 +508,7 @@ impl Reader {
 
     /// The room the pages have, beside the list and under the find.
     fn view_room(&self) -> (f32, f32) {
-        ((self.room.0 - self.side.wide(self.beside)).max(80.), (self.room.1 - self.card).max(80.))
+        ((self.room.0 - self.side.takes()).max(80.), (self.room.1 - self.card).max(80.))
     }
 
     /// The pane's room as the window lays it out, said before each draw.
@@ -694,11 +702,19 @@ impl Reader {
         cx.notify();
     }
 
+    /// A pinch, or ⌘ and the wheel: through every size, held at 100% and at
+    /// the room's width (`magnet.rs`).
     fn zoom_by(&mut self, by: f32, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let to = (self.layout.zoom * by).clamp(layout::LEAST, layout::MOST);
-        if (to - self.layout.zoom).abs() > 0.0005 {
+        let Some(doc) = self.doc() else { return };
+        let wide = Layout::new(&doc.sizes, Fit::Width, self.turn, self.two, self.view_room(), self.scale).zoom;
+        let to = match self.magnet.turn(self.layout.zoom, by, &[1., wide], (layout::LEAST, layout::MOST)) {
+            To::Notch(0) => Fit::Zoom(1.),
+            To::Notch(_) => Fit::Width,
+            To::Size(to) => Fit::Zoom(to),
+        };
+        if to != self.fit {
             self.on_its_way(cx);
-            self.zoom_at(Fit::Zoom(to), Some(at), cx);
+            self.zoom_at(to, Some(at), cx);
         }
     }
 
@@ -951,7 +967,7 @@ impl Reader {
     pub(crate) fn wheel(&mut self, e: &ScrollWheelEvent, cx: &mut Context<Self>) {
         let by = e.delta.pixel_delta(px(40.));
         if e.modifiers.secondary() {
-            self.zoom_by((f32::from(by.y) * 0.006).exp(), e.position, cx);
+            self.zoom_by(crate::magnet::by_wheel(e), e.position, cx);
         } else {
             self.step_by(-f32::from(by.x) as f64, -f32::from(by.y) as f64, cx);
         }
@@ -961,7 +977,7 @@ impl Reader {
 
     fn place(&self) -> Place {
         let (page, down) = self.standing();
-        let mut place = Place { page, down, turn: self.turn, two: self.two, beside: self.beside, ..self.kept.clone() };
+        let mut place = Place { page, down, turn: self.turn, two: self.two, beside: self.side.what(), ..self.kept.clone() };
         place.set_fit(self.fit);
         place
     }
@@ -998,12 +1014,12 @@ impl Reader {
     /// and the pages, which scroll by a count of their own.
     pub(crate) fn name(this: &Entity<Self>, scrollers: &crate::scroll::Scrollers, cx: &App) {
         let reader = this.read(cx);
-        if let Some(side) = reader.side_scroll() {
+        if let Some(side) = reader.side.scroller() {
             scrollers.name(&side);
         }
         if reader.is_open() {
             let to = this.downgrade();
-            scrollers.name_own(
+            scrollers.name_own_zoom(
                 reader.roll.0.view.clone(),
                 Rc::new(move |e, _, cx| {
                     let _ = to.update(cx, |r, cx| r.wheel(e, cx));

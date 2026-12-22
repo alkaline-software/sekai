@@ -1,7 +1,7 @@
 //! Where each PDF was left: its page, how far down it, how large, how
 //! turned and laid out, and what of it stood beside it, by the file's path;
-//! and what holds for every PDF, whether its pages are dark and how wide
-//! the list beside them is. `state/pages.json`.
+//! a Word document's panel by its path too; and what holds for every file,
+//! whether pages are dark and how wide the panel beside them is. `state/pages.json`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -62,13 +62,16 @@ pub(crate) struct Kept {
     /// Pages are dark in the dark appearance, and in the light one.
     pub(crate) night: bool,
     pub(crate) night_by_day: bool,
+    /// How wide the panel beside a file is, a PDF's and any other's.
     pub(crate) side: f32,
+    /// What stands beside the slides of a deck, none until it is changed.
+    pub(crate) deck: Option<Beside>,
     files: HashMap<PathBuf, Place>,
 }
 
 impl Default for Kept {
     fn default() -> Self {
-        Kept { night: true, night_by_day: false, side: 168., files: HashMap::new() }
+        Kept { night: true, night_by_day: false, side: 200., deck: None, files: HashMap::new() }
     }
 }
 
@@ -93,6 +96,12 @@ pub(crate) fn write() {
 impl Kept {
     pub(crate) fn of(&self, path: &Path) -> Option<&Place> {
         self.files.get(path)
+    }
+
+    /// What stands beside a file that has no other place kept.
+    pub(crate) fn put_beside(&mut self, path: &Path, beside: Beside) {
+        let place = Place { beside, ..self.of(path).cloned().unwrap_or_default() };
+        self.put(path, place);
     }
 
     /// A file's place. Whether it is another than the one kept.

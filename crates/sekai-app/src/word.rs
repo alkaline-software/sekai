@@ -30,11 +30,13 @@ use wordcraft_engine::{EditSnapshot, Session};
 use wordcraft_layout::DocLayout;
 
 use crate::i18n::{phrase, t, tf};
+use crate::magnet::{Magnet, To};
 use crate::menu::Menus;
 use crate::office_ui::{Picked, Picker};
 
 mod find;
 mod menus;
+mod side;
 mod strip;
 
 actions!(word, [Bold, AlignLeft, AlignCenter, AlignRight]);
@@ -68,6 +70,8 @@ pub fn opens(ext: &str) -> Option<bool> {
 pub enum WordEvent {
     Dirty,
     Said(String),
+    /// A menu at a point.
+    Menu(Point<Pixels>, Vec<(&'static str, crate::menu::MenuDo)>),
 }
 
 /// Room around the pages and between them, in points of the window.
@@ -113,8 +117,12 @@ pub struct WordPane {
     drawn: HashMap<usize, Drawn>,
     /// Where each page is in the window, as last laid out.
     places: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    /// The sheet's room, as the pane was last given it.
+    pub sheet: (f32, f32),
+    side: side::Side,
+    magnet: Magnet,
     /// How wide the pages' room is.
-    room: Rc<Cell<f32>>,
+    room: Cell<f32>,
     width_at: (f32, Instant),
     dragging: bool,
     /// What an input method is still composing, and the document as it
@@ -174,8 +182,17 @@ impl WordPane {
             }
         })
         .detach();
+        let filter = cx.new(|cx| gpui_component::input::InputState::new(window, cx).placeholder(t("Filter")));
+        subs.push(cx.observe(&filter, |_, _, cx| cx.notify()));
+        // The pages' pictures go with the pane.
+        subs.push(cx.on_release(|this, cx| {
+            let pictures: Vec<_> = this.side.pictures().chain(this.drawn.drain().map(|(_, d)| d.image)).collect();
+            for image in pictures {
+                cx.drop_image(image, None);
+            }
+        }));
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        WordPane {
+        let mut me = WordPane {
             path: path.to_path_buf(),
             mtime: std::fs::metadata(path).ok().and_then(|m| m.modified().ok()),
             writes: opens(&ext).unwrap_or(false),
@@ -197,13 +214,20 @@ impl WordPane {
             _subs: subs,
             drawn: HashMap::new(),
             places: Default::default(),
-            room: Rc::new(Cell::new(0.)),
+            sheet: (0., 0.),
+            side: side::Side::new(filter),
+            magnet: Magnet::default(),
+            room: Cell::new(0.),
             width_at: (0., Instant::now()),
             dragging: false,
             composing: None,
             blink_at: Instant::now(),
             was_dirty: false,
+        };
+        if let Some(place) = crate::reader::places::kept().of(path) {
+            me.side.panel.set(place.beside);
         }
+        me
     }
 
     /// The document's file is at another path now.
@@ -278,13 +302,17 @@ impl WordPane {
 
     /// How many window points a point of the page is.
     fn zoom(&self, layout: &DocLayout) -> f32 {
+        self.zoom_of(self.zoom, layout)
+    }
+
+    fn zoom_of(&self, zoom: Zoom, layout: &DocLayout) -> f32 {
         // The width most pages have: a landscape section's few wider pages
         // move sideways and leave the rest as large as they fit.
         let mut widths: Vec<f32> = layout.pages.iter().map(|p| p.w).collect();
         widths.sort_by(f32::total_cmp);
         let usual = widths.get(widths.len() / 2).copied().unwrap_or(1.).max(1.);
         let wide = (self.room.get() - 2. * PAD).max(120.) / usual;
-        match self.zoom {
+        match zoom {
             Zoom::Width => wide.min(FULL * FIT_MOST),
             Zoom::Page => {
                 let tallest = layout.pages.iter().map(|p| p.h).fold(1., f32::max);
@@ -346,10 +374,26 @@ impl WordPane {
         self.zoom_to(to, None, cx);
     }
 
+    /// A pinch, or ⌘ and the wheel: through every size, held at 100% and at
+    /// the room's width (`magnet.rs`).
     fn zoom_by(&mut self, by: f32, about: Point<Pixels>, cx: &mut Context<Self>) {
         let layout = self.session.layout();
         let now = self.zoom(&layout) / FULL;
-        self.zoom_to(Zoom::At((now * by).clamp(0.25, 4.)), Some(about), cx);
+        let wide = self.zoom_of(Zoom::Width, &layout) / FULL;
+        let to = match self.magnet.turn(now, by, &[1., wide], (0.25, 4.)) {
+            To::Notch(0) => Zoom::At(1.),
+            To::Notch(_) => Zoom::Width,
+            To::Size(to) => Zoom::At(to),
+        };
+        if to != self.zoom {
+            self.zoom_to(to, Some(about), cx);
+        }
+    }
+
+    /// ⌘ and the wheel over the pages, which the window's router hears
+    /// (`scroll.rs`).
+    pub fn zoom_wheel(&mut self, e: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        self.zoom_by(crate::magnet::by_wheel(e), e.position, cx);
     }
 
     /// Each page's top in the scrolled column.
@@ -621,8 +665,6 @@ impl WordPane {
         let scale = window.scale_factor();
         let view = f32::from(self.scroll.bounds().size.height).max(600.);
         let at = -f32::from(self.scroll.offset().y);
-        let mut how = wordcraft_render::RenderOptions::default();
-        how.display.dim_header = false;
         for (ix, top) in Self::tops(layout, zoom).into_iter().enumerate() {
             let page = &layout.pages[ix];
             let tall = page.h * zoom;
@@ -637,16 +679,8 @@ impl WordPane {
             if !stale {
                 continue;
             }
-            // A page the renderer panics on is left undrawn, not the app.
-            let Ok(shot) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wordcraft_render::render_page(&self.session.doc, page, px_w as f32 / page.w.max(1.), &how))) else { continue };
-            let mut pixels = shot.pixels;
-            // The toolkit's pixels are blue first.
-            for p in pixels.chunks_exact_mut(4) {
-                p.swap(0, 2);
-            }
-            let Some(buffer) = image::RgbaImage::from_raw(shot.width, shot.height, pixels) else { continue };
-            let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
-            if let Some(old) = self.drawn.insert(ix, Drawn { rev, px_w: shot.width, image }) {
+            let Some(image) = side::picture(&self.session.doc, page, px_w) else { continue };
+            if let Some(old) = self.drawn.insert(ix, Drawn { rev, px_w, image }) {
                 cx.drop_image(old.image, Some(window));
             }
         }
@@ -671,6 +705,11 @@ impl WordPane {
 impl Render for WordPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drag_on(window, cx);
+        self.glide_on(window);
+        self.sync_side(cx);
+        // Given, and never measured off the last frame: the pages are as
+        // wide as their room in the panel's every step.
+        self.room.set((self.sheet.0 - self.side.panel.takes()).max(80.));
         if std::mem::take(&mut self.link_due) {
             self.open_link(window, cx);
         }
@@ -745,19 +784,23 @@ impl Render for WordPane {
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.press(e, window, cx)))
         });
         let pages: Vec<_> = pages.collect();
-        let room = self.room.clone();
         let tall = self.tall.clone();
         // Wider than its room, a page moves sideways.
         let wide = layout.pages.iter().map(|p| p.w).fold(1., f32::max) * zoom + 2. * PAD;
         self.note_page(&layout, zoom, cx);
         let find = self.render_find(&theme, cx);
         let link = self.render_link(window, cx);
-        v_flex()
+        let side = self.draw_side(&layout, zoom, window, cx);
+        // The panel is beside what hears the document's keys and not in it:
+        // a key typed in its field is the field's.
+        h_flex().size_full().items_stretch().children(side).child(v_flex()
             .id("word-pane")
             .key_context(WORD_CONTEXT)
             .track_focus(&self.focus)
             .relative()
-            .size_full()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .on_key_down(cx.listener(Self::key))
             .on_action(cx.listener(|this, _: &Bold, _, cx| {
                 this.run("format.bold", json!({}), cx);
@@ -781,19 +824,13 @@ impl Render for WordPane {
                         .size_full()
                         .overflow_scroll()
                         .track_scroll(&self.scroll)
-                        .on_scroll_wheel(cx.listener(|this, e: &ScrollWheelEvent, _, cx| {
-                            if e.modifiers.secondary() {
-                                this.zoom_by((f32::from(e.delta.pixel_delta(px(20.)).y) / 300.).exp(), e.position, cx);
-                            }
-                            cx.notify()
-                        }))
-                        .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| this.zoom_by(1. + e.delta, e.position, cx)))
+                        .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+                        .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| this.zoom_by(crate::magnet::by_pinch(e.delta), e.position, cx)))
                         .on_mouse_down(MouseButton::Right, cx.listener(Self::right_press))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
                             window.focus(&this.focus, cx);
                         }))
                         .child(canvas(move |bounds, _, _| {
-                            room.set(f32::from(bounds.size.width));
                             tall.set(f32::from(bounds.size.height));
                         }, |_, _, _, _| {}).absolute().top_0().left_0().size_full())
                         .child(v_flex().w(px(wide)).min_w_full().items_start().py(px(PAD)).gap(px(GAP)).children(pages)),
@@ -801,7 +838,7 @@ impl Render for WordPane {
                 .scrollbar(&self.scroll, gpui_component::scroll::ScrollbarAxis::Both)
                 .children(find),
             )
-            .children(link)
+            .children(link))
     }
 }
 

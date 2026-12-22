@@ -1,6 +1,7 @@
-//! The slides at the left, small, the ones in view alone: chosen by a
-//! press, several with ⇧ and ⌘, dragged into another order, and made,
-//! copied and taken out from their menu and the keys.
+//! What the panel beside the slide has in it (`panel.rs`): the slides small,
+//! the ones in view alone, chosen by a press, several with ⇧ and ⌘, dragged
+//! into another order, and made, copied and taken out from their menu and
+//! the keys; or their titles.
 
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{Icon, Sizable as _};
@@ -21,18 +22,87 @@ pub struct Pull {
     to: usize,
 }
 
-/// How wide the slides stand in a sheet this wide.
-pub fn width(sheet: f32) -> f32 {
-    if sheet >= 820. {
-        184.
-    } else if sheet >= 600. {
-        148.
-    } else {
-        112.
+impl Paneled for DeckPane {
+    fn panel(&mut self) -> &mut Panel {
+        &mut self.beside
+    }
+
+    fn panel_room(&self) -> f32 {
+        self.room.0
+    }
+
+    fn panel_head(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_picker(window, cx);
+        self.go(ix, cx);
+        self.from_slide = self.state().and_then(|d| d.current_slide()).map(|s| s.id);
+        self.take_side(Side::List, window, cx);
+    }
+
+    fn panel_page(&mut self, _: usize, _: &mut Window, _: &mut Context<Self>) {}
+
+    fn panel_turned(&mut self, cx: &mut Context<Self>) {
+        self.list_in_view();
+        self.keep_side(cx);
     }
 }
 
 impl DeckPane {
+    pub(crate) fn side_out(&self) -> bool {
+        self.beside.is_out()
+    }
+
+    /// The panel out or away, as it was when it was last out.
+    pub(crate) fn toggle_side(&mut self, cx: &mut Context<Self>) {
+        let to = if self.beside.is_out() { Beside::None } else { self.beside.shows(true, true) };
+        self.beside.turn(to);
+        self.keep_side(cx);
+        cx.notify();
+    }
+
+    fn keep_side(&self, cx: &mut Context<Self>) {
+        places::kept().deck = Some(self.beside.what());
+        cx.background_executor().spawn(async { places::write() }).detach();
+    }
+
+    /// The panel as wide as it stands now.
+    pub(super) fn render_beside(&mut self, h: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.beside.takes() <= 0. {
+            return None;
+        }
+        let what = self.beside.shows(true, true);
+        let list = if what == Beside::Contents {
+            let deck = self.deck().cloned();
+            let same = match (&self.titled, &deck) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            };
+            if !same {
+                self.beside.take_heads(heads_by_level(self.titles().into_iter().map(|t| (1, t))), None);
+                self.titled = deck;
+            }
+            let now = Some(self.slide());
+            let titles = self.beside.draw_heads(now, h, cx);
+            div()
+                .id("deck-titles")
+                .key_context(LIST_CONTEXT)
+                .size_full()
+                .track_focus(&self.list_focus)
+                .on_key_down(cx.listener(Self::list_key))
+                .on_mouse_down(MouseButton::Right, cx.listener(|this, e: &MouseDownEvent, window, cx| this.slide_menu(None, e.position, window, cx)))
+                .child(titles)
+                .into_any_element()
+        } else {
+            self.render_list(h, window, cx)
+        };
+        Some(self.beside.draw(true, what, list, |_, _, _| {}, cx))
+    }
+
+    /// How wide the list is: the panel's width, less its line.
+    fn list_w(&self) -> f32 {
+        self.beside.wide() - 1.
+    }
+
     fn thumb(&self, w: f32) -> (f32, f32) {
         let size = self.deck().map_or((16., 9.), |d| (d.slide_size.width as f32, d.slide_size.height as f32));
         let tw = w - PAD - NUMBER - 12.;
@@ -41,7 +111,10 @@ impl DeckPane {
 
     /// The slide showing brought into view in the list.
     pub(super) fn list_in_view(&mut self) {
-        let row = self.thumb(width(self.room.0)).1 + GAP;
+        if self.beside.shows(true, true) == Beside::Contents {
+            return;
+        }
+        let row = self.thumb(self.list_w()).1 + GAP;
         let tall = f32::from(self.list_scroll.bounds().size.height);
         if tall <= row {
             return;
@@ -93,7 +166,7 @@ impl DeckPane {
     }
 
     fn pulled(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let (n, row) = (self.deck().map_or(0, |d| d.slides.len()), self.thumb(width(self.room.0)).1 + GAP);
+        let (n, row) = (self.deck().map_or(0, |d| d.slides.len()), self.thumb(self.list_w()).1 + GAP);
         let room = self.list_scroll.bounds();
         let y = f32::from(e.position.y - room.top() - self.list_scroll.offset().y) - PAD;
         let Some(pull) = self.pull.as_mut() else { return };
@@ -236,9 +309,10 @@ impl DeckPane {
         cx.emit(DeckEvent::Menu(at, items));
     }
 
-    pub(super) fn render_list(&mut self, w: f32, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_list(&mut self, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let Some(deck) = self.deck().cloned() else { return div().w(px(w)).into_any_element() };
+        let w = self.list_w();
+        let Some(deck) = self.deck().cloned() else { return div().into_any_element() };
         let (tw, th) = self.thumb(w);
         let row = th + GAP;
         let n = deck.slides.len();
@@ -254,7 +328,7 @@ impl DeckPane {
             let wants = (first..last).chain(last..(last + page).min(n)).chain(first.saturating_sub(page)..first).filter_map(of).collect();
             draw::want_small(self, &deck, wants, cx);
         }
-        let Some(st) = self.state() else { return div().w(px(w)).into_any_element() };
+        let Some(st) = self.state() else { return div().into_any_element() };
         let (now, chosen) = (st.selection.slide, st.selection.slides.clone());
         let held = self.side == Side::List && self.list_focus.is_focused(window);
         let rows: Vec<AnyElement> = (first..last)
@@ -298,12 +372,7 @@ impl DeckPane {
             .id("deck-list")
             .key_context(LIST_CONTEXT)
             .relative()
-            .w(px(w))
-            .h(px(h))
-            .flex_shrink_0()
-            .border_r_1()
-            .border_color(theme.border)
-            .bg(theme.muted.opacity(0.25))
+            .size_full()
             .track_focus(&self.list_focus)
             .on_key_down(cx.listener(Self::list_key))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
@@ -350,7 +419,7 @@ fn moved<T: Copy + PartialEq>(order: &[T], chosen: &[T], to: usize) -> Vec<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{moved, width};
+    use super::moved;
 
     #[test]
     fn slides_dragged_go_together_and_stay_in_order() {
@@ -360,10 +429,5 @@ mod tests {
         assert_eq!(moved(&all, &[3], 2), all);
         assert_eq!(moved(&all, &[3], 3), all);
         assert_eq!(moved(&all, &[2], 99), [1, 3, 4, 5, 2]);
-    }
-
-    #[test]
-    fn the_slides_give_way_in_a_narrow_sheet() {
-        assert!(width(900.) > width(700.) && width(700.) > width(480.));
     }
 }

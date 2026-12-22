@@ -106,11 +106,4 @@ impl Pane {
         cx.notify();
         saved.is_ok()
     }
-
-    /// The deck's slides by their titles, for the contents, and the one
-    /// showing.
-    pub(crate) fn deck_heads(&self, cx: &App) -> Option<(Rc<Vec<FileHead>>, usize)> {
-        let deck = self.deck()?.read(cx);
-        Some((Rc::new(deck.titles().into_iter().enumerate().map(|(line, title)| FileHead { level: 1, title, line }).collect()), deck.slide()))
-    }
 }

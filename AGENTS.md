@@ -4,7 +4,7 @@
 
 **Sekai** (世界, Japanese for "world") is an Alkaline Software app for reading and writing every kind of text file: markdown and Quarto, Word, Excel and PowerPoint, LaTeX and Typst, code, tables, notebooks, with PDF, web pages, pictures, video and sound to look at. A file that can be drawn as it reads shows two ways, rendered and raw, one text under both. It can be made the default app of any kind of file, and its settings choose the default app of any kind for any app. Rust and GPUI, for macOS, Windows and Linux. There is no iPhone or iPad build.
 
-Where it comes from: the file pane, the rendered editor, the Word pane's beginning, the web view and Sublime Text's keys are Emaki's; the tabs' row, the Editing Tools and the font tiles are Onyx's; the window, the settings and the release are the studio's standards. A fault found in one of those parts is usually there too: say so.
+Where it comes from: the file pane, the rendered editor, the Word pane's beginning, the web view and Sublime Text's keys are Emaki's; the tabs' row, the tools' row and the font tiles are Onyx's; the window, the settings and the release are the studio's standards. A fault found in one of those parts is usually there too: say so.
 
 This file is the map: what the product is, the rules in a line each, and which doc to read before touching what. The detail is in `docs/`, each rule's whole story in `docs/principles.md`.
 
@@ -18,10 +18,11 @@ This file is the map: what the product is, the rules in a line each, and which d
 - No sharp corners. (`docs/probing.md`)
 - A motion that repeats runs on the window's clock (`ambient::phase`), never `Animation::repeat`.
 - A motion keeps no id.
+- A zoom by hand (a pinch, ⌘ and the wheel) goes through `magnet.rs`. (`docs/window.md`)
 - No room holds nothing: no frame, ring or gutter round the card, the sheet or the tree. (`docs/design.md`)
 - A sidebar stands on one grid, counted from the tree's inner edge, the same in every list and row.
-- A sidebar folds away whole, with no rail: the traffic lights and the strip's two buttons stay in the top row, and the card's strip begins after them.
-- The card's strip and its two ends' buttons are there on every page, one with nothing to act on pale in its place; a sidebar with nothing in it shows a drawing and what goes there.
+- A sidebar folds away whole, with no rail: the traffic lights stay in the top row, and the tabs begin after them.
+- The top strip holds the tabs and the plus alone; what acts on the file showing is in the tools' row under it. A sidebar with nothing in it shows a drawing and what goes there.
 - Nothing slow is asked while a frame is built, and the main thread never waits. (`docs/probing.md`, `docs/optimize.md`)
 - Every scroller that goes up and down names itself to the router as it is drawn (`Scrollers::name`), or a flick in it scrolls whatever the pointer reaches next.
 - A button is `choice_pill`, a pill with an icon before its word.
@@ -42,8 +43,8 @@ This file is the map: what the product is, the rules in a line each, and which d
 | A Word document: its pages, its strip, Office's faces | `docs/word.md` |
 | The PDF reader: drawing, the find, links, dark pages, its keys | `docs/pdf.md` |
 | A PowerPoint deck: its slides, its strip, saving it, presenting it | `docs/deck.md` |
-| The rendered editor, formulas, the code editor, the Editing Tools, spelling | `docs/editor.md` |
-| The window: the first page, tabs, the strip, the sidebar, the contents, questions and notices | `docs/window.md` |
+| The rendered editor, formulas, the code editor, the tools' row, spelling | `docs/editor.md` |
+| The window: the first page, tabs, the strip, the sidebar, the panel beside a file, zooming by hand, questions and notices | `docs/window.md` |
 | Default apps, files handed by the system, the bundle's kinds, per-system code | `docs/platform.md` |
 | Anything a person sees | `docs/design.md` |
 | Checking a change in the window from a script, measuring a speed | `docs/probing.md` |

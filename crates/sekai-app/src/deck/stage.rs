@@ -11,10 +11,17 @@ use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{Icon, IconName, Sizable as _};
 
 use super::*;
+use crate::magnet::To;
 use crate::widgets::swallow_click;
 
 /// Room around the slide at its fitted size.
 const PAD: f32 = 22.;
+/// How many of the window's points one of a slide's is at 100%.
+const FULL: f32 = 4. / 3.;
+
+fn pad_of(w: f32) -> f32 {
+    PAD.min(w * 0.04).max(10.)
+}
 /// How near a press is to a handle to be on it.
 const NEAR: f64 = 4.;
 /// The outline and the handles, the same on any slide in both appearances.
@@ -91,12 +98,42 @@ fn middle(s: &mut Session) {
 impl DeckPane {
     /// How large the slide is drawn in a room, and how large the room it
     /// scrolls in is.
+    pub(super) fn notes_tall(&self) -> f32 {
+        self.notes_h.min((self.room.1 * 0.5).max(NOTES.0))
+    }
+
+    /// The slide's room: the sheet's, less the panel's and the notes'.
+    pub(super) fn stage_room(&self) -> (f32, f32) {
+        (self.room.0 - self.beside.takes(), (self.room.1 - self.notes_tall()).max(60.))
+    }
+
+    /// How large the slide is, 1 at 100%. By sum: read off the slide as it
+    /// was last drawn, the strip said the size before the last zoom's.
+    pub(super) fn percent(&self) -> f32 {
+        self.fitted(self.stage_room()).0 / FULL
+    }
+
     fn fitted(&self, (w, h): (f32, f32)) -> (f32, (f32, f32)) {
         let size = self.deck().map(|d| (d.slide_size.width as f32, d.slide_size.height as f32)).unwrap_or((960., 540.));
-        let pad = PAD.min(w * 0.04).max(10.);
+        let pad = pad_of(w);
         let fit = ((w - pad * 2.) / size.0.max(1.)).min((h - pad * 2.) / size.1.max(1.)).max(0.02);
         let scale = fit * self.zoom;
         (scale, ((size.0 * scale + pad * 2.).max(w), (size.1 * scale + pad * 2.).max(h)))
+    }
+
+    /// A pinch, or ⌘ and the wheel: through every size, held where the slide
+    /// is whole in its room, as wide as it, and at 100% (`magnet.rs`).
+    fn zoom_by(&mut self, by: f32, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let room = self.stage_at.get().size;
+        let room = (f32::from(room.width), f32::from(room.height));
+        let whole = self.fitted(room).0 / self.zoom;
+        let wide = self.deck().map_or(whole, |d| (room.0 - pad_of(room.0) * 2.) / (d.slide_size.width as f32).max(1.)) / whole;
+        let notches = [1., wide, FULL / whole];
+        let to = match self.magnet.turn(self.zoom, by, &notches, (ZOOM_LEAST, ZOOM_MOST)) {
+            To::Notch(ix) => notches[ix],
+            To::Size(to) => to,
+        };
+        self.zoom_to(to, Some(at), cx);
     }
 
     pub(super) fn zoom_to(&mut self, to: f32, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
@@ -336,7 +373,7 @@ impl DeckPane {
     fn wheel(&mut self, e: &ScrollWheelEvent, cx: &mut Context<Self>) {
         let delta = e.delta.pixel_delta(px(20.));
         if e.modifiers.secondary() {
-            self.zoom_to(self.zoom * (1. + f32::from(delta.y) / 300.).clamp(0.8, 1.25), Some(e.position), cx);
+            self.zoom_by(crate::magnet::by_wheel(e), e.position, cx);
             cx.stop_propagation();
             return;
         }
@@ -603,6 +640,7 @@ impl DeckPane {
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, e: &MouseUpEvent, _, cx| this.lift(e.position, &e.modifiers, cx)))
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.hover(e, cx)))
             .on_scroll_wheel(cx.listener(|this, e: &ScrollWheelEvent, _, cx| this.wheel(e, cx)))
+            .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| this.zoom_by(crate::magnet::by_pinch(e.delta), e.position, cx)))
             .child(canvas(move |b, _, _| stage_at.set(b), |_, _, _, _| ()).absolute().inset_0())
             .child(
                 div()

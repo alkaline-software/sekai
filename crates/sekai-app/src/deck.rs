@@ -29,6 +29,8 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _};
 use serde_json::{json, Value};
 
 use crate::i18n::{phrase, t, tf};
+use crate::panel::{heads_by_level, Beside, Panel, Paneled};
+use crate::reader::places;
 use crate::menu::MenuDo;
 use crate::office_ui::{Picked, Picker};
 
@@ -179,7 +181,13 @@ pub struct DeckPane {
     pub room: (f32, f32),
     /// Over the slide as large as the room has it.
     zoom: f32,
+    magnet: crate::magnet::Magnet,
     stage_scroll: ScrollHandle,
+    /// The slides beside the one showing, small or by their titles.
+    beside: Panel,
+    /// The deck the panel's titles were read from.
+    titled: Option<Arc<Presentation>>,
+    /// The panel's own scroller.
     list_scroll: ScrollHandle,
     /// Where the slide's room is in the window, and where the slide is in
     /// it: its corner and how many of the window's points one of its is.
@@ -300,6 +308,8 @@ impl DeckPane {
         // its place, and a thing dragged goes where it is let go but for
         // the guides.
         (session.prefs.autocorrect, session.prefs.smart_quotes, session.prefs.snap_to_grid) = (false, false, false);
+        let mut beside = Panel::new(None);
+        beside.set(places::kept().deck.unwrap_or(Beside::Pages));
         let mut me = DeckPane {
             path: path.to_path_buf(),
             mtime: mtime(path),
@@ -314,8 +324,11 @@ impl DeckPane {
             side: Side::Stage,
             room: (0., 0.),
             zoom: 1.,
+            magnet: Default::default(),
             stage_scroll: ScrollHandle::new(),
-            list_scroll: ScrollHandle::new(),
+            list_scroll: beside.scroll.clone(),
+            beside,
+            titled: None,
             stage_at: Default::default(),
             slide_at: Rc::new(Cell::new((Point::default(), 1.))),
             shots: Default::default(),
@@ -1184,8 +1197,10 @@ impl DeckPane {
     /// its handle, the slide and the notes by themselves.
     pub fn name_scrollers(&self, scrollers: &crate::scroll::Scrollers) {
         let nothing: crate::scroll::Wheel = Rc::new(|_, _, _| {});
-        scrollers.name(&self.list_scroll);
-        scrollers.name_own(self.stage_at.clone(), nothing.clone());
+        if let Some(list) = self.beside.scroller() {
+            scrollers.name(&list);
+        }
+        scrollers.name_own_zoom(self.stage_at.clone(), nothing.clone());
         scrollers.name_own(self.notes_at.clone(), nothing);
     }
 
@@ -1227,7 +1242,7 @@ impl DeckPane {
             "zoom-fit" => self.zoom_to(1., None, cx),
             id if id.starts_with("zoom-") => {
                 if let Ok(p) = id[5..].parse::<f32>() {
-                    let now = self.slide_at.get().1 * 0.75;
+                    let now = self.percent();
                     if now > 0. {
                         self.zoom_to(self.zoom * p / 100. / now, None, cx);
                     }
@@ -1435,10 +1450,10 @@ impl Render for DeckPane {
             self.side = Side::List;
         }
         let (w, h) = self.room;
-        let list_w = slides::width(w);
-        let notes_h = self.notes_h.min((h * 0.5).max(NOTES.0));
-        let stage = (w - list_w, (h - notes_h).max(60.));
-        let list = self.render_list(list_w, h, window, cx);
+        self.beside.step(w);
+        let notes_h = self.notes_tall();
+        let stage = self.stage_room();
+        let list = self.render_beside(h, window, cx);
         let slide = self.render_stage(stage, window, cx);
         let find = self.render_find(cx);
         let notes = self.render_notes(notes_h, cx);
@@ -1459,7 +1474,7 @@ impl Render for DeckPane {
             .on_action(cx.listener(|this, _: &PresentBoth, window, cx| this.present(true, true, window, cx)))
             .on_action(cx.listener(|this, _: &FindNext, window, cx| this.find_step(1, window, cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, window, cx| this.find_step(-1, window, cx)))
-            .child(list)
+            .children(list)
             .child(
                 v_flex()
                     .w(px(stage.0))

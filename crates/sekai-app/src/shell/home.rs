@@ -109,6 +109,21 @@ impl Shell {
                     this.ask_open(true, window, cx)
                 }))),
             );
+        // Where the system has no menu bar the settings are reached from here
+        // too; a newer version waiting is said here while one does.
+        let settings = (!cfg!(target_os = "macos")).then(|| {
+            div().id("home-settings-tip").managed_tooltip(|window, cx| tip("⌘,", window, cx)).child(choice_pill("home-settings", "icons/settings.svg", t("Settings"), Press::Quiet, false, &theme).on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                this.open_settings(None, window, cx)
+            })))
+        });
+        let update = self.update.found.clone().map(|version| {
+            choice_pill("home-update", "icons/arrow-down.svg", tf("Update to {version}", &[("version", &version)]), Press::Quiet, false, &theme).on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                this.open_settings(Some("about"), window, cx)
+            }))
+        });
+        let ways = ways.children(settings).children(update);
         let recent: Vec<PathBuf> = self.recent.iter().take(RECENT).cloned().collect();
         let list = (!recent.is_empty()).then(|| {
             let rows = recent.iter().enumerate().map(|(ix, path)| {

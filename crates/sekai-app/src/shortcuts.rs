@@ -62,8 +62,7 @@ pub(crate) static WINDOW: [Group; 3] = [
         phrase("View"),
         &[
             Command { id: "raw", name: phrase("Rendered or Raw"), keys: "secondary-shift-v", aliases: &[], editor: false, action: || Box::new(shell::ToggleRaw) },
-            Command { id: "tools", name: phrase("Editing Tools"), keys: "secondary-shift-e", aliases: &[], editor: false, action: || Box::new(shell::ToggleTools) },
-            Command { id: "contents", name: phrase("Contents"), keys: "secondary-shift-o", aliases: &[], editor: false, action: || Box::new(shell::ToggleContents) },
+            Command { id: "contents", name: phrase("Navigation"), keys: "secondary-shift-o", aliases: &[], editor: false, action: || Box::new(shell::ToggleContents) },
             Command { id: "sidebar", name: phrase("Sidebar"), keys: "secondary-shift-b", aliases: &["secondary-b"], editor: false, action: || Box::new(shell::ToggleSidebar) },
             Command { id: "zoom-in", name: phrase("Zoom In"), keys: "secondary-=", aliases: &["secondary-+"], editor: false, action: || Box::new(shell::ZoomIn) },
             Command { id: "zoom-out", name: phrase("Zoom Out"), keys: "secondary--", aliases: &[], editor: false, action: || Box::new(shell::ZoomOut) },
@@ -391,7 +390,7 @@ pub(crate) fn signs(id: &str) -> String {
 }
 
 /// A control's words with the keys that do the same after them, for its
-/// tooltip: "Contents (⌘⇧O)".
+/// tooltip: "Navigation (⌘⇧O)".
 pub(crate) fn keyed(words: &str, id: &str) -> String {
     format!("{words} ({})", signs(id))
 }
@@ -465,13 +464,13 @@ mod tests {
     fn keys_that_are_not_free_are_refused() {
         let cmd = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
         // Another command's, in this list or the other.
-        assert_eq!(taken_by(&format!("{cmd}-o"), "tools"), Some(phrase("Open File…")));
-        assert_eq!(taken_by(&format!("{cmd}-shift-d"), "tools"), Some(phrase("Duplicate Line")));
+        assert_eq!(taken_by(&format!("{cmd}-o"), "raw"), Some(phrase("Open File…")));
+        assert_eq!(taken_by(&format!("{cmd}-shift-d"), "raw"), Some(phrase("Duplicate Line")));
         // One everyone knows.
-        assert_eq!(taken_by(&format!("{cmd}-c"), "tools"), Some(phrase("Copy")));
+        assert_eq!(taken_by(&format!("{cmd}-c"), "raw"), Some(phrase("Copy")));
         // A command's own keys.
-        assert_eq!(taken_by(&format!("{cmd}-shift-e"), "tools"), None);
-        assert_eq!(taken_by(&format!("{cmd}-shift-y"), "tools"), None);
+        assert_eq!(taken_by(&format!("{cmd}-shift-e"), "raw"), None);
+        assert_eq!(taken_by(&format!("{cmd}-shift-y"), "raw"), None);
         // A chord's first key, in the editor.
         if cfg!(target_os = "macos") {
             assert!(clash("cmd-k", &keys_of("upper-case")));

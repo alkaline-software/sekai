@@ -308,7 +308,7 @@ impl Reader {
             }))
             .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| {
                 cx.stop_propagation();
-                this.zoom_by((1. + e.delta).max(0.2), e.position, cx);
+                this.zoom_by(crate::magnet::by_pinch(e.delta), e.position, cx);
             }))
             .children(links)
             .when(moves, |d| d.child(crate::widgets::next_frame()))
@@ -400,7 +400,7 @@ impl Render for Reader {
                 window.focus(&field, cx);
             }
         }
-        self.side_step(cx);
+        self.side.step(self.room.0);
         self.card = crate::pane::FIND_CARD_H * self.find_out(cx);
         self.lay_out(cx);
         let moves = self.move_on(cx);

@@ -4,10 +4,9 @@
 //! key is drawn on caps by `key_text`; a hover's label is `tip`; a page's
 //! content comes in by `page_in`; something over the window comes in by
 //! `fade_in`; something small that is there or is not plays its change by
-//! `Motion::presence`; a button at an end of the card's strip is
-//! `Motion::strip_button`; a drawing that answers the pointer goes by
-//! `Fig`; a rounded box whose content reaches its corners
-//! keeps them round by `round_corners`.
+//! `Motion::presence`; a drawing that answers the pointer goes by `Fig`; a
+//! rounded box whose content reaches its corners keeps them round by
+//! `round_corners`.
 //!
 //! The timings are the studio's (the standards' `docs/design.md`,
 //! Motion, Timing), and every motion eases with `ease_out_quint`.
@@ -19,7 +18,6 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
-use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{h_flex, ActiveTheme as _, Icon, Sizable as _};
 
 /// A menu or a list coming in, and going out.
@@ -32,9 +30,6 @@ pub const FOLD_ANIM: Duration = Duration::from_millis(200);
 pub const SLIDE: Duration = Duration::from_millis(220);
 /// A page's content fading and rising in.
 pub const PAGE_IN: Duration = Duration::from_millis(240);
-
-/// How strong a strip's button stands where it has nothing to act on.
-const PALE: f32 = 0.4;
 
 /// What a button is, which is how its pill is drawn.
 #[derive(Clone, Copy, PartialEq)]
@@ -120,18 +115,6 @@ pub fn kanji(word: &'static str, size: f32, color: Hsla, cx: &App) -> Div {
 /// so whether it is there changes the id of nothing near it.
 pub fn next_frame() -> AnyElement {
     canvas(|_, window, _| window.request_animation_frame(), |_, _, _, _| ()).absolute().size_0().into_any_element()
-}
-
-/// The dot on the gear while a newer version waits, at its top right, so
-/// it is seen with the settings shut: `moving` from `Motion::presence`.
-pub fn waiting_dot(on: bool, moving: Option<(bool, u32)>, color: Hsla) -> Option<AnyElement> {
-    (on || moving.is_some()).then(|| {
-        let dot = div().absolute().top(px(3.)).right(px(3.)).size(px(7.)).rounded_full().bg(color);
-        match moving {
-            Some((coming, n)) => dot.with_animation(ElementId::NamedInteger("gear-dot".into(), n as u64), Animation::new(FOLD_ANIM).with_easing(ease_out_quint()), move |d, t| d.opacity(if coming { t } else { 1. - t })).into_any_element(),
-            None => dot.into_any_element(),
-        }
-    })
 }
 
 /// The icon a key's sign is drawn with: none for a character that is not
@@ -403,52 +386,6 @@ impl Motion {
         let (coming, _) = self.presence(id, on, cx)?;
         let t = self.progress(id);
         Some(if coming { t } else { 1. - t })
-    }
-
-    /// A button at an end of the card's strip, which shows something and
-    /// puts it away: an icon alone, gray and washed under the pointer, in
-    /// the ink while it is `on`, with a short line of the accent under it
-    /// that grows out from its middle and shrinks back. It is there on
-    /// every page. Not `live`, it has nothing to act on in this one: pale
-    /// in its place and deaf, fading between the two.
-    #[allow(clippy::too_many_arguments)]
-    pub fn strip_button<V: 'static>(&self, id: &'static str, icon: &'static str, words: impl Into<SharedString>, on: bool, live: bool, press: fn(&mut V, &mut Window, &mut Context<V>), cx: &mut Context<V>) -> AnyElement {
-        const SIDE: f32 = 28.;
-        const MARK: f32 = 14.;
-        let words: SharedString = words.into();
-        let theme = cx.theme().clone();
-        let (lit, wash) = (theme.foreground, theme.foreground.opacity(0.07));
-        let fading = self.amount(&format!("{id}-live"), live, cx);
-        let drawing = self.amount(&format!("{id}-on"), on && live, cx);
-        let at = |moving: Option<f32>, there: bool| moving.unwrap_or(if there { 1. } else { 0. });
-        let line = MARK * at(drawing, on && live);
-        h_flex()
-            .id(id)
-            .relative()
-            .size(px(SIDE))
-            .flex_shrink_0()
-            .items_center()
-            .justify_center()
-            .rounded(px(7.))
-            .text_color(if on && live { lit } else { theme.muted_foreground.opacity(PALE + (1. - PALE) * at(fading, live)) })
-            // Pale too, a press on it is no press on the strip, which
-            // moves the window.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_move(|ev, _, cx| {
-                if ev.pressed_button == Some(MouseButton::Left) {
-                    cx.stop_propagation();
-                }
-            })
-            .when(live, |d| {
-                d.cursor_pointer().hover(move |s| s.bg(wash).text_color(lit)).managed_tooltip(move |window, cx| tip(words.clone(), window, cx)).on_click(cx.listener(move |this, _, window, cx| {
-                    swallow_click(window, cx);
-                    press(this, window, cx);
-                }))
-            })
-            .child(Icon::default().path(icon).with_size(px(15.)))
-            .when(line > 0., |d| d.child(div().absolute().bottom(px(1.)).left(px((SIDE - line) / 2.)).w(px(line)).h(px(2.)).rounded(px(1.)).bg(theme.primary)))
-            .when(fading.is_some() || drawing.is_some(), |d| d.child(next_frame()))
-            .into_any_element()
     }
 
     /// A switch, for what is on or off: the track fills with the accent

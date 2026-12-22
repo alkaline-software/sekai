@@ -22,19 +22,22 @@ crates/sekai-core/         everything without a window
 crates/sekai-app/          the window
   src/main.rs                menus, key bindings, the main window, files handed by the system
   src/shell.rs               the main view: its state, files opened and closed, drafts, menus, the sidebar's motion, updates
-  src/shell/frame.rs         what the view is drawn as: sidebar, strip ends, contents, sheet, notice, question, Render
+  src/shell/frame.rs         what the view is drawn as: sidebar, the panel of headings, sheet, notice, question, Render
   src/shell/home.rs          the first page: kinds of new file, Open, Recent
-  src/shell/tools.rs         the Editing Tools' row
+  src/shell/tools.rs         the tools' row, the panel's button and Rendered and Raw at its ends
   src/shell/probe.rs         steps and pictures for a script
+  src/tabs.rs                the tabs and the plus after them
+  src/panel.rs               the panel beside a file: headings, or pages drawn small
+  src/magnet.rs              the sizes a zoom by hand holds at
   src/pane.rs                a file open in a tab (`Pane`): read, kept, drawn
   src/pane/                  deck (a deck in the pane), body (what a kind shows as), doc (the rendered editor in the pane), grid, picture, page (the web view), heads, marks (git), find, save, tools, menus
   src/live.rs live/          the rendered editor
   src/sublime.rs shortcuts.rs  Sublime Text's commands; the commands whose keys may change
   src/grammars.rs queries/   a fetched language compiled and registered, and the pill that fetches it; the queries of carried languages whose crates have none
-  src/word.rs word/          the Word document's pane: strip, find, menus (`docs/word.md`)
+  src/word.rs word/          the Word document's pane: strip, side (headings and small pages), find, menus (`docs/word.md`)
   src/sheet.rs sheet/        the grid for tables and workbooks: data, paint, edit, menus, filter, find, side, strip, pull (`docs/sheet.md`)
   src/office_faces.rs        the faces that stand in for Office's
-  src/deck.rs deck/          the PowerPoint deck's pane: stage (the slide and the pointer), slides (the list), strip, draw (pictures), place (where words stand), faces, keep and xml (the file), show (presenting)
+  src/deck.rs deck/          the PowerPoint deck's pane: stage (the slide and the pointer), slides (the panel), strip, draw (pictures), place (where words stand), faces, keep and xml (the file), show (presenting)
   src/office_ui.rs           what the strips of Word, Excel and PowerPoint share: button, drop-down, list, colors, gallery
   src/reader.rs reader/      the PDF's pane: file, layout, tiles, work, words, search, find, view, side, strip, places, faces (`docs/pdf.md`)
   src/html_web.rs html_shot.rs  the system's web view; a page drawn where there is none

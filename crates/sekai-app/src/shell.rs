@@ -1,6 +1,6 @@
 //! The main window: one view (`Shell`) that draws the frame, the sidebar
 //! on it, and the content as a card with rounded corners: the strip with
-//! the open files' tabs, the Editing Tools, and the file showing on its
+//! the open files' tabs, the tools' row, and the file showing on its
 //! sheet. With no file showing the card is the first page (`home.rs`).
 //! Each tab's file is a `Pane` of its own, which says what it asks of the
 //! window as an event (`PaneEvent`). The window also holds what the
@@ -17,7 +17,7 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::tooltip::ManagedTooltipExt as _;
-use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _};
 
 use sekai_core::config::Config;
 use sekai_core::{recent, update};
@@ -26,6 +26,7 @@ use crate::ambient::{self, Ambient};
 use crate::i18n::{phrase, t, tf};
 use crate::menu::{EditDo, Entry, MenuDo, Menus};
 use crate::pane::{Draft, Pane, PaneEvent};
+use crate::panel::{Beside, Panel, Paneled};
 use crate::scroll::Scrollers;
 use crate::settings::Said;
 use crate::tabs::{Item, TabHost, Tabs};
@@ -41,7 +42,7 @@ mod tools;
 actions!(
     sekai,
     [
-        ToggleSidebar, OpenSettings, Escape, NewFile, OpenFile, OpenFolder, Save, SaveAs, CloseTab, ReopenTab, ToggleRaw, ToggleTools, ToggleContents, ZoomIn, ZoomOut, ZoomReset, NextTab, PreviousTab, FindHere, ReplaceHere, Tab1, Tab2, Tab3, Tab4, Tab5,
+        ToggleSidebar, OpenSettings, Escape, NewFile, OpenFile, OpenFolder, Save, SaveAs, CloseTab, ReopenTab, ToggleRaw, ToggleContents, ZoomIn, ZoomOut, ZoomReset, NextTab, PreviousTab, FindHere, ReplaceHere, Tab1, Tab2, Tab3, Tab4, Tab5,
         Tab6, Tab7, Tab8, Tab9
     ]
 );
@@ -50,16 +51,11 @@ actions!(
 pub const KEY_CONTEXT: &str = "Shell";
 pub const ASK_CONTEXT: &str = "Ask";
 
-/// The card's top strip, where the traffic lights and the strip's buttons
-/// stand on one line.
+/// The card's top strip, where the traffic lights and the tabs stand on one
+/// line.
 pub const TITLEBAR_H: Pixels = px(48.);
 /// The room the traffic lights take at the window's left, in their row.
-const TRAFFIC_W: Pixels = px(85.);
-const STRIP_BTN: Pixels = px(26.);
-/// What the card's strip leaves at its left for the lights and the strip's
-/// two buttons while the sidebar is folded and the card reaches the
-/// window's left edge.
-const STRIP_LEAD: Pixels = px(if cfg!(target_os = "macos") { 85. + 2. + 26. * 2. } else { 10. + 26. * 2. });
+const TRAFFIC_W: f32 = 78.;
 pub const SIDEBAR_W: Pixels = px(268.);
 /// The sidebar's grid (`docs/design.md`, The sidebar), from the tree's
 /// inner edge: the icon column and how far in it is, the room before a
@@ -73,16 +69,10 @@ const SIDE_BAND: f32 = 36.;
 pub const MIN_W: Pixels = px(560.);
 pub const MIN_H: Pixels = px(420.);
 
-/// The room the Editing Tools and the contents keep from the card's sides.
-/// The sheet a file stands on keeps none: it fills the card under them.
+/// The room the tools' row keeps from the card's sides. The sheet a file
+/// stands on keeps none: it fills the card under it.
 const SHEET_MARGIN: f32 = 12.;
-/// The room each end of the strip has, so the tabs keep one center line.
-const END_W: f32 = 106.;
 const STRIP_PAD: f32 = 8.;
-/// The contents beside a file as it reads, and the least the sheet is wide
-/// with them there.
-const CONTENTS_W: f32 = 208.;
-const SHEET_LEAST: f32 = 420.;
 /// How long a notice stands.
 const NOTICE: Duration = Duration::from_secs(8);
 const NOTICE_FADE: Duration = Duration::from_millis(400);
@@ -145,8 +135,6 @@ pub struct Shell {
     /// A press on the strip waits to be a drag of the window, and one a
     /// tab took does not.
     win_move: bool,
-    /// How wide the strip's two ends stand.
-    ends: (f32, f32),
     press_taken: bool,
     // -- the files
     tabs: Vec<Tab>,
@@ -160,11 +148,14 @@ pub struct Shell {
     closed: Vec<PathBuf>,
     recent: Vec<PathBuf>,
     drafts_kept: HashMap<PathBuf, Draft>,
-    contents_on: bool,
-    contents_scroll: ScrollHandle,
-    /// The heading the contents were last brought into view at.
-    contents_at: Option<usize>,
-    tools_were: tools::ToolsWere,
+    /// The headings of a text, beside it. A PDF, a Word document and a deck
+    /// have a panel of their own, the same one (`panel.rs`).
+    heads: Panel,
+    /// Whose headings the panel has.
+    heads_of: Option<Rc<Vec<crate::pane::FileHead>>>,
+    heads_fig: Rc<RefCell<Fig>>,
+    /// The card's room, as it was last drawn.
+    card_w: f32,
     home_at: Option<usize>,
     home_scroll: ScrollHandle,
     notice: Option<Notice>,
@@ -258,6 +249,10 @@ impl Shell {
         .detach();
         *MAIN.lock().unwrap_or_else(|p| p.into_inner()) = Some(cx.entity().downgrade());
         let cfg = Config::load();
+        let filter = cx.new(|cx| gpui_component::input::InputState::new(window, cx).placeholder(t("Filter")));
+        cx.observe(&filter, |_, _, cx| cx.notify()).detach();
+        let mut heads = Panel::new(Some(filter));
+        heads.set(if ui.contents.unwrap_or(false) { Beside::Contents } else { Beside::None });
         let mut shell = Self {
             shared: Rc::new(cfg.clone()),
             cfg,
@@ -272,7 +267,6 @@ impl Shell {
             ambient: cx.new(|_| Ambient::default()),
             ground: Cell::new(None),
             win_move: false,
-            ends: (END_W, END_W),
             press_taken: false,
             tabs: Vec::new(),
             tabs_row: Tabs::default(),
@@ -282,10 +276,10 @@ impl Shell {
             closed: Vec::new(),
             recent: recent::load(),
             drafts_kept: HashMap::new(),
-            contents_on: ui.contents.unwrap_or(false),
-            contents_scroll: ScrollHandle::new(),
-            contents_at: None,
-            tools_were: Default::default(),
+            heads,
+            heads_of: None,
+            heads_fig: Default::default(),
+            card_w: 0.,
             home_at: None,
             home_scroll: ScrollHandle::new(),
             notice: None,
@@ -404,7 +398,7 @@ impl Shell {
             ui.window = Some(Rect { x: f32::from(b.origin.x), y: f32::from(b.origin.y), w: f32::from(b.size.width), h: f32::from(b.size.height) });
         }
         ui.sidebar_open = Some(self.sidebar_open);
-        ui.contents = Some(self.contents_on);
+        ui.contents = Some(self.heads.is_out());
         ui.settings_section = Some(self.settings_section.to_string());
         ui.folder = self.tree.root.clone().filter(|_| self.folder_chosen);
         ui.tabs = self.paths.clone();
@@ -438,10 +432,6 @@ impl Shell {
     fn take_in(&mut self, pane: Entity<Pane>, window: &mut Window, cx: &mut Context<Self>) {
         let subs = [cx.subscribe_in(&pane, window, Self::heard), cx.observe(&pane, |_, _, cx| cx.notify())];
         self.tabs.push(Tab { pane, _subs: subs });
-        // A folder's tabs stand together.
-        let paths: Vec<PathBuf> = self.tabs.iter().map(|t| t.pane.read(cx).path.clone()).collect();
-        let order = Tabs::order(&Tabs::group(&paths));
-        self.tabs.sort_by_key(|t| order.iter().position(|p| *p == t.pane.read(cx).path));
     }
 
     /// A file shown: in its tab where it has one, else in a new one.
@@ -569,11 +559,6 @@ impl Shell {
             }
             PaneEvent::Gone => self.shut(pane.entity_id(), window, cx),
             PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
-            PaneEvent::Tools => {
-                if !self.cfg.app.tools {
-                    self.toggle_tools(cx);
-                }
-            }
             PaneEvent::Changed => {}
             PaneEvent::Saved => {
                 if let Some((waiting, then)) = self.after_save.take() {
@@ -911,49 +896,6 @@ impl Shell {
     }
 
     // -- the strip --------------------------------------------------------------
-
-    /// The strip's two buttons, drawn once over the window beside the
-    /// traffic lights, in the top row whether the sidebar is there or not:
-    /// folded, the sidebar leaves no column behind, and the card's strip
-    /// begins after them (`STRIP_LEAD`).
-    fn render_strip(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = self.frame_theme(cx);
-        let left = if cfg!(target_os = "macos") { TRAFFIC_W + px(2.) } else { px(10.) };
-        let row = px(1.) + (TITLEBAR_H - STRIP_BTN) / 2.;
-        let button = |ix: f32, id: &'static str, icon: IconName, label: SharedString| {
-            let hover = theme.foreground.opacity(0.07);
-            div()
-                .id(id)
-                .absolute()
-                .left(left + STRIP_BTN * ix)
-                .top(row)
-                .size(STRIP_BTN)
-                .rounded(px(6.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .hover(move |s| s.bg(hover))
-                .managed_tooltip(move |window, cx| tip(label.clone(), window, cx))
-                .child(Icon::new(icon).with_size(px(16.)).text_color(theme.muted_foreground))
-        };
-        // A newer version waiting: a dot on the gear, seen with the settings
-        // shut, as About's in the rail is with them open.
-        let waiting = self.update.found.is_some();
-        let gear_dot = self.motion.presence("gear-dot", waiting, cx);
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .child(button(0., "strip-sidebar", IconName::PanelLeft, crate::shortcuts::keyed(t("Sidebar"), "sidebar").into()).on_click(cx.listener(|this, _, window, cx| {
-                crate::widgets::swallow_click(window, cx);
-                this.toggle_sidebar(window, cx)
-            })))
-            .child(button(1., "strip-settings", IconName::Settings, t("Settings (⌘,)").into()).children(crate::widgets::waiting_dot(waiting, gear_dot, theme.primary)).on_click(cx.listener(|this, _, window, cx| {
-                crate::widgets::swallow_click(window, cx);
-                this.open_settings(None, window, cx)
-            })))
-    }
 
     /// The window's top is the app's to drag by, and a button on it takes
     /// its press first (`on_click` above stops it).

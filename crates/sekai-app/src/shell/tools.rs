@@ -1,12 +1,14 @@
-//! The Editing Tools: one row over the sheet, its groups with a hairline
-//! between them in the order they are reached for, which comes down and
-//! goes up in motion as they are asked for and put away. What a file's row
-//! holds is by its kind (`Pane::tool_set`); with nothing to write in there
-//! is no row, and the sheet has the room.
+//! The tools' row over the sheet: at its left end what puts the panel beside
+//! the file out and away, in its middle the tools, its groups with a
+//! hairline between them in the order they are reached for, and at its
+//! right the pages' place and zoom and the two ways the file is seen. Each
+//! is there for the kinds of file that have it, and the row for a file with
+//! any of them (`Pane::tool_set`): it is always out, and a file with none,
+//! a picture or a video, has the room.
 
 use super::*;
 use crate::live::{Here, Listed};
-use crate::pane::{Tool, ToolSet};
+use crate::pane::{shows_two_ways, FileBody, Tool, ToolSet};
 
 const HISTORY: &[Tool] = &[Tool::Save, Tool::Undo, Tool::Redo];
 const HEADINGS: &[Tool] = &[Tool::Heading(1), Tool::Heading(2), Tool::Heading(3)];
@@ -193,6 +195,11 @@ const TOOL_W: f32 = 28.;
 const TOOL_GAP: f32 = 2.;
 /// Between the tools and the place and zoom at the row's right end.
 const VIEW_GAP: f32 = 16.;
+/// The way a file is seen, two segments at the row's right end.
+const EYE_W: f32 = 26.;
+const EYE_H: f32 = 22.;
+const EYE_PAD: f32 = 3.;
+const WAYS_W: f32 = (EYE_W + EYE_PAD) * 2.;
 /// Between two groups, the hairline in its middle.
 const GROUP_GAP: f32 = 17.;
 /// The row and the room over and under it.
@@ -221,32 +228,44 @@ impl Shell {
         }
     }
 
-    /// Whether the file showing has tools to show, for the strip's button.
-    pub(super) fn has_tools(&self, cx: &App) -> bool {
-        self.shown_pane().is_some_and(|p| p.read(cx).tool_set() != ToolSet::None)
+    /// Whether the file showing has a row: any tools, a panel beside it or
+    /// two ways to be seen. One still being read keeps the row's room, so
+    /// its sheet stands where it will.
+    fn has_row(&self, cx: &App) -> bool {
+        let Some(pane) = self.shown_pane() else { return false };
+        let p = pane.read(cx);
+        let Some(v) = p.view.as_ref() else { return false };
+        match &v.body {
+            FileBody::Reading => !crate::pane::is_picture(&v.path) && crate::html_web::media_kind(&v.path).is_none(),
+            _ => p.tool_set() != ToolSet::None || shows_two_ways(v) || self.beside(cx).is_some(),
+        }
     }
 
-    /// The row, and how tall it stands now.
-    pub(super) fn render_tools(&self, room: f32, cx: &mut Context<Self>) -> (Option<AnyElement>, f32) {
+    /// The row, for a file that has one.
+    pub(super) fn render_tools(&self, whole: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.has_row(cx) {
+            return None;
+        }
         let groups = self.tool_groups(cx);
-        let word = self.shown_pane().and_then(|p| p.read(cx).word.clone());
+        let word = self.shown_pane().and_then(|p| p.read(cx).word_here());
         let sheet = self.shown_pane().and_then(|p| p.read(cx).grid().cloned());
         let deck = self.shown_pane().and_then(|p| p.read(cx).deck().cloned());
         let reader = self.shown_pane().and_then(|p| p.read(cx).reader.clone());
-        let on = self.cfg.app.tools && (groups.is_some() || word.is_some() || sheet.is_some() || deck.is_some() || reader.is_some());
-        let moving = self.motion.amount("tools", on, cx);
-        let at = moving.unwrap_or(if on { 1. } else { 0. });
-        // Going with its file, the row is the one it was.
-        let groups = groups.or(self.tools_were.get().filter(|_| word.is_none() && sheet.is_none() && deck.is_none() && reader.is_none()));
-        self.tools_were.set(groups);
-        if at <= 0. {
-            return (None, 0.);
-        }
+        // What stands at the two ends, and the room between them. With no
+        // place and zoom the ends are one width, so the tools have the
+        // row's own middle.
+        let beside = self.render_beside(cx);
+        let ways = self.render_ways(cx);
+        let ends = (if beside.is_some() { TOOL_W } else { 0. }, if ways.is_some() { WAYS_W } else { 0. });
+        let level = groups.is_some() && whole >= 760.;
+        let ends = if level { (ends.0.max(ends.1), ends.0.max(ends.1)) } else { ends };
+        let gap = |w: f32| if w > 0. { w + VIEW_GAP } else { 0. };
+        let room = whole - gap(ends.0) - gap(ends.1);
         // The pages' place and zoom stand at the right end, the tools in
         // the room before them.
         let step = crate::office_ui::STEP;
         // Short of room the zoom is its percent alone.
-        let full = room >= 760.;
+        let full = whole >= 760.;
         let (row, view): (AnyElement, Option<AnyElement>) = match (word, groups) {
             _ if sheet.is_some() => {
                 let sheet = sheet.expect("there is one");
@@ -281,27 +300,98 @@ impl Shell {
                 (h_flex().id("deck-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(deck.update(cx, |d, cx| d.strip(left, cx))).into_any_element(), Some(view))
             }
             (None, Some(groups)) => (self.render_groups(groups, room, cx), None),
-            (None, None) => return (None, 0.),
+            (None, None) => (div().into_any_element(), None),
         };
-        let row = h_flex()
-            .size_full()
-            .items_center()
-            .child(div().flex_1().min_w_0().h_full().flex().justify_center().items_center().child(row))
-            .children(view.map(|v| div().flex_shrink_0().pl(px(VIEW_GAP)).child(v)));
-        let h = BAR_H * at;
-        let bar = div()
+        let bar = h_flex()
             .w_full()
+            .h(px(BAR_H))
             .flex_shrink_0()
-            .relative()
-            .overflow_hidden()
-            .h(px(h))
+            .px(px(SHEET_MARGIN))
+            .items_center()
             // Off the tools it is the page's margin: a press there leaves
             // the keyboard where it is.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().absolute().left_0().right_0().bottom_0().h(px(BAR_H)).px(px(SHEET_MARGIN)).flex().justify_center().items_center().opacity(at).child(row))
-            .when(moving.is_some(), |d| d.child(crate::widgets::next_frame()))
-            .into_any_element();
-        (Some(bar), h)
+            .when(ends.0 > 0., |d| d.child(h_flex().w(px(gap(ends.0))).flex_shrink_0().children(beside)))
+            .child(div().flex_1().min_w_0().h_full().flex().justify_center().items_center().child(row))
+            .children(view.map(|v| div().flex_shrink_0().pl(px(VIEW_GAP)).child(v)))
+            .when(ends.1 > 0., |d| d.child(h_flex().w(px(gap(ends.1))).flex_shrink_0().justify_end().children(ways)));
+        Some(bar.into_any_element())
+    }
+
+    /// The panel beside the file out or away: lit while it is out, pale
+    /// until the file is read.
+    fn render_beside(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use super::frame::BesideOf;
+        let (live, out) = match self.beside(cx)? {
+            BesideOf::Pdf(reader) => (reader.is_some(), reader.is_some_and(|r| r.read(cx).side_out())),
+            BesideOf::Word(word) => (word.is_some(), word.is_some_and(|w| w.read(cx).side_out())),
+            BesideOf::Deck(deck) => (deck.is_some(), deck.is_some_and(|d| d.read(cx).side_out())),
+            BesideOf::Text => (true, self.heads.is_out()),
+        };
+        let words = crate::shortcuts::keyed(t("Navigation"), "contents");
+        Some(
+            self.tool_cell("tool-beside", "icons/panel-left.svg", words.into(), out, live, cx)
+                .when(live, |d| {
+                    d.on_click(cx.listener(|this, _, window, cx| {
+                        swallow_click(window, cx);
+                        this.toggle_contents(window, cx);
+                    }))
+                })
+                .into_any_element(),
+        )
+    }
+
+    /// As it reads, or as it is written: an eye and a page of code, the one
+    /// showing on a plate that slides between them, for a file seen both
+    /// ways.
+    fn render_ways(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pane = self.shown_pane()?;
+        let raw = {
+            let p = pane.read(cx);
+            p.view.as_ref().filter(|v| shows_two_ways(v))?;
+            p.raw
+        };
+        let theme = cx.theme().clone();
+        // Each file's own: another file's tab shown slides nothing.
+        let sliding = self.motion.amount(&format!("ways-{}", pane.entity_id()), raw, cx);
+        let at = sliding.unwrap_or(if raw { 1. } else { 0. });
+        let (track, plate) = if theme.mode.is_dark() { (theme.tab_bar_segmented, theme.secondary_active) } else { (theme.muted, theme.popover) };
+        let segment = |id: &'static str, icon: &'static str, words: &'static str, to_raw: bool| {
+            let words = crate::shortcuts::keyed(words, "raw");
+            div()
+                .id(id)
+                .w(px(EYE_W))
+                .h(px(EYE_H))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(if raw == to_raw { theme.foreground } else { theme.muted_foreground })
+                .cursor_pointer()
+                .hover(|s| s.text_color(theme.foreground))
+                .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    swallow_click(window, cx);
+                    if let Some(pane) = this.shown_pane().filter(|p| p.read(cx).raw != to_raw) {
+                        pane.update(cx, |p, cx| p.toggle_raw(cx));
+                    }
+                    cx.notify();
+                }))
+                .child(Icon::default().path(icon).with_size(px(14.5)))
+        };
+        Some(
+            h_flex()
+                .id("ways")
+                .relative()
+                .flex_shrink_0()
+                .p(px(EYE_PAD))
+                .rounded(px(8.))
+                .bg(track)
+                .child(div().absolute().top(px(EYE_PAD)).left(px(EYE_PAD + EYE_W * at)).w(px(EYE_W)).h(px(EYE_H)).rounded(px(6.)).bg(plate).shadow_sm())
+                .child(segment("way-read", "icons/eye.svg", t("Rendered"), false))
+                .child(segment("way-raw", "icons/file-code.svg", t("Raw"), true))
+                .when(sliding.is_some(), |d| d.child(crate::widgets::next_frame()))
+                .into_any_element(),
+        )
     }
 
     fn render_groups(&self, groups: &'static [Group], room: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -405,20 +495,6 @@ impl Shell {
         if let Some(tool) = Tool::of(id) {
             self.run_tool(tool, window, cx);
         }
-    }
-}
-
-/// What a row going up was made of.
-#[derive(Default)]
-pub(super) struct ToolsWere(Cell<Option<&'static [Group]>>);
-
-impl ToolsWere {
-    fn get(&self) -> Option<&'static [Group]> {
-        self.0.get()
-    }
-
-    fn set(&self, groups: Option<&'static [Group]>) {
-        self.0.set(groups);
     }
 }
 

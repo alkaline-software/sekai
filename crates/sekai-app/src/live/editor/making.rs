@@ -1,4 +1,4 @@
-//! What the Editing Tools ask of the rendered editor: headings, lists,
+//! What the tools' row ask of the rendered editor: headings, lists,
 //! quotes, links and the marks around words, each one step of undo, in
 //! markdown and, where the language has the thing, in Typst and LaTeX.
 
@@ -324,7 +324,7 @@ impl Editor {
         self.after_edit(cx);
     }
 
-    /// What the words at the caret have, for the Editing Tools: a span
+    /// What the words at the caret have, for the tools' row: a span
     /// around the whole selection, as a press would take off, and the
     /// first line's own kind.
     pub(crate) fn here(&self) -> Here {

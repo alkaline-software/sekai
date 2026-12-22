@@ -1,4 +1,4 @@
-//! What stands around the grid: the tools in the Editing Tools row, the bar
+//! What stands around the grid: the tools in the tools' row, the bar
 //! over it with the chosen cell's place and what is written in it, and the
 //! foot with the workbook's sheets, the figures of what is chosen and how
 //! the file is written.
@@ -185,7 +185,7 @@ impl SheetPane {
         }
     }
 
-    /// The tools, in the Editing Tools row after the one that saves.
+    /// The tools, in the tools' row after the one that saves.
     pub fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let (undo, redo) = self.data.can();

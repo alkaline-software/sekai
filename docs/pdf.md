@@ -1,6 +1,6 @@
 # PDF
 
-A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document has: the file's `Pane` makes it (`sync_reader`), gives it the sheet's room before each draw, and hands it the window's zoom, find, Contents and Escape. Its strip stands in the Editing Tools' row, its page and zoom at the row's right end as every pane's are.
+A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document has: the file's `Pane` makes it (`sync_reader`), gives it the sheet's room before each draw, and hands it the window's zoom, find, Navigation and Escape. Its strip stands in the tools' row, its page and zoom at the row's right end as every pane's are.
 
 | File | What is in it |
 |---|---|
@@ -10,7 +10,7 @@ A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document ha
 | `reader/tiles.rs` | what is drawn and in what order (`plan`), and the shelf it is kept on |
 | `reader/work.rs` | the threads that draw and read, and cutting a drawing into squares |
 | `reader/words.rs` `search.rs` `find.rs` | a page's letters in reading order; the folding a search goes by; the find and its card |
-| `reader/view.rs` `side.rs` `strip.rs` | what is drawn: the pages and links, the list beside them, the strip |
+| `reader/view.rs` `side.rs` `strip.rs` | what is drawn: the pages and links, the panel beside them (`panel.rs`), the strip |
 | `reader/places.rs` | where each file was left (`state/pages.json`) |
 | `reader/faces.rs` | the system's faces for Chinese, Japanese and Korean that a file names and does not carry |
 | `vendor/hayro/` | the rasterizer, with our changes (its `UPSTREAM.md`) |

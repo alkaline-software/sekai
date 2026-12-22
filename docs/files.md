@@ -28,7 +28,7 @@ A LaTeX or Typst file's rendered view is drawn from its markup; nothing is compi
 
 - A file is read off the main thread and waited on for `READ_WAIT` (24 ms), so nearly every file is in the tab's first frame.
 - Text in another encoding (UTF-16, GB18030, Shift JIS, Windows-1252) is read and is saved as it was (`coding.rs`).
-- A long thing draws what is in view: a PDF's pages in squares (`docs/pdf.md`), a deck's slides (`docs/deck.md`), a grid's cells (`docs/sheet.md`), the tree and the contents (`in_view`).
+- A long thing draws what is in view: a PDF's pages in squares (`docs/pdf.md`), a deck's slides (`docs/deck.md`), a grid's cells (`docs/sheet.md`), the tree and the headings (`in_view`).
 - Every second the file showing is looked at: changed on the disk with nothing typed here, it is read again; moved, its tab follows it (`follow.rs`); gone with nothing typed, its tab closes.
 
 ## Rules

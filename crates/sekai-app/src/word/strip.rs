@@ -1,4 +1,4 @@
-//! The tools of a Word document, in the Editing Tools row: what the words
+//! The tools of a Word document, in the tools' row: what the words
 //! and the paragraph at the caret are, and what is done to them most. The
 //! cards they drop are the strips' own (`office_ui.rs`).
 

@@ -28,6 +28,7 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
 use gridcraft_model::LineIndex;
 
 use crate::i18n::{t, tf};
+use crate::magnet::{Magnet, To};
 use crate::menu::Menus;
 use crate::widgets::{Anchors, Motion};
 
@@ -214,6 +215,7 @@ pub struct SheetPane {
     /// Where the whole drawing is in the window.
     frame: Rc<Cell<Bounds<Pixels>>>,
     pub zoom: f32,
+    magnet: Magnet,
     geo: RefCell<Option<(GeoKey, Rc<Geo>)>>,
     size: Option<(bool, u32, f32)>,
     grab: Option<Grab>,
@@ -359,6 +361,7 @@ impl SheetPane {
             at: Default::default(),
             frame: Default::default(),
             zoom: 1.,
+            magnet: Magnet::default(),
             geo: Default::default(),
             size: None,
             grab: None,
@@ -1225,7 +1228,7 @@ impl SheetPane {
     fn wheeled(&mut self, e: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
         let d = e.delta.pixel_delta(px(20.));
         if e.modifiers.secondary() {
-            self.zoom_by((f32::from(d.y) / 300.).exp(), Some(e.position), cx);
+            self.zoom_by(crate::magnet::by_wheel(e), e.position, cx);
             return;
         }
         let (mut dx, dy) = (f32::from(d.x), f32::from(d.y));
@@ -1247,13 +1250,18 @@ impl SheetPane {
         cx.notify();
     }
 
-    /// Larger or smaller about a point of the window, or about the view's
-    /// top left.
-    pub fn zoom_by(&mut self, by: f32, about: Option<Point<Pixels>>, cx: &mut Context<Self>) {
-        let to = (self.zoom * by).clamp(0.25, 4.);
-        self.zoom_to(to, about, cx);
+    /// A pinch, or ⌘ and the wheel: through every size, held at 100%
+    /// (`magnet.rs`). A table has no width of its own to fit.
+    fn zoom_by(&mut self, by: f32, about: Point<Pixels>, cx: &mut Context<Self>) {
+        let to = match self.magnet.turn(self.zoom, by, &[1.], (0.25, 4.)) {
+            To::Notch(_) => 1.,
+            To::Size(to) => to,
+        };
+        self.zoom_to(to, Some(about), cx);
     }
 
+    /// Larger or smaller about a point of the window, or about the view's
+    /// top left.
     pub fn zoom_to(&mut self, to: f32, about: Option<Point<Pixels>>, cx: &mut Context<Self>) {
         if (to - self.zoom).abs() < 1e-4 {
             return;
@@ -1350,7 +1358,7 @@ impl Render for SheetPane {
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, window, cx| this.drop_grab(window, cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.drop_grab(window, cx)))
             .on_scroll_wheel(cx.listener(Self::wheeled))
-            .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| this.zoom_by(1. + e.delta, Some(e.position), cx)))
+            .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| this.zoom_by(crate::magnet::by_pinch(e.delta), e.position, cx)))
             .child(self.drawing(geo.clone(), band, cx))
             .children(field)
             .child(div().absolute().top(px(HEAD_H + held.1 as f32)).left(px(geo.num_w + held.0 as f32)).right_0().bottom_0().scrollbar(&bar, gpui_component::scroll::ScrollbarAxis::Both))
