@@ -276,13 +276,12 @@ pub struct DeckPane {
     find_input: Entity<InputState>,
     motion: crate::widgets::Motion,
     show: Option<Entity<show::Show>>,
-    blink_at: Instant,
+    blink: crate::ambient::Blink,
     was_dirty: bool,
     saving: bool,
     _subs: Vec<Subscription>,
 }
 
-const BLINK: Duration = Duration::from_millis(530);
 /// Letters typed with less than this between them are one step to undo.
 const TYPED: Duration = Duration::from_secs(2);
 const NOTES: (f32, f32, f32) = (36., 88., 320.);
@@ -321,19 +320,6 @@ impl DeckPane {
         if opened.is_none() {
             crate::office_faces::bring(["Calibri", "Calibri Light", "Aptos", "Aptos Display"], crate::office_faces::For::Deck);
         }
-        // The caret blinks while the slide has the keys.
-        cx.spawn_in(window, async move |this, cx| loop {
-            cx.background_executor().timer(BLINK).await;
-            let gone = this.update_in(cx, |this, window, cx| {
-                if this.focus.is_focused(window) && this.writing().is_some() {
-                    cx.notify()
-                }
-            });
-            if gone.is_err() {
-                break;
-            }
-        })
-        .detach();
         cx.spawn(async move |this, cx| {
             let fonts = cx.background_executor().spawn(async {
                 let mut all = deckcraft_fonts::FontDb::global().families();
@@ -419,7 +405,7 @@ impl DeckPane {
             find_input,
             motion: Default::default(),
             show: None,
-            blink_at: Instant::now(),
+            blink: Default::default(),
             was_dirty: false,
             saving: false,
             _subs: subs,
@@ -616,7 +602,7 @@ impl DeckPane {
 
     /// After anything that may have moved the caret or changed the deck.
     fn after(&mut self, cx: &mut Context<Self>) {
-        self.blink_at = Instant::now();
+        self.blink.moved();
         if self.dirty() != self.was_dirty {
             self.was_dirty = self.dirty();
             cx.emit(DeckEvent::Dirty);

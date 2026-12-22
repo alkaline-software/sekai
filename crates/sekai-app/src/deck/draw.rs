@@ -18,8 +18,10 @@ const WAIT: Duration = Duration::from_millis(7);
 /// The widest a whole slide is drawn. Nearer than that, the part in view
 /// is drawn by itself over it.
 pub const WHOLE: u32 = 2400;
-/// How many slides are kept at the size of the stage.
-const KEPT: usize = 7;
+/// How many slides are kept at the size of the stage: the one showing, those beside it and the last one left. Each is thirteen megabytes, and as much again on the graphics card.
+const KEPT: usize = 4;
+/// How many small ones are kept beyond those asked for.
+const KEPT_SMALL: usize = 48;
 
 /// What a picture is of.
 #[derive(Clone)]
@@ -59,9 +61,7 @@ pub struct Shot {
 /// A picture of the engine's as the toolkit takes one: blue first.
 pub fn image(shot: deckcraft_render::Image) -> Option<Arc<RenderImage>> {
     let mut pixels = shot.pixels;
-    for p in pixels.chunks_exact_mut(4) {
-        p.swap(0, 2);
-    }
+    crate::widgets::blue_first(&mut pixels);
     let buffer = image::RgbaImage::from_raw(shot.width, shot.height, pixels)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
@@ -195,6 +195,15 @@ pub fn want_small<V: Draws>(view: &mut V, deck: &Arc<Presentation>, wants: Vec<O
     if shots.small_busy {
         return;
     }
+    if shots.small.len() > KEPT_SMALL + wants.len() {
+        // Those scrolled away from: a deck of hundreds would keep them all.
+        let asked: std::collections::HashSet<SlideId> = wants.iter().map(|w| w.slide.id).collect();
+        let far: Vec<SlideId> = shots.small.keys().filter(|id| !asked.contains(id)).copied().collect();
+        for shot in far.iter().filter_map(|id| shots.small.remove(id)).collect::<Vec<_>>() {
+            drop_shot(shot, cx);
+        }
+    }
+    let shots = view.shots();
     let due: Vec<Of> = wants.into_iter().filter(|w| !shots.small.get(&w.slide.id).is_some_and(|s| s.of.is(w))).take(4).collect();
     if due.is_empty() {
         return;

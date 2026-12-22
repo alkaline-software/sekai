@@ -42,7 +42,7 @@ impl Pane {
                     if !self.raw {
                         if let Some(draft) = self.draft.take() {
                             sheet.update(cx, |s, cx| {
-                                s.retext(&draft.text, cx);
+                                s.retext(&draft.text.to_string(), cx);
                                 s.mtime = draft.base;
                             });
                         }
@@ -119,7 +119,7 @@ impl Pane {
             v.source = text.clone().filter(|_| v.source.is_some());
         }
         if let Some(ed) = self.editor.as_mut() {
-            (ed.saved, ed.mtime) = (text, mtime);
+            (ed.saved, ed.mtime) = (text.map(Held::new), mtime);
         }
         cx.emit(PaneEvent::Changed);
     }

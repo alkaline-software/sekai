@@ -23,6 +23,20 @@ fn binary() -> Option<&'static Path> {
         .as_deref()
 }
 
+/// The index of the repository a file is in, found with no process run:
+/// none for a file in no repository. A worktree and a submodule have a file
+/// where the folder would be, which says where theirs is.
+pub fn index_of(file: &Path) -> Option<PathBuf> {
+    file.ancestors().skip(1).find_map(|dir| {
+        let git = dir.join(".git");
+        if git.is_dir() {
+            return Some(git.join("index"));
+        }
+        let said = std::fs::read_to_string(&git).ok()?;
+        Some(dir.join(said.strip_prefix("gitdir:")?.trim()).join("index"))
+    })
+}
+
 /// The index's copy of a file, or nothing for one git does not track.
 pub fn base_text(file: &Path) -> Option<String> {
     let (dir, name) = (file.parent()?, file.file_name()?.to_str()?);

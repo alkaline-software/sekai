@@ -91,12 +91,30 @@ pub(crate) fn heads_written(text: &str, written: Written) -> Vec<FileHead> {
 /// without them (`file_heads_now`): it is worked out in a draw.
 pub(crate) const HEADS_WAIT: std::time::Duration = std::time::Duration::from_millis(8);
 
+/// The text headings were read from, held as it is: whether it is still the one is asked at every draw, and answered without reading it.
+#[derive(Clone)]
+pub(crate) enum HeadsOf {
+    /// The file as it was read.
+    Read(Arc<str>),
+    /// What its editor holds.
+    Written(ropey::Rope),
+}
+
+impl PartialEq for HeadsOf {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (HeadsOf::Read(a), HeadsOf::Read(b)) => Arc::ptr_eq(a, b),
+            (HeadsOf::Written(a), HeadsOf::Written(b)) => doc::same_rope(a, b),
+            _ => false,
+        }
+    }
+}
+
 impl Pane {
     /// The headings of the file shown, when it is markdown: of what its
     /// editor holds when there is one for it (as written, or with changes
     /// not saved), else of the file as read. Made once a text.
     pub(crate) fn heads_now(&mut self, cx: &mut Context<Self>) -> Option<Rc<Vec<FileHead>>> {
-        use std::hash::{Hash, Hasher};
         let v = self.view.as_ref()?;
         let FileBody::Markdown(read) = &v.body else { return None };
         // As it reads, the structure is the read text's: a Quarto file
@@ -105,15 +123,12 @@ impl Pane {
         // Written in as it reads, its lines are the editor's lines too.
         let canvas = self.doc_canvas.as_ref().is_some_and(|c| c.path == v.path) && self.doc_editable();
         let editing = self.editor.as_ref().filter(|ed| ed.path == v.path && (self.raw || canvas));
-        let text = match editing {
-            Some(ed) => ed.state.read(cx).value().to_string(),
-            None => read.clone(),
+        let key = match editing {
+            Some(ed) => HeadsOf::Written(ed.state.read(cx).text().clone()),
+            None => HeadsOf::Read(read.clone()),
         };
         // A LaTeX or Typst file as it is written has headings of its own.
         let written = written_as(&v.path).filter(|_| editing.is_some());
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        text.hash(&mut h);
-        let key = h.finish();
         if let Some((k, heads)) = &self.heads {
             if *k == key {
                 return Some(heads.clone());
@@ -124,12 +139,17 @@ impl Pane {
         // in `HEADS_WAIT` is shown at once; a longer one keeps the
         // headings it had until its own are in.
         let path = v.path.clone();
-        let asked = Some((key, path.clone()));
+        let asked = Some((key.clone(), path.clone()));
         if self.heads_asked == asked {
             return self.heads.as_ref().filter(|_| self.heads_for.as_ref() == Some(&path)).map(|(_, h)| h.clone());
         }
         self.heads_asked = asked.clone();
+        let of = key.clone();
         let task = cx.background_executor().spawn(async move {
+            let text: Arc<str> = match of {
+                HeadsOf::Read(text) => text,
+                HeadsOf::Written(rope) => rope.to_string().into(),
+            };
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match written {
                 Some(w) => heads_written(&text, w),
                 None => heads_of(&text),
@@ -166,8 +186,7 @@ impl Pane {
     pub(crate) fn head_at(&self, heads: &[FileHead], cx: &App) -> Option<usize> {
         if self.raw {
             let state = self.editor.as_ref()?.state.read(cx);
-            let value = state.value();
-            let line = value.get(..state.cursor().min(value.len()))?.matches('\n').count();
+            let line = state.cursor_position().line as usize;
             heads.iter().rposition(|h| h.line <= line)
         } else {
             // A heading just clicked, while the file is where the click

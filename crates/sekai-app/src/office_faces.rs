@@ -93,7 +93,7 @@ pub fn monospaced(name: &str) -> bool {
 }
 
 /// Faces to give to the window at the next `read_in`, which is on the main thread: the family's name and its files.
-static WAITING: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
+static WAITING: Mutex<Vec<(String, wordcraft_fonts::FontData)>> = Mutex::new(Vec::new());
 
 /// Reads in the families of these names that Office has and this machine lacks. Off the main thread at a document's opening.
 pub fn bring<S: AsRef<str>>(names: impl IntoIterator<Item = S>, to: For) {
@@ -121,19 +121,17 @@ pub fn bring<S: AsRef<str>>(names: impl IntoIterator<Item = S>, to: For) {
         if !office.has_family(name) || (to == For::Sheet && !has.is_empty()) {
             continue;
         }
-        let mut files: Vec<Vec<u8>> = Vec::new();
+        let mut files: Vec<wordcraft_fonts::FontData> = Vec::new();
         for style in office.styles(name).into_iter().filter(|s| !has.iter().any(|h| h.eq_ignore_ascii_case(s))) {
             let face = office.face(name, &style);
             // One file may hold several of the styles.
-            if !files.iter().any(|f| f.as_slice() == face.data()) {
-                files.push(face.data().to_vec());
+            if !files.iter().any(|f| std::ptr::eq((**f).as_ref(), face.data())) {
+                files.push(face.shared());
             }
         }
-        for file in files {
-            match to {
-                For::Sheet => WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((name.to_string(), file)),
-                _ => drop(own.add_font(file)),
-            }
+        match to {
+            For::Sheet => WAITING.lock().unwrap_or_else(|e| e.into_inner()).extend(files.into_iter().map(|file| (name.to_string(), file))),
+            _ => drop(own.add_shared(files)),
         }
     }
 }
@@ -152,37 +150,13 @@ fn for_a_deck(name: &str, office: &wordcraft_fonts::FontDb) {
         let has = deck.styles(name);
         for style in from.styles(name).into_iter().filter(|s| !has.iter().any(|h| h.eq_ignore_ascii_case(s))) {
             let face = from.face(name, &style);
-            deck.add_font(named(face.data(), face.index(), name, &style).unwrap_or_else(|| face.data().to_vec()));
+            // One whose styles are along an axis has names of its own for them.
+            match face.coords.is_empty() {
+                true => drop(deck.add_face(face.shared(), face.index(), name, &style)),
+                false => drop(deck.add_shared(face.shared())),
+            }
         }
     }
-}
-
-/// A font's file with this family and style as the names of the face at `index` in it: a table of names with those two alone is put at its end, and the face pointed at it. None for a file that is not laid out as one, and for one whose styles are along an axis.
-fn named(file: &[u8], index: u32, family: &str, style: &str) -> Option<Vec<u8>> {
-    let two = |at: usize| file.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as usize);
-    let four = |at: usize| Some((two(at)? << 16) + two(at + 2)?);
-    let head = if file.starts_with(b"ttcf") { four(12 + index as usize * 4)? } else { 0 };
-    let rows: Vec<usize> = (0..two(head + 4)?).map(|i| head + 12 + i * 16).collect();
-    let of = |tag: &[u8; 4]| rows.iter().copied().find(|at| file.get(*at..at + 4).is_some_and(|t| t == tag));
-    if of(b"fvar").is_some() {
-        return None;
-    }
-    let row = of(b"name")?;
-    let words: Vec<Vec<u8>> = [family, style].iter().map(|w| w.encode_utf16().flat_map(u16::to_be_bytes).collect()).collect();
-    let mut table: Vec<u8> = Vec::new();
-    let mut put = |n: usize| table.extend((n as u16).to_be_bytes());
-    [0, 2, 6 + 2 * 12].into_iter().for_each(&mut put);
-    // Windows, Unicode, American English: the family and the style in it.
-    [3, 1, 0x409, 1, words[0].len(), 0].into_iter().for_each(&mut put);
-    [3, 1, 0x409, 2, words[1].len(), words[0].len()].into_iter().for_each(&mut put);
-    table.extend(words.concat());
-    let mut out = file.to_vec();
-    out.resize(out.len().next_multiple_of(4), 0);
-    let at = u32::try_from(out.len()).ok()?;
-    out[row + 8..row + 12].copy_from_slice(&at.to_be_bytes());
-    out[row + 12..row + 16].copy_from_slice(&(table.len() as u32).to_be_bytes());
-    out.extend(table);
-    Some(out)
 }
 
 /// The families for a Word document's pages: those it names, and the two Word borrows from. A Japanese face lacks characters of Simplified Chinese and a Chinese one all of Korean, and Word sets those in Microsoft YaHei and in Batang.
@@ -248,8 +222,8 @@ pub fn read_in(cx: &App) {
         }
         let db = wordcraft_fonts::FontDb::global();
         for face in FACES {
-            db.add_font(face.to_vec());
-            deckcraft_fonts::FontDb::global().add_font(face.to_vec());
+            db.add_shared(vec![std::sync::Arc::new(face)]);
+            deckcraft_fonts::FontDb::global().add_shared(std::sync::Arc::new(face));
         }
         if let Some(face) = regional().iter().find(|f| db.has_family(f)) {
             db.face(face, "Regular");
@@ -259,8 +233,10 @@ pub fn read_in(cx: &App) {
     if waiting.is_empty() {
         return;
     }
-    let (names, files): (Vec<String>, Vec<Vec<u8>>) = waiting.into_iter().unzip();
-    if let Err(e) = cx.text_system().add_fonts(files.into_iter().map(Cow::Owned).collect()) {
+    let (names, files): (Vec<String>, Vec<wordcraft_fonts::FontData>) = waiting.into_iter().unzip();
+    // Lent as they lie on the disk: a face read in stays for the life of the app in any case, and each family comes here once.
+    let files = files.into_iter().map(|file| Cow::Borrowed((**Box::leak(Box::new(file))).as_ref())).collect();
+    if let Err(e) = cx.text_system().add_fonts(files) {
         eprintln!("sekai: Office's own faces did not load: {e}");
     }
     // What stood in for them is forgotten.

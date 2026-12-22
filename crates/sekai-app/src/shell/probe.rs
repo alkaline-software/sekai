@@ -70,7 +70,7 @@ impl Shell {
                 } else if what == "shot" {
                     // A picture there and then, the window left open: a
                     // motion looked at part way.
-                    let target = this.update(cx, |s, _| s.settings).ok().flatten();
+                    let target = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
                     let _ = cx.update(|window, cx| {
                         let handle = target.unwrap_or_else(|| window.window_handle());
                         cx.defer(move |cx| {

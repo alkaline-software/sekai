@@ -78,3 +78,69 @@ pub fn after_frame(ambient: &Entity<Ambient>, window: &Window, cx: &mut App) {
         .detach();
     });
 }
+
+/// How long a caret is lit, and how long it is not.
+pub const BLINK: Duration = Duration::from_millis(530);
+
+/// A caret's blink. Its next turn is asked for by the frame that draws it
+/// and by nothing else, so no clock runs for a caret in a tab behind, in a
+/// pane without the keyboard or in a window behind another's.
+pub struct Blink {
+    /// When it was last moved: it is lit from then on.
+    pub at: Instant,
+    due: bool,
+}
+
+impl Default for Blink {
+    fn default() -> Self {
+        Blink { at: Instant::now(), due: false }
+    }
+}
+
+impl Blink {
+    /// The caret moved, or something was typed at it.
+    pub fn moved(&mut self) {
+        self.at = Instant::now();
+    }
+
+    /// Whether the caret is lit in the frame being built, and where `here`
+    /// is one, the frame it turns in asked for. `of` finds this in its view.
+    pub fn lit<V: 'static>(&mut self, here: bool, of: fn(&mut V) -> &mut Blink, window: &Window, cx: &mut Context<V>) -> bool {
+        if !here || !window.is_window_active() {
+            return false;
+        }
+        let (on, left) = turn(self.at.elapsed());
+        if !std::mem::replace(&mut self.due, true) {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(left).await;
+                let _ = this.update(cx, |view, cx| {
+                    of(view).due = false;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        on
+    }
+}
+
+/// Whether a caret is lit this long after it moved, and how long until it
+/// turns.
+fn turn(since: Duration) -> (bool, Duration) {
+    let (whole, now) = (BLINK.as_millis(), since.as_millis());
+    ((now / whole).is_multiple_of(2), Duration::from_millis((whole - now % whole) as u64 + 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_caret_turns_each_half_and_says_when_next() {
+        let ms = Duration::from_millis;
+        assert_eq!(turn(ms(0)), (true, ms(531)));
+        assert_eq!(turn(ms(529)), (true, ms(2)));
+        assert_eq!(turn(ms(530)), (false, ms(531)));
+        assert_eq!(turn(ms(1060)), (true, ms(531)));
+    }
+}

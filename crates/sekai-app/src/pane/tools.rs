@@ -60,7 +60,7 @@ pub(crate) enum ToolSet {
 
 /// What the tools last lit by, and of which text and selection.
 #[derive(Default)]
-pub(crate) struct HereKept(std::cell::RefCell<Option<(u64, std::ops::Range<usize>, usize, Here)>>);
+pub(crate) struct HereKept(std::cell::RefCell<Option<(ropey::Rope, std::ops::Range<usize>, Here)>>);
 
 /// The longest text read again at each move of the caret as it is written,
 /// for the tools to light by.
@@ -114,21 +114,16 @@ impl Pane {
         if len > LIT_MOST {
             return Here { undo, redo, ..Default::default() };
         }
-        let text = state.value().to_string();
-        let key = {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            text.hash(&mut h);
-            h.finish()
-        };
-        if let Some((k, s, l, here)) = &*self.here.0.borrow() {
-            if *k == key && *s == sel && *l == len {
+        let rope = state.text().clone();
+        if let Some((was, s, here)) = &*self.here.0.borrow() {
+            if super::same_rope(was, &rope) && *s == sel {
                 return Here { undo, redo, ..*here };
             }
         }
+        let text = rope.to_string();
         let editor = self.scratch(&text, sel.clone(), cx);
         let here = editor.read(cx).here();
-        *self.here.0.borrow_mut() = Some((key, sel, len, here));
+        *self.here.0.borrow_mut() = Some((rope, sel, here));
         Here { undo, redo, ..here }
     }
 

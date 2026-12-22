@@ -105,6 +105,10 @@ pub struct TextViewState {
     pub(super) selection_adapter: TextViewSelectionAdapter,
 
     pub(super) parsed_content: ParsedContent,
+    /// Where the blocks of a long document stood (`blocks.rs`). (Studio addition.)
+    stood: super::blocks::Kept,
+    /// How far each table is scrolled to its side. (Studio addition.)
+    table_scrolls: node::TableScrolls,
     /// Content format (markdown / html), used to parse synchronously on the
     /// main thread for full-replace updates.
     format: TextViewFormat,
@@ -200,6 +204,8 @@ impl TextViewState {
             auto_scroll: AutoScroll::default(),
             selection_adapter,
             parsed_content: Default::default(),
+            stood: Default::default(),
+            table_scrolls: Default::default(),
             format,
             parsed_error: None,
             text: text.to_string(),
@@ -369,7 +375,8 @@ impl TextViewState {
             self.selection_revision = self.selection_revision.wrapping_add(1);
         }
         let sync = !append && text.len() <= SYNC_PARSE_MOST;
-        let update_options = UpdateOptions {
+        let mut update_options = UpdateOptions {
+            baseline: None,
             revision: self.revision,
             append,
             mode: if append {
@@ -395,6 +402,8 @@ impl TextViewState {
         if sync {
             match parse_content(self.format, ParsedContent::default(), &update_options) {
                 Ok(content) => {
+                    // The background parser goes on from this very document: it read the whole text a second time to have its own. (Studio change.)
+                    update_options.baseline = Some(content.clone());
                     self.parsed_content = content;
                     self.parsed_error = None;
                     if !self.is_selecting {
@@ -430,7 +439,8 @@ impl TextViewState {
     /// the range is not needed.
     pub(super) fn block_ix_at(&self, content_y: Pixels) -> Option<usize> {
         if !self.scrollable {
-            return None;
+            // A long one's blocks out of sight are not made (`blocks.rs`), and the ends of a selection say which it takes. (Studio addition.)
+            return self.stood.0.borrow().as_ref().map(|stood| stood.at(content_y));
         }
 
         let origin = self.bounds.origin.y + self.scroll_offset().y;
@@ -608,10 +618,11 @@ pub(crate) enum TextViewMultiClickKind {
 }
 
 impl Render for TextViewState {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = cx.entity();
         let document = self.parsed_content.document.clone();
         let mut node_cx = self.parsed_content.node_cx.clone();
+        node_cx.table_scrolls = self.table_scrolls.clone();
 
         node_cx.code_block_actions = self.code_block_actions.clone();
         node_cx.link_click_handler = self.link_click_handler.clone();
@@ -623,16 +634,16 @@ impl Render for TextViewState {
         v_flex()
             .size_full()
             .map(|this| match &mut self.parsed_error {
-                None => this.child(document.render_root(
-                    if self.scrollable {
-                        Some(self.list_state.clone())
-                    } else {
-                        None
-                    },
-                    &node_cx,
-                    window,
-                    cx,
-                )),
+                None if self.scrollable => this.child(document.render_root(self.list_state.clone(), &node_cx)),
+                None => this.child(super::blocks::document(super::blocks::Blocks {
+                    document: document.clone(),
+                    node_cx,
+                    state: state.downgrade(),
+                    kept: self.stood.clone(),
+                    find: self.find.clone(),
+                    headings: self.headings.clone(),
+                    whole: self.hits.is_some(),
+                })),
                 Some(err) => this.child(
                     v_flex()
                         .gap_1()
@@ -677,7 +688,8 @@ impl Render for TextViewState {
 
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct ParsedContent {
-    pub(crate) document: ParsedDocument,
+    /// Shared: a view draws from it at every frame, and the background parser holds it for what is appended. (Studio change.)
+    pub(crate) document: Arc<ParsedDocument>,
     pub(crate) node_cx: node::NodeContext,
 }
 
@@ -713,7 +725,10 @@ impl Future for UpdateFuture {
                     let hit_coalesce_budget =
                         merge_pending_options(&mut options, self.rx.as_ref().get_ref());
 
-                    let res = parse_content(self.format, self.content.clone(), &options);
+                    let res = match options.baseline.take() {
+                        Some(content) => Ok(content),
+                        None => parse_content(self.format, self.content.clone(), &options),
+                    };
                     if let Ok(content) = &res {
                         self.content = content.clone();
                     }
@@ -739,6 +754,8 @@ impl Future for UpdateFuture {
 
 #[derive(Clone)]
 struct UpdateOptions {
+    /// The document already parsed, for `ParseMode::BaselineAck`. (Studio addition.)
+    baseline: Option<ParsedContent>,
     revision: usize,
     pending_text: String,
     append: bool,
@@ -749,6 +766,8 @@ struct UpdateOptions {
 impl UpdateOptions {
     fn merge(&mut self, next: UpdateOptions) {
         if next.append {
+            // What it had parsed is without these words.
+            self.baseline = None;
             self.pending_text.push_str(&next.pending_text);
             self.revision = next.revision;
             self.mode = ParseMode::Compatible;
@@ -844,7 +863,7 @@ fn parse_unguarded(
 
     let mut source = String::new();
     if options.append
-        && let Some(last_block) = content.document.blocks.pop()
+        && let Some(last_block) = Arc::make_mut(&mut content.document).blocks.pop()
         && let Some(span) = last_block.span()
     {
         node_cx.offset = span.start;
@@ -861,11 +880,11 @@ fn parse_unguarded(
     }?;
 
     if options.append {
-        content.document.source =
-            format!("{}{}", content.document.source, options.pending_text).into();
-        content.document.blocks.extend(new_document.blocks);
+        let document = Arc::make_mut(&mut content.document);
+        document.source = format!("{}{}", document.source, options.pending_text).into();
+        document.blocks.extend(new_document.blocks);
     } else {
-        content.document = new_document;
+        content.document = Arc::new(new_document);
     }
 
     Ok(content)
@@ -928,6 +947,7 @@ mod tests {
     #[test]
     fn update_options_merge_keeps_latest_full_text() {
         let mut options = UpdateOptions {
+            baseline: None,
             revision: 1,
             pending_text: "old".to_string(),
             append: true,
@@ -936,6 +956,7 @@ mod tests {
         };
 
         options.merge(UpdateOptions {
+            baseline: None,
             revision: 2,
             pending_text: "new".to_string(),
             append: false,
@@ -943,6 +964,7 @@ mod tests {
             markdown_extensions: Arc::default(),
         });
         options.merge(UpdateOptions {
+            baseline: None,
             revision: 3,
             pending_text: " text".to_string(),
             append: true,
@@ -963,6 +985,7 @@ mod tests {
 
         for revision in 1..=total_updates {
             tx.try_send(UpdateOptions {
+                baseline: None,
                 revision,
                 pending_text: format!("{revision}\n"),
                 append: revision != 1,

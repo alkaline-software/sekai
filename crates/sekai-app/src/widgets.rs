@@ -761,6 +761,15 @@ pub fn run(at: Instant, len: Duration) -> (f32, bool) {
     (eased(r.min(1.)), r < 1.)
 }
 
+/// Pixels of red, green, blue and alpha made blue first, as the toolkit takes a picture. A pixel at a time as one number, which the compiler does sixteen of at once: a byte at a time it was a fifth of what drawing a page took.
+pub fn blue_first(pixels: &mut [u8]) {
+    let (pixels, _) = pixels.as_chunks_mut::<4>();
+    for p in pixels {
+        let v = u32::from_le_bytes(*p);
+        *p = ((v & 0xFF00_FF00) | ((v & 0xFF) << 16) | ((v >> 16) & 0xFF)).to_le_bytes();
+    }
+}
+
 /// Width and height from the first bytes of a PNG, JPEG, GIF or WebP.
 /// A thumbnail is sized from this so the whole picture shows, never a crop.
 pub fn image_dims(b: &[u8]) -> Option<(u32, u32)> {
@@ -916,6 +925,14 @@ mod tests {
                 KeyPiece::Keys(k) => format!("[{}]", k.join(" ")),
             })
             .collect()
+    }
+
+    #[test]
+    fn pixels_are_made_blue_first() {
+        let mut p: Vec<u8> = (0..70).collect();
+        super::blue_first(&mut p);
+        assert_eq!(&p[..8], [2, 1, 0, 3, 6, 5, 4, 7]);
+        assert_eq!(&p[64..], [66, 65, 64, 67, 68, 69]);
     }
 
     #[test]

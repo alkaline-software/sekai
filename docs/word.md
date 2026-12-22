@@ -22,8 +22,8 @@ A Word document has a pane of its own (`src/word.rs`): its pages as Word lays th
 
 ## Rules
 
-- **A page is a picture**, drawn again when the document changes or once its width has stood still. The caret, the selection and what is found are drawn over it.
-- **Where Office is installed its own faces are used**, read from inside it a family at a time as a document names it (`office_faces::bring`). The weights the machine lacks are added to a family it has: with one file of Microsoft YaHei in the person's fonts, its bold is Office's.
+- **A page is a picture**, drawn again when the document changes or once its width has stood still. Only the pages in view and one either way are made, and the caret's page wherever it is, since the keys are heard through it. Every page's place is `tops`, a sum: nothing asks the window where a page is. A page out of sight is drawn again when it is scrolled to. The caret, the selection and what is found are drawn over it.
+- **Where Office is installed its own faces are used**, read from inside it a family at a time as a document names it (`office_faces::bring`). A face's file is mapped and shared by the window and both engines; nothing reads one whole. The weights the machine lacks are added to a family it has: with one file of Microsoft YaHei in the person's fonts, its bold is Office's.
 - **Elsewhere they have stand-ins of the same widths**: Carlito for Calibri, Caladea for Cambria. They are carried, so a line breaks and a column fits where its author saw it. `office_faces::read_in` gives them to the window and to the engines at the first Office document.
 - **The first Chinese face loaded is the one for the app's language.** PingFang is one file with Hong Kong's first, whose marks stand in the middle of the line, so Hiragino Sans GB is loaded before it.
 - **A command that panics does nothing.** It runs on the main thread, where a panic would take the app with it.

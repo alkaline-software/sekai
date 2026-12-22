@@ -24,6 +24,7 @@ use crate::ambient::{self, Ambient};
 use crate::i18n::{t, tf};
 use crate::menu::{EditDo, Entry, MenuDo, Menus};
 use crate::pane::{Draft, Pane, PaneEvent};
+use sekai_core::watch::Watch;
 use crate::panel::{Beside, Panel, Paneled};
 use crate::scroll::Scrollers;
 use crate::settings::Said;
@@ -139,7 +140,12 @@ pub struct Shell {
     paths: Vec<PathBuf>,
     closed: Vec<PathBuf>,
     recent: Vec<PathBuf>,
-    drafts_kept: HashMap<PathBuf, Draft>,
+    /// The drafts as last written, and the turn they were written in.
+    drafts_kept: (u64, HashMap<PathBuf, Draft>),
+    /// The drafts are to be written a moment from now.
+    drafts_due: bool,
+    /// Tells of a change to the file showing (`look`).
+    watch: Option<Watch>,
     /// The headings of a text, beside it. A PDF, a Word document and a deck
     /// have a panel of their own, the same one (`panel.rs`).
     heads: Panel,
@@ -259,7 +265,9 @@ impl Shell {
             paths: Vec::new(),
             closed: Vec::new(),
             recent: recent::load().into_iter().filter(|p| !kinds::is_media(p)).collect(),
-            drafts_kept: HashMap::new(),
+            drafts_kept: Default::default(),
+            drafts_due: false,
+            watch: None,
             heads,
             heads_of: None,
             heads_fig: Default::default(),
@@ -310,15 +318,28 @@ impl Shell {
         for path in &files {
             shell.open_path(path, window, cx);
         }
-        // Once a second: the file showing is looked at on the disk, and
-        // what is typed and not saved is written down.
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(Duration::from_secs(1)).await;
-            if this.update(cx, |this, cx| this.tick(cx)).is_err() {
-                break;
+        // The file showing changed on the disk, as the system says it.
+        let (tell, mut told) = futures::channel::mpsc::unbounded::<()>();
+        shell.watch = Watch::new(move || tell.unbounded_send(()).is_ok());
+        shell.watch_shown(cx);
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while told.next().await.is_some() {
+                if this.update(cx, |this, cx| this.look(cx)).is_err() {
+                    break;
+                }
             }
         })
         .detach();
+        // A change made on another machine's disk is told by nobody.
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.look(cx);
+            }
+        })
+        .detach();
+        // Those taken up are this launch's now, and written as its own.
+        shell.drafts_soon(cx);
         if shell.cfg.app.check_updates {
             shell.check_updates_later(cx);
         }
@@ -329,11 +350,18 @@ impl Shell {
         &self.focus
     }
 
-    fn tick(&mut self, cx: &mut Context<Self>) {
+    /// The file showing looked at on the disk.
+    fn look(&mut self, cx: &mut Context<Self>) {
         if let Some(pane) = self.shown_pane() {
             pane.update(cx, |p, cx| p.tick(cx));
         }
-        self.keep_drafts(cx);
+    }
+
+    /// Has the system tell of what the tab showing is known by on the disk.
+    fn watch_shown(&self, cx: &App) {
+        if let Some(watch) = &self.watch {
+            watch.on(self.shown_pane().map(|p| p.read(cx).watched()).unwrap_or_default());
+        }
     }
 
     /// A setting changed: written, and every open file told.
@@ -396,7 +424,7 @@ impl Shell {
         let (cfg, scrollers) = (self.shared.clone(), self.scrollers.clone());
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let untitled = *path == crate::pane::untitled_path(&name);
-        let pane = cx.new(|cx| if untitled { Pane::untitled(&name, cfg, scrollers, draft.map(|d| d.text).unwrap_or_default(), window, cx) } else { Pane::open(path, cfg, scrollers, draft, window, cx) });
+        let pane = cx.new(|cx| if untitled { Pane::untitled(&name, cfg, scrollers, draft.map(|d| d.text.to_string()).unwrap_or_default(), window, cx) } else { Pane::open(path, cfg, scrollers, draft, window, cx) });
         self.take_in(pane.clone(), window, cx);
         pane
     }
@@ -476,6 +504,7 @@ impl Shell {
             }
             None => window.focus(&self.focus, cx),
         }
+        self.watch_shown(cx);
         cx.notify();
     }
 
@@ -495,6 +524,7 @@ impl Shell {
 
     /// What a file asks of the window.
     fn heard(&mut self, pane: &Entity<Pane>, ev: &PaneEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.drafts_soon(cx);
         match ev {
             PaneEvent::Bad(words) => self.say(words.clone(), true, cx),
             PaneEvent::Menu(at, items) => {
@@ -508,7 +538,11 @@ impl Shell {
             // A link to a picture or a video goes to the app that has them.
             PaneEvent::Open(path) if kinds::is_media(path) => crate::sys::open_elsewhere(path),
             PaneEvent::Open(path) => self.open_path(path, window, cx),
-            PaneEvent::Moved { to } => self.remember(to, cx),
+            PaneEvent::Moved { to } => {
+                self.remember(to, cx);
+                self.watch_shown(cx);
+            }
+            PaneEvent::Watch => return self.watch_shown(cx),
             PaneEvent::Gone => self.shut(pane.entity_id(), window, cx),
             PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
             PaneEvent::Changed => {}
@@ -592,6 +626,7 @@ impl Shell {
             self.show(next, window, cx);
         }
         self.save_ui(window);
+        self.drafts_soon(cx);
         cx.notify();
     }
 
@@ -609,7 +644,9 @@ impl Shell {
     pub(crate) fn may_go(&mut self, quit: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.save_ui(window);
         let Some(pane) = self.tabs.iter().map(|t| &t.pane).find(|p| p.read(cx).dirty(cx)).cloned() else {
-            let _ = crate::pane::write_drafts(&HashMap::new());
+            let turn = crate::pane::drafts_turn();
+            let _ = crate::pane::write_drafts(turn, &HashMap::new());
+            self.drafts_kept = (turn, HashMap::new());
             return true;
         };
         self.show(Some(pane.entity_id()), window, cx);
@@ -665,13 +702,34 @@ impl Shell {
         }
     }
 
-    /// What is typed and not saved in every file, written down when it is
-    /// not what was last: the app can be ended with no moment to ask.
-    fn keep_drafts(&mut self, cx: &mut Context<Self>) {
-        let all: HashMap<PathBuf, Draft> = self.tabs.iter().filter_map(|t| t.pane.read(cx).unsaved(cx).map(|d| (t.pane.read(cx).path.clone(), d))).collect();
-        if all != self.drafts_kept && crate::pane::write_drafts(&all).is_ok() {
-            self.drafts_kept = all;
+    /// What is typed and not saved is written down a second from now, so a
+    /// second of it is the most a crash takes. Nothing runs while nothing is
+    /// typed.
+    fn drafts_soon(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.drafts_due, true) {
+            return;
         }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            let Ok(Some((turn, all))) = this.update(cx, |this, cx| this.drafts_now(cx)) else { return };
+            let kept = all.clone();
+            let wrote = cx.background_executor().spawn(async move { crate::pane::write_drafts(turn, &all) }).await;
+            let _ = this.update(cx, |this, cx| match wrote {
+                Ok(()) if turn > this.drafts_kept.0 => this.drafts_kept = (turn, kept),
+                Ok(()) => {}
+                // A full disk may have room again.
+                Err(_) => this.drafts_soon(cx),
+            });
+        })
+        .detach();
+    }
+
+    /// The drafts as they are, where they are not the ones written last.
+    fn drafts_now(&mut self, cx: &mut Context<Self>) -> Option<(u64, HashMap<PathBuf, Draft>)> {
+        self.drafts_due = false;
+        let all: HashMap<PathBuf, Draft> = self.tabs.iter().filter_map(|t| t.pane.read(cx).unsaved(cx).map(|d| (t.pane.read(cx).path.clone(), d))).collect();
+        let same = all.len() == self.drafts_kept.1.len() && all.iter().all(|(path, d)| self.drafts_kept.1.get(path).is_some_and(|k| k.is(d)));
+        (!same).then(|| (crate::pane::drafts_turn(), all))
     }
 
     // -- menus ------------------------------------------------------------------

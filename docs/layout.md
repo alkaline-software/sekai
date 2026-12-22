@@ -15,7 +15,7 @@ crates/sekai-core/         everything without a window
   src/editing.rs editing/    the code editor's Enter, pairs and comments, and the studio's formatters, from the standards (`docs/editor.md`)
   src/formatters.rs formatter_packs.rs  a formatter's program fetched from its own release
   src/format.rs check.rs     formatters for a save; spelling and grammar
-  src/git.rs follow.rs       what git has of a file; a file found again when it is moved
+  src/git.rs follow.rs watch.rs  what git has of a file; a file found again when it is moved; the system's word of a change on the disk
   src/config.rs recent.rs    the settings; the files opened lately
   src/paths.rs process.rs update.rs faces.rs packs.rs  the studio's
   src/grammars.rs grammar_packs.rs  the grammars fetched for the languages the app does not carry, by the standards' list
@@ -55,7 +55,7 @@ crates/sekai-app/          the window
   src/widgets.rs menu.rs scroll.rs ambient.rs look.rs fonts.rs assets.rs file_icons.rs i18n.rs sys.rs csd.rs ui_state.rs empty.rs  the studio's shared parts
   assets/ themes/ locales/   icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs
-vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, four of WordCraft's (a document's model, its file, its lines and pages, metafiles), three of GridCraft's (charts, number formats, a workbook's file) and four of DeckCraft's (shapes, words, the drawing, a deck's file), each with an UPSTREAM.md
+vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, five of WordCraft's (a document's model, its file, its lines and pages, its fonts, metafiles), three of GridCraft's (charts, number formats, a workbook's file) and five of DeckCraft's (shapes, words, fonts, the drawing, a deck's file), each with an UPSTREAM.md
 scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, a corner and a motion
 docs/                      a doc a part
 samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps

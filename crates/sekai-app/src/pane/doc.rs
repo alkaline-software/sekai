@@ -34,7 +34,7 @@ pub(crate) struct DocCanvas {
     pub(crate) path: PathBuf,
     pub(crate) editor: Entity<live::Editor>,
     /// The text last handed to the file's editor or taken from it.
-    pub(crate) held: String,
+    pub(crate) held: Held,
     /// The reading view's state for each piece, by the piece's key.
     pub(crate) states: HashMap<u64, Entity<TextViewState>>,
     pub(crate) kept: KeptViews,
@@ -128,8 +128,8 @@ impl Pane {
         // canvas holds: this runs at every frame the pane is drawn, and a
         // copy of the file at each was a quarter of a megabyte.
         let fresh = self.doc_canvas.as_ref().is_none_or(|c| c.path != path);
-        let changed = fresh || self.doc_canvas.as_ref().is_some_and(|c| !same_text(state.read(cx).text(), &c.held));
-        let source = if changed { state.read(cx).value().to_string() } else { String::new() };
+        let changed = fresh || self.doc_canvas.as_ref().is_some_and(|c| !c.held.is(state.read(cx).text()));
+        let mut source = if changed { Held::of(state.read(cx).text()) } else { Held::default() };
         let look = self.doc_look(cx);
         if fresh {
             let editor = cx.new(live::Editor::new);
@@ -166,12 +166,13 @@ impl Pane {
                 _ => {}
             })];
             let find = gpui_component::input::SearchPanel::new(DocFind(editor.downgrade()), window, cx);
-            self.doc_canvas = Some(DocCanvas { path, editor, held: source.clone(), states: HashMap::new(), kept: KeptViews::default(), waves: HashMap::new(), made: None, find, _subs: subs });
+            self.doc_canvas = Some(DocCanvas { path, editor, held: std::mem::take(&mut source), states: HashMap::new(), kept: KeptViews::default(), waves: HashMap::new(), made: None, find, _subs: subs });
         }
         let canvas = self.doc_canvas.as_mut()?;
-        if changed && canvas.held != source {
-            canvas.held = source.clone();
-            canvas.editor.update(cx, |e, cx| e.replace_text_quietly(&source, cx));
+        if changed && !fresh {
+            canvas.held = source;
+            let held = canvas.held.whole();
+            canvas.editor.update(cx, |e, cx| e.replace_text_quietly(&held, cx));
         }
         let editor = canvas.editor.clone();
         editor.update(cx, |e, cx| {
@@ -216,11 +217,11 @@ impl Pane {
     pub(crate) fn doc_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(canvas) = self.doc_canvas.as_mut() else { return };
         let now = canvas.editor.read(cx).text();
-        if now == canvas.held {
+        if now == *canvas.held {
             return;
         }
         let Some(state) = self.editor.as_ref().filter(|ed| ed.path == canvas.path).map(|ed| ed.state.clone()) else { return };
-        let old = std::mem::replace(&mut canvas.held, now.clone());
+        let old = std::mem::replace(&mut canvas.held, Held::new(now.as_str()));
         let head = old.bytes().zip(now.bytes()).take_while(|(a, b)| a == b).count();
         let head = (0..=head).rev().find(|n| old.is_char_boundary(*n) && now.is_char_boundary(*n)).unwrap_or(0);
         let most = old.len().min(now.len()) - head;
@@ -229,7 +230,7 @@ impl Pane {
         let span = head..old.len() - tail;
         let with = now[head..now.len() - tail].to_string();
         state.update(cx, |s, cx| {
-            if s.value().as_ref() == old.as_str() {
+            if old.is(s.text()) {
                 let caret = span.start + with.len();
                 s.replace_bytes(span, &with, caret, window, cx);
             }
@@ -321,7 +322,7 @@ impl Pane {
         let source = editor.read(cx).text();
         let shown = match edited_body(&path, &source) {
             FileBody::Markdown(shown) => shown,
-            _ => source.clone(),
+            _ => source.as_str().into(),
         };
         let map = Map::new(&source, &shown);
         let formulas = |block: &str| (quarto.is_none() && has_formula(block)).then_some(Dialect::Tex);
@@ -555,9 +556,68 @@ pub(crate) fn dialect_of(path: &Path) -> Option<live::Dialect> {
     })
 }
 
+/// A text an editor's is compared with at every draw: what its file holds,
+/// what its marks were found in, what the rendered editor has. The editor's
+/// rope as it was last compared is kept with the answer (a copy of it
+/// shares its text), so a file of megabytes is read through once a change
+/// and never once a frame.
+#[derive(Default)]
+pub(crate) struct Held {
+    text: Arc<str>,
+    seen: std::cell::RefCell<Option<(ropey::Rope, bool)>>,
+}
+
+impl Held {
+    pub(crate) fn new(text: impl Into<Arc<str>>) -> Self {
+        Self { text: text.into(), seen: Default::default() }
+    }
+
+    /// A text copied out of an editor just now, whose rope this is.
+    pub(crate) fn of(rope: &ropey::Rope) -> Self {
+        Self { text: rope.to_string().into(), seen: Some((rope.clone(), true)).into() }
+    }
+
+    /// An editor's text that nothing will read here, known by its rope and
+    /// not copied.
+    pub(crate) fn unread(rope: &ropey::Rope) -> Self {
+        Self { text: Arc::default(), seen: Some((rope.clone(), true)).into() }
+    }
+
+    pub(crate) fn whole(&self) -> Arc<str> {
+        self.text.clone()
+    }
+
+    /// Whether the editor's text is this one.
+    pub(crate) fn is(&self, rope: &ropey::Rope) -> bool {
+        let mut seen = self.seen.borrow_mut();
+        match &*seen {
+            Some((was, same)) if same_rope(was, rope) => *same,
+            _ => {
+                let same = same_text(rope, &self.text);
+                *seen = Some((rope.clone(), same));
+                same
+            }
+        }
+    }
+}
+
+impl std::ops::Deref for Held {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+/// Whether two ropes are copies of one, neither changed since: asked in no
+/// time, and never yes of two different texts.
+pub(crate) fn same_rope(a: &ropey::Rope, b: &ropey::Rope) -> bool {
+    ropey::extra::esoterica::ropes_are_instances(a, b)
+}
+
 /// Whether a rope holds `text`, read in its own pieces, with nothing
 /// copied.
-pub(crate) fn same_text(rope: &ropey::Rope, text: &str) -> bool {
+fn same_text(rope: &ropey::Rope, text: &str) -> bool {
     let mut at = 0;
     rope.len() == text.len()
         && rope.chunks().all(|c| {

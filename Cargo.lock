@@ -3615,12 +3615,12 @@ dependencies = [
 [[package]]
 name = "deckcraft-fonts"
 version = "0.6.0"
-source = "git+https://github.com/storytold/deckcraft?rev=0ec0cc5e815caea982a7deec51bc437f3ba187ad#0ec0cc5e815caea982a7deec51bc437f3ba187ad"
 dependencies = [
  "epaint_default_fonts",
  "harfrust 0.13.3",
  "kurbo 0.13.1",
  "log",
+ "memmap2",
  "skrifa 0.47.0",
  "unicode-bidi",
 ]
@@ -17395,11 +17395,11 @@ dependencies = [
 [[package]]
 name = "wordcraft-fonts"
 version = "0.6.0"
-source = "git+https://github.com/storytold/wordcraft?rev=325e5a6157930d076816f41425d89fa37022cdf3#325e5a6157930d076816f41425d89fa37022cdf3"
 dependencies = [
  "harfrust 0.13.3",
  "kurbo 0.13.1",
  "log",
+ "memmap2",
  "skrifa 0.47.0",
  "unicode-bidi",
  "unicode-script",

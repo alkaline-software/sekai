@@ -2508,6 +2508,10 @@ fn place_objects(
 ) -> (Vec<Placed>, Vec<Placed>) {
     let (mut behind, mut front) = (Vec::new(), Vec::new());
     let Some(fl) = pl.lines.get(l0) else { return (behind, front) };
+    // Most paragraphs hold none, and every one is asked at every key. (Studio addition.)
+    if p.objects.is_empty() {
+        return (behind, front);
+    }
     // Objects left out of the layout (hidden, or deleted in the final text) aren't placed.
     let left_out = left_out_objects(ctx.doc, p, at.table_chr, ctx.opts.show_hidden, ctx.hide_deleted);
     for li in l0..l1 {
@@ -2932,27 +2936,10 @@ fn mirror_shift(rp: &wordcraft_doc::resolve::ResolvedPara, number: u32, web: boo
 fn next_first_line(ctx: &mut Ctx, block: usize, width: f32, after: f32) -> f32 {
     match ctx.doc.body.get(block + 1).map(|b| &**b) {
         Some(Block::Para(p)) => {
-            // Don't advance list counters for a lookahead: lay out without the label.
-            let rp = ctx.doc.styles.resolve_para(&p.props);
-            let env = para::ParaEnv {
-                doc: ctx.doc,
-                width,
-                label: None,
-                fields: &ctx.fields,
-                show_hidden: ctx.opts.show_hidden,
-                field_codes: ctx.opts.field_codes,
-                hide_deleted: ctx.opts.hides_deleted(StoryRef::Body),
-                table: None,
-                proofing: None,
-                numeral: ctx.opts.numeral,
-                exclusions: &[],
-                eq_number: ctx.eq_count,
-                read_line_spacing: if ctx.opts.view == ViewMode::Read { ctx.opts.read_line_spacing } else { None },
-                grid: ctx.grid,
-                fit_objects: false,
-            };
-            let _ = rp;
-            let pl = para::layout_para(p, &env);
+            // Don't advance list counters for a lookahead: lay out without the label. Kept as any paragraph is, and most are then placed as they are: laid out anew for each, the lookaheads were nine tenths of what a key took. (Studio change.)
+            let (eq_count, uses_totals) = (ctx.eq_count, ctx.uses_totals);
+            let pl = ctx.para_labelled(p, width, None, &[], None);
+            (ctx.eq_count, ctx.uses_totals) = (eq_count, uses_totals);
             after + space_between(ctx.doc, pl.rp.space_before, after) + pl.lines.first().map(|l| l.height - l.under).unwrap_or(0.0)
         }
         Some(Block::Table(_)) => 24.0,

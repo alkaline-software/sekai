@@ -243,9 +243,7 @@ fn cut(pixels: &[u8], across: u32, (x, y, w, h): (u32, u32, u32, u32)) -> Option
     for n in 0..h {
         out.extend_from_slice(row(n));
     }
-    for px in out.chunks_exact_mut(4) {
-        px.swap(0, 2);
-    }
+    crate::widgets::blue_first(&mut out);
     let bytes = out.len();
     Some(Made::Image(Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::from_raw(w, h, out)?)])), bytes))
 }

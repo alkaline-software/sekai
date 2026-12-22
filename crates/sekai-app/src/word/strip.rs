@@ -262,7 +262,9 @@ impl WordPane {
 
     /// How many words there are, or are chosen of them.
     pub fn words_said(&self) -> String {
-        let total = self.session.word_count();
+        let rev = self.session.rev();
+        let total = self.words.get().filter(|(at, _)| *at == rev).map_or_else(|| self.session.word_count(), |(_, n)| n);
+        self.words.set(Some((rev, total)));
         if !self.session.sel.is_collapsed() {
             let chosen = wordcraft_doc::Document::from_text(&self.session.selected_text()).word_count();
             tf("{n} of {all} words", &[("n", &crate::i18n::thousands(chosen)), ("all", &crate::i18n::thousands(total))])

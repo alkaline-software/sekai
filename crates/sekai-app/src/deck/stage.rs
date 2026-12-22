@@ -247,7 +247,7 @@ impl DeckPane {
         self.settle_composing();
         self.typing = None;
         self.pending.clear();
-        self.blink_at = Instant::now();
+        self.blink.moved();
         if self.deck().is_none_or(|d| d.slides.is_empty()) {
             self.run("slide.new", json!({"layout": "title"}), cx);
             return;
@@ -377,7 +377,7 @@ impl DeckPane {
             }
             return;
         }
-        self.blink_at = Instant::now();
+        self.blink.moved();
         self.pointer(self.event(PointerKind::Drag, e.position, &e.modifiers), cx);
     }
 
@@ -683,7 +683,7 @@ impl DeckPane {
             Some(img(ImageSource::Render(s.image.clone())).absolute().left(px(x as f32 * k)).top(px(y as f32 * k)).w(px(w as f32 * k)).h(px(h as f32 * k)))
         });
 
-        let lit = focused && (self.blink_at.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2);
+        let lit = self.blink.lit(focused && self.writing().is_some(), |this| &mut this.blink, window, cx);
         let mut marks: Vec<Mark> = self.waves().into_iter().map(|(kind, w)| Mark::Wave { from: w.from, to: w.to, ink: crate::proof::ink(kind, cx) }).collect();
         marks.extend(self.marks(lit));
         // Where an input method's list goes: the caret, or the shape that

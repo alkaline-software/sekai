@@ -45,7 +45,7 @@ mod tools;
 mod zoom;
 
 pub(crate) use body::*;
-pub(crate) use doc::{dialect_of, same_text, DocCanvas};
+pub(crate) use doc::{dialect_of, same_rope, DocCanvas, Held};
 pub(crate) use grid::*;
 pub(crate) use heads::*;
 pub(crate) use marks::*;
@@ -89,6 +89,8 @@ pub(crate) enum PaneEvent {
     Colored(&'static str),
     /// A save that waited on its formatter is over, written or not.
     Saved,
+    /// What is to be watched on the disk for it is another.
+    Watch,
 }
 
 impl EventEmitter<PaneEvent> for Pane {}
@@ -115,6 +117,7 @@ pub(crate) struct Pane {
     /// The file held open, so it is found again when another program moves
     /// it (`tick`).
     held: Option<(PathBuf, std::fs::File)>,
+    git_seen: Option<marks::GitSeen>,
     /// What is drawn is counted, so another drawing fades in.
     pub(crate) serial: u64,
     /// The serial last seen to come in, and when (`Pane::came_in`).
@@ -165,8 +168,8 @@ pub(crate) struct Pane {
     pub(crate) password_input: Entity<gpui_component::input::InputState>,
     // -- the headings
     heads_spots: gpui_component::text::HeadingSpots,
-    heads: Option<(u64, Rc<Vec<FileHead>>)>,
-    heads_asked: Option<(u64, PathBuf)>,
+    heads: Option<(HeadsOf, Rc<Vec<FileHead>>)>,
+    heads_asked: Option<(HeadsOf, PathBuf)>,
     heads_for: Option<PathBuf>,
     head_pick: Option<(PathBuf, usize, u64)>,
     glide: u64,
@@ -185,7 +188,7 @@ pub(crate) struct Pane {
 impl FileEditor {
     /// Whether what is in the editor is not what the file holds.
     pub(crate) fn dirty(&self, cx: &App) -> bool {
-        self.saved.as_ref().is_some_and(|saved| self.state.read(cx).value().as_ref() != saved.as_ref())
+        self.saved.as_ref().is_some_and(|saved| !saved.is(self.state.read(cx).text()))
     }
 }
 
@@ -218,7 +221,7 @@ impl Pane {
         let book = path.extension().is_some_and(|e| e == "xlsx");
         me.view = Some(FileView { path: path.clone(), mtime: None, body: if word { FileBody::Word } else if book { FileBody::Grid(Arc::new(std::sync::Mutex::new(Some(crate::sheet::blank(&path))))) } else { edited_body(&path, "") }, source: (!word && !book).then(|| "".into()), coding: Default::default() });
         if !text.is_empty() {
-            me.draft = Some(Draft { text, base: None });
+            me.draft = Some(Draft { text: Typed::Text(text.into()), base: None });
         }
         me
     }
@@ -256,6 +259,7 @@ impl Pane {
             view: None,
             scroll: ScrollHandle::new(),
             held: None,
+            git_seen: None,
             serial: 0,
             came: std::cell::Cell::new((u64::MAX, std::time::Instant::now())),
             mode_serial: 0,
@@ -449,7 +453,7 @@ pub(crate) const FILE_ANIM: Duration = Duration::from_millis(200);
 /// file again on the window's thread.
 pub(crate) struct FileDoc {
     pub(crate) path: PathBuf,
-    pub(crate) text: String,
+    pub(crate) text: Arc<str>,
     pub(crate) shown: Option<DocShown>,
     pub(crate) find: gpui_component::text::TextFind,
     pub(crate) spots: gpui_component::text::HeadingSpots,
@@ -523,7 +527,7 @@ impl Render for FileDoc {
                     .child(crate::prose::md_view_fields(fields_state, sekai_core::files::front_matter_table(&fields), self.kept.clone(), cx));
                 (Some(band), rest.to_string())
             }
-            None => (None, self.text.clone()),
+            None => (None, self.text.to_string()),
         };
         let find = shown.find.is_some().then(|| self.find.clone());
         let view = crate::prose::md_view_file(text_state, rest, shown.quarto, find, Some(self.spots.clone()), self.kept.clone(), None, None, crate::fonts::code_px(shown.size), cx);
@@ -584,7 +588,7 @@ pub(crate) struct FileEditor {
     pub(crate) state: Entity<gpui_component::input::EditorState>,
     /// What the file held when it was read or last saved here, and when
     /// it was written; None when the file is read only.
-    pub(crate) saved: Option<Arc<str>>,
+    pub(crate) saved: Option<Held>,
     pub(crate) mtime: Option<std::time::SystemTime>,
     /// What git has of the file (`git::base_text`), which the marks in
     /// the margin compare the editor's text with; none for a file git
@@ -600,7 +604,7 @@ pub(crate) struct FileEditor {
     /// (`spelling.rs`), the text it was found in, the count of checks
     /// asked for, and whether the word at the caret is marked yet.
     pub(crate) issues: Vec<sekai_core::check::Issue>,
-    pub(crate) issues_for: String,
+    pub(crate) issues_for: Held,
     pub(crate) check_serial: u64,
     pub(crate) check_at_caret: bool,
     /// The count of what changes a mark (`proof::rev`) it was checked at.
@@ -745,6 +749,8 @@ impl Pane {
                             this.serial += 1;
                         }
                         this.put(view, cx);
+                        // One written again while it was being read.
+                        this.tick(cx);
                         cx.notify();
                     });
                 })
@@ -910,7 +916,7 @@ impl Pane {
                     });
                 }
                 if let Some(ed) = self.editor.as_mut() {
-                    (ed.key, ed.saved, ed.mtime) = (want.key, want.saved, want.mtime);
+                    (ed.key, ed.saved, ed.mtime) = (want.key, want.saved.map(Held::new), want.mtime);
                     ed.marks_due = true;
                 }
                 self.conflict = None;
@@ -923,7 +929,7 @@ impl Pane {
         // over.
         let draft = self.draft.take().filter(|_| want.saved.is_some());
         let mtime = draft.as_ref().map(|d| d.base).unwrap_or(want.mtime);
-        let text = draft.map(|d| d.text).unwrap_or_else(|| want.text.to_string());
+        let text = draft.map_or_else(|| want.text.to_string(), |d| d.text.to_string());
         // One step of indent is the file's own, and a new line starts
         // where the language says (`crate::editing`): its indent query
         // over the tree, compiled now so the first Enter can read it.
@@ -950,22 +956,19 @@ impl Pane {
         });
         // The tab says "not saved" from the first letter, and the margin's
         // marks follow what is typed.
-        cx.observe(&state, |_, _, cx| {
-            cx.emit(PaneEvent::Changed);
-            cx.notify()
-        })
-        .detach();
+        cx.observe(&state, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&state, |this, state, ev: &gpui_component::input::InputEvent, cx| {
             if let gpui_component::input::InputEvent::Change = ev {
                 if let Some(ed) = this.editor.as_mut().filter(|ed| ed.state == state) {
                     ed.marks_due = true;
                 }
+                cx.emit(PaneEvent::Changed);
                 this.writing_changed(&state, cx);
             }
         })
         .detach();
         let path = want.path.clone();
-        self.editor = Some(FileEditor { key: want.key, path: want.path, lang: want.lang, state, saved: want.saved, mtime, base: None, marks_due: false, marks_busy: false, hunks: Vec::new(), issues: Vec::new(), issues_for: String::new(), check_serial: 0, check_at_caret: true, check_rev: 0, spell_marks: None });
+        self.editor = Some(FileEditor { key: want.key, path: want.path, lang: want.lang, state, saved: want.saved.map(Held::new), mtime, base: None, marks_due: false, marks_busy: false, hunks: Vec::new(), issues: Vec::new(), issues_for: Held::default(), check_serial: 0, check_at_caret: true, check_rev: 0, spell_marks: None });
         self.read_base(path, cx);
         self.check_soon(cx);
         self.grammar_check(language, cx);
@@ -977,15 +980,15 @@ impl Pane {
     pub(crate) fn editor_want(&self) -> Option<EditorWant> {
         let v = self.view.as_ref()?;
         let (text, lang): (Arc<str>, &'static str) = match &v.body {
-            FileBody::Code(text, lang, _) => (v.source.clone().unwrap_or_else(|| text.as_str().into()), *lang),
+            FileBody::Code(text, lang, _) => (v.source.clone().unwrap_or_else(|| text.clone()), *lang),
             // A LaTeX or Typst file is its own words, not the markdown it
             // reads as.
-            FileBody::Markdown(text) if self.raw => (v.source.clone().unwrap_or_else(|| text.as_str().into()), if written_as(&v.path).is_some() { sekai_core::files::lang_for_path(&v.path.to_string_lossy()) } else { "markdown" }),
+            FileBody::Markdown(text) if self.raw => (v.source.clone().unwrap_or_else(|| text.clone()), if written_as(&v.path).is_some() { sekai_core::files::lang_for_path(&v.path.to_string_lossy()) } else { "markdown" }),
             // Markdown the pane holds whole has its editor as it reads
             // too: what is written in a block there is written in the
             // editor's text (`pane/doc.rs`), as a table's cell is.
             FileBody::Markdown(text) if v.source.is_some() && text.len() <= doc::DOC_MOST => (v.source.clone()?, if written_as(&v.path).is_some() { sekai_core::files::lang_for_path(&v.path.to_string_lossy()) } else { "markdown" }),
-            FileBody::Html(text) if self.raw => (v.source.clone().unwrap_or_else(|| text.as_str().into()), "html"),
+            FileBody::Html(text) if self.raw => (v.source.clone().unwrap_or_else(|| text.clone()), "html"),
             FileBody::Notebook(_) if self.raw => (v.source.clone()?, "json"),
             FileBody::Grid(_) if self.raw => (v.source.clone()?, if v.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("tsv")) { "tsv" } else { "csv" }),
             _ => return None,
@@ -1047,9 +1050,11 @@ impl Pane {
         crate::pictures::through(&self.pictures, source, 0)
     }
 
-    /// Once a second, for the tab showing: the file read again when it has
-    /// changed on the disk, followed where another program moved it, and
-    /// closed where it is gone with nothing in it unsaved.
+    /// The file of the tab showing looked at: as it comes to be shown, as
+    /// the system says it changed (`Shell::look`) and as the window comes to
+    /// the front. It is read again when it has changed on the disk, followed
+    /// where another program moved it, and closed where it is gone with
+    /// nothing in it unsaved.
     pub(crate) fn tick(&mut self, cx: &mut Context<Self>) {
         if self.untitled.is_some() || self.reading {
             return;
@@ -1069,7 +1074,7 @@ impl Pane {
             }
             Err(_) => self.went(path, cx),
         }
-        self.read_base(path_of(&self.path), cx);
+        self.read_base(self.path.clone(), cx);
     }
 
     /// The file is not where it was. Where its own handle says it went, the
@@ -1203,10 +1208,6 @@ pub(crate) fn difference(old: &str, now: &str) -> Option<(std::ops::Range<usize>
     Some((head..old.len() - tail, now[head..now.len() - tail].to_string()))
 }
 
-fn path_of(p: &Path) -> PathBuf {
-    p.to_path_buf()
-}
-
 /// Whether a path is in a trash: a file put there is gone, not moved.
 fn in_trash(path: &Path) -> bool {
     path.components().any(|c| matches!(c.as_os_str().to_str(), Some(".Trash" | ".Trashes" | "Trash")))
@@ -1254,7 +1255,7 @@ impl Pane {
                 };
                 let kept = self.reading_view.borrow().clone().filter(|d| d.read(cx).path == v.path);
                 let doc = kept.unwrap_or_else(|| {
-                    let doc = cx.new(|_| FileDoc { path: v.path.clone(), text: String::new(), shown: None, find: self.text_find.clone(), spots: self.heads_spots.clone(), kept: Default::default(), states: [None, None], height: Rc::new(std::cell::Cell::new(px(0.))), fade: (u64::MAX, std::time::Instant::now()) });
+                    let doc = cx.new(|_| FileDoc { path: v.path.clone(), text: "".into(), shown: None, find: self.text_find.clone(), spots: self.heads_spots.clone(), kept: Default::default(), states: [None, None], height: Rc::new(std::cell::Cell::new(px(0.))), fade: (u64::MAX, std::time::Instant::now()) });
                     *self.reading_view.borrow_mut() = Some(doc.clone());
                     doc
                 });
@@ -1264,7 +1265,7 @@ impl Pane {
                     if changed {
                         d.shown = Some(shown);
                     }
-                    if d.text != *text {
+                    if !Arc::ptr_eq(&d.text, text) && d.text != *text {
                         d.text = text.clone();
                         changed = true;
                     }
@@ -1282,7 +1283,7 @@ impl Pane {
                     doc.into_any_element()
                 }
             }
-            FileBody::Notebook(text) => div().text_size(px(self.cfg.app.text_sizes().preview)).line_height(relative(1.6)).child(crate::prose::md_view_find(format!("file-{}", v.path.display()), text.clone(), self.text_find_open.then(|| self.text_find.clone()), None, crate::fonts::code_px(self.cfg.app.text_sizes().preview), cx)).into_any_element(),
+            FileBody::Notebook(text) => div().text_size(px(self.cfg.app.text_sizes().preview)).line_height(relative(1.6)).child(crate::prose::md_view_find(format!("file-{}", v.path.display()), text.to_string(), self.text_find_open.then(|| self.text_find.clone()), None, crate::fonts::code_px(self.cfg.app.text_sizes().preview), cx)).into_any_element(),
             // The web view stands over the pane's room; nothing of the
             // page is drawn under it.
             FileBody::Html(_) if self.html_web.is_some() => div().into_any_element(),

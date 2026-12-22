@@ -649,7 +649,7 @@ impl LineLayout {
             let line_indent = self.line_indent(i);
             if x <= line_indent + line.width {
                 let mut ix = line.closest_index_for_x(x - line_indent);
-                if !is_last && ix == line.text.len() {
+                if !is_last && ix == line.len {
                     // For soft wrap line, we can't put the cursor at the end of the line.
                     let c_len = line.text.chars().last().map(|c| c.len_utf8()).unwrap_or(0);
                     ix = ix.saturating_sub(c_len);
@@ -657,7 +657,7 @@ impl LineLayout {
 
                 return acc_len + ix;
             }
-            acc_len += line.text.len();
+            acc_len += line.len;
         }
 
         acc_len
@@ -680,7 +680,7 @@ impl LineLayout {
             let line_bottom = line_top + last_layout.line_height;
             if pos.y >= line_top && pos.y < line_bottom {
                 let mut ix = line.closest_index_for_x(pos.x - x_offset - self.line_indent(i));
-                if !is_last && ix == line.text.len() {
+                if !is_last && ix == line.len {
                     // For soft wrap line, we can't put the cursor at the end of the line.
                     let c_len = line.text.chars().last().map(|c| c.len_utf8()).unwrap_or(0);
                     ix = ix.saturating_sub(c_len);
@@ -688,7 +688,7 @@ impl LineLayout {
                 return Some(offset + ix);
             }
 
-            offset += line.text.len();
+            offset += line.len;
             line_top = line_bottom;
         }
 
@@ -710,7 +710,7 @@ impl LineLayout {
                 return Some(offset + ix);
             }
 
-            offset += line.text.len();
+            offset += line.len;
             line_top = line_bottom;
         }
 
@@ -738,6 +738,10 @@ impl LineLayout {
         cx: &mut App,
     ) {
         for (ix, line) in self.wrapped_lines.iter().enumerate() {
+            // Nothing in it, or out of sight and not shaped. (Studio addition.)
+            if line.text.is_empty() {
+                continue;
+            }
             _ = line.paint(
                 pos + point(self.line_indent(ix), ix * line_height),
                 line_height,

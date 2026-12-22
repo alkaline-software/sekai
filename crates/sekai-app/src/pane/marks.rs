@@ -15,15 +15,54 @@ pub(crate) struct FilePeek {
     pub(crate) can_revert: bool,
 }
 
+/// The repository's index as it was when git was last asked of a file.
+#[derive(Clone, PartialEq)]
+pub(crate) struct GitSeen {
+    file: PathBuf,
+    index: Option<PathBuf>,
+    stamp: Option<(Option<std::time::SystemTime>, u64)>,
+}
+
 impl Pane {
+    /// What on the disk this tab's file is known by, to be told of a change
+    /// to while it shows.
+    pub(crate) fn watched(&self) -> Vec<PathBuf> {
+        if self.untitled.is_some() {
+            return Vec::new();
+        }
+        let index = self.git_seen.as_ref().filter(|s| s.file == self.path).and_then(|s| s.index.clone());
+        std::iter::once(self.path.clone()).chain(index).collect()
+    }
+
     /// Ask git for its copy of a file an editor holds, off the main
-    /// thread: at the editor's making, after a save, and as the
-    /// file is looked at again, since a commit or a staging elsewhere changes it.
+    /// thread: at the editor's making, and as the file is looked at again,
+    /// since a commit or a staging elsewhere changes it. Git is a process to
+    /// run, so it is run only where its index is not as it was at the last
+    /// asking, and never for a file in no repository.
     pub(crate) fn read_base(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.editor.as_ref().is_none_or(|ed| ed.path != path) {
+            return;
+        }
+        let was = self.git_seen.clone();
         cx.spawn(async move |this, cx| {
             let asked = path.clone();
-            let base = cx.background_executor().spawn(async move { git::base_text(&asked) }).await.map(std::sync::Arc::<str>::from);
+            let got = cx.background_executor().spawn(async move {
+                let index = git::index_of(&asked);
+                let stamp = index.as_ref().and_then(|i| std::fs::metadata(i).ok()).map(|m| (m.modified().ok(), m.len()));
+                let seen = GitSeen { file: asked, index, stamp };
+                if was.as_ref() == Some(&seen) {
+                    return None;
+                }
+                let base = seen.stamp.and_then(|_| git::base_text(&seen.file)).map(std::sync::Arc::<str>::from);
+                Some((seen, base))
+            });
+            let Some((seen, base)) = got.await else { return };
             let _ = this.update(cx, |this, cx| {
+                let moved = this.git_seen.as_ref().map(|s| &s.index) != Some(&seen.index);
+                this.git_seen = Some(seen);
+                if moved {
+                    cx.emit(PaneEvent::Watch);
+                }
                 for ed in this.editor.iter_mut().filter(|ed| ed.path == path) {
                     if ed.base != base {
                         ed.base = base.clone();

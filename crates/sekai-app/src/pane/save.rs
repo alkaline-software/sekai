@@ -6,10 +6,46 @@ use super::*;
 /// What was typed into a file's editor and not saved, and the time on
 /// the file it was typed over, so a save still knows a file that has
 /// changed since.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub(crate) struct Draft {
-    pub(crate) text: String,
+    pub(crate) text: Typed,
     pub(crate) base: Option<std::time::SystemTime>,
+}
+
+/// A draft's text as its editor or its grid has it, shared and not copied:
+/// it is made one text on the thread that writes it down.
+#[derive(Clone)]
+pub(crate) enum Typed {
+    Rope(ropey::Rope),
+    Text(Arc<str>),
+}
+
+impl Default for Typed {
+    fn default() -> Self {
+        Typed::Text(Arc::default())
+    }
+}
+
+impl std::fmt::Display for Typed {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Typed::Rope(rope) => rope.chunks().try_for_each(|c| f.write_str(c)),
+            Typed::Text(text) => f.write_str(text),
+        }
+    }
+}
+
+impl Draft {
+    /// Whether this is that one, by what they share: two never told apart
+    /// are written once more than they need to be.
+    pub(crate) fn is(&self, other: &Draft) -> bool {
+        self.base == other.base
+            && match (&self.text, &other.text) {
+                (Typed::Rope(a), Typed::Rope(b)) => super::same_rope(a, b),
+                (Typed::Text(a), Typed::Text(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
+    }
 }
 
 pub(crate) fn drafts_path() -> PathBuf {
@@ -46,7 +82,7 @@ pub(crate) fn drafts_left(rows: &[serde_json::Value], own: u32, alive: &dyn Fn(u
             if std::fs::read_to_string(&path).is_ok_and(|on_disk| on_disk == text) {
                 return None;
             }
-            Some((path, Draft { text, base }))
+            Some((path, Draft { text: Typed::Text(text.into()), base }))
         })
         .collect()
 }
@@ -65,7 +101,7 @@ pub(crate) fn drafts_rows(all: &HashMap<PathBuf, Draft>, on_disk: &[serde_json::
     let mut rows: Vec<serde_json::Value> = on_disk.iter().filter(|row| row_key(row).0 != Some(own as u64) && !taken.contains(&row_key(row))).cloned().collect();
     rows.extend(all.iter().map(|(path, d)| {
         let since = d.base.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-        serde_json::json!({ "path": path.to_string_lossy(), "text": d.text, "secs": since.map(|s| s.as_secs()), "nanos": since.map(|s| s.subsec_nanos()), "pid": own })
+        serde_json::json!({ "path": path.to_string_lossy(), "text": d.text.to_string(), "secs": since.map(|s| s.as_secs()), "nanos": since.map(|s| s.subsec_nanos()), "pid": own })
     }));
     rows
 }
@@ -197,13 +233,14 @@ impl Pane {
         // made again, and the caret and the undo history stay.
         let want = self.editor_want();
         if let Some(ed) = self.editor.as_mut() {
-            ed.saved = Some(text.as_str().into());
+            ed.saved = Some(Held::new(text.as_str()));
             ed.mtime = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
             if let Some(want) = want.filter(|w| w.path == ed.path) {
                 ed.key = want.key;
             }
         }
-                self.read_base(path.clone(), cx);
+        self.read_base(path.clone(), cx);
+        cx.emit(PaneEvent::Changed);
         if let Some(why) = unformatted {
             cx.emit(PaneEvent::Bad(tf("{name} is saved but not formatted: {why}.", &[("name", &name), ("why", &why)])));
         }
@@ -266,7 +303,7 @@ impl Pane {
             // Another kind of file now: its colors, its ways to show.
             (self.editor, self.doc_canvas) = (None, None);
         } else if let Some(ed) = self.editor.as_mut() {
-            ed.saved = Some(ed.state.read(cx).value().to_string().into());
+            ed.saved = Some(Held::of(ed.state.read(cx).text()));
             ed.mtime = std::fs::metadata(to).ok().and_then(|m| m.modified().ok());
         }
         self.reads += 1;
@@ -296,11 +333,12 @@ impl Pane {
             return;
         }
         self.sheet = None;
-        if let Some((state, saved)) = self.editor.as_ref().and_then(|ed| Some((ed.state.clone(), ed.saved.clone()?))) {
+        if let Some((state, saved)) = self.editor.as_ref().and_then(|ed| Some((ed.state.clone(), ed.saved.as_ref()?.whole()))) {
             state.update(cx, |s, cx| {
-                let len = s.value().len();
+                let len = s.text().len();
                 s.replace_bytes(0..len, &saved, 0, window, cx);
             });
+            cx.emit(PaneEvent::Changed);
         }
     }
 
@@ -308,10 +346,10 @@ impl Pane {
     pub(crate) fn unsaved(&self, cx: &App) -> Option<Draft> {
         if let Some(grid) = self.grid().map(|g| g.read(cx)) {
             // A workbook's changes are not among them.
-            return grid.text().filter(|_| grid.dirty()).map(|text| Draft { text: text.to_string(), base: grid.mtime });
+            return grid.text().filter(|_| grid.dirty()).map(|text| Draft { text: Typed::Text(text), base: grid.mtime });
         }
         if let Some(ed) = self.editor.as_ref().filter(|ed| ed.dirty(cx)) {
-            return Some(Draft { text: ed.state.read(cx).value().to_string(), base: ed.mtime });
+            return Some(Draft { text: Typed::Rope(ed.state.read(cx).text().clone()), base: ed.mtime });
         }
         self.draft.clone()
     }
@@ -358,8 +396,25 @@ pub(crate) fn load_drafts() -> HashMap<PathBuf, Draft> {
     drafts_left(&rows, own, &alive, others)
 }
 
+/// The drafts are written one writing after another, on whatever thread, and
+/// one asked for before the last that was written is let go: words the
+/// person threw away do not come back from a writing that was still on its
+/// way.
+static WRITTEN: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+
+/// A turn at writing the drafts, taken as what is to be written is.
+pub(crate) fn drafts_turn() -> u64 {
+    static TURNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    TURNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// This Sekai's drafts written down.
-pub(crate) fn write_drafts(all: &HashMap<PathBuf, Draft>) -> std::io::Result<()> {
+pub(crate) fn write_drafts(turn: u64, all: &HashMap<PathBuf, Draft>) -> std::io::Result<()> {
+    let mut last = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
+    if turn < *last {
+        return Ok(());
+    }
+    *last = turn;
     let on_disk = match sekai_core::paths::read_json(&drafts_path()) {
         Some(serde_json::Value::Array(rows)) => rows,
         _ => Vec::new(),

@@ -321,9 +321,7 @@ pub(super) fn picture(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Pa
     let shot = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wordcraft_render::render_page(doc, page, px_w as f32 / page.w.max(1.), &how))).ok()?;
     let mut pixels = shot.pixels;
     // The toolkit's pixels are blue first.
-    for p in pixels.chunks_exact_mut(4) {
-        p.swap(0, 2);
-    }
+    crate::widgets::blue_first(&mut pixels);
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::from_raw(shot.width, shot.height, pixels)?)])))
 }
 

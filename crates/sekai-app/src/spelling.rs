@@ -17,7 +17,7 @@ use sekai_core::check::{self, Issue, Kind};
 
 use crate::live;
 use crate::menu::MenuDo;
-use crate::pane::{dialect_of, same_text, Pane, PaneEvent};
+use crate::pane::{dialect_of, Held, Pane, PaneEvent};
 use crate::proof::{self, Block, Marked, CHECK_AFTER, CHECK_WORD_AFTER};
 
 /// Past this many bytes a file is not checked.
@@ -113,11 +113,15 @@ impl Pane {
     /// One change of the file's text by the person's hand: the marks
     /// move with the words until the text is checked again.
     pub(crate) fn writing_changed(&mut self, state: &Entity<EditorState>, cx: &mut Context<Self>) {
+        let checking = self.checking(cx).is_some();
         let Some(ed) = self.editor.as_mut().filter(|ed| ed.state == *state) else { return };
-        if same_text(state.read(cx).text(), &ed.issues_for) {
+        if ed.issues_for.is(state.read(cx).text()) {
             return;
         }
-        let new = state.read(cx).value().to_string();
+        if !checking || state.read(cx).text().len() > CHECK_MOST {
+            return self.check_soon(cx);
+        }
+        let new = Held::of(state.read(cx).text());
         ed.issues = check::carry(&ed.issues_for, &new, &ed.issues);
         ed.issues_for = new;
         ed.check_at_caret = false;
@@ -134,14 +138,14 @@ impl Pane {
         let Some(ed) = self.editor.as_mut() else { return };
         // Compared where it stands, as this runs at every draw: a copy of
         // the file here was two, at each frame of a scroll.
-        let same = same_text(ed.state.read(cx).text(), &ed.issues_for);
+        let same = ed.issues_for.is(ed.state.read(cx).text());
         if same && (ed.check_rev == rev || !checking && ed.issues.is_empty()) {
             return;
         }
         if !same {
             // This text has no marks until its check answers.
             ed.issues.clear();
-            ed.issues_for = ed.state.read(cx).value().to_string();
+            ed.issues_for = Held::unread(ed.state.read(cx).text());
         }
         self.check_soon(cx);
     }
@@ -155,13 +159,20 @@ impl Pane {
         ed.check_serial += 1;
         ed.check_rev = rev;
         let serial = ed.check_serial;
-        let (state, text) = (ed.state.clone(), ed.state.read(cx).value().to_string());
-        let Some((how, language)) = checking.filter(|_| !text.trim().is_empty() && text.len() <= CHECK_MOST) else {
+        let state = ed.state.clone();
+        let rope = state.read(cx).text().clone();
+        let Some((how, language)) = checking.filter(|_| rope.len() <= CHECK_MOST && !rope.chunks().all(|c| c.trim().is_empty())) else {
+            // Nothing in it is marked, and nothing was copied to know it.
+            let had = !ed.issues.is_empty() || ed.spell_marks.is_some();
             ed.issues.clear();
-            ed.issues_for = text;
-            self.mark_writing(cx);
+            ed.issues_for = Held::unread(&rope);
+            if had {
+                self.mark_writing(cx);
+            }
             return;
         };
+        let held = Held::of(&rope);
+        let text = held.whole();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(CHECK_AFTER).await;
             let same = |this: &Self| this.editor.as_ref().is_some_and(|ed| ed.state == state && ed.check_serial == serial);
@@ -187,7 +198,7 @@ impl Pane {
                 let rev = proof::rev(cx);
                 if let Some(ed) = this.editor.as_mut() {
                     ed.issues = kept;
-                    ed.issues_for = text;
+                    ed.issues_for = held;
                     ed.check_rev = rev;
                 }
                 this.mark_writing(cx);
@@ -220,7 +231,7 @@ impl Pane {
     pub(crate) fn mark_writing(&mut self, cx: &mut Context<Self>) {
         let rendered = self.rendered();
         let Some(ed) = self.editor.as_mut() else { return };
-        let shown: Vec<Issue> = if same_text(ed.state.read(cx).text(), &ed.issues_for) {
+        let shown: Vec<Issue> = if ed.issues_for.is(ed.state.read(cx).text()) {
             let caret = rendered.as_ref().map_or_else(|| ed.state.read(cx).cursor(), |e| e.read(cx).selection_bytes().end);
             ed.issues.iter().filter(|i| proof::shows(i) && (i.kind == Kind::Grammar || ed.check_at_caret || i.range.end != caret)).cloned().collect()
         } else {
@@ -233,7 +244,7 @@ impl Pane {
             None => ed.spell_marks = Some(ed.state.update(cx, |s, cx| s.create_decorations_collection(marks, cx))),
         }
         if let Some(editor) = rendered {
-            let same = editor.read(cx).text() == ed.issues_for;
+            let same = editor.read(cx).text() == *ed.issues_for;
             editor.update(cx, |e, cx| e.set_issues(if same { shown } else { Vec::new() }, cx));
             self.mark_pieces(cx);
         }
@@ -242,7 +253,7 @@ impl Pane {
     /// The mark at a byte of the file's text, as its menu needs it.
     fn marked(&self, byte: usize, cx: &App) -> Option<Marked> {
         let (_, language) = self.checking(cx)?;
-        let ed = self.editor.as_ref().filter(|ed| same_text(ed.state.read(cx).text(), &ed.issues_for))?;
+        let ed = self.editor.as_ref().filter(|ed| ed.issues_for.is(ed.state.read(cx).text()))?;
         let issue = ed.issues.iter().find(|i| proof::shows(i) && i.range.start <= byte && byte <= i.range.end)?;
         Some(Marked { words: ed.issues_for.get(issue.range.clone())?.to_string(), issue: issue.clone(), language })
     }
@@ -266,7 +277,7 @@ impl Pane {
         }
         let rendered = self.rendered();
         let Some(ed) = self.editor.as_ref() else { return };
-        if !same_text(ed.state.read(cx).text(), &ed.issues_for) || ed.issues_for.get(range.clone()).is_none() {
+        if !ed.issues_for.is(ed.state.read(cx).text()) || ed.issues_for.get(range.clone()).is_none() {
             return;
         }
         if let Some(editor) = rendered {

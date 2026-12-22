@@ -27,11 +27,12 @@ A LaTeX or Typst file's rendered view is drawn from its markup; nothing is compi
 - A file is read off the main thread and waited on for `READ_WAIT` (24 ms), so nearly every file is in the tab's first frame.
 - Text in another encoding (UTF-16, GB18030, Shift JIS, Windows-1252) is read and is saved as it was (`coding.rs`).
 - A long thing draws what is in view: a PDF's pages in squares (`docs/pdf.md`), a deck's slides (`docs/deck.md`), a grid's cells (`docs/sheet.md`), the tree and the headings (`in_view`).
-- Every second the file showing is looked at: changed on the disk with nothing typed here, it is read again; moved, its tab follows it (`follow.rs`); gone with nothing typed, its tab closes.
+- **The system tells of a change to the file showing** (`watch.rs` in the core): changed on the disk with nothing typed here, it is read again; moved, its tab follows it (`follow.rs`); gone with nothing typed, its tab closes. It is looked at too when its tab is shown and when the window comes to the front, since a folder on another machine tells of nothing. Nothing runs while nothing changes.
+- Git's marks are asked for again only when git's index is another file or the text is another.
 
 ## Rules
 
-- **Nothing typed is lost.** A tab, the window and the app ask before they close over changes (`Shell::question`), one file after another. What is typed is written to `state/drafts.json` every second and is back in its tab after a crash. A Word document's, a workbook's and a deck's changes are not in the drafts.
+- **Nothing typed is lost.** A tab, the window and the app ask before they close over changes (`Shell::question`), one file after another. What is typed is written to `state/drafts.json` a second after it is typed (`drafts_soon`) and is back in its tab after a crash. A Word document's, a workbook's and a deck's changes are not in the drafts.
 - **A file changed on the disk is not written over at the first asking.** The notice says so, and a second ⌘S does it.
 - **A new file is on the disk before a word is in it** (`begin.rs`): the system asks for its place, an empty file of its kind is written there, and that is what opens. A page with no file under it is what people wrote in for an hour and lost. A tab with no path is only one that an earlier version left as a draft (`untitled_path`).
 - **A kind that is read and not written is saved as the kind that took its place** (`Pane::written_as`): `.doc` as `.docx`, `.xls` as `.xlsx`, `.ppt` as `.pptx`. It is changed like any other, and a save asks where the new file goes; the old one is never touched.

@@ -27,17 +27,17 @@ pub(crate) struct FileView {
 #[derive(Clone)]
 pub(crate) enum FileBody {
     /// Markdown, drawn as the conversation draws it.
-    Markdown(String),
+    Markdown(Arc<str>),
     /// Anything else that is text: its lines, the language they are
     /// in, and how many lines were left out.
-    Code(String, &'static str, usize),
+    Code(Arc<str>, &'static str, usize),
     /// A Jupyter notebook, as markdown made of its cells
     /// (`files::notebook_markdown`); the file itself is JSON.
-    Notebook(String),
+    Notebook(Arc<str>),
     /// A page of HTML, drawn as far as the toolkit's text view reads
     /// it: its words, headings, lists, tables, links and pictures. No
     /// style sheet and no script is run.
-    Html(String),
+    Html(Arc<str>),
     /// A PDF, read in its own pane (`reader.rs`).
     Pdf,
     /// A table, on a grid of its own (`sheet.rs`): a comma- or
@@ -235,7 +235,7 @@ pub(crate) fn body_of(path: &Path, mut bytes: Vec<u8>) -> (FileBody, Option<Arc<
             let notebook = (ext == "ipynb" && whole).then(|| sekai_core::files::notebook_markdown(&text)).flatten();
             if let Some(cells) = notebook {
                 source = Some(text.as_str().into());
-                FileBody::Notebook(cells)
+                FileBody::Notebook(cells.into())
             } else if (lang == "markdown" || written_as(path).is_some()) && !cut {
                 if whole {
                     source = Some(text.as_str().into());
@@ -254,21 +254,25 @@ pub(crate) fn body_of(path: &Path, mut bytes: Vec<u8>) -> (FileBody, Option<Arc<
                 // The ids the conversion gave its headings are not the
                 // file's words.
                 let text = if written_as(path).is_some() { sekai_core::quarto::bare_headings(&text) } else { text };
-                FileBody::Markdown(match path.parent() {
-                    Some(dir) => pictures_from(&text, dir, root.as_deref()),
-                    None => text,
-                })
+                FileBody::Markdown(
+                    match path.parent() {
+                        Some(dir) => pictures_from(&text, dir, root.as_deref()),
+                        None => text,
+                    }
+                    .into(),
+                )
             } else if ["html", "htm", "xhtml"].contains(&ext.as_str()) && !cut {
                 if whole {
                     source = Some(text.as_str().into());
                 }
-                FileBody::Html(text)
+                FileBody::Html(text.into())
             } else {
                 let total = text.lines().count();
                 if whole && total <= PREVIEW_LINES {
                     source = Some(text.as_str().into());
                 }
-                let kept: String = text.lines().take(PREVIEW_LINES).collect::<Vec<_>>().join("\n");
+                // The editor's own copy is the file's, where the pane holds all of it.
+                let kept: Arc<str> = source.clone().unwrap_or_else(|| text.lines().take(PREVIEW_LINES).collect::<Vec<_>>().join("\n").into());
                 // A file cut by size has more lines than were counted.
                 let dropped = total.saturating_sub(PREVIEW_LINES) + usize::from(cut);
                 FileBody::Code(kept, lang, dropped)

@@ -1,6 +1,6 @@
 # wordcraft-layout
 
-The crate that sets a document's lines and pages, copied from WordCraft (https://github.com/storytold/wordcraft, `crates/layout`, MIT or Apache-2.0) at `325e5a6157930d076816f41425d89fa37022cdf3`. The root `Cargo.toml` `[patch]`es that repository with this copy; `vendor` has three more of WordCraft's crates, and the rest are the repository's own, at the same revision.
+The crate that sets a document's lines and pages, copied from WordCraft (https://github.com/storytold/wordcraft, `crates/layout`, MIT or Apache-2.0) at `325e5a6157930d076816f41425d89fa37022cdf3`. The root `Cargo.toml` `[patch]`es that repository with this copy; `vendor` has four more of WordCraft's crates, and the rest are the repository's own, at the same revision.
 
 ## Changes
 
@@ -32,7 +32,8 @@ Each is marked `(Studio addition.)` where it is made.
 24. **A grid of characters leaves room after a justified line's last character** (`grid_room`), which is not counted when the line is fitted.
 25. **With `doNotUseHTMLParagraphAutoSpacing`** a space Word chooses is 5pt, and spaces add up.
 26. **Waves and slanted dashes** (`borders.rs`) are Word's own tiles, laid from the top corners for the sides and the bottom corners for the foot; which dash of a row comes first goes by the line's width.
-27. `Cargo.toml` names the other crates by the repository and its revision, where upstream's names them by their place in the workspace.
+27. **What a key costs** (`next_first_line`, `place_objects`): the look at the next paragraph, for one kept with it, is remembered as any paragraph's layout is, and a paragraph with no object in it is not gone through for one. The lookaheads were nine tenths of laying a document out again after a key.
+28. `Cargo.toml` names the other crates by the repository and its revision, where upstream's names them by their place in the workspace.
 
 ## Taking a newer one
 

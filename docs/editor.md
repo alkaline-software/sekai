@@ -11,6 +11,8 @@ Emaki's, which is Onyx's. A span's marks hide unless the caret is in them. What 
 - **GitHub's alerts** (`> [!NOTE]` and its kin) are drawn with the bar and the title in the kind's color (`markdown::alert_color`), the brackets hidden as a span's marks are.
 - A piece's height is known once it is laid out, and may change when its picture comes in: it asks for another frame with `request_animation_frame`. A `notify` while the window is drawn is dropped, and the picture stood over the words under it.
 - Past 256 KB (`DOC_MOST`) a file reads as it reads and is written raw.
+- **A long document read so makes the blocks in the pane and no others** (`blocks.rs` in the toolkit's `text/`). It is laid out whole once and each block's place is kept. A block that changes height on its own (a picture, a fold) is made at every frame, and what a find, a copy or the headings need of the rest comes from the text. A new kind of block that holds something of its own (a scroll, a fold) keeps it in `NodeContext`, or it is lost out of sight.
+- **A line wrapped over many rows is shaped where it is looked at** (`rows_near` in the toolkit's `element.rs`), so a file of one line opens as any other.
 
 ## Code's colors
 

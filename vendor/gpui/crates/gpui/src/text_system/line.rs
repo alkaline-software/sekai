@@ -4,7 +4,6 @@ use crate::{
     WrappedLineLayout, black, fill, point, px, size,
 };
 use derive_more::{Deref, DerefMut};
-use smallvec::SmallVec;
 use std::sync::Arc;
 
 /// Pre-computed glyph data for efficient painting without per-glyph cache lookups.
@@ -46,10 +45,16 @@ pub struct ShapedLine {
     pub(crate) layout: Arc<LineLayout>,
     /// The text that was shaped for this line.
     pub text: SharedString,
-    pub(crate) decoration_runs: SmallVec<[DecorationRun; 32]>,
+    /// On the heap, as a wrapped line's are: thirty-two of them held in the line made each one some three kilobytes, moved whenever it was, and an editor keeps a line for every row a paragraph wraps to. (Studio change.)
+    pub(crate) decoration_runs: Vec<DecorationRun>,
 }
 
 impl ShapedLine {
+    /// A line of `len` bytes that stands `width` wide and has no glyphs: a row out of sight, for what counts rows and bytes. (Studio addition.)
+    pub fn unshaped(len: usize, width: Pixels) -> Self {
+        Self { layout: Arc::new(LineLayout { len, width, ..LineLayout::default() }), ..Self::default() }
+    }
+
     /// The length of the line in utf-8 bytes.
     #[allow(clippy::len_without_is_empty)]
     pub fn len(&self) -> usize {
@@ -142,8 +147,8 @@ impl ShapedLine {
         let (left_layout, right_layout) = self.layout.split_at(byte_index);
 
         // Partition decoration runs. A run straddling the boundary is split into two.
-        let mut left_decorations = SmallVec::new();
-        let mut right_decorations = SmallVec::new();
+        let mut left_decorations = Vec::new();
+        let mut right_decorations = Vec::new();
         let mut decoration_offset = 0u32;
         let split_point = byte_index as u32;
 
@@ -795,7 +800,7 @@ mod tests {
                 len: text.len(),
             }),
             text: SharedString::new(text),
-            decoration_runs: SmallVec::from(decorations.to_vec()),
+            decoration_runs: decorations.to_vec(),
         }
     }
 
@@ -913,7 +918,7 @@ mod tests {
                 len: 6,
             }),
             text: "abcdef".into(),
-            decoration_runs: SmallVec::new(),
+            decoration_runs: Vec::new(),
         };
 
         // First split at byte 2 — mid-run in run A

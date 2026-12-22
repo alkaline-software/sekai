@@ -691,9 +691,7 @@ impl Frames for WebpFrames {
             return None;
         }
         self.shown = buffer.into_raw();
-        for pixel in self.shown.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
-        }
+        crate::widgets::blue_first(&mut self.shown);
         Some((delay, Part::whole(self.width, self.height)))
     }
 
@@ -981,9 +979,7 @@ mod tests {
         assert_eq!(theirs.len(), 5);
         for (n, ((ours, delay, _), theirs)) in ours.iter().zip(&theirs).enumerate() {
             let mut want = theirs.buffer().as_raw().clone();
-            for pixel in want.chunks_exact_mut(4) {
-                pixel.swap(0, 2);
-            }
+            crate::widgets::blue_first(&mut want);
             assert_eq!(ours, &want, "frame {n}");
             assert_eq!(*delay, theirs.delay(), "frame {n}");
         }

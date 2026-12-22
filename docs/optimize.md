@@ -8,6 +8,8 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 - **Measured before and after,** with a stopwatch in a copy or a throwaway test, taken out when done (`docs/probing.md`, Measuring). The numbers go in the log.
 - **Incremental.** A pass reads the log's last entry and looks only at what changed since the commit it names, plus anything it left for later. With no entry, the pass covers everything.
 - **A row's call runs once a row a frame,** and a lookup made at every frame is answered from memory: the app's own writes go into the memory as they go to the disk, and the disk is looked at no more than every half second for another process's write.
+- **Made only when it is looked at.** What grows with a file (blocks, rows, pages, their pictures) is made for the pane and a little round it, its places kept as numbers. A new view of a long thing is opened with the long samples before it is done.
+- **A big file that is only read is mapped,** and what holds its bytes shares them (`FontData`).
 - **A path is a name, not a look at the disk.** Whatever the path's root once did to the disk is done once a run.
 
 ## A pass
@@ -23,4 +25,50 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 
 ## Log
 
-Newest first. No pass yet: the first covers everything.
+Newest first.
+
+### v0.1.0, 2026-12-23
+
+Covers everything up to the commit that adds this entry; the first pass. Timed on an M-series Mac in a release build, eleven files opened in a copy: sixty frames drawn, sixty turns of the wheel down the page, thirty keys, then twelve seconds at rest. A frame is the median and the 95th of a hundred, in milliseconds, with what the key itself does added for a key; memory is what `top` gives after that.
+
+| File | A turn of the wheel | A key | Memory, MB |
+|---|---|---|---|
+| Markdown, 20,000 lines | 255 / 268 → 1.3 / 4.4 | 26 / 29 → 0.3 / 0.4 | 904 → 341 |
+| JSON, 2 MB in one line | 27 / 29 → 2.5 / 3.1 | 45 / 47 → 19 / 22 | 2,975 → 377 |
+| Text, 200,000 letters in one line | 6.7 / 7.1 → 2.3 / 2.7 | 5.7 / 7.6 → 2.7 / 9.9 | 479 → 455 |
+| Word, 300 pages | 2.8 / 9.7 → 0.7 / 6.0 | 32 / 32 → 11 / 12 | 995 → 513 |
+| PowerPoint, 15 slides | 0.6 / 0.8 → 0.8 / 1.3 | 0.6 → 0.7 | 1,121 → 339 |
+| Excel, 20,000 rows | 1.8 / 2.0 → 1.8 / 2.4 | 1.4 → 1.4 | 657 → 420 |
+| CSV, 200,000 rows | 1.2 / 2.7 → 1.2 / 1.8 | 0.5 → 0.7 | 402 → 397 |
+| Rust, 1.3 MB | 1.7 / 2.8 → 1.5 / 3.1 | 1.6 / 4.7 → 1.4 / 6.3 | 407 → 397 |
+| PDF, 1,000 pages | 0.3 → 0.4 | 0.2 → 0.2 | 290 → 296 |
+| A log | 1.5 / 2.5 → 1.2 / 1.8 | 1.0 / 4.4 → 0.9 / 5.1 | 303 → 330 |
+| The first page | 0.2 → 0.2 | | 165 → 164 |
+
+At rest the first page takes 0.4% of a core and a file with a caret 0.4 to 1.1% (0.4 to 3.3% before).
+
+**Found and done**
+
+- A long markdown was made whole at every frame. Only the blocks in the pane are made now (`blocks.rs`), the background parser no longer reads the text a second time, and the layout's tree lets go of the room of its largest frame (150 MB).
+- A line wrapped over thousands of rows had every row shaped at every frame. The rows in sight are shaped (`rows_near`), and a shaped line keeps its decorations on the heap.
+- All 300 pages of a Word document were made at every frame, and each page once seen kept its picture. Those in view are made, and the pictures more than a screen and a half away are let go.
+- A key in a long Word document laid the paragraph after each one out anew to know whether it is kept with it: 22 ms, now 3 to 4. The words are counted once a change, and a page out of sight is drawn when it is scrolled to.
+- Fonts were read whole, some twice, and copied with other names in them for a deck: 850 MB for one deck. Their files are mapped and shared (`vendor/wordcraft-fonts`, `vendor/deckcraft-fonts`).
+- A second's clock looked at the file showing, asked git and copied every draft for as long as the app ran. The system tells of a change (`watch.rs`), git is asked when its index changes, and a draft is written a second after a key.
+- Carets blinked on clocks that ran with no caret showing. One caret's clock (`ambient::Blink`) runs while there is one.
+- The speaker's window was drawn four times a second. It is drawn when its clock's second turns.
+- Whether a text is changed, its headings and the state of the tools were worked out from the whole text at every frame. Each is kept for the text it was worked out from.
+- Colors of a picture were turned round a byte at a time; `widgets::blue_first` does it a pixel at a time.
+
+**Looked at and left**
+
+- The rendered markdown editor (up to 256 KB): a key is 1.3 ms and a frame 1.6 ms at 158 KB.
+- The sheet's cells, the PDF's tiles, the first page, the settings: within a frame many times over.
+- Clocks that run only while something moves or is fetched: a glide, a bar of progress.
+- The first layout of a long markdown (250 ms for 20,000 lines), once a file and once a width.
+- The two dictionaries of the check of the writing, 38 MB each, there once spelling is on.
+
+**For later**
+
+- A key in a line of 2 MB: 17 ms, all of it wrapping the whole line anew. It could begin at the row written in and stop where the breaks agree again.
+- A key in a Word document of 300 pages: 3 to 4 ms of layout, a pass over every page, and about 7 ms of drawing, half of it the page's picture made on the main thread.

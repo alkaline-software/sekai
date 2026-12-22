@@ -72,6 +72,8 @@ pub(super) const RULER_WIDTH: Pixels = px(12.);
 const FOLD_FADE: f32 = 0.15;
 const FOLD_ICON_HITBOX_WIDTH: Pixels = px(14.);
 const MAX_HIGHLIGHT_LINE_LENGTH: usize = 10_000;
+/// How many rows a line wraps to before those out of sight are left unshaped (`rows_near`). (Studio addition.)
+const MANY_ROWS: usize = 400;
 const FOLD_CHEVRON_RIGHT_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>"#;
 const FOLD_CHEVRON_DOWN_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>"#;
 
@@ -977,6 +979,18 @@ impl<M: InputModeKind> TextElement<M> {
         (visible_range, visible_buffer_lines, visible_top)
     }
 
+    /// The rows shaped of a line that has very many: those in sight, those round the caret and round the selection's ends, each with a pane's height either way, which is as far as a key takes the caret. (Studio addition.)
+    fn rows_near(state: &InputBaseState<M>, line_height: Pixels, height: Pixels) -> Vec<Range<usize>> {
+        let page = (height / line_height).ceil() as usize + 2;
+        let top = state.deferred_scroll_offset.unwrap_or_else(|| state.scroll_handle.offset()).y;
+        let first = ((-top).max(px(0.)) / line_height).floor() as usize;
+        let at = |offset: usize| {
+            let point = state.text.offset_to_point(offset.min(state.text.len()));
+            state.display_map.buffer_pos_to_display_pos(crate::input::BufferPoint::new(point.row, point.column)).row
+        };
+        [first, first + page, at(state.selected_range.start), at(state.selected_range.end)].map(|row| row.saturating_sub(page)..row + page).into()
+    }
+
     /// Return (line_number_width, line_number_len)
     fn layout_line_numbers(
         state: &InputBaseState<M>,
@@ -1369,6 +1383,7 @@ impl<M: InputModeKind> TextElement<M> {
         runs: &[TextRun],
         bg_segments: &[(Range<usize>, Hsla)],
         whitespace_indicators: Option<WhitespaceIndicators>,
+        near: &[Range<usize>],
         window: &mut Window,
     ) -> Vec<LineLayout> {
         let is_single_line = state.is_single_line();
@@ -1416,7 +1431,7 @@ impl<M: InputModeKind> TextElement<M> {
         let mut run_offset = 0;
 
         for (vi, &buffer_line) in last_layout.visible_buffer_lines.iter().enumerate() {
-            let line_text: String = display_text.slice_line(buffer_line).into();
+            let line_text = display_text.slice_line(buffer_line);
             let line_item = state
                 .display_map
                 .line(buffer_line)
@@ -1426,7 +1441,20 @@ impl<M: InputModeKind> TextElement<M> {
 
             let mut wrapped_lines: SmallVec<[ShapedLine; 1]> = SmallVec::with_capacity(1);
 
-            for range in &line_item.wrapped_lines {
+            // A line wrapped over many rows is shaped where it is looked at, and its other rows are their places alone: a file of one line of two megabytes had thirteen thousand shaped at every frame. (Studio addition.)
+            let top = (line_item.wrapped_lines.len() > MANY_ROWS)
+                .then(|| state.display_map.buffer_line_to_display_row_range(buffer_line))
+                .flatten()
+                .map(|rows| rows.start);
+
+            for (ix, range) in line_item.wrapped_lines.iter().enumerate() {
+                if let Some(top) = top
+                    && ix > 0
+                    && !near.iter().any(|rows| rows.contains(&(top + ix)))
+                {
+                    wrapped_lines.push(ShapedLine::unshaped(range.len(), last_layout.wrap_width.unwrap_or_default()));
+                    continue;
+                }
                 let line_runs = runs_for_range(runs, run_offset, &range);
                 let line_runs = if bg_segments.is_empty() {
                     line_runs
@@ -1438,7 +1466,7 @@ impl<M: InputModeKind> TextElement<M> {
                     )
                 };
 
-                let sub_line: SharedString = line_text[range.clone()].to_string().into();
+                let sub_line: SharedString = line_text.slice(range.clone()).to_string().into();
                 let shaped_line = window
                     .text_system()
                     .shape_line(sub_line, font_size, &line_runs, None);
@@ -1449,6 +1477,7 @@ impl<M: InputModeKind> TextElement<M> {
             // Use the first visual line's indentation width for continuation lines.
             let wrap_indent = if line_item.indent > 0 && wrapped_lines.len() > 1 {
                 let indent_byte_len = line_text
+                    .to_string()
                     .char_indices()
                     .nth(line_item.indent as usize)
                     .map(|(ix, _)| ix)
@@ -1932,6 +1961,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
             &runs,
             &document_colors,
             whitespace_indicators,
+            &Self::rows_near(state, line_height, bounds.size.height),
             window,
         );
 
@@ -2511,7 +2541,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
                     }
                 }
                 for line in lines {
-                    if !hidden {
+                    if !hidden && !line.text.is_empty() {
                         _ = line.paint(p, line_height, TextAlign::Left, None, window, cx);
                     }
                     offset_y += line_height;

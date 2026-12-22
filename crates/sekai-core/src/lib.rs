@@ -27,6 +27,7 @@ pub mod recent;
 pub mod table;
 pub mod typst_doc;
 pub mod update;
+pub mod watch;
 pub mod web;
 
 

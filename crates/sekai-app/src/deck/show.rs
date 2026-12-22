@@ -144,14 +144,21 @@ impl Show {
         let now = Instant::now();
         let state = at.map_or_else(|| ShowState::new(&deck), |n| ShowState::start_at(&deck, n));
         // The time goes on, and a slide with a time of its own is turned.
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(Duration::from_millis(250)).await;
-            let gone = this.update(cx, |this: &mut Show, cx| {
-                this.tick(cx);
-                cx.notify();
-            });
-            if gone.is_err() {
-                break;
+        cx.spawn(async move |this, cx| {
+            let mut drawn = (0, false);
+            loop {
+                cx.background_executor().timer(Duration::from_millis(250)).await;
+                let gone = this.update(cx, |this: &mut Show, cx| {
+                    this.tick(cx);
+                    // What it does draws itself; past that only the clock's second and a pointer come to rest are news.
+                    let now = (this.began.elapsed().as_secs(), this.moved.elapsed() > REST);
+                    if std::mem::replace(&mut drawn, now) != now {
+                        cx.notify();
+                    }
+                });
+                if gone.is_err() {
+                    break;
+                }
             }
         })
         .detach();

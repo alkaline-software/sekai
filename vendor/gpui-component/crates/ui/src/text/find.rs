@@ -79,6 +79,15 @@ impl TextFind {
         self.0.seen.set(0);
     }
 
+    /// The matches so far in this frame, and those of blocks left out of it (`blocks.rs`). (Studio addition.)
+    pub(crate) fn seen(&self) -> usize {
+        self.0.seen.get()
+    }
+
+    pub(crate) fn pass(&self, n: usize) {
+        self.0.seen.set(self.0.seen.get() + n);
+    }
+
     pub(crate) fn end_frame(&self) {
         self.0.count.set(self.0.seen.get());
         if self.current() >= self.count() {
@@ -161,6 +170,15 @@ impl HeadingSpots {
 
     pub(crate) fn painted(&self, level: u8, bounds: Bounds<Pixels>) {
         self.0.now.borrow_mut().push((level, bounds));
+    }
+
+    /// How many this frame has, and those since it had `n` (`blocks.rs`). (Studio addition.)
+    pub(crate) fn painted_so_far(&self) -> usize {
+        self.0.now.borrow().len()
+    }
+
+    pub(crate) fn painted_since(&self, n: usize) -> Vec<(u8, Bounds<Pixels>)> {
+        self.0.now.borrow().get(n..).map(<[_]>::to_vec).unwrap_or_default()
     }
 
     pub(crate) fn end_frame(&self) {

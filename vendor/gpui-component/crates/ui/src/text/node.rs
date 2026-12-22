@@ -7,10 +7,10 @@ use std::{
 
 use gpui::{
     AnyElement, App, DefiniteLength, Div, ElementId, FontStyle, FontWeight, Half, HighlightStyle,
-    Hsla, InteractiveElement as _, IntoElement, Length, ObjectFit, Overflow, ParentElement,
+    Hsla, InteractiveElement as _, IntoElement, Length, ObjectFit, Overflow, ParentElement, Pixels,
     ScrollHandle, SharedString, SharedUri, StatefulInteractiveElement, Styled, StyledImage as _,
     WhiteSpace, Window, div, img, linear_color_stop, linear_gradient,
-    prelude::FluentBuilder as _, px, relative, rems,
+    prelude::FluentBuilder as _, point, px, relative, rems,
 };
 use markdown::mdast;
 use ropey::Rope;
@@ -129,6 +129,19 @@ impl BlockNode {
     }
 
     /// Get the span of the node.
+    /// Whether it is made at every frame, in sight or not (`blocks.rs`): a picture comes in on its own and changes its height; a chunk's fold and a set of tabs are kept for as long as it is drawn. (Studio addition.)
+    pub(crate) fn is_lively(&self) -> bool {
+        match self {
+            BlockNode::Paragraph(p) => p.has_image(),
+            BlockNode::Heading { children, .. } => children.has_image(),
+            BlockNode::Root { children, .. } | BlockNode::Blockquote { children, .. } | BlockNode::List { children, .. } | BlockNode::ListItem { children, .. } => children.iter().any(Self::is_lively),
+            BlockNode::CodeBlock(code) => chunk_label(code.lang.as_deref()).is_some(),
+            BlockNode::Table(table) => table.children.iter().any(|row| row.children.iter().any(|cell| cell.children.has_image())),
+            BlockNode::Div { .. } | BlockNode::Custom(_) => true,
+            BlockNode::Break { .. } | BlockNode::HorizontalRule { .. } | BlockNode::Definition { .. } | BlockNode::Unknown => false,
+        }
+    }
+
     pub(crate) fn span(&self) -> Option<Span> {
         match self {
             BlockNode::Root { span, .. } => *span,
@@ -175,7 +188,7 @@ impl BlockNode {
             }
             BlockNode::Paragraph(paragraph) => {
                 let block_text = match kind {
-                    BlockTextKind::All => paragraph.text(),
+                    BlockTextKind::All => paragraph.copied(),
                     BlockTextKind::Selected => paragraph.selected_text(),
                     BlockTextKind::SelectedSource => paragraph.selected_source(),
                 };
@@ -188,7 +201,7 @@ impl BlockNode {
                 level, children, attrs, ..
             } => {
                 let of = |p: &Paragraph| match kind {
-                    BlockTextKind::All => p.text(),
+                    BlockTextKind::All => p.copied(),
                     BlockTextKind::Selected => p.selected_text(),
                     BlockTextKind::SelectedSource => p.selected_source(),
                 };
@@ -225,7 +238,7 @@ impl BlockNode {
             BlockNode::Div { attrs, chip, children, .. } => {
                 let block_text = Self::children_text(children, kind);
                 let chip_text = match kind {
-                    BlockTextKind::All => chip.text(),
+                    BlockTextKind::All => chip.copied(),
                     BlockTextKind::Selected => chip.selected_text(),
                     BlockTextKind::SelectedSource => chip.selected_source(),
                 };
@@ -280,7 +293,7 @@ impl BlockNode {
                         let mut row_texts = vec![];
                         for cell in row.children.iter() {
                             row_texts.push(match kind {
-                                BlockTextKind::All => cell.children.text(),
+                                BlockTextKind::All => cell.children.copied(),
                                 // Source is handled above; only Selected reaches here.
                                 _ => cell.children.selected_text(),
                             });
@@ -1209,6 +1222,15 @@ impl Paragraph {
         text
     }
 
+    /// Its words as a copy of all of it has them: a formula as it was written, and not the room its picture stands in. (Studio addition.)
+    fn copied(&self) -> String {
+        self.children.iter().map(|node| node.math.as_ref().map_or_else(|| node.text.to_string(), |math| math.markdown())).collect()
+    }
+
+    fn has_image(&self) -> bool {
+        self.children.iter().any(|node| node.image.is_some())
+    }
+
     /// Synchronously clear the selection stored in every inline state.
     ///
     /// Mirrors the [`selected_text`](Self::selected_text) traversal.
@@ -1899,7 +1921,12 @@ pub(crate) struct NodeContext {
     /// is handed to (`edit.rs`). (Emaki addition.)
     pub(crate) edit: Option<super::EditSlot>,
     pub(crate) unit_click: Option<Arc<super::UnitClickFn>>,
+    /// How far each table is scrolled to its side, by its place in the text: one out of sight is not made (`blocks.rs`), and comes back where it was. (Studio addition.)
+    pub(crate) table_scrolls: TableScrolls,
 }
+
+/// (Studio addition.)
+pub(crate) type TableScrolls = Arc<Mutex<HashMap<(usize, usize), Pixels>>>;
 
 impl NodeContext {
     pub(super) fn add_ref(&mut self, identifier: SharedString, link: LinkMark) {
@@ -2792,10 +2819,23 @@ impl BlockNode {
         // The selection's ends as this table last saw them, so they go
         // with its scroll (`cells.rs`). (Emaki addition.)
         let cells = window.use_keyed_state(SharedString::from(format!("{table_scroll_key}-cells")), cx, |_, _| super::cells::TableSel::default());
+        let kept_at = table.span.map(|span| (span.start, span.end));
         let scroll_handle = window
-            .use_keyed_state(table_scroll_key, cx, |_, _| ScrollHandle::default())
+            .use_keyed_state(table_scroll_key, cx, |_, _| {
+                let handle = ScrollHandle::default();
+                if let Some(x) = kept_at.and_then(|at| node_cx.table_scrolls.lock().ok()?.get(&at).copied()) {
+                    handle.set_offset(point(x, px(0.)));
+                }
+                handle
+            })
             .read(cx)
             .clone();
+        if let (Some(at), Ok(mut kept)) = (kept_at, node_cx.table_scrolls.lock()) {
+            match scroll_handle.offset().x {
+                x if x < px(0.) => drop(kept.insert(at, x)),
+                _ => drop(kept.remove(&at)),
+            }
+        }
         let row_count = table.children.len();
         let mut rows = Vec::with_capacity(row_count);
         for (row_ix, row) in table.children.iter().enumerate() {

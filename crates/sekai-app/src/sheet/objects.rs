@@ -718,9 +718,7 @@ impl SheetPane {
 /// A picture of the workbook's, as the window draws one.
 fn decoded(bytes: &[u8]) -> Option<Arc<RenderImage>> {
     let mut picture = std::panic::catch_unwind(|| image::load_from_memory(bytes).ok()).ok().flatten()?.into_rgba8();
-    for p in picture.chunks_exact_mut(4) {
-        p.swap(0, 2);
-    }
+    crate::widgets::blue_first(&mut picture);
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(picture)])))
 }
 

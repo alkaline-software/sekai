@@ -34,6 +34,7 @@ use super::layout::{Cache, Reader, Rhythm, Row, Target, TextRow, Widget, CELL_X}
 use super::lines::{list_line, next_marker, quote_line, Doc, ListKind, Pos, Sel};
 use super::markdown::{self, Analysis, LineKind, SpanKind};
 use super::rhythm;
+use crate::ambient::BLINK;
 
 mod cells;
 mod making;
@@ -325,7 +326,6 @@ const TABLE_R: f32 = 8.;
 const TABLE_FADE: f32 = 36.;
 /// How long after a wheel's last move the next one is a new gesture.
 const WHEEL_GAP: Duration = Duration::from_millis(120);
-const BLINK: Duration = Duration::from_millis(530);
 /// The caret's width.
 const CARET_W: f32 = 1.5;
 

@@ -78,9 +78,10 @@ gpui-base = { path = "vendor/gpui-component/crates/base" }
 gpui-component-macros = { path = "vendor/gpui-component/crates/macros" }
 gpui-component-assets = { path = "vendor/gpui-component/crates/assets" }
 
-# Four of the Word engine's crates: the ligatures a run asks for, a pattern's shade under words, where Word breaks lines and pages, and the words of a Windows picture (each one's `UPSTREAM.md`).
+# Five of the Word engine's crates: a font's file mapped, the ligatures a run asks for, a pattern's shade under words, where Word breaks lines and pages, and the words of a Windows picture (each one's `UPSTREAM.md`).
 [patch."https://github.com/storytold/wordcraft"]
 wordcraft-doc = { path = "vendor/wordcraft-doc" }
+wordcraft-fonts = { path = "vendor/wordcraft-fonts" }
 wordcraft-docx = { path = "vendor/wordcraft-docx" }
 wordcraft-layout = { path = "vendor/wordcraft-layout" }
 wordcraft-metafile = { path = "vendor/wordcraft-metafile" }
@@ -91,8 +92,9 @@ gridcraft-chart = { path = "vendor/gridcraft-chart" }
 gridcraft-numfmt = { path = "vendor/gridcraft-numfmt" }
 gridcraft-xlsx = { path = "vendor/gridcraft-xlsx" }
 
-# Four of the slide engine's crates: the standard's shapes, PowerPoint's lines and its steps for a text made to fit, charts drawn as the workbook's are, and what PowerPoint asks of a file (each one's `UPSTREAM.md`).
+# Five of the slide engine's crates: a font's file mapped, the standard's shapes, PowerPoint's lines and its steps for a text made to fit, charts drawn as the workbook's are, and what PowerPoint asks of a file (each one's `UPSTREAM.md`).
 [patch."https://github.com/storytold/deckcraft"]
+deckcraft-fonts = { path = "vendor/deckcraft-fonts" }
 deckcraft-geom = { path = "vendor/deckcraft-geom" }
 deckcraft-pptx = { path = "vendor/deckcraft-pptx" }
 deckcraft-render = { path = "vendor/deckcraft-render" }

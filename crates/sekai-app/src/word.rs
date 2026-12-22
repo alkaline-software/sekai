@@ -93,7 +93,6 @@ const GAP: f32 = 12.;
 /// A page is drawn again for a new width once the width has stood still
 /// this long; until then the one there is stretched.
 const STILL: Duration = Duration::from_millis(200);
-const BLINK: Duration = Duration::from_millis(530);
 /// A point of the page in the window's at 100%, and the most a page is
 /// widened to on its own.
 const FULL: f32 = 4. / 3.;
@@ -138,7 +137,7 @@ pub struct WordPane {
     /// What an input method is still composing, and the document as it
     /// was before any of it went in.
     composing: Option<(EditSnapshot, Option<wordcraft_engine::MathEdit>, String)>,
-    blink_at: Instant,
+    blink: crate::ambient::Blink,
     was_dirty: bool,
     zoom: Zoom,
     /// How tall the pages' room is.
@@ -156,6 +155,8 @@ pub struct WordPane {
     was_here: Option<tools::Here>,
     /// The strip's right end says how many words there are.
     counted: Cell<bool>,
+    /// How many words there are, for the revision they were counted in.
+    words: Cell<Option<(u64, usize)>>,
     /// The caret's place in the body while a header is written in.
     body_at: Option<Pos>,
     grab: Option<parts::Grab>,
@@ -188,6 +189,12 @@ impl Focusable for WordPane {
     }
 }
 
+/// The engine's keys, made once.
+fn keymap() -> &'static wordcraft_engine::keymap::KeyMap {
+    static KEYS: std::sync::LazyLock<wordcraft_engine::keymap::KeyMap> = std::sync::LazyLock::new(Default::default);
+    &KEYS
+}
+
 /// A document read from the disk, off the main thread.
 pub fn read(path: &Path) -> Result<wordcraft_doc::Document, String> {
     let path = path.to_path_buf();
@@ -215,14 +222,6 @@ impl WordPane {
         let picker = cx.new(|cx| Picker::new(window, cx));
         let mut subs = vec![cx.subscribe_in(&picker, window, |this, _, e: &Picked, window, cx| this.chose(e.what, &e.key, window, cx)), cx.observe(&picker, |_, _, cx| cx.notify())];
         let find = find::FindBar::new(window, cx, &mut subs);
-        // The caret blinks while the pane has the keys.
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(BLINK).await;
-            if this.update(cx, |_, cx| cx.notify()).is_err() {
-                break;
-            }
-        })
-        .detach();
         let filter = cx.new(|cx| gpui_component::input::InputState::new(window, cx).placeholder(t("Filter")));
         subs.push(cx.observe(&filter, |_, _, cx| cx.notify()));
         // The pages' pictures go with the pane.
@@ -249,6 +248,7 @@ impl WordPane {
             pages: crate::ribbon::Kept::new(tools::Tab::Home),
             was_here: None,
             counted: Cell::new(false),
+            words: Cell::new(None),
             body_at: None,
             grab: None,
             taken: None,
@@ -272,7 +272,7 @@ impl WordPane {
             width_at: (0., Instant::now()),
             dragging: false,
             composing: None,
-            blink_at: Instant::now(),
+            blink: Default::default(),
             was_dirty: false,
         };
         if let Some(place) = crate::reader::places::kept().of(path) {
@@ -335,7 +335,7 @@ impl WordPane {
     /// After anything that may have moved the caret or changed the
     /// document: the caret is lit and in view.
     fn after(&mut self, cx: &mut Context<Self>) {
-        self.blink_at = Instant::now();
+        self.blink.moved();
         self.caret_in_view();
         self.follow();
         self.show_comment();
@@ -726,7 +726,7 @@ impl WordPane {
                     }
                 }
                 let last = if named { name.to_string() } else { name.to_uppercase() };
-                let keys = wordcraft_engine::keymap::KeyMap::default();
+                let keys = keymap();
                 let reg = self.session.registry.clone();
                 let whole = if m.shift { format!("{key}Shift+{last}") } else { format!("{key}{last}") };
                 let found = keys.resolve(&reg, &whole).map(|spec| (spec.id, json!({}))).or_else(|| {
@@ -753,7 +753,7 @@ impl WordPane {
             return;
         }
         let reg = self.session.registry.clone();
-        let keys = wordcraft_engine::keymap::KeyMap::default();
+        let keys = keymap();
         if let Some(id) = keys.resolve(&reg, if back { "Shift+Tab" } else { "Tab" }).map(|spec| spec.id) {
             self.run(id, json!({}), cx);
         }
@@ -795,29 +795,29 @@ impl WordPane {
         let scale = window.scale_factor();
         let view = f32::from(self.scroll.bounds().size.height).max(600.);
         let at = -f32::from(self.scroll.offset().y);
-        for (ix, top) in Self::tops(layout, zoom).into_iter().enumerate() {
-            let page = &layout.pages[ix];
-            let tall = page.h * zoom;
-            if top + tall < at - view * 0.5 || top > at + view * 1.5 {
-                continue;
+        let tops = Self::tops(layout, zoom);
+        // Those a screen and more away are let go: a page's picture is some
+        // ten megabytes, and a long document read through kept every one.
+        let near = |ix: usize, by: f32| tops.get(ix).is_some_and(|top| top + layout.pages[ix].h * zoom >= at - view * by && *top <= at + view * (1. + by));
+        let gone: Vec<usize> = self.drawn.keys().filter(|ix| !near(**ix, 1.5)).copied().collect();
+        for ix in gone {
+            if let Some(old) = self.drawn.remove(&ix) {
+                cx.drop_image(old.image, Some(window));
             }
+        }
+        for ix in (0..tops.len()).filter(|ix| near(*ix, 0.5)) {
+            let page = &layout.pages[ix];
             let px_w = ((page.w * zoom * scale).round() as u32).clamp(64, 4096);
             let stale = match self.drawn.get(&ix) {
                 None => true,
-                Some(was) => was.rev != rev || was.look != look || (was.px_w != px_w && still),
+                // One out of sight waits until it is scrolled to: drawn at every key, the page above and the page below took as long as the page itself.
+                Some(was) => (was.rev != rev && near(ix, 0.)) || was.look != look || (was.px_w != px_w && still),
             };
             if !stale {
                 continue;
             }
             let Some(image) = side::picture(&self.session.doc, page, px_w, look) else { continue };
             if let Some(old) = self.drawn.insert(ix, Drawn { rev, look, px_w, image }) {
-                cx.drop_image(old.image, Some(window));
-            }
-        }
-        // Pages the document no longer has.
-        let gone: Vec<usize> = self.drawn.keys().filter(|ix| **ix >= layout.pages.len()).copied().collect();
-        for ix in gone {
-            if let Some(old) = self.drawn.remove(&ix) {
                 cx.drop_image(old.image, Some(window));
             }
         }
@@ -846,7 +846,7 @@ impl Render for WordPane {
         let zoom = self.zoom(&layout);
         self.draw_pages(&layout, zoom, window, cx);
         let focused = self.focus.is_focused(window);
-        let lit = focused && (self.blink_at.elapsed().as_millis() / BLINK.as_millis()) % 2 == 0;
+        let lit = self.blink.lit(focused, |this| &mut this.blink, window, cx);
         let (a, b) = self.session.sel.ordered();
         let marks: Rc<Vec<(usize, wordcraft_geom::Rect)>> = Rc::new(if self.session.sel.is_collapsed() || self.here().is_some_and(tools::Here::drawn) { Vec::new() } else { layout.selection_rects(&self.session.doc, &a, &b, self.session.page_hint) });
         // Every place the find has found, under what is selected.
@@ -863,21 +863,34 @@ impl Render for WordPane {
         let (over, accent) = (Rc::new(over), theme.primary);
         let (entity, focus) = (cx.entity(), self.focus.clone());
         let view_w = self.room.get();
-        let pages = layout.pages.iter().enumerate().map(|(ix, page)| {
+        // The pages in view and near it are made and no other, each at its
+        // own place down the document; the caret's too, wherever it is,
+        // since what is typed is heard through it.
+        let tops = Self::tops(&layout, zoom);
+        let whole = tops.last().zip(layout.pages.last()).map_or(0., |(top, p)| top + p.h * zoom) + PAD;
+        let (first, last) = self.in_view(&layout, zoom);
+        let made: Vec<usize> = (0..layout.pages.len()).filter(|ix| (first.saturating_sub(1)..=last + 1).contains(ix) || caret.is_some_and(|c| c.0 == *ix)).collect();
+        {
+            // Where every page is, made or not, by sum; one that is made
+            // says it again as it is laid out.
+            let from = self.scroll.bounds().origin + self.scroll.offset();
+            let place = |(top, p): (&f32, &wordcraft_layout::Page)| Bounds::new(from + point(px(((view_w - p.w * zoom) / 2.).max(PAD)), px(*top)), size(px(p.w * zoom), px(p.h * zoom)));
+            *self.places.borrow_mut() = tops.iter().zip(&layout.pages).map(place).collect();
+        }
+        let pages = made.into_iter().map(|ix| (ix, &layout.pages[ix])).map(|(ix, page)| {
             let (w, h) = (page.w * zoom, page.h * zoom);
             let (places, marks, found, wrong, over, entity, focus) = (self.places.clone(), marks.clone(), found.clone(), wrong.clone(), over.clone(), entity.clone(), focus.clone());
             let caret = caret.filter(|c| c.0 == ix).map(|(_, x, top, tall)| (x, top, tall));
-            let count = layout.pages.len();
             div()
                 .id(("word-page", ix))
-                .relative()
+                .absolute()
+                .top(px(tops[ix]))
                 // In the middle of the room, or from its left edge where
                 // it is wider: a landscape page among portrait ones moves
                 // sideways and the rest stay in view.
-                .ml(px(((view_w - w) / 2.).max(PAD)))
+                .left(px(((view_w - w) / 2.).max(PAD)))
                 .w(px(w))
                 .h(px(h))
-                .flex_shrink_0()
                 .bg(gpui::white())
                 .border_1()
                 .border_color(theme.border)
@@ -886,9 +899,9 @@ impl Render for WordPane {
                 .child(
                     canvas(
                         move |bounds, _, _| {
-                            let mut places = places.borrow_mut();
-                            places.resize(count, Bounds::default());
-                            places[ix] = bounds;
+                            if let Some(place) = places.borrow_mut().get_mut(ix) {
+                                *place = bounds;
+                            }
                         },
                         move |bounds, _, window, cx| {
                             let at = |r: &wordcraft_geom::Rect| Bounds::new(bounds.origin + point(px(r.x * zoom), px(r.y * zoom)), size(px(r.w * zoom), px(r.h * zoom)));
@@ -988,7 +1001,7 @@ impl Render for WordPane {
                         .child(canvas(move |bounds, _, _| {
                             tall.set(f32::from(bounds.size.height));
                         }, |_, _, _, _| {}).absolute().top_0().left_0().size_full())
-                        .child(v_flex().w(px(wide)).min_w_full().items_start().py(px(PAD)).gap(px(GAP)).children(pages)),
+                        .child(div().relative().w(px(wide)).min_w_full().h(px(whole)).children(pages)),
                 )
                 .children(side_ruler)
                 .scrollbar(&self.scroll, gpui_component::scroll::ScrollbarAxis::Both)

@@ -414,6 +414,12 @@ upstream revision finds them.
 
 100. `crates/ui/src/text/find.rs` (`TextWaves`), `text_view.rs` (`TextView::waves`), `state.rs`, `inline.rs`, `mod.rs`: words with a wavy line under them in a text view, each in its ink, wherever they stand whole and are not code: the marks of a check of the writing in a paragraph the rendered editor hands to a text view (one with a formula in it, a callout). Marked `(Studio addition.)`.
 
+101. `crates/ui/src/text/blocks.rs` (new: `Blocks`, `Stood`, `Kept`), `document.rs`, `state.rs`, `node.rs`, `find.rs`, `mod.rs`: a document of sixty blocks or more is laid out whole once, and after that only the blocks in the pane and half its height either way are made, each where it stood, until the text, the look or the width is another. The find's count and the ends of a selection take in the blocks left out; a table's side scroll is kept in `NodeContext`; a block that changes height on its own (`lively`) is always made. `window_selection.rs` has the test, `a_long_document_is_selected_past_what_is_made`.
+
+102. `crates/ui/src/text/state.rs` and `document.rs`: the document drawn is an `Arc` the view and the background parser share, and the parser starts from the one already parsed (`ParseMode::BaselineAck`), where it read the whole text a second time.
+
+103. `crates/base/src/input/editor/display_map/text_wrapper.rs` and `crates/base/src/input/base/element.rs` (`MANY_ROWS`, `rows_near`): of a line that wraps to very many rows, those in sight and those near the caret and the selection's ends are shaped, and the rest are their places alone.
+
 ## Its tests
 
 The whole suite runs in a copy, since this folder is a workspace of its own whose lock is upstream's: copy `vendor/` elsewhere, put Sekai's `Cargo.lock` and upstream's `themes/` (from the cargo checkout of the revision above) in the copy of this folder, add `[patch."https://github.com/zed-industries/zed"]` with `gpui = { path = "../gpui/crates/gpui" }` to its `Cargo.toml`, and run `cargo test --workspace --lib`. Two tests say what this copy does where upstream does otherwise: the room after the line numbers, and the find's panel drawn until its close has played.
