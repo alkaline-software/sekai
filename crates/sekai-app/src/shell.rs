@@ -32,7 +32,7 @@ use crate::settings::Said;
 use crate::tabs::{Item, TabHost, Tabs};
 use crate::tree::{Tree, LEVEL, ROW_H};
 use crate::ui_state::{Rect, UiState};
-use crate::widgets::{choice_pill, float_shadow, round_corners, swallow_click, tip, Fig, Motion, Press, SLIDE};
+use crate::widgets::{choice_pill, float_shadow, round_corners, swallow_click, tip, Fig, Glide, Motion, Press, SLIDE};
 
 mod frame;
 mod home;
@@ -170,7 +170,7 @@ pub struct Shell {
     // -- the sidebar
     sidebar_open: bool,
     /// The sidebar's coming or going: which, and when it began.
-    side_anim: Option<(bool, Instant)>,
+    side: Glide,
     /// The sidebar held this far out, for a picture of the fold half way.
     side_held: Option<f32>,
     side_scroll: ScrollHandle,
@@ -289,7 +289,7 @@ impl Shell {
             asks: 0,
             frames: 0,
             sidebar_open: ui.sidebar_open.unwrap_or(false),
-            side_anim: None,
+            side: Glide::rest(if ui.sidebar_open.unwrap_or(false) { 1. } else { 0. }, SLIDE),
             side_held: None,
             side_scroll: ScrollHandle::new(),
             side_fig: Default::default(),
@@ -846,12 +846,8 @@ impl Shell {
     pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // From as far as the move before had got, so a second press while
         // it moves turns it back without a jump.
-        let begun = match self.side_anim {
-            Some((_, at)) if at.elapsed() < SLIDE => Instant::now() - (SLIDE - at.elapsed()),
-            _ => Instant::now(),
-        };
         self.sidebar_open = !self.sidebar_open;
-        self.side_anim = Some((self.sidebar_open, begun));
+        self.side.head(if self.sidebar_open { 1. } else { 0. });
         self.save_ui(window);
         cx.notify();
     }
@@ -862,23 +858,11 @@ impl Shell {
         if let Some(held) = self.side_held {
             return held;
         }
-        match self.side_anim {
-            Some((coming, at)) if at.elapsed() < SLIDE => {
-                let t = ease_out_quint()(at.elapsed().as_secs_f32() / SLIDE.as_secs_f32());
-                if coming { t } else { 1. - t }
-            }
-            _ => {
-                if self.sidebar_open {
-                    1.
-                } else {
-                    0.
-                }
-            }
-        }
+        self.side.now()
     }
 
     fn sidebar_moving(&self) -> bool {
-        self.side_anim.is_some_and(|(_, at)| at.elapsed() < SLIDE)
+        !self.side.done()
     }
 
     /// The frame's theme: the sidebar stands on the frame, which is a dark

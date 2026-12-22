@@ -12,7 +12,7 @@ This file is the map: what the product is, the rules in a line each, and which d
 
 - What a person typed is never lost: nothing closes, quits or is written over with changes in it unasked, and a draft is written down every second. (`docs/files.md`)
 - A test never changes the default app of a real kind of file; a made-up extension is fine. (`docs/platform.md`)
-- Nothing jumps.
+- Nothing jumps, a hover, a press and a motion turned round part way included: `widgets::Lights`, `chosen` and `Glide`, never gpui's `hover` style or a clock of its own; `cargo test -p sekai-app` fails otherwise. (`docs/principles.md`)
 - Only what is on top answers the pointer.
 - A press moves nothing. (`docs/probing.md`)
 - No sharp corners. (`docs/probing.md`)

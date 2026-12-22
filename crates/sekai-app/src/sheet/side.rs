@@ -6,6 +6,7 @@ use sekai_core::table::query::{self, Cells, Figures};
 
 use super::data::BookCells;
 use super::*;
+use crate::widgets::Lights as _;
 use crate::i18n::phrase;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -168,7 +169,7 @@ impl SheetPane {
                     .h(px(24.))
                     .rounded(px(5.))
                     .overflow_hidden()
-                    .hover(move |d| d.bg(wash))
+                    .lights(format!("sheet-often-{ix}"), wash)
                     .cursor_pointer()
                     .child(div().absolute().left_0().top(px(2.)).bottom(px(2.)).rounded(px(4.)).bg(theme.primary.opacity(0.14)).w(relative(*times as f32 / most as f32)))
                     .child(h_flex().relative().size_full().px(px(6.)).gap(px(8.)).justify_between().child(div().min_w_0().truncate().when(empty, |d| d.text_color(theme.muted_foreground)).child(if empty { t("Empty").to_string() } else { value.replace('\n', " ") })).child(div().flex_shrink_0().text_size(px(11.)).text_color(theme.muted_foreground).child(n(*times))))
@@ -208,8 +209,7 @@ impl SheetPane {
                     .px(px(6.))
                     .py(px(5.))
                     .rounded(px(6.))
-                    .when(c == at, |d| d.bg(theme.primary.opacity(0.12)))
-                    .when(c != at, |d| d.hover(move |d| d.bg(wash)))
+                    .lights_or(format!("sheet-cell-of-{c}"), c == at, wash, theme.primary.opacity(0.12))
                     .cursor_pointer()
                     .child(div().text_size(px(11.)).text_color(theme.muted_foreground).truncate().child(if name.is_empty() { gridcraft_core::col_to_letters(c) } else { name }))
                     .child(div().min_h(px(17.)).child(value))

@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use gpui_component::input::{Input, InputEvent, InputState};
 
+use crate::widgets::{chosen, hover_layer, lit, mix, Lights as _};
 use crate::widgets::swallow_click;
 
 /// A pack's size as its tile's tip says it.
@@ -80,6 +81,8 @@ impl Shell {
             let bar = came.map(|part| {
                 div().absolute().left(px(10.)).right(px(10.)).bottom(px(3.)).h(px(2.)).rounded_full().bg(theme.border).child(div().h_full().w(relative(part)).rounded_full().bg(theme.primary))
             });
+            let light = id.to_string();
+            let there = chosen(&light, active);
             v_flex()
                 .id(id)
                 .relative()
@@ -94,12 +97,12 @@ impl Shell {
                 .border_1()
                 .cursor_pointer()
                 .bg(tile_ground)
-                .border_color(if active { theme.primary } else { theme.border })
-                .when(active, |d| d.bg(theme.primary.opacity(0.08)))
-                .when(!active, |d| d.hover(|s| s.border_color(theme.muted_foreground)))
+                .border_color(mix(mix(theme.border, theme.muted_foreground, lit(&light)), theme.primary, there))
+                .bg(mix(tile_ground, theme.primary.opacity(0.08), there))
+                .child(hover_layer(light))
                 // One line, at a size that fits the narrowest tile.
                 .child(div().whitespace_nowrap().overflow_hidden().text_size(px(sample_px)).line_height(px(24.)).font_family(if ready { family } else { window_face.clone() }).when(!ready, |d| d.text_color(quiet)).child(sample))
-                .child(div().truncate().text_size(px(11.5)).text_color(if active { theme.foreground } else { quiet }).child(name))
+                .child(div().truncate().text_size(px(11.5)).text_color(mix(quiet, theme.foreground, there)).child(name))
                 .children(mark)
                 .children(bar)
                 .when_some(words, |d, words| d.managed_tooltip(move |window, cx| tip(words.clone(), window, cx)))
@@ -192,7 +195,8 @@ impl Shell {
         };
         let face: SharedString = if none { theme.font_family.clone() } else { family.clone().into() };
         let ground = if theme.mode.is_dark() { theme.muted } else { theme.popover };
-        let lit = active || open;
+        let light = format!("face-custom-{slot:?}");
+        let there = chosen(&light, active || open);
         let clear_key = format!("font-clear-{slot:?}");
         let moving = self.motion.amount(&clear_key, !none, cx);
         let clear = (!none || moving.is_some()).then(|| {
@@ -209,8 +213,8 @@ impl Shell {
                 .justify_center()
                 .rounded_full()
                 .cursor_pointer()
-                .text_color(quiet)
-                .hover(move |s| s.bg(over).text_color(ink))
+                .text_color(mix(quiet, ink, crate::widgets::lit(&clear_key)))
+                .lights(clear_key.clone(), over)
                 .managed_tooltip(|window, cx| tip(t("Clear"), window, cx))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -238,11 +242,11 @@ impl Shell {
             .border_1()
             .cursor_pointer()
             .bg(ground)
-            .border_color(if lit { theme.primary } else { theme.border })
-            .when(lit, |d| d.bg(theme.primary.opacity(0.08)))
-            .when(!lit, |d| d.hover(move |s| s.border_color(quiet)))
+            .border_color(mix(mix(theme.border, quiet, crate::widgets::lit(&light)), theme.primary, there))
+            .bg(mix(ground, theme.primary.opacity(0.08), there))
+            .child(hover_layer(light))
             .child(div().whitespace_nowrap().overflow_hidden().text_size(px(sample_px)).line_height(px(if tall { 38. } else { 24. })).font_family(face).when(none, |d| d.text_color(quiet)).child(sample))
-            .child(h_flex().gap(px(2.)).items_center().child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(if active { theme.foreground } else { quiet }).child(name)).child(mark))
+            .child(h_flex().gap(px(2.)).items_center().child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(mix(quiet, theme.foreground, there)).child(name)).child(mark))
             .when(!none, |d| {
                 let full: SharedString = crate::fonts::both_names(native.as_deref(), &family).into();
                 d.managed_tooltip(move |window, cx| tip(full.clone(), window, cx))
@@ -496,8 +500,7 @@ impl Shell {
                             .rounded(px(7.))
                             .cursor_pointer()
                             .text_size(px(13.))
-                            .when(ix == at, |d| d.bg(if dark { theme.foreground.opacity(0.11) } else { theme.list_hover }))
-                            .when(ix != at, |d| d.hover(move |s| s.bg(over)))
+                            .lights_or(format!("font-row-{ix}"), ix == at, over, if dark { theme.foreground.opacity(0.11) } else { theme.list_hover })
                             .child(div().flex_1().min_w_0().truncate().child(families.shown(&family)))
                             .when(on, |d| d.child(Icon::new(gpui_component::IconName::Check).with_size(px(12.)).text_color(theme.primary)))
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -591,7 +594,7 @@ impl Shell {
             .items_center()
             .justify_center()
             .when(shown, |d| {
-                d.cursor_pointer().hover(move |s| s.bg(hover)).on_click(cx.listener(move |this, _, window, cx| {
+                d.cursor_pointer().lights(id, hover).on_click(cx.listener(move |this, _, window, cx| {
                     crate::widgets::swallow_click(window, cx);
                     this.set_sizes(|s| *s = TextSizes::default(), cx);
                 }))
@@ -619,6 +622,7 @@ impl Shell {
         let plate = if dark { theme.secondary_active } else { theme.popover };
         let step = |up: bool, to: f32, icon: &'static str, cx: &mut Context<Self>| {
             let able = live && to != value;
+            let light = format!("size-{key}-{}", if up { "up" } else { "down" });
             let set = set.clone();
             div()
                 .id(SharedString::from(format!("size-{key}-{}", if up { "up" } else { "down" })))
@@ -629,7 +633,7 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .when(able, |d| {
-                    d.cursor_pointer().hover(move |s| s.bg(plate).shadow_sm()).on_click(cx.listener(move |this, _, window, cx| {
+                    d.cursor_pointer().child(div().absolute().inset_0().rounded(px(6.)).bg(plate).shadow_sm().opacity(lit(&light))).child(hover_layer(light.clone())).on_click(cx.listener(move |this, _, window, cx| {
                         crate::widgets::swallow_click(window, cx);
                         set(this, to, cx);
                     }))
@@ -712,7 +716,7 @@ impl Shell {
                 .border_color(theme.foreground.opacity(0.16))
                 .text_size(px(12.5))
                 .when(busy, |d| d.opacity(0.45))
-                .when(!busy, |d| d.cursor_pointer().hover(|s| s.bg(theme.foreground.opacity(0.06))))
+                .when(!busy, |d| d.cursor_pointer().lights("fetch-all", theme.foreground.opacity(0.06)))
                 // A press on it is not a drag of the window's top.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .when(!busy, |d| d.managed_tooltip(move |window, cx| tip(words.clone(), window, cx)))

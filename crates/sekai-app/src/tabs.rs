@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
@@ -31,7 +31,7 @@ use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{h_flex, ActiveTheme as _, Icon, IconName, Sizable as _};
 
 use crate::i18n::t;
-use crate::widgets::{swallow_click, tip};
+use crate::widgets::{hover_layer, lit, mix, swallow_click, tip, weighted, Glide, Lights as _};
 
 /// What the row asks of the window it is in.
 pub trait TabHost: Sized + 'static {
@@ -78,67 +78,31 @@ const PULL: f32 = 9.;
 /// the number that goes to it.
 const HINT_HOLD: Duration = Duration::from_millis(500);
 
-/// A length of the row on its way from one value to another: a tab's
-/// width, how far the row is scrolled.
-#[derive(Clone, Copy)]
-struct Width {
-    from: f32,
-    to: f32,
-    at: Instant,
+/// A length of the row: a tab's width, how far it is off its place, how
+/// far the row is scrolled. All of them, and the plate, on one clock.
+fn length(value: f32) -> Glide {
+    Glide::rest(value, TAB_ANIM).soft()
 }
 
-impl Width {
-    fn at_rest(value: f32, at: Instant) -> Self {
-        Self { from: value, to: value, at }
-    }
-
-    fn now(&self) -> f32 {
-        let t = (self.at.elapsed().as_secs_f32() / TAB_ANIM.as_secs_f32()).min(1.);
-        self.from + (self.to - self.from) * ease_out_quint()(t)
-    }
-
-    fn done(&self) -> bool {
-        self.at.elapsed() >= TAB_ANIM
-    }
-
-    /// Set off for `to` from where it stands, unless it is going there.
-    /// Asked again at every frame of a window being dragged wider, it
-    /// follows with no jump and catches up when the drag stops.
-    fn head(&mut self, to: f32, at: Instant) {
-        if (self.to - to).abs() > 0.5 {
-            *self = Self { from: self.now(), to, at };
-        }
-    }
+fn going(from: f32, to: f32) -> Glide {
+    Glide::going(from, to, TAB_ANIM).soft()
 }
 
-/// A tab on its way to the place a drag gave it: how far from
-/// that place it started, and when. It is drawn that far off and comes in.
-#[derive(Clone, Copy)]
-struct Shift {
-    from: f32,
-    at: Instant,
+/// What the plate can stand under: a tab, or the plus on the first page.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Stop {
+    Tab(PathBuf),
+    Plus,
 }
 
-impl Shift {
-    fn done(&self) -> bool {
-        self.at.elapsed() >= TAB_ANIM
-    }
-
-    fn now(&self) -> f32 {
-        let t = (self.at.elapsed().as_secs_f32() / TAB_ANIM.as_secs_f32()).min(1.);
-        self.from * (1. - ease_out_quint()(t))
-    }
-}
-
-/// The plate under the showing tab: the tab it left, the one it is
-/// under, and when that changed. Each change has a number, so its move
-/// is played once.
+/// The one plate of the row: what it is under, and where it stood when it
+/// set off for that, its left and its width in the strip, with its way. It sets off from
+/// where it is seen, part way to another stop too, so presses one after
+/// another turn it round and never make it jump.
 #[derive(Default)]
 struct Plate {
-    from: Option<PathBuf>,
-    to: Option<PathBuf>,
-    at: Option<Instant>,
-    serial: u32,
+    to: Option<Stop>,
+    from: Option<(f32, f32, Glide)>,
 }
 
 /// A tab being dragged along the row, by its path.
@@ -176,14 +140,17 @@ impl Item {
 
 #[derive(Default)]
 pub struct Tabs {
-    widths: HashMap<PathBuf, Width>,
+    widths: HashMap<PathBuf, Glide>,
     /// Each title's width in the tab's type, measured once.
     fit: HashMap<String, f32>,
     plate: Plate,
+    /// How far each stop is the one showing, 0 to 1: its words' weight and
+    /// color, on the plate's clock.
+    lit: HashMap<Stop, Glide>,
     /// The room the tabs have before the plus, given at each draw.
     row_seen: f32,
     /// The row's scroll on its way to the showing tab.
-    glide: Option<Width>,
+    glide: Option<Glide>,
     /// How many tabs the widths were last set for.
     n: usize,
     /// The showing tab is brought into the row at the next sync.
@@ -194,7 +161,7 @@ pub struct Tabs {
     /// The tab under the pointer in a drag, drawn faint.
     drag_tab: Option<PathBuf>,
     /// A tab a drag moved, on its way to its new place.
-    shift: HashMap<PathBuf, Shift>,
+    shift: HashMap<PathBuf, Glide>,
     /// The numbers ⌘ and a digit go to the tabs with are up.
     pub hints: bool,
     /// The press of ⌘ alone being waited out, and how many there were.
@@ -260,24 +227,31 @@ impl Tabs {
             self.hint_press = None;
             self.hints = false;
         }
+        // Where the plate is seen, by the row as it was last drawn.
+        let stood = self.plate_now();
         self.keys = items.iter().map(|i| i.path.clone()).collect();
         let keys = self.keys.clone();
         let first = self.widths.is_empty();
         self.widths.retain(|k, _| keys.contains(k));
-        let showing = shown.filter(|s| keys.iter().any(|k| k == *s)).map(Path::to_path_buf);
+        let showing = match shown.filter(|s| keys.iter().any(|k| k == *s)) {
+            Some(path) => Some(Stop::Tab(path.to_path_buf())),
+            None => (!keys.is_empty()).then_some(Stop::Plus),
+        };
         if self.plate.to != showing {
             self.reveal = true;
-            self.plate.from = self.plate.to.take().filter(|_| !first);
-            self.plate.to = showing;
-            self.plate.at = (!first).then(Instant::now);
-            self.plate.serial += 1;
+            self.plate = Plate { to: showing, from: stood.filter(|_| !first).map(|(x, w)| (x, w, going(0., 1.))) };
+        }
+        let stops: Vec<Stop> = keys.iter().cloned().map(Stop::Tab).chain([Stop::Plus]).collect();
+        self.lit.retain(|s, _| stops.contains(s));
+        for stop in stops {
+            let to = if self.plate.to.as_ref() == Some(&stop) { 1. } else { 0. };
+            self.lit.entry(stop).or_insert(length(to)).head(to);
         }
         if keys.is_empty() {
             self.n = 0;
             self.glide = None;
             return;
         }
-        let now = Instant::now();
         // The plus and the gap before it stand outside what scrolls.
         let row = (row_w - TAB_H - TAB_GAP).max(0.);
         let n = keys.len();
@@ -299,7 +273,7 @@ impl Tabs {
         }
         let whole = chrome + targets.iter().sum::<f32>();
         if reveal && whole > row {
-            if let Some(ix) = keys.iter().position(|k| Some(k) == self.plate.to.as_ref()) {
+            if let Some(ix) = keys.iter().position(|k| shown == Some(k.as_path())) {
                 let left = EDGE + targets[..ix].iter().map(|w| w + TAB_GAP).sum::<f32>();
                 let seen = -f32::from(self.scroll.offset().x);
                 // A little past the tab, so the edge's fade is not over it.
@@ -308,7 +282,7 @@ impl Tabs {
                 // have left empty.
                 let to = (if left < seen { left } else if right > seen + row { right - row } else { seen }).clamp(0., whole - row);
                 if (to - seen).abs() > 0.5 {
-                    self.glide.get_or_insert(Width::at_rest(seen, now)).head(to, now);
+                    self.glide.get_or_insert(length(seen)).head(to);
                 }
             }
         }
@@ -323,35 +297,61 @@ impl Tabs {
         for (key, target) in keys.iter().zip(targets) {
             match self.widths.get_mut(key) {
                 None => {
-                    self.widths.insert(key.clone(), Width { from: if moved { 0. } else { target }, to: target, at: now });
+                    self.widths.insert(key.clone(), if moved { going(0., target) } else { length(target) });
                 }
-                Some(w) => w.head(target, now),
+                Some(w) => w.head(target),
             }
         }
     }
 
     /// Whether anything in the row is on its way somewhere.
     pub fn moving(&self) -> bool {
-        self.widths.values().chain(&self.glide).any(|w| !w.done()) || self.plate_moving() || self.shift.values().any(|s| !s.done())
+        self.widths.values().chain(self.lit.values()).chain(self.shift.values()).chain(&self.glide).any(|w| !w.done()) || self.plate.from.is_some_and(|(.., way)| !way.done())
     }
 
-    fn plate_moving(&self) -> bool {
-        self.plate.at.is_some_and(|at| at.elapsed() < TAB_ANIM + Duration::from_millis(80))
+    /// The width the tabs show in: their own, up to the room they have.
+    fn view(&self) -> f32 {
+        let whole = self.whole();
+        if self.row_seen > 0. { whole.min(self.row_seen) } else { whole }
     }
 
-    /// How much of the plate the plus has: all of it on the first page.
-    fn plus_lit(&self) -> f32 {
-        let t = self.plate.at.map_or(1., |at| ease_out_quint()((at.elapsed().as_secs_f32() / TAB_ANIM.as_secs_f32()).min(1.)));
-        match (&self.plate.from, &self.plate.to) {
-            (_, None) => t,
-            (None, Some(_)) => 1. - t,
-            _ => 0.,
+    /// The width of what scrolls, as it is now.
+    fn whole(&self) -> f32 {
+        EDGE * 2. + self.keys.iter().map(|k| self.width_now(k) + TAB_GAP).sum::<f32>() - TAB_GAP
+    }
+
+    fn width_now(&self, key: &Path) -> f32 {
+        self.widths.get(key).map_or(TAB_MIN, |w| w.now())
+    }
+
+    /// Where a stop is now, its left and its width in the strip.
+    fn place(&self, stop: &Stop) -> Option<(f32, f32)> {
+        match stop {
+            Stop::Plus => (!self.keys.is_empty()).then(|| (self.view() + TAB_GAP, TAB_H)),
+            Stop::Tab(key) => {
+                let ix = self.keys.iter().position(|k| k == key)?;
+                let scrolled = f32::from(self.scroll.offset().x).clamp(-(self.whole() - self.view()).max(0.), 0.);
+                let before = self.keys[..ix].iter().map(|k| self.width_now(k) + TAB_GAP).sum::<f32>();
+                Some((EDGE + scrolled + before + self.shift.get(key).map_or(0., |s| s.now()), self.width_now(key)))
+            }
         }
+    }
+
+    /// Where the plate is now.
+    fn plate_now(&self) -> Option<(f32, f32)> {
+        let (x, w) = self.place(self.plate.to.as_ref()?)?;
+        let Some((from, wide, way)) = self.plate.from else { return Some((x, w)) };
+        let t = way.now();
+        Some((from + (x - from) * t, wide + (w - wide) * t))
+    }
+
+    fn lit(&self, stop: &Stop) -> f32 {
+        self.lit.get(stop).map_or(0., |w| w.now())
     }
 
     /// A tab's settled width.
     fn width_of(&self, key: &Path) -> f32 {
-        self.widths.get(key).map(|w| w.to).unwrap_or(TAB_MIN)
+        self.widths.get(key).map(|w| w.to()).unwrap_or(TAB_MIN)
     }
 
     /// Where each tab starts once every width has settled, from the start
@@ -388,12 +388,11 @@ impl Tabs {
         // it is now, which is not its old place if it was still on its
         // way there.
         let after = self.lefts(&moved);
-        let now = Instant::now();
         for (i, k) in self.keys.iter().enumerate() {
             let new = moved.iter().position(|t| t == k).unwrap_or(i);
             if (lefts[i] - after[new]).abs() > 0.5 {
                 let rest = self.shift.get(k).map(|s| s.now()).unwrap_or(0.);
-                self.shift.insert(k.clone(), Shift { from: lefts[i] - after[new] + rest, at: now });
+                self.shift.insert(k.clone(), going(lefts[i] - after[new] + rest, 0.));
             }
         }
         self.keys = moved.clone();
@@ -452,49 +451,37 @@ impl Tabs {
 
     /// The row: the tabs at their widths from its left, scrolling once they
     /// fill it, and the plus after the last of them.
-    pub fn render<H: TabHost>(&self, items: &[Item], shown: Option<&Path>, cx: &mut Context<H>) -> AnyElement {
+    pub fn render<H: TabHost>(&self, items: &[Item], cx: &mut Context<H>) -> AnyElement {
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
         let plate_bg = if dark { theme.secondary_active } else { theme.popover };
         // One wash under the pointer for a tab and for the plus.
         let hover_bg = theme.foreground.opacity(0.06);
-        let settled = Width::at_rest(TAB_MIN, Instant::now());
         let hints = self.hints;
-        let live = self.plate_moving();
-        let widths: Vec<Width> = items.iter().map(|i| self.widths.get(&i.path).copied().unwrap_or(settled)).collect();
+        let widths: Vec<Glide> = items.iter().map(|i| self.widths.get(&i.path).copied().unwrap_or(length(TAB_MIN))).collect();
         // A tab a drag has just moved is drawn off its place by what is left
         // of the way, and the plate under it goes with it.
-        let shifts: Vec<Option<Shift>> = items.iter().map(|i| self.shift.get(&i.path).copied()).collect();
-        // The plate: from the tab left to the tab shown, else in or out
-        // where it is. A move that is over is drawn as it ended, so a row
-        // drawn afresh does not play it.
-        let at = |k: &Option<PathBuf>| k.as_ref().and_then(|k| items.iter().position(|i| i.path == *k));
-        let (a, b) = (at(&self.plate.from).filter(|_| live), at(&self.plate.to));
-        let plate = (a.is_some() || b.is_some()).then(|| {
-            let (ia, ib) = (a.or(b).unwrap_or(0), b.or(a).unwrap_or(0));
-            let (o_a, o_b) = (if a.is_some() || !live { 1. } else { 0. }, if b.is_some() { 1. } else { 0. });
-            let widths = widths.clone();
-            let shifts = shifts.clone();
-            div().absolute().top_0().h(px(TAB_H)).rounded(px(TAB_ROUND)).bg(plate_bg).shadow_sm().with_animation(
-                ElementId::Name(format!("tab-plate-{}", self.plate.serial).into()),
-                Animation::new(TAB_ANIM).with_easing(ease_out_quint()),
-                move |d, t| {
-                    let place = |i: usize| (widths[..i].iter().map(|w| w.now() + TAB_GAP).sum::<f32>() + shifts[i].map(|s| s.now()).unwrap_or(0.), widths[i].now());
-                    let ((xa, wa), (xb, wb)) = (place(ia), place(ib));
-                    d.left(px(xa + (xb - xa) * t)).w(px(wa + (wb - wa) * t)).opacity(o_a + (o_b - o_a) * t)
-                },
-            )
+        let shifts: Vec<Option<Glide>> = items.iter().map(|i| self.shift.get(&i.path).copied()).collect();
+        // The plate is under the whole strip, the row and the plus, so its
+        // way between a tab and the plus is the way between two tabs. It is
+        // cut where the row is, as a tab half out of view is, and the cut
+        // opens to the plus as the plate goes there.
+        let cut = self.view() + (TAB_GAP + TAB_H + EDGE) * self.lit(&Stop::Plus);
+        let plate = self.plate_now().map(|(x, w)| {
+            let plate = div().relative().left(px(x)).w(px(w)).h(px(TAB_H)).flex_shrink_0().rounded(px(TAB_ROUND)).bg(plate_bg).shadow_sm();
+            div().absolute().top_0().bottom_0().left_0().w(px(cut)).overflow_hidden().flex().items_center().child(plate)
         });
-        let mut tabs = h_flex().relative().flex_shrink_0().h(px(TAB_H)).gap(px(TAB_GAP)).children(plate);
+        let mut tabs = h_flex().relative().flex_shrink_0().h(px(TAB_H)).gap(px(TAB_GAP));
         for (ix, item) in items.iter().enumerate() {
             let (key, width, shift) = (&item.path, widths[ix], shifts[ix]);
             let title: SharedString = item.title.clone().into();
-            let active = shown == Some(key.as_path());
+            // The wash leaves as the plate comes: dropped at the press, it
+            // left the tab bare for the frames before the plate was there.
+            let (there, light) = (self.lit(&Stop::Tab(key.clone())), format!("tab-{}", key.display()));
             let dragged = self.drag_tab.as_deref() == Some(key.as_path());
             let (open_key, close_key) = (key.clone(), key.clone());
             let close_bg = theme.border;
             let ghost = title.clone();
-            let fresh = width.from == 0. && !width.done();
             let twin = item.beside(items);
             let tab = h_flex()
                 .id(ElementId::Name(format!("tab-{}", key.display()).into()))
@@ -510,7 +497,8 @@ impl Tabs {
                 .border_color(if hints { theme.border } else { gpui::transparent_black() })
                 .cursor_pointer()
                 .overflow_hidden()
-                .when(!active, |d| d.hover(move |s| s.bg(hover_bg)))
+                .bg(hover_bg.opacity(lit(&light) * (1. - there)))
+                .child(hover_layer(light))
                 .when(dragged, |d| d.opacity(0.45))
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.tab_press()))
                 .on_mouse_down(MouseButton::Right, cx.listener({
@@ -535,18 +523,18 @@ impl Tabs {
                         .gap(px(6.))
                         .when_some(item.folder.as_deref().map(folder_words), |d, folder| d.managed_tooltip(move |window, cx| tip(folder.clone(), window, cx)))
                         .child(img(crate::file_icons::path(&title, false, false, dark)).size(px(14.)).flex_shrink_0())
-                        .child(div().min_w_0().truncate().text_size(px(TAB_TEXT)).font_weight(if active { FontWeight::MEDIUM } else { FontWeight::NORMAL }).text_color(if active { theme.foreground } else { theme.muted_foreground }).child(title))
+                        .child(weighted(title, there, theme.foreground, theme.muted_foreground).text_size(px(TAB_TEXT)))
                         .when_some(twin, |d, folder| d.child(div().min_w_0().flex_shrink(2.).truncate().text_size(px(11.5)).text_color(theme.muted_foreground.opacity(0.75)).child(folder))),
                 )
                 .child({
                     // The close button, a dot while something is not
                     // saved and the cross again under the pointer.
                     let dirty = item.dirty;
-                    let group: SharedString = format!("tab-x-{}", key.display()).into();
+                    let light = format!("tab-x-{}", key.display());
+                    let over = lit(&light);
                     let cross = Icon::new(IconName::Close).xsmall().text_color(theme.muted_foreground);
                     div()
                         .id(ElementId::Name(format!("tab-close-{}", key.display()).into()))
-                        .group(group.clone())
                         .relative()
                         .size(px(18.))
                         .flex_shrink_0()
@@ -555,32 +543,24 @@ impl Tabs {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .hover(move |s| s.bg(close_bg))
+                        .lights(light, close_bg)
                         .managed_tooltip(move |window, cx| tip(if dirty { t("Close (⌘W), not saved") } else { t("Close (⌘W)") }, window, cx))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             swallow_click(window, cx);
                             this.tab_close(&close_key, window, cx);
                         }))
-                        .child(div().flex().when(dirty, |d| d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.))).child(cross))
-                        .when(dirty, |d| d.child(div().absolute().inset_0().flex().items_center().justify_center().group_hover(group, |s| s.opacity(0.)).child(div().size(px(7.)).rounded_full().bg(theme.primary))))
+                        .child(div().flex().when(dirty, |d| d.opacity(over)).child(cross))
+                        .when(dirty, |d| d.child(div().absolute().inset_0().flex().items_center().justify_center().opacity(1. - over).child(div().size(px(7.)).rounded_full().bg(theme.primary))))
                 });
             // The number ⌘ goes to this tab with (`go_tab`): the first
             // nine, in the row's order. The tab clips what it holds,
             // so the plate is beside it in a box of the tab's size.
             let number = (ix < 9).then_some(ix + 1).filter(|_| hints).map(|n| hint_plate(n, &theme));
-            // The width is read off the clock the plate reads, so the
-            // two never part by a frame; the animation is only there
-            // for that reading, and its id does not change with a
-            // width, or a press on a moving tab would lose its click.
-            let slot = div().relative().h(px(TAB_H)).flex_shrink_0().child(tab).children(number);
-            tabs = tabs.child(slot.with_animation(ElementId::Name(format!("tab-w-{}", key.display()).into()), Animation::new(TAB_ANIM).with_easing(ease_out_quint()), move |d, t| {
-                let d = d.w(px(width.now())).left(px(shift.map(|s| s.now()).unwrap_or(0.)));
-                if fresh {
-                    d.opacity(t)
-                } else {
-                    d
-                }
-            }));
+            // The width is read off the clock the plate reads, so the two
+            // never part by a frame. One that has just come fades in as it
+            // grows, and only then is it narrower than a tab is.
+            let slot = div().relative().h(px(TAB_H)).flex_shrink_0().w(px(width.now())).left(px(shift.map(|s| s.now()).unwrap_or(0.))).opacity((width.now() / TAB_MIN).min(1.));
+            tabs = tabs.child(slot.child(tab).children(number));
         }
         let row = h_flex()
             .id("tabs")
@@ -603,7 +583,7 @@ impl Tabs {
         // stays where they end. With no file open the first page is all there
         // is, and there is nothing for a plus to open.
         let ground = theme.background;
-        let lit = self.plus_lit();
+        let (there, over) = (self.lit(&Stop::Plus), lit("tab-new"));
         let plus = div()
             .id("tab-new")
             .relative()
@@ -615,21 +595,22 @@ impl Tabs {
             .justify_center()
             .rounded(px(TAB_ROUND))
             .cursor_pointer()
-            .text_color(if lit > 0.5 { theme.foreground } else { theme.muted_foreground })
-            .when(shown.is_some(), |d| d.hover(move |s| s.bg(hover_bg).text_color(theme.foreground)))
-            .when(lit > 0., |d| d.child(div().absolute().inset_0().rounded(px(TAB_ROUND)).bg(plate_bg).shadow_sm().opacity(lit)))
+            .bg(hover_bg.opacity(over * (1. - there)))
+            .child(hover_layer("tab-new"))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.tab_press()))
             .managed_tooltip(|window, cx| tip(crate::shortcuts::keyed(t("New File"), "new"), window, cx))
             .on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
                 this.tab_new(window, cx);
             }))
-            .child(div().relative().child(Icon::default().path("icons/plus.svg").with_size(px(15.))));
+            .child(div().relative().child(Icon::default().path("icons/plus.svg").with_size(px(15.)).text_color(mix(theme.muted_foreground, theme.foreground, there.max(over)))));
         h_flex()
+            .relative()
             .flex_1()
             .min_w_0()
             .h_full()
             .items_center()
+            .children(plate)
             .when(!items.is_empty(), |d| d.child(div().relative().flex().flex_shrink(1.).min_w_0().h_full().child(row).child(side_fade(&self.scroll, ground, true)).child(side_fade(&self.scroll, ground, false))).child(plus))
             .into_any_element()
     }
@@ -706,40 +687,45 @@ fn hint_plate(n: usize, theme: &gpui_component::Theme) -> Div {
 #[cfg(test)]
 mod tests {
     // Named, not `super::*`: gpui's glob carries a `test` macro of its own.
-    use super::{Tabs, Width, TAB_ANIM, TAB_MIN};
+    use super::{going, length, Plate, Stop, Tabs, TAB_MIN};
     use gpui::px;
     use std::path::PathBuf;
-    use std::time::Instant;
-
-    /// A new target starts from where the length stands, not from where
-    /// it was going, and the same target asked again does not start over.
-    #[test]
-    fn a_length_heads_off_from_where_it_stands() {
-        let now = Instant::now();
-        let mut w = Width { from: 100., to: 200., at: now.checked_sub(TAB_ANIM / 4).unwrap() };
-        let stood = w.now();
-        assert!(stood > 100. && stood < 200.);
-        w.head(50., now);
-        assert!((w.from - stood).abs() < 5. && w.to == 50. && w.at == now);
-        let later = now + TAB_ANIM;
-        w.head(50.2, later);
-        assert!(w.to == 50. && w.at == now);
-    }
 
     /// A tab goes to any place in the row, whatever folder it is in.
     #[test]
     fn a_tab_is_dragged_anywhere() {
-        let now = Instant::now();
         let keys: Vec<PathBuf> = ["/a/one.md", "/b/two.md", "/a/three.md"].map(PathBuf::from).to_vec();
         let mut tabs = Tabs { keys: keys.clone(), ..Default::default() };
         for k in &keys {
-            tabs.widths.insert(k.clone(), Width::at_rest(100., now));
+            tabs.widths.insert(k.clone(), length(100.));
         }
         let [one, two, three] = [&keys[0], &keys[1], &keys[2]].map(Clone::clone);
         assert_eq!(tabs.drag_to(&one, px(200.)), Some(vec![two.clone(), one.clone(), three.clone()]));
         assert_eq!(tabs.drag_to(&one, px(201.)), None);
         assert_eq!(tabs.drag_to(&one, px(900.)), Some(vec![two.clone(), three.clone(), one.clone()]));
         assert_eq!(tabs.drag_to(&one, px(0.)), Some(vec![one, two, three]));
+    }
+
+    /// The plate goes between a tab and the plus as between two tabs, and
+    /// turned round part way it sets off from where it is seen.
+    #[test]
+    fn the_plate_turns_round_with_no_jump() {
+        let keys: Vec<PathBuf> = ["/a/one.md", "/b/two.md"].map(PathBuf::from).to_vec();
+        let mut tabs = Tabs { keys: keys.clone(), row_seen: 900., ..Default::default() };
+        for k in &keys {
+            tabs.widths.insert(k.clone(), length(100.));
+        }
+        let (tab, plus) = (tabs.place(&Stop::Tab(keys[0].clone())).unwrap(), tabs.place(&Stop::Plus).unwrap());
+        assert_eq!(tab, (4., 100.));
+        assert_eq!(plus, (212., 28.));
+        tabs.plate = Plate { to: Some(Stop::Plus), from: Some((tab.0, tab.1, length(0.3))) };
+        let seen = tabs.plate_now().unwrap();
+        assert!(seen.0 > tab.0 && seen.0 < plus.0 && seen.1 < tab.1 && seen.1 > plus.1);
+        tabs.plate = Plate { to: Some(Stop::Tab(keys[0].clone())), from: Some((seen.0, seen.1, going(0., 1.))) };
+        let after = tabs.plate_now().unwrap();
+        assert!((after.0 - seen.0).abs() < 20. && after.0 > tab.0, "{seen:?} {after:?}");
+        tabs.plate.from = Some((seen.0, seen.1, length(1.)));
+        assert_eq!(tabs.plate_now(), Some(tab));
     }
 
     /// The widest tabs give way first, the narrow keep their width, and

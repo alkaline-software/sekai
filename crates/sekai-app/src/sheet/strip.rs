@@ -3,13 +3,13 @@
 //! foot with the workbook's sheets, the figures of what is chosen and how
 //! the file is written.
 
-use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::Icon;
 use sekai_core::table::query;
 use serde_json::json;
 
 use super::side::Which;
 use super::*;
+use crate::widgets::Lights as _;
 use crate::i18n::{phrase, thousands};
 use crate::menu::Entry;
 use crate::office_ui::{fold_button, fold_row, view_row, zoom_parts, zoom_w, Folded, Group, Lit, STEP};
@@ -123,25 +123,8 @@ impl SheetPane {
     }
 
     fn tool(&self, id: &'static str, icon: &'static str, tip: &'static str, lit: bool, live: bool, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let (ink, wash) = (theme.foreground, theme.foreground.opacity(0.07));
-        let on = theme.primary.opacity(if theme.mode.is_dark() { 0.24 } else { 0.14 });
-        div()
-            .id(ElementId::Name(format!("sheet-tool-{id}").into()))
-            .relative()
-            .flex_shrink_0()
-            .size(px(28.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(7.))
-            .text_color(if lit { theme.primary } else { theme.muted_foreground })
-            .when(lit, |d| d.bg(on))
-            .when(!live, |d| d.opacity(0.4))
-            .when(live && !lit, |d| d.hover(move |d| d.bg(wash).text_color(ink)))
-            .when(live, |d| d.cursor_pointer())
-            .child(Icon::default().path(icon).with_size(px(16.)))
-            .managed_tooltip(move |window, cx| crate::widgets::tip(t(tip), window, cx))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+        use crate::office_ui::{strip_button, Lit};
+        strip_button(format!("sheet-tool-{id}"), icon, t(tip), if lit { Lit::On } else { Lit::Off }, live, theme)
             .when(live, |d| {
                 d.on_click(cx.listener(move |this, _, window, cx| {
                     crate::widgets::swallow_click(window, cx);
@@ -387,7 +370,7 @@ impl SheetPane {
             .border_color(theme.border)
             .text_size(px(12.))
             .text_color(theme.foreground)
-            .hover(move |d| d.bg(wash))
+            .lights(id, wash)
             .cursor_pointer()
             .child(crate::widgets::anchor(&self.anchors, id))
             .child(div().flex_1().min_w_0().truncate().child(words.clone()))
@@ -466,7 +449,7 @@ impl SheetPane {
                     .gap(px(8.))
                     .rounded(px(6.))
                     .text_size(px(12.5))
-                    .hover(move |d| d.bg(wash))
+                    .lights("sheet-color-none", wash)
                     .cursor_pointer()
                     .child(Icon::default().path(if ground { "icons/eraser.svg" } else { "icons/text-color.svg" }).with_size(px(14.)).text_color(theme.muted_foreground))
                     .child(if ground { t("No Fill") } else { t("Automatic") })
@@ -475,14 +458,15 @@ impl SheetPane {
             .children(HUES.iter().enumerate().map(|(i, hues)| {
                 h_flex().gap(px(4.)).children(hues.iter().enumerate().map(|(j, hue)| {
                     let hue = *hue;
+                    let light = format!("sheet-color-{}", i * 10 + j);
                     div()
                         .id(("sheet-color", i * 10 + j))
                         .size(px(18.))
                         .rounded(px(5.))
                         .bg(gpui::rgb(hue))
                         .border_1()
-                        .border_color(theme.foreground.opacity(0.12))
-                        .hover(|d| d.border_color(theme.foreground.opacity(0.6)))
+                        .border_color(theme.foreground.opacity(0.12 + 0.48 * crate::widgets::lit(&light)))
+                        .child(crate::widgets::hover_layer(light))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, window, cx| pick(this, format!("#{hue:06X}"), window, cx)))
                 }))
@@ -517,7 +501,7 @@ impl SheetPane {
                     .border_r_1()
                     .border_color(theme.border)
                     .text_color(theme.muted_foreground)
-                    .when(!self.naming, |d| d.hover(move |d| d.bg(wash)).cursor_text().child(div().min_w_0().truncate().child(self.place_name())))
+                    .when(!self.naming, |d| d.lights("sheet-name", wash).cursor_text().child(div().min_w_0().truncate().child(self.place_name())))
                     .when(self.naming, |d| d.px(px(2.)).child(Input::new(&self.name_field).with_size(gpui_component::Size::Size(px(12. / 0.875))).appearance(false).bordered(false)))
                     .on_click(cx.listener(|this, _, window, cx| {
                         if !this.naming {
@@ -563,7 +547,7 @@ impl SheetPane {
                         .justify_center()
                         .rounded(px(6.))
                         .text_color(theme.muted_foreground)
-                        .hover(move |d| d.bg(wash))
+                        .lights("sheet-bar-tall", wash)
                         .cursor_pointer()
                         .child(Icon::default().path(if self.bar_tall { "icons/chevron-up.svg" } else { "icons/chevron-down.svg" }).with_size(px(13.)))
                         .on_mouse_down(MouseButton::Left, |_, window, cx| {
@@ -582,7 +566,7 @@ impl SheetPane {
     pub(super) fn render_foot(&self, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> AnyElement {
         let wash = theme.foreground.opacity(0.07);
         let press = |id: &'static str, words: String| {
-            div().id(id).relative().flex_shrink_0().h(px(20.)).px(px(6.)).flex().items_center().rounded(px(5.)).hover(move |d| d.bg(wash)).cursor_pointer().child(crate::widgets::anchor(&self.anchors, id)).child(words).on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            div().id(id).relative().flex_shrink_0().h(px(20.)).px(px(6.)).flex().items_center().rounded(px(5.)).lights(id, wash).cursor_pointer().child(crate::widgets::anchor(&self.anchors, id)).child(words).on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
         };
         let sums = self.sums(cx).filter(|s| s.cells > 1 && !self.single());
         let n = self.data.filled();
@@ -596,7 +580,7 @@ impl SheetPane {
                 .h(px(20.))
                 .rounded(px(5.))
                 .flex_shrink_0()
-                .hover(move |d| d.bg(wash))
+                .lights(format!("figure-{name}"), wash)
                 .cursor_pointer()
                 .child(div().child(t(name)))
                 .child(div().text_color(theme.foreground).child(text.clone()))
@@ -639,8 +623,8 @@ impl SheetPane {
                     .gap(px(6.))
                     .rounded(px(6.))
                     .text_size(px(12.))
-                    .when(here, |d| d.bg(theme.primary.opacity(0.14)).text_color(theme.foreground))
-                    .when(!here, |d| d.hover(move |d| d.bg(wash)))
+                    .when(here, |d| d.text_color(theme.foreground))
+                    .lights_or(format!("sheet-tab-{}-{ix}", cx.entity_id()), here, wash, theme.primary.opacity(0.14))
                     .cursor_pointer()
                     .children(color.map(|c| div().size(px(7.)).rounded_full().bg(c)))
                     .child(s.name.clone())
@@ -672,7 +656,7 @@ impl SheetPane {
                     .items_center()
                     .justify_center()
                     .rounded(px(6.))
-                    .hover(move |d| d.bg(wash))
+                    .lights("sheet-add", wash)
                     .cursor_pointer()
                     .child(Icon::default().path("icons/plus.svg").with_size(px(13.)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())

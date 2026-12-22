@@ -7,6 +7,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use crate::widgets::Lights as _;
 use gpui_component::{h_flex, ActiveTheme as _, Icon, IconName, Sizable as _};
 
 /// One button's width, and the gap between two.
@@ -75,7 +76,7 @@ pub(crate) fn chrome(window: &Window, top: Pixels, close: impl Fn(&mut Window, &
             .justify_center()
             .rounded_full()
             .bg(theme.muted.opacity(0.6))
-            .hover(|s| s.bg(theme.muted))
+            .lights(format!("csd-{}", b.id()), theme.muted)
             .text_color(theme.foreground)
             // The strip under it moves the window at a press: this press
             // is the button's.

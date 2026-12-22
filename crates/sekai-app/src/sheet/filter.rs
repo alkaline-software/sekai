@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::data::BookCells;
 use super::*;
+use crate::widgets::Lights as _;
 use crate::i18n::phrase;
 use crate::menu::Entry;
 
@@ -305,7 +306,7 @@ impl SheetPane {
         }
         let wash = theme.foreground.opacity(0.07);
         let line = |id: &'static str, icon: &'static str, words: &'static str| {
-            h_flex().id(id).h(px(28.)).px(px(8.)).gap(px(8.)).rounded(px(6.)).hover(move |d| d.bg(wash)).cursor_pointer().child(gpui_component::Icon::default().path(icon).with_size(px(15.)).text_color(theme.muted_foreground)).child(t(words))
+            h_flex().id(id).h(px(28.)).px(px(8.)).gap(px(8.)).rounded(px(6.)).lights(id, wash).cursor_pointer().child(gpui_component::Icon::default().path(icon).with_size(px(15.)).text_color(theme.muted_foreground)).child(t(words))
         };
         let find = self.pop_find.read(cx).value().to_lowercase();
         let rows: Rc<Vec<(String, usize, bool)>> = Rc::new(p.values.iter().flatten().filter(|v| find.is_empty() || v.0.to_lowercase().contains(&find)).map(|v| (v.0.clone(), v.1, !p.off.contains(&v.0))).collect());
@@ -341,7 +342,7 @@ impl SheetPane {
                             .px(px(8.))
                             .gap(px(8.))
                             .rounded(px(6.))
-                            .hover(move |d| d.bg(wash))
+                            .lights(format!("sheet-value-{ix}"), wash)
                             .cursor_pointer()
                             .child(tick(on, false, &theme))
                             .child(div().flex_1().min_w_0().truncate().when(empty, |d| d.text_color(theme.muted_foreground)).child(if empty { t("Empty").to_string() } else { words.replace('\n', " ") }))
@@ -398,7 +399,7 @@ impl SheetPane {
                             .rounded(px(7.))
                             .border_1()
                             .border_color(rest)
-                            .hover(move |d| d.bg(wash))
+                            .lights("pop-rule", wash)
                             .cursor_pointer()
                             .child(crate::widgets::anchor(&self.anchors, "pop-rule"))
                             .child(div().min_w_0().truncate().child(t(RULES[p.rule].0)))
@@ -423,7 +424,7 @@ impl SheetPane {
                     .px(px(8.))
                     .gap(px(8.))
                     .rounded(px(6.))
-                    .hover(move |d| d.bg(wash))
+                    .lights("pop-all", wash)
                     .cursor_pointer()
                     .child(tick(all_on && shown > 0, any_on, &theme))
                     .child(t("All"))

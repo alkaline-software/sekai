@@ -20,7 +20,7 @@ SEKAI_HOME=<scratch>/home SEKAI_GO=x SEKAI_SHOT=<file.png> ./target/debug/Sekai
 | `SEKAI_APPEARANCE` | `light` or `dark`, for this launch only; never written back |
 | `SEKAI_LANG` | a language's code (`de`, `zh-Hans`), over the system's |
 | `SEKAI_SETTINGS` | open the settings on that section (`appearance`, `general`, `about`) |
-| `SEKAI_GO` | steps, `;` between, `<step>=<with>`: `wait=<ms>`, `click=<x>,<y>`, `double=`, `right=`, `wheel=<x>,<y>,<by>`, `key=<keys>`, `zoomwheel=<x>,<y>,<by>` (the wheel with ⌘ held; `by` below zero is larger), `pinch=<x>,<y>,<by>`, `press=<x>,<y>`, `move=<x>,<y>`, `release=<x>,<y>`, `hover=<x>,<y>`, `new=<ext>`, `open=<path>`, `home`, `tab=<n>`, `close`, `save`, `type=<words>`, `raw`, `contents`, `find`, `find=replace`, `scroll=<points>`, `drag=<x,y,x,y>`, `saveas=<path>`, `compose=<letters>` (an input method's, in a deck), `next` (the next picture), `menu`, `peek`, `notice=<words>`, `bad=<words>`, `sidebar` (out, or folded again), `sidebar=<0 to 1>` (held that far out), `settings=<section>`, `fontlist=<words>`, `updatefound`, `checking`, `uptodate`, `checkfailed`, `downloading`, `installing`, `installfailed` (the states of the Updates row; nothing is fetched), `check` (a real check), `quit`; any value keeps the window over the others |
+| `SEKAI_GO` | steps, `;` between, `<step>=<with>`: `wait=<ms>`, `shot=<path>` (a picture there and then, of the settings when they are open, with the window left open), `click=<x>,<y>`, `double=`, `right=`, `wheel=<x>,<y>,<by>`, `key=<keys>`, `zoomwheel=<x>,<y>,<by>` (the wheel with ⌘ held; `by` below zero is larger), `pinch=<x>,<y>,<by>`, `press=<x>,<y>`, `move=<x>,<y>`, `release=<x>,<y>`, `hover=<x>,<y>`, `new=<ext>`, `open=<path>`, `home`, `tab=<n>`, `close`, `save`, `type=<words>`, `raw`, `contents`, `find`, `find=replace`, `scroll=<points>`, `drag=<x,y,x,y>`, `saveas=<path>`, `compose=<letters>` (an input method's, in a deck), `next` (the next picture), `menu`, `peek`, `notice=<words>`, `bad=<words>`, `sidebar` (out, or folded again), `sidebar=<0 to 1>` (held that far out), `settings=<section>`, `fontlist=<words>`, `updatefound`, `checking`, `uptodate`, `checkfailed`, `downloading`, `installing`, `installfailed` (the states of the Updates row; nothing is fetched), `check` (a real check), `quit`; any value keeps the window over the others |
 | `SEKAI_TIMING` | prints when each part of the launch was done and each of the first five frames was on the screen, from the start of the process |
 | `SEKAI_SHOT` | a picture of the window (the settings when they are open) after it is drawn, then quit; `SEKAI_SHOT_FRAME=1` keeps the system's shadow and rim; `SEKAI_SHOT_WAIT=<ms>` takes it that long after launch instead (7000 shows a note gone after its six seconds) |
 
@@ -40,6 +40,17 @@ Rscript scripts/press-diff.R --split 268 <dir>/main-rest.png <dir>/main-work.png
 ```
 
 It prints, for the left column (the settings' rail, 190 wide, or the sidebar with `--split 268`) and the page apart, the box in points that holds every pixel that differs. The box must sit inside the control pressed (the Updates button is 224 by 28 at the right of its row; Start is 104 wide, its mark beside it 31), in the room beside the row's name on its own line for a note (`line_noted`), or in the rail for a dot. A note that has gone leaves nothing: a shot of it after its six seconds is the same as the state before the press. A box that reaches a row's or a card's edge, or anything under the control, is a press that moved the layout. The traffic lights differ when the copy was not in front as it was shot; that is not the press. The copy checks for updates as it opens, and the answer draws over a step's state, so the shots come from a home whose `config.json` says `{"app":{"check_updates":false}}`. Done in English and in German and Japanese, whose words are longest; the fixed widths were measured with the text system (`window.text_system().shape_line`) over every label each control can show, in every language.
+
+## A motion in frames
+
+A picture of either end of a motion is right however it got there: a plate that starts over, a clock turned back, a ground dropped before the next one comes are all in the frames between. A control that can be pressed back and forth is taken three ways: there, back, and turned round before it arrives. `shot=` takes a picture and leaves the window open, so one run takes a frame, puts things back with a `wait=600`, and takes the next:
+
+```
+SEKAI_HOME=<scratch>/home SEKAI_GO="open=<file>;wait=1500;click=434,24;wait=1;shot=<dir>/f1.png;wait=600;click=320,24;wait=600;click=434,24;wait=30;shot=<dir>/f30.png;…" SEKAI_SHOT_WAIT=5000 SEKAI_SHOT=<dir>/end.png ./target/debug/Sekai
+Rscript scripts/film.R <dir>/film.png 75,0,400,48 <dir>/f1.png <dir>/f30.png <dir>/f60.png
+```
+
+Frames at 1, 30, 60, 100, 160 and 260 ms after the press cover the studio's motions. Each must go on from the one before it: nothing is farther along and then less far, nothing is bare that was lit before and is lit after, and the first frame of a motion turned round is where the last one was. The probe's window is in front and takes what is typed while it is up, so a run is kept short.
 
 ## A corner, checked
 

@@ -67,6 +67,19 @@ impl Shell {
                             });
                         });
                     });
+                } else if what == "shot" {
+                    // A picture there and then, the window left open: a
+                    // motion looked at part way.
+                    let target = this.update(cx, |s, _| s.settings).ok().flatten();
+                    let _ = cx.update(|window, cx| {
+                        let handle = target.unwrap_or_else(|| window.window_handle());
+                        cx.defer(move |cx| {
+                            let shot = handle.update(cx, |_, window, _| crate::sys::shoot_window(window, Path::new(&with)));
+                            if let Ok(Err(e)) = shot {
+                                eprintln!("sekai: SEKAI_GO: shot: {e}");
+                            }
+                        });
+                    });
                 } else if what == "wait" {
                     cx.background_executor().timer(Duration::from_millis(with.parse().unwrap_or(200))).await;
                 } else if this.update_in(cx, |this, window, cx| this.step(&what, &with, window, cx)).is_err() {

@@ -150,11 +150,11 @@ impl WordPane {
             self.side.glide = None;
             return;
         }
-        let t = (at.elapsed().as_secs_f32() / GLIDE.as_secs_f32()).min(1.);
-        let y = from + (to - from) * ease_out_quint()(t);
+        let (t, moving) = crate::widgets::run(at, GLIDE);
+        let y = from + (to - from) * t;
         self.scroll.set_offset(point(off.x, px(y)));
-        self.side.glide = (t < 1.).then_some((from, to, at, y));
-        if t < 1. {
+        self.side.glide = moving.then_some((from, to, at, y));
+        if moving {
             window.request_animation_frame();
         }
     }

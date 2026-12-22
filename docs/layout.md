@@ -48,7 +48,7 @@ crates/sekai-app/          the window
   assets/ themes/ locales/   icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs
 vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX and the blocks crate, each with an UPSTREAM.md
-scripts/                   the dev build, the icon, the README's picture, the release, the checks on a press and a corner
+scripts/                   the dev build, the icon, the README's picture, the release, the checks on a press, a corner and a motion
 docs/                      a doc a part
 samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps
 ```

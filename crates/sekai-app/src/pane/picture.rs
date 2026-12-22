@@ -6,6 +6,7 @@
 //! as wide as the sheet, and at its own size (`magnet.rs`).
 
 use super::*;
+use crate::widgets::{hover_layer, lit, mix};
 use crate::magnet::To;
 
 /// The pictures of the folder the file is in, in the file manager's order,
@@ -242,8 +243,7 @@ impl Pane {
                 .flex()
                 .items_center()
                 .justify_center()
-                .opacity(0.)
-                .group_hover("album", |s| s.opacity(1.))
+                .opacity(lit("album"))
                 .child(
                     div()
                         .id(id)
@@ -257,8 +257,8 @@ impl Pane {
                         .border_color(theme.border)
                         .shadow_sm()
                         .cursor_pointer()
-                        .text_color(theme.muted_foreground)
-                        .hover(|s| s.text_color(theme.foreground))
+                        .text_color(mix(theme.muted_foreground, theme.foreground, lit(id)))
+                        .child(hover_layer(id))
                         .managed_tooltip(move |window, cx| crate::widgets::tip(tip, window, cx))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             swallow_click(window, cx);
@@ -286,7 +286,7 @@ impl Pane {
         div()
             .id("file-pane")
             .key_context(PANE_CONTEXT)
-            .group("album")
+            .child(hover_layer("album"))
             .relative()
             .size_full()
             .track_focus(&self.focus)
@@ -298,7 +298,7 @@ impl Pane {
                 div().id("picture").size_full().overflow_scroll().track_scroll(&self.scroll).child(
                     // What is turned to fades in over the one it takes the
                     // place of.
-                    div().w(px(bw)).h(px(bh)).flex().items_center().justify_center().child(body).with_animation(ElementId::Name(format!("picture-{}", self.serial).into()), Animation::new(FILE_ANIM).with_easing(ease_out_quint()), |d, t| d.opacity(t)),
+                    self.came_in(div().w(px(bw)).h(px(bh)).flex().items_center().justify_center().child(body)),
                 ),
             )
             .children(ahead)

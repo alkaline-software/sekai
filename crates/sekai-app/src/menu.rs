@@ -18,6 +18,7 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _};
 
+use crate::widgets::Lights as _;
 use crate::widgets::{float_shadow, swallow_click, MENU_IN, MENU_OUT};
 
 /// What a choice of a file's own menu does.
@@ -212,7 +213,8 @@ fn row<V: 'static>(what: &'static str, id: SharedString, mark: AnyElement, label
         .cursor_pointer()
         // In the dark appearance the palette's hover is a shade off the
         // card and cannot be seen: a wash of the ink is.
-        .hover(move |s| s.bg(wash))
+        // On a menu going too, so the row pressed goes as it was.
+        .lights(format!("menu-{what}-{id}"), wash)
         .child(mark)
         .child(div().flex_1().child(label))
         .when(chosen, |d| d.child(Icon::default().path("icons/check.svg").with_size(px(14.)).text_color(theme.primary)))
@@ -271,13 +273,12 @@ fn card<V: 'static>(m: &Menu, going: Option<Duration>, pick: std::rc::Rc<dyn Fn(
                 m.born.set(Some(now));
                 now
             });
-            let run = born.elapsed().as_secs_f32() / MENU_IN.as_secs_f32();
-            let t = ease_out_quint()(run.min(1.));
-            body.opacity(t).mt(px(-4. * (1. - t))).when(run < 1., |d| d.child(crate::widgets::next_frame())).into_any_element()
+            let (t, moving) = crate::widgets::run(born, MENU_IN);
+            body.opacity(t).mt(px(-4. * (1. - t))).when(moving, |d| d.child(crate::widgets::next_frame())).into_any_element()
         }
         Some(gone) => {
             let left = 1. - (gone.as_secs_f32() / MENU_OUT.as_secs_f32()).min(1.);
-            body.opacity(ease_out_quint()(left)).when(left > 0., |d| d.child(crate::widgets::next_frame())).into_any_element()
+            body.opacity(crate::widgets::eased(left)).when(left > 0., |d| d.child(crate::widgets::next_frame())).into_any_element()
         }
     };
     let sheet = div().absolute().inset_0();

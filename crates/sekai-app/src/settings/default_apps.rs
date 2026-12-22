@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use gpui_component::input::{Input, InputEvent, InputState};
 use sekai_core::kinds::{self, Kind};
 
+use crate::widgets::Lights as _;
 use crate::defaults;
 use crate::widgets::swallow_click;
 
@@ -188,7 +189,7 @@ impl Shell {
             .child(div().flex_1().min_w_0().truncate().child(name))
             .child(Icon::default().path("icons/chevron-down.svg").with_size(px(11.)).flex_shrink_0().text_color(theme.muted_foreground))
             .when(live && !asked, |d| {
-                d.cursor_pointer().hover(move |s| s.bg(wash)).on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+                d.cursor_pointer().lights(id, wash).on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                     swallow_click(window, cx);
                     this.list_apps(id, exts.clone(), e.position(), cx);
                 }))

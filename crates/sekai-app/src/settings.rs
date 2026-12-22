@@ -28,6 +28,7 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _};
 use sekai_core::config::Config;
 use sekai_core::update;
 
+use crate::widgets::{chosen, hover_layer, lit, mix, weighted, Lights as _};
 use crate::i18n::{phrase, t, tf, weave};
 use crate::menu::Entry;
 use crate::shell::{Escape, OpenSettings, Outcome, Shell};
@@ -330,7 +331,7 @@ fn passing(id: &str, note: impl IntoElement, said: &Cell<Said>, cx: &mut Context
 impl Shell {
     pub(crate) fn render_settings(&mut self, focus: FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let lang_fade = self.lang_at.map(|at| at.elapsed().as_secs_f32() / LANG_FADE.as_secs_f32()).filter(|run| *run < 1.).map(|run| ease_out_quint()(run));
+        let lang_fade = self.lang_at.map(|at| crate::widgets::run(at, LANG_FADE)).filter(|(_, moving)| *moving).map(|(t, _)| t);
         let section = self.settings_section;
         let rows = match section {
             "fonts" => {
@@ -470,6 +471,7 @@ impl Shell {
             .children(SECTIONS.iter().map(|(key, label, icon)| {
                 let active = *key == current;
                 let key: &'static str = key;
+                let there = chosen(&format!("settings-nav-{key}"), active);
                 h_flex()
                     .id(SharedString::from(format!("settings-nav-{key}")))
                     .h(px(30.))
@@ -478,8 +480,7 @@ impl Shell {
                     .items_center()
                     .rounded(px(8.))
                     .cursor_pointer()
-                    .when(active, |d| d.bg(theme.sidebar_accent))
-                    .when(!active, |d| d.hover(|s| s.bg(theme.sidebar_accent.opacity(0.6))))
+                    .lights_or(format!("settings-nav-{key}"), active, theme.sidebar_accent.opacity(0.6), theme.sidebar_accent)
                     // A press on a section is not a drag of the window.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -494,8 +495,8 @@ impl Shell {
                         }
                         cx.notify();
                     }))
-                    .child(Icon::default().path(*icon).with_size(px(15.)).text_color(if active { theme.foreground } else { theme.muted_foreground }))
-                    .child(div().flex_1().text_size(px(13.)).when(active, |d| d.font_weight(FontWeight::MEDIUM)).text_color(if active { theme.foreground } else { theme.sidebar_foreground }).child(t(label)))
+                    .child(Icon::default().path(*icon).with_size(px(15.)).text_color(mix(theme.muted_foreground, theme.foreground, there)))
+                    .child(div().flex_1().min_w_0().text_size(px(13.)).child(weighted(t(label), there, theme.foreground, theme.sidebar_foreground)))
                     .when(key == "about" && waiting, |d| d.child(div().size(px(7.)).rounded_full().bg(theme.primary)))
             }))
             .into_any_element()
@@ -564,10 +565,10 @@ impl Shell {
         let studio = div()
             .id("studio-link")
             .cursor_pointer()
-            .text_color(theme.foreground)
+            .text_color(mix(theme.foreground, hover, lit("studio-link")))
             .text_decoration_1()
-            .text_decoration_color(theme.foreground.opacity(0.35))
-            .hover(move |s| s.text_color(hover).text_decoration_color(hover))
+            .text_decoration_color(mix(theme.foreground.opacity(0.35), hover, lit("studio-link")))
+            .child(hover_layer("studio-link"))
             .on_click(|_, _, _| crate::sys::open("https://github.com/alkaline-software"))
             .child("Alkaline Software")
             .into_any_element();
@@ -578,8 +579,8 @@ impl Shell {
             .pb(px(28.))
             .child(weave(&t("{studio} presents"), vec![("studio", studio)], h_flex().text_size(px(14.)).text_color(theme.muted_foreground).gap(px(0.))))
             // The icon and the name open the source, as the GitHub pill does.
-            .child(div().id("about-icon").mt(px(18.)).cursor_pointer().hover(|s| s.opacity(0.82)).on_click(|_, _, _| crate::sys::open(&update::repo_page())).child(img("icon/icon-512.png").size(px(88.))))
-            .child(h_flex().id("about-name").mt(px(6.)).items_center().cursor_pointer().hover(|s| s.opacity(0.82)).on_click(|_, _, _| crate::sys::open(&update::repo_page())).child(wordmark("Sekai", 42., theme.primary, cx)).when_some(KANJI, |d, k| d.child(kanji(k, 42., theme.primary, cx))))
+            .child(div().id("about-icon").mt(px(18.)).cursor_pointer().opacity(1. - 0.18 * lit("about-icon")).child(hover_layer("about-icon")).on_click(|_, _, _| crate::sys::open(&update::repo_page())).child(img("icon/icon-512.png").size(px(88.))))
+            .child(h_flex().id("about-name").mt(px(6.)).items_center().cursor_pointer().opacity(1. - 0.18 * lit("about-name")).child(hover_layer("about-name")).on_click(|_, _, _| crate::sys::open(&update::repo_page())).child(wordmark("Sekai", 42., theme.primary, cx)).when_some(KANJI, |d, k| d.child(kanji(k, 42., theme.primary, cx))))
             .child(div().mt(px(4.)).text_size(px(12.5)).text_color(theme.muted_foreground).child(tf("Version {version}", &[("version", &update::current_version())])));
         let pills = h_flex()
             .w_full()
@@ -622,10 +623,10 @@ impl Shell {
                         .id("update-notes")
                         .flex_shrink_0()
                         .cursor_pointer()
-                        .text_color(ink)
+                        .text_color(mix(ink, hover, lit("update-notes")))
                         .text_decoration_1()
-                        .text_decoration_color(ink.opacity(0.6))
-                        .hover(move |s| s.text_color(hover).text_decoration_color(hover))
+                        .text_decoration_color(mix(ink.opacity(0.6), hover, lit("update-notes")))
+                        .child(hover_layer("update-notes"))
                         .on_click(move |_, _, _| crate::sys::open(&update::release_page(&v)))
                         .child(t("Release notes"))
                         .into_any_element(),
@@ -692,7 +693,7 @@ impl Shell {
             .border_color(theme.foreground.opacity(0.16))
             .text_size(px(12.5))
             .cursor_pointer()
-            .hover(|s| s.bg(theme.foreground.opacity(0.06)))
+            .lights("language-pill", theme.foreground.opacity(0.06))
             // A press on it is not a drag of the window's top.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .relative()
@@ -741,7 +742,7 @@ impl Shell {
             .child(div().flex_1().min_w_0().truncate().child(words))
             .child(Icon::default().path("icons/chevron-down.svg").with_size(px(12.)).text_color(theme.muted_foreground))
             .when(live, |d| {
-                d.cursor_pointer().hover(move |s| s.bg(wash)).on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                d.cursor_pointer().lights(id, wash).on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                     let entries = this.writing_languages();
                     match this.anchors.borrow().get(id).copied() {
                         Some(b) => this.menus.show_under(id, b, entries),

@@ -2,6 +2,7 @@
 //! them to begin with, each recorded at a press and put back by one.
 
 use super::*;
+use crate::widgets::Lights as _;
 use crate::widgets::{swallow_click, FOLD_ANIM};
 
 /// How tall a command's row stands, and how long what it says of keys it
@@ -64,6 +65,7 @@ impl Shell {
             |d, t| d.opacity(t),
         );
         let hover = theme.foreground.opacity(0.06);
+        let light = format!("shortcut-{id}");
         let field = div()
             .flex_shrink_0()
             .h(px(28.))
@@ -73,8 +75,7 @@ impl Shell {
             .rounded(px(7.))
             .border_1()
             .border_color(if waiting { theme.primary } else { transparent_black() })
-            .when(waiting, |d| d.bg(theme.primary.opacity(0.08)))
-            .when(!waiting, |d| d.group_hover("shortcut-cell", move |s| s.bg(hover)))
+            .bg(crate::widgets::ground(&light, waiting, hover, theme.primary.opacity(0.08)))
             .child(keys_shown);
         let name = match refused {
             Some(said) => div().flex_1().min_w_0().overflow_hidden().text_size(px(13.)).text_color(theme.danger).child(crate::widgets::key_text(&said)),
@@ -82,7 +83,7 @@ impl Shell {
         };
         h_flex()
             .id(SharedString::from(format!("shortcut-{id}")))
-            .group("shortcut-cell")
+            .child(crate::widgets::hover_layer(light))
             .flex_1()
             .min_w_0()
             .h(px(SHORTCUT_ROW))
@@ -116,7 +117,7 @@ impl Shell {
         let id = c.id;
         let shown = crate::shortcuts::changed(id) && self.set.shortcut_rec != Some(id);
         let key = format!("shortcut-reset-{id}");
-        let moving = self.motion.presence(&key, shown, cx);
+        let moving = self.motion.amount(&key, shown, cx);
         if !shown && moving.is_none() {
             return None;
         }
@@ -133,7 +134,7 @@ impl Shell {
             .justify_center()
             .when(shown, |d| {
                 d.cursor_pointer()
-                    .hover(move |s| s.bg(hover))
+                    .lights(key.clone(), hover)
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         swallow_click(window, cx);
@@ -144,7 +145,7 @@ impl Shell {
             .managed_tooltip(move |window, cx| crate::widgets::tip(tip.clone(), window, cx))
             .child(Icon::default().path("icons/rotate.svg").with_size(px(13.)).text_color(theme.muted_foreground));
         Some(match moving {
-            Some((coming, _)) => button.opacity(crate::widgets::amount_of(coming, self.motion.progress(&key))).child(crate::widgets::next_frame()).into_any_element(),
+            Some(k) => button.opacity(k).child(crate::widgets::next_frame()).into_any_element(),
             None => button.into_any_element(),
         })
     }

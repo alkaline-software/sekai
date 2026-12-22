@@ -11,6 +11,7 @@ use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{Icon, IconName, Sizable as _};
 
 use super::*;
+use crate::widgets::Lights as _;
 use crate::magnet::To;
 use crate::widgets::swallow_click;
 
@@ -677,7 +678,7 @@ impl DeckPane {
                 .flex()
                 .items_center()
                 .justify_center()
-                .when(able, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+                .when(able, |d| d.cursor_pointer().lights(id, hover))
                 .managed_tooltip(move |window, cx| crate::widgets::tip(words, window, cx))
                 .child(Icon::new(icon).with_size(px(14.)).text_color(if able { theme.muted_foreground } else { theme.muted_foreground.opacity(0.45) }))
         };

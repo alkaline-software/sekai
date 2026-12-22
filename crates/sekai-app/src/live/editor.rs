@@ -316,6 +316,9 @@ impl Default for Look {
     }
 }
 
+/// A table's controls and a code block's Copy coming in under the pointer.
+const CONTROLS_IN: std::time::Duration = std::time::Duration::from_millis(180);
+
 /// A table's corners, as a code plate's.
 const TABLE_R: f32 = 8.;
 /// How far in from a cut side a table's rows fade.
@@ -3576,7 +3579,7 @@ impl Editor {
             let t = self.table(h.first)?;
             let table = cells::table_box(t, &cache)?;
             let (top, height) = span(t.line_of(h.row))?;
-            let opacity = (h.since.elapsed().as_secs_f32() / 0.12).min(1.);
+            let opacity = crate::widgets::run(h.since, CONTROLS_IN).0;
             Some(Controls { table, row: (top, top + height), col: h.col, on, opacity })
         });
         let drop_line = self.table_drag.as_ref().and_then(|d| match d {
@@ -3617,7 +3620,7 @@ impl Editor {
                 let b = self.code_copy_box(first)?;
                 let on = b.contains(&point(px(self.pointer_at.0), px(self.pointer_at.1)));
                 let copied = self.code_copied.is_some_and(|(f, at)| f == first && at.elapsed() < COPIED_FOR);
-                Some((b, (since.elapsed().as_secs_f32() / 0.12).min(1.), on, copied))
+                Some((b, crate::widgets::run(since, CONTROLS_IN).0, on, copied))
             }),
         }
     }

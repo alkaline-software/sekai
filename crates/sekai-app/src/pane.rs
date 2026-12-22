@@ -25,6 +25,7 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName, Sizable a
 use sekai_core::config::Config;
 use sekai_core::git;
 
+use crate::widgets::Lights as _;
 use crate::i18n::{count, t, tf};
 use crate::menu::MenuDo;
 use crate::scroll::Scrollers;
@@ -118,6 +119,8 @@ pub(crate) struct Pane {
     held: Option<(PathBuf, std::fs::File)>,
     /// What is drawn is counted, so another drawing fades in.
     pub(crate) serial: u64,
+    /// The serial last seen to come in, and when (`Pane::came_in`).
+    came: std::cell::Cell<(u64, std::time::Instant)>,
     pub(crate) mode_serial: u64,
     reads: u64,
     reading: bool,
@@ -265,6 +268,7 @@ impl Pane {
             scroll: ScrollHandle::new(),
             held: None,
             serial: 0,
+            came: std::cell::Cell::new((u64::MAX, std::time::Instant::now())),
             mode_serial: 0,
             reads: 0,
             reading: false,
@@ -470,6 +474,20 @@ pub(crate) struct FileDoc {
     pub(crate) fade: (u64, std::time::Instant),
 }
 
+impl Pane {
+    /// What the pane shows, fading in once each time it is another thing: a
+    /// file read, a way of showing it, a picture turned to. Off the pane's
+    /// own clock, since an animation of gpui's begins again whenever it was
+    /// not drawn the frame before, and a tab gone back to blinked.
+    pub(crate) fn came_in(&self, what: Div) -> Div {
+        if self.came.get().0 != self.serial {
+            self.came.set((self.serial, std::time::Instant::now()));
+        }
+        let (t, moving) = crate::widgets::run(self.came.get().1, FILE_ANIM);
+        what.opacity(t).when(moving, |d| d.child(crate::widgets::next_frame()))
+    }
+}
+
 impl FileDoc {
     /// Still fading in, and so drawn afresh each frame.
     pub(crate) fn fading(&self) -> bool {
@@ -524,8 +542,8 @@ impl Render for FileDoc {
         let view = crate::prose::md_view_file(text_state, rest, shown.quarto, find, Some(self.spots.clone()), self.kept.clone(), None, None, crate::fonts::code_px(shown.size), cx);
         let height = self.height.clone();
         // It comes in as the pane's other contents do, over `FILE_ANIM`.
-        let t = (self.fade.1.elapsed().as_secs_f32() / FILE_ANIM.as_secs_f32()).min(1.);
-        if t < 1. {
+        let (t, moving) = crate::widgets::run(self.fade.1, FILE_ANIM);
+        if moving {
             window.request_animation_frame();
         }
         v_flex()
@@ -1466,16 +1484,15 @@ impl Pane {
             FileBody::Code(_, _, dropped) if *dropped > 0 => Some(div().flex_shrink_0().px(px(pad_x)).py(px(8.)).border_t_1().border_color(theme.border).child(quiet(tf("Only the first {n} lines are shown. Open the file for the rest.", &[("n", &PREVIEW_LINES)])))),
             _ => None,
         };
-        // What the file is drawn again as, so a new one fades in. Markdown
-        // as it reads fades by itself (`FileDoc`).
-        let body = if markdown && !self.raw { div().child(body).into_any_element() } else { div().child(body).with_animation(ElementId::Name(format!("file-body-{}", self.serial).into()), Animation::new(FILE_ANIM), |d, t| d.opacity(t)).into_any_element() };
+        // Markdown as it reads fades by itself (`FileDoc`).
+        let body = if markdown && !self.raw { div().child(body) } else { self.came_in(div().child(body)) }.into_any_element();
         // The file's own find, under the head while it is asked for, as
         // it reads. A card as the code editor's
         // find is, without its replace, opening and closing in motion with
         // its room around it inside what is cut (`FIND_CARD_H`).
         let text_find = self.text_find_open && self.text_find_here();
         let find_open = text_find;
-        let moving = self.motion.presence("file-find", find_open, cx);
+        let moving = self.motion.amount("file-find", find_open, cx);
         let find = (find_open || moving.is_some()).then(|| {
             let focus = self.find_input.read(cx).focus_handle(cx);
             let value = self.find_input.read(cx).value().to_string();
@@ -1491,7 +1508,7 @@ impl Pane {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .when(able, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+                    .when(able, |d| d.cursor_pointer().lights(id, hover))
                     .managed_tooltip(move |window, cx| crate::widgets::tip(tip, window, cx))
                     .child(icon.with_size(px(14.)).text_color(if able { theme.muted_foreground } else { theme.muted_foreground.opacity(0.45) }))
             };
@@ -1534,8 +1551,7 @@ impl Pane {
             // buttons keep their ids as it comes to rest (`docs/design.md`,
             // A motion keeps no id).
             match moving {
-                Some((coming, _)) => {
-                    let k = crate::widgets::amount_of(coming, self.motion.progress("file-find"));
+                Some(k) => {
                     shell.max_h(px(FIND_CARD_H * k)).opacity(k).child(crate::widgets::next_frame()).into_any_element()
                 }
                 None => shell.into_any_element(),

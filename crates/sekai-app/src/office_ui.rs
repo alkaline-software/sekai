@@ -25,6 +25,7 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _, Theme};
 
+use crate::widgets::{chosen, hover_layer, mix, next_frame, strength, Lights as _};
 use crate::i18n::t;
 use crate::widgets::{anchor, float_shadow, run, swallow_click, tip, Anchors, MENU_IN, MENU_OUT};
 
@@ -70,12 +71,23 @@ pub const ICON: f32 = 16.;
 /// stands on a wash of the accent, lit in part on half of one with its
 /// icon still in the ink; with nothing to act on it is pale and takes no
 /// press, so give it an `on_click` only where `live`.
-pub fn strip_button(id: &'static str, icon: &'static str, words: impl Into<SharedString>, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
+pub fn strip_button(id: impl Into<SharedString>, icon: &'static str, words: impl Into<SharedString>, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
     let words = words.into();
     let (ink, wash) = (theme.foreground, theme.foreground.opacity(0.07));
     let on = theme.primary.opacity(if theme.mode.is_dark() { 0.24 } else { 0.14 });
+    let id: SharedString = id.into();
+    // What it does may come to be possible, or stop, as something is
+    // typed: it goes to its full ink and back.
+    let alive = chosen(&format!("{id}:live"), live);
+    let held = strength(&id, match lit {
+        _ if !live => 0.,
+        Lit::On => 1.,
+        Lit::Some => 0.5,
+        Lit::Off => 0.,
+    });
+    let over = crate::widgets::lit(&id) * alive;
     div()
-        .id(id)
+        .id(id.clone())
         .relative()
         .flex_shrink_0()
         .size(px(BUTTON))
@@ -83,19 +95,14 @@ pub fn strip_button(id: &'static str, icon: &'static str, words: impl Into<Share
         .items_center()
         .justify_center()
         .rounded(px(7.))
-        .text_color(match (live, lit) {
-            (false, _) => theme.muted_foreground.opacity(0.4),
-            (_, Lit::On) => theme.primary,
-            _ => theme.muted_foreground,
-        })
+        .bg(mix(wash.opacity(over), on, held))
+        // Lit in part the icon stays in the ink.
+        .text_color(mix(mix(theme.muted_foreground.opacity(0.4 + 0.6 * alive), ink, over), theme.primary, (held * 2. - 1.).max(0.)))
+        .child(hover_layer(id))
+        .when(alive > 0. && alive < 1., |d| d.child(next_frame()))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation()
-        })
-        .when(live, |d| match lit {
-            Lit::On => d.bg(on),
-            Lit::Some => d.bg(on.opacity(0.5)).hover(move |s| s.text_color(ink)),
-            Lit::Off => d.hover(move |s| s.bg(wash).text_color(ink)),
         })
         .when(live, |d| d.cursor_pointer())
         .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
@@ -125,7 +132,7 @@ pub fn drop_button(id: &'static str, words: impl Into<SharedString>, hint: impl 
         .border_color(theme.border)
         .text_size(px(12.))
         .text_color(if live { theme.foreground } else { theme.muted_foreground.opacity(0.5) })
-        .when(live, |d| d.cursor_pointer().hover(move |s| s.bg(wash)))
+        .when(live, |d| d.cursor_pointer().lights(id, wash))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation()
@@ -321,7 +328,7 @@ pub fn page_box(id: &'static str, inside: AnyElement, all: usize, live: bool, wo
                 .border_1()
                 .border_color(theme.border)
                 .text_color(if live { theme.foreground } else { pale })
-                .when(live, |d| d.cursor_text().hover(move |s| s.bg(wash)))
+                .when(live, |d| d.cursor_text().lights(format!("{id}-box"), wash))
                 .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
                 .child(inside),
         )
@@ -354,7 +361,7 @@ pub fn zoom_parts(ids: [&'static str; 3], percent: f32, live: bool, anchors: &An
             cx.stop_propagation()
         })
         .child(if live { format!("{}%", (percent * 100.).round()) } else { "–".into() })
-        .when(live, |d| d.cursor_pointer().hover(move |s| s.bg(wash)));
+        .when(live, |d| d.cursor_pointer().lights(ids[1], wash));
     [out, how, closer]
 }
 
@@ -651,8 +658,7 @@ impl Picker {
             .gap(px(6.))
             .rounded(px(6.))
             .cursor_pointer()
-            .when(lit, |d| d.bg(wash))
-            .hover(move |s| s.bg(wash))
+            .lights_or(format!("pick-row-{}", row.key), lit, wash, wash)
             .child(div().flex_1().min_w_0().truncate().when_some(row.face.clone(), |d, f| d.font_family(f)).child(row.words.clone()))
             .when(here, |d| d.child(Icon::default().path("icons/check.svg").with_size(px(13.)).text_color(theme.primary)))
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -686,6 +692,7 @@ impl Picker {
         let ring = theme.primary;
         let swatch = |id: usize, s: &Swatch, cx: &mut Context<Self>| {
             let (key, here) = (s.key.clone(), colors.chosen.as_ref() == Some(&s.key));
+            let light = format!("swatch-{id}");
             div()
                 .id(("swatch", id))
                 .size(px(SIDE))
@@ -695,8 +702,8 @@ impl Picker {
                 .border_1()
                 .border_color(edge)
                 .cursor_pointer()
-                .when(here, |d| d.border_2().border_color(ring))
-                .hover(move |s| s.border_2().border_color(ring))
+                .child(div().absolute().inset(px(-1.)).rounded(px(5.)).border_2().border_color(ring.opacity(crate::widgets::lit(&light).max(chosen(&light, here)))))
+                .child(hover_layer(light))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     swallow_click(window, cx);
                     this.pick(key.clone(), window, cx);
@@ -743,8 +750,7 @@ impl Picker {
                 .gap(px(2.))
                 .rounded(px(6.))
                 .cursor_pointer()
-                .when(here, |d| d.bg(on))
-                .when(!here, |d| d.hover(move |s| s.bg(wash)))
+                .lights_or(format!("pick-cell-{i}"), here, wash, on)
                 .child(div().w_full().flex_1().min_h_0().child(face))
                 .map(|d| if cells.named { d.child(div().h(px(16.)).w_full().truncate().text_center().text_size(px(10.5)).text_color(theme.muted_foreground).child(words)) } else { d.managed_tooltip(move |window, cx| tip(words.clone(), window, cx)) })
                 .on_click(cx.listener(move |this, _, window, cx| {

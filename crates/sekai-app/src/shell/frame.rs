@@ -3,6 +3,7 @@
 //! said over it, and the question a file with changes not saved is asked.
 
 use super::*;
+use crate::widgets::Lights as _;
 use crate::panel::heads_by_level;
 
 const NOTICE_H: f32 = 30.;
@@ -70,7 +71,7 @@ impl Shell {
                 .justify_center()
                 .rounded(px(6.))
                 .text_color(theme.muted_foreground.opacity(if live { 1. } else { 0.4 }))
-                .when(live, |d| d.cursor_pointer().hover(move |s| s.bg(wash)).managed_tooltip(move |window, cx| tip(words.clone(), window, cx)))
+                .when(live, |d| d.cursor_pointer().lights(id, wash).managed_tooltip(move |window, cx| tip(words.clone(), window, cx)))
                 .child(Icon::default().path(icon).with_size(px(14.)))
         };
         let full = self.tree.root.as_deref().map(crate::tabs::folder_words);
@@ -129,7 +130,6 @@ impl Shell {
         let turn = node.folder.then(|| Icon::default().path(if open { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" }).with_size(px(10.)).text_color(theme.muted_foreground));
         h_flex()
             .id(("side-row", ix))
-            .group("side-row")
             .absolute()
             .top(px(ROW_H * ix as f32))
             .left(px(SIDE_INSET))
@@ -142,7 +142,7 @@ impl Shell {
             .cursor_pointer()
             .text_size(px(13.))
             .text_color(theme.foreground.opacity(if lit { 1. } else { 0.88 }))
-            .child(crate::look::row_plate(6., (false, false)).map(|d| if lit { d.bg(theme.primary.opacity(0.2)) } else { d.group_hover("side-row", |s| s.bg(theme.foreground.opacity(0.07))) }))
+            .child(crate::look::row_plate(6., (false, false)).lights_or(format!("side-row-{}", node.path.display()), lit, theme.foreground.opacity(0.07), theme.primary.opacity(0.2)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 swallow_click(window, cx);
                 if folder {
@@ -570,7 +570,7 @@ impl Render for Shell {
         if self.tabs_row.moving() {
             window.request_animation_frame();
         }
-        let tabs = self.tabs_row.render(&items, shown.as_deref(), cx);
+        let tabs = self.tabs_row.render(&items, cx);
         let strip_h = f32::from(TITLEBAR_H);
         let body = self.render_body(card_w, card_h - strip_h, window, cx);
         let notice = self.render_notice(cx);

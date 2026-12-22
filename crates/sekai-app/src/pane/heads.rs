@@ -272,18 +272,16 @@ impl Pane {
         self.glide += 1;
         let serial = self.glide;
         cx.spawn(async move |this, cx| {
-            let start = std::time::Instant::now();
+            let way = crate::widgets::Glide::going(0., 1., HEAD_GLIDE).soft();
             loop {
                 cx.background_executor().timer(Duration::from_millis(8)).await;
-                let t = (start.elapsed().as_secs_f32() / HEAD_GLIDE.as_secs_f32()).min(1.);
-                let eased = 1. - (1. - t).powi(3);
                 let going = this.update(cx, |this, cx| {
                     if this.glide != serial {
                         return false;
                     }
-                    set(this, from + (to - from) * eased, cx);
+                    set(this, from + (to - from) * way.now(), cx);
                     cx.notify();
-                    t < 1.
+                    !way.done()
                 });
                 if !going.unwrap_or(false) {
                     break;

@@ -7,6 +7,7 @@
 //! a picture or a video, has the room.
 
 use super::*;
+use crate::widgets::mix;
 use crate::live::{Here, Listed};
 use crate::pane::{shows_two_ways, FileBody, Tool, ToolSet};
 
@@ -365,9 +366,9 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_color(if raw == to_raw { theme.foreground } else { theme.muted_foreground })
+                .text_color(mix(theme.muted_foreground, theme.foreground, crate::widgets::lit(id).max(if to_raw { at } else { 1. - at })))
                 .cursor_pointer()
-                .hover(|s| s.text_color(theme.foreground))
+                .child(crate::widgets::hover_layer(id))
                 .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     swallow_click(window, cx);
@@ -455,32 +456,7 @@ impl Shell {
     }
 
     fn tool_cell(&self, id: &'static str, icon: &'static str, words: SharedString, lit: bool, takes: bool, cx: &mut Context<Self>) -> Stateful<Div> {
-        let theme = cx.theme().clone();
-        let (ink, wash) = (theme.foreground, theme.foreground.opacity(0.07));
-        let on = theme.primary.opacity(if theme.mode.is_dark() { 0.24 } else { 0.14 });
-        div()
-            .id(id)
-            .relative()
-            .size(px(TOOL_W))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(7.))
-            .text_color(match (takes, lit) {
-                (false, _) => theme.muted_foreground.opacity(0.4),
-                (_, true) => theme.primary,
-                _ => theme.muted_foreground,
-            })
-            // The keyboard stays with the words: the press is not the
-            // window's, which would take it.
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation()
-            })
-            .when(lit && takes, |d| d.bg(on))
-            .when(takes, |d| d.cursor_pointer().when(!lit, |d| d.hover(move |s| s.bg(wash).text_color(ink))))
-            .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
-            .child(Icon::default().path(icon).with_size(px(16.)))
+        crate::office_ui::strip_button(id, icon, words, if lit { crate::office_ui::Lit::On } else { crate::office_ui::Lit::Off }, takes, cx.theme())
     }
 
     pub(super) fn run_tool(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {

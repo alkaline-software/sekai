@@ -3,6 +3,7 @@
 //! file or a folder there already, and the files opened lately. The arrows
 //! go among the tiles and ↩ makes the one lit.
 
+use crate::widgets::{chosen, hover_layer, mix, Lights as _};
 use super::*;
 
 /// A kind of file to begin: its tile's name, and the extension it is made
@@ -74,6 +75,7 @@ impl Shell {
         let name = |words: &'static str| div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.muted_foreground).child(words);
         let tiles = h_flex().flex_wrap().gap(px(GAP)).children(NEW.iter().enumerate().map(|(ix, new)| {
             let on = self.home_at == Some(ix);
+            let light = format!("new-{ix}");
             v_flex()
                 .id(("new", ix))
                 .w(px(tile_w))
@@ -84,10 +86,10 @@ impl Shell {
                 .gap(px(9.))
                 .rounded(px(12.))
                 .border_1()
-                .border_color(if on { theme.primary } else { theme.border })
-                .bg(ground)
+                .border_color(mix(theme.border, theme.primary, chosen(&light, on)))
+                .bg(ground.blend(lit.opacity(crate::widgets::lit(&light))))
+                .child(hover_layer(light))
                 .cursor_pointer()
-                .hover(move |s| s.bg(ground.blend(lit)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     swallow_click(window, cx);
                     this.new_file(NEW[ix].ext, window, cx);
@@ -140,7 +142,7 @@ impl Shell {
                     .items_center()
                     .when(ix > 0, |d| d.border_t_1().border_color(theme.border))
                     .cursor_pointer()
-                    .hover(move |s| s.bg(wash))
+                    .lights(format!("recent-{ix}"), wash)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         swallow_click(window, cx);
                         this.open_path(&open, window, cx);
@@ -169,7 +171,7 @@ impl Shell {
         div()
             .relative()
             .size_full()
-            .child(div().id("home").size_full().overflow_y_scroll().track_scroll(&self.home_scroll).child(crate::widgets::page_in("home", div().child(body))))
+            .child(div().id("home").size_full().overflow_y_scroll().track_scroll(&self.home_scroll).child(body))
             .child(crate::look::edge_fade(&self.home_scroll, theme.background, true))
             .child(crate::look::edge_fade(&self.home_scroll, theme.background, false))
             .vertical_scrollbar(&self.home_scroll)

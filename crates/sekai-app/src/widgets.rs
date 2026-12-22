@@ -4,7 +4,9 @@
 //! key is drawn on caps by `key_text`; a hover's label is `tip`; a page's
 //! content comes in by `page_in`; something over the window comes in by
 //! `fade_in`; something small that is there or is not plays its change by
-//! `Motion::presence`; a drawing that answers the pointer goes by `Fig`; a
+//! `Motion::amount`; what lights under the pointer or is on goes by
+//! `hover_layer`, `lit` and `chosen`; any other number on its way is a
+//! `Glide`; a drawing that answers the pointer goes by `Fig`; a
 //! rounded box whose content reaches its corners keeps them round by
 //! `round_corners`.
 //!
@@ -31,6 +33,246 @@ pub const SLIDE: Duration = Duration::from_millis(220);
 /// A page's content fading and rising in.
 pub const PAGE_IN: Duration = Duration::from_millis(240);
 
+/// A ground under the pointer coming and going, and what a press lights.
+pub const HOVER: Duration = Duration::from_millis(180);
+
+/// gpui's `ease_out_cubic` is private to its animations; a color's fade
+/// and a plate's slide take this, which leaves room to see them go.
+pub fn ease_out_cubic(t: f32) -> f32 {
+    1. - (1. - t).powi(3)
+}
+
+/// How far along an eased motion is `t` of its time in.
+pub fn eased(t: f32) -> f32 {
+    ease_out_quint()(t)
+}
+
+/// One number on its way to another: a length, how far something is out,
+/// how lit it is. Whatever a press can turn round part way is one of
+/// these, and nothing else keeps a clock for it. It sets off from where it
+/// stands, so it is turned round, or sent elsewhere, at any moment with no
+/// jump; a clock run backwards by the time it had left is not that, since
+/// an eased motion is most of the way there long before half its time.
+#[derive(Clone, Copy, Debug)]
+pub struct Glide {
+    from: f32,
+    to: f32,
+    /// When it set off; none at rest.
+    at: Option<Instant>,
+    len: Duration,
+    curve: fn(f32) -> f32,
+}
+
+impl Glide {
+    /// At rest at `value`. It eases as every motion does.
+    pub fn rest(value: f32, len: Duration) -> Self {
+        Self { from: value, to: value, at: None, len, curve: eased }
+    }
+
+    /// Setting off now from one value to another.
+    pub fn going(from: f32, to: f32, len: Duration) -> Self {
+        Self { from, to, at: Some(Instant::now()), len, curve: eased }
+    }
+
+    /// With the gentler curve, for a color, and for a plate whose way is
+    /// short: `ease_out_quint` does most of a short way in two frames.
+    pub fn soft(self) -> Self {
+        Self { curve: ease_out_cubic, ..self }
+    }
+
+    /// Off for `to` from where it stands, unless it is going there. Asked
+    /// at every draw.
+    pub fn head(&mut self, to: f32) {
+        if (self.to - to).abs() > 0.01 {
+            *self = Self { from: self.now(), to, at: Some(Instant::now()), ..*self };
+        }
+    }
+
+    pub fn now(&self) -> f32 {
+        let Some(at) = self.at.filter(|_| !self.done()) else { return self.to };
+        self.from + (self.to - self.from) * (self.curve)((at.elapsed().as_secs_f32() / self.len.as_secs_f32()).min(1.))
+    }
+
+    pub fn to(&self) -> f32 {
+        self.to
+    }
+
+    pub fn done(&self) -> bool {
+        self.at.is_none_or(|at| at.elapsed() >= self.len)
+    }
+}
+
+/// How lit one thing stands: by the pointer over it, and by being on,
+/// chosen or showing. The two are one ground, so a press takes the one
+/// into the other.
+struct Light {
+    hover: Glide,
+    on: Option<Glide>,
+    /// How many layers of it are drawn (`Drawn`).
+    drawn: usize,
+}
+
+impl Default for Light {
+    fn default() -> Self {
+        Self { hover: Glide::rest(0., HOVER).soft(), on: None, drawn: 0 }
+    }
+}
+
+thread_local! {
+    /// Everything that lights, by its key, for as long as it is drawn.
+    static LIGHTS: RefCell<HashMap<SharedString, Light>> = RefCell::default();
+}
+
+/// How lit something under the pointer stands, from 0 to 1. It comes and
+/// goes over `HOVER` from wherever it stood, so a pointer that passes over
+/// turns back with no jump.
+pub fn lit(key: &str) -> f32 {
+    LIGHTS.with(|l| l.borrow().get(key).map_or(0., |l| l.hover.now()))
+}
+
+/// How far on something stands, from 0 to 1: a tool, a row chosen, the
+/// section showing. The first sight plays nothing, nor does the first
+/// after it was not drawn. Asked at every draw with a `hover_layer` of the
+/// same key in what it colors, which asks for the frames.
+pub fn chosen(key: &str, on: bool) -> f32 {
+    strength(key, if on { 1. } else { 0. })
+}
+
+/// The same for what may be on in part.
+pub fn strength(key: &str, to: f32) -> f32 {
+    LIGHTS.with(|l| {
+        let mut all = l.borrow_mut();
+        let on = all.entry(key.to_string().into()).or_default().on.get_or_insert(Glide::rest(to, HOVER).soft());
+        on.head(to);
+        on.now()
+    })
+}
+
+/// The ground of what lights: `wash` under the pointer and `held` while it
+/// is on, each as far as it has come.
+pub fn ground(key: &str, on: bool, wash: Hsla, held: Hsla) -> Hsla {
+    mix(wash.opacity(lit(key)), held, chosen(key, on))
+}
+
+/// One layer of a light in a window, kept by gpui with what it keeps of the
+/// element and dropped the frame the element is no longer drawn: a row
+/// scrolled away or a menu closed under the pointer is dark when it is
+/// seen again.
+struct Drawn(SharedString);
+
+impl Drawn {
+    fn new(key: SharedString) -> Self {
+        LIGHTS.with(|l| l.borrow_mut().entry(key.clone()).or_default().drawn += 1);
+        Self(key)
+    }
+}
+
+impl Drop for Drawn {
+    fn drop(&mut self) {
+        // The app may be on its way out, and the lights gone before it.
+        let _ = LIGHTS.try_with(|l| {
+            let mut all = l.borrow_mut();
+            if let Some(light) = all.get_mut(&self.0) {
+                light.drawn = light.drawn.saturating_sub(1);
+                if light.drawn == 0 {
+                    all.remove(&self.0);
+                }
+            }
+        });
+    }
+}
+
+/// A layer under an element's own children that hears the pointer come and
+/// go, for `lit`: a hover's ground fades in and out with it, where gpui's
+/// `hover` style is there or not from one frame to the next. It takes no
+/// press and blocks nothing. The key is the thing's own in the whole app:
+/// two things of one key light together. A press held leaves it lit.
+pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
+    let key: SharedString = key.into();
+    let moving = LIGHTS.with(|l| l.borrow().get(&key).is_some_and(|l| !l.hover.done() || l.on.is_some_and(|on| !on.done())));
+    let held = key.clone();
+    let layer = canvas(
+        move |bounds, window, _| {
+            window.with_global_id(ElementId::Name(format!("hover-{held}").into()), |id, window| {
+                window.with_element_state(id, |drawn: Option<Drawn>, _| ((), drawn.unwrap_or_else(|| Drawn::new(held.clone()))))
+            });
+            window.insert_hitbox(bounds, HitboxBehavior::Normal)
+        },
+        move |_, hitbox, window, cx| {
+            let view = window.current_view();
+            let turn = move |on: bool| {
+                LIGHTS.with(|l| {
+                    let mut all = l.borrow_mut();
+                    let Some(light) = all.get_mut(&key) else { return false };
+                    let was = light.hover.to();
+                    light.hover.head(if on { 1. } else { 0. });
+                    was != light.hover.to()
+                })
+            };
+            // What came under a pointer that did not move, or went.
+            if turn(hitbox.is_hovered(window) && !cx.has_active_drag()) {
+                window.defer(cx, move |_, cx| cx.notify(view));
+            }
+            let left = turn.clone();
+            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && turn(hitbox.is_hovered(window) && !cx.has_active_drag()) {
+                    cx.notify(view);
+                }
+            });
+            window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble && left(false) {
+                    cx.notify(view);
+                }
+            });
+        },
+    );
+    div().absolute().inset_0().child(layer.size_full()).when(moving, |d| d.child(next_frame())).into_any_element()
+}
+
+/// What lights under the pointer, laid on an element that is drawn by hand.
+pub trait Lights: Styled + ParentElement + Sized {
+    /// A wash under the pointer.
+    fn lights(self, key: impl Into<SharedString>, wash: Hsla) -> Self {
+        let key = key.into();
+        let by = lit(&key);
+        let d = if by > 0. { self.bg(wash.opacity(by)) } else { self };
+        d.child(hover_layer(key))
+    }
+
+    /// A wash under the pointer, and another ground while it is on.
+    fn lights_or(self, key: impl Into<SharedString>, on: bool, wash: Hsla, held: Hsla) -> Self {
+        let key = key.into();
+        self.bg(ground(&key, on, wash, held)).child(hover_layer(key))
+    }
+}
+
+impl<T: Styled + ParentElement> Lights for T {}
+
+/// A color part of the way to another.
+pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
+    // Through the colors as they cover what is under them, so a half clear
+    // one and a whole one meet with nothing darker between them.
+    let (a, b) = (from.to_rgb(), to.to_rgb());
+    let alpha = a.a + (b.a - a.a) * t;
+    if alpha <= 0. {
+        return transparent_black();
+    }
+    let along = |x: f32, y: f32| (x * a.a + (y * b.a - x * a.a) * t) / alpha;
+    Rgba { r: along(a.r, b.r), g: along(a.g, b.g), b: along(a.b, b.b), a: alpha }.into()
+}
+
+/// Words heavier while they are on, `there` from 0 to 1, in one ink then
+/// and another at rest: the two weights one over the other, one of them
+/// always whole, since two halves over each other are paler than either
+/// and the words would dim on their way. The heavier gives the room, so the
+/// change moves nothing beside them.
+pub fn weighted(words: impl Into<SharedString>, there: f32, on: Hsla, off: Hsla) -> Div {
+    let words: SharedString = words.into();
+    let ink = mix(off, on, there);
+    let name = |weight, by: f32| div().truncate().font_weight(weight).text_color(ink).opacity((by * 2.).min(1.)).child(words.clone());
+    div().relative().min_w_0().child(name(FontWeight::MEDIUM, there)).when(there < 1., |d| d.child(name(FontWeight::NORMAL, 1. - there).absolute().inset_0()))
+}
+
 /// What a button is, which is how its pill is drawn.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Press {
@@ -52,12 +294,15 @@ pub fn choice_pill(id: impl Into<ElementId>, icon: &'static str, label: impl Int
         Press::Primary => theme.primary_foreground,
         Press::Quiet => theme.foreground,
     };
-    let (ground, edge, hover) = match kind {
-        Press::Danger => (None, theme.danger.opacity(0.35), theme.danger.opacity(0.1)),
-        Press::Primary => (Some(theme.primary), theme.primary, theme.primary.opacity(0.85)),
+    let id: ElementId = id.into();
+    let key = format!("pill-{id}");
+    let by = if off { 0. } else { lit(&key) };
+    let (ground, edge) = match kind {
+        Press::Danger => (theme.danger.opacity(0.1 * by), theme.danger.opacity(0.35)),
+        Press::Primary => (mix(theme.primary, theme.primary.opacity(0.85), by), theme.primary),
         // An edge of the ink, not the border's color: on a card the
         // border is the card's own shade and the pill had no outline.
-        Press::Quiet => (None, theme.foreground.opacity(0.16), theme.foreground.opacity(0.06)),
+        Press::Quiet => (theme.foreground.opacity(0.06 * by), theme.foreground.opacity(0.16)),
     };
     h_flex()
         .id(id)
@@ -71,10 +316,11 @@ pub fn choice_pill(id: impl Into<ElementId>, icon: &'static str, label: impl Int
         .text_color(ink)
         .border_1()
         .border_color(edge)
-        .when_some(ground, |d, bg| d.bg(bg))
+        .bg(ground)
+        .when(!off, |d| d.child(hover_layer(key)))
         .child(Icon::default().path(icon).with_size(px(14.)).text_color(ink))
         .child(label.into())
-        .map(|d| if off { d.opacity(0.4) } else { d.cursor_pointer().hover(move |s| s.bg(hover)) })
+        .map(|d| if off { d.opacity(0.4) } else { d.cursor_pointer() })
 }
 
 /// `choice_pill` in the size a strip or a foot line takes.
@@ -332,34 +578,52 @@ pub fn swallow_click(window: &mut Window, cx: &mut App) {
     cx.stop_propagation();
 }
 
-/// What moves in a view: the presences it has drawn and its choices'
-/// plates. A view keeps one and draws its switches, choices and small
-/// things through it, so a change is played once and the first sight
+/// A segmented control's plate: the choice it is on, where it was seen when
+/// it set off for that (its left and its width), and how far it has come.
+struct Plate {
+    on: &'static str,
+    from: Option<(Pixels, Pixels)>,
+    run: Glide,
+}
+
+impl Plate {
+    /// Where it is now, on its way to a segment that stands there.
+    fn seen(&self, to: Bounds<Pixels>) -> (Pixels, Pixels) {
+        let (x, w) = self.from.filter(|_| !self.run.done()).unwrap_or((to.origin.x, to.size.width));
+        let t = self.run.now();
+        (x + (to.origin.x - x) * t, w + (to.size.width - w) * t)
+    }
+}
+
+/// What moves in a view: what it has drawn that comes and goes, and its
+/// choices' plates. A view keeps one and draws its switches, choices and
+/// small things through it, so a change is played once and the first sight
 /// plays nothing.
 #[derive(Default)]
 pub struct Motion {
-    /// Each thing that is there or is not: whether it is, when that
-    /// changed, and how many times it has.
-    presences: RefCell<HashMap<String, (bool, Instant, u32)>>,
-    /// Each segmented control: the choice it came from, the one it is on,
-    /// and when it changed.
-    choices: RefCell<HashMap<&'static str, (&'static str, &'static str, Option<Instant>)>>,
+    /// How far there each thing is that comes and goes.
+    amounts: RefCell<HashMap<String, Glide>>,
+    plates: RefCell<HashMap<&'static str, Plate>>,
     /// Where each segment sat at the last draw, relative to its track.
     segments: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
 }
 
 impl Motion {
-    /// How something that is there or is not stands at this draw, asked
-    /// at every draw whether it is there or not, so a change is seen as
-    /// one: whether it is coming, and the change's number, while it moves;
-    /// nothing at rest. What was never drawn before is not played. One
-    /// going is drawn until its time is up, and once more then as nothing.
-    pub fn presence<V: 'static>(&self, id: &str, on: bool, cx: &mut Context<V>) -> Option<(bool, u32)> {
-        let mut all = self.presences.borrow_mut();
-        let now = Instant::now();
-        let p = all.entry(id.to_string()).or_insert_with(|| (on, now.checked_sub(FOLD_ANIM * 2).unwrap_or(now), 0));
-        if p.0 != on {
-            *p = (on, now, p.2 + 1);
+    /// How far in something that comes and goes stands while it moves,
+    /// eased, from 0, away, to 1, there; nothing at rest. Asked at every
+    /// draw whether it is there or not, so a change is seen as one; one
+    /// turned round part way goes back from where it is. What was never
+    /// drawn before is not played, and one going is drawn once more, as
+    /// nothing, when its time is up. Drawn on the thing itself or on a box
+    /// with no id, with `next_frame` in it while it moves, never with
+    /// `with_animation` around what has an id (`docs/design.md`, A motion
+    /// keeps no id).
+    pub fn amount<V: 'static>(&self, id: &str, on: bool, cx: &mut Context<V>) -> Option<f32> {
+        let to = if on { 1. } else { 0. };
+        let mut all = self.amounts.borrow_mut();
+        let amount = all.entry(id.to_string()).or_insert(Glide::rest(to, FOLD_ANIM));
+        if amount.to() != to {
+            amount.head(to);
             if !on {
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(FOLD_ANIM + Duration::from_millis(20)).await;
@@ -368,24 +632,7 @@ impl Motion {
                 .detach();
             }
         }
-        (p.2 > 0 && p.1.elapsed() < FOLD_ANIM).then_some((on, p.2))
-    }
-
-    /// How far a presence's change has run, eased as it is drawn, and 1
-    /// once it is over or was never asked.
-    pub fn progress(&self, id: &str) -> f32 {
-        self.presences.borrow().get(id).map(|p| ease_out_quint()((p.1.elapsed().as_secs_f32() / FOLD_ANIM.as_secs_f32()).min(1.))).unwrap_or(1.)
-    }
-
-    /// How far in something that comes and goes stands while it moves,
-    /// eased, from 0, away, to 1, there; nothing at rest (`presence`).
-    /// Drawn on the thing itself or on a box with no id, with
-    /// `next_frame` in it while it moves, never with `with_animation`
-    /// around what has an id (`docs/design.md`, A motion keeps no id).
-    pub fn amount<V: 'static>(&self, id: &str, on: bool, cx: &mut Context<V>) -> Option<f32> {
-        let (coming, _) = self.presence(id, on, cx)?;
-        let t = self.progress(id);
-        Some(if coming { t } else { 1. - t })
+        (!amount.done()).then(|| amount.now())
     }
 
     /// A switch, for what is on or off: the track fills with the accent
@@ -406,17 +653,10 @@ impl Motion {
         const INSET: f32 = 2.;
         let travel = W - KNOB - INSET * 2.;
         let theme = cx.theme().clone();
-        let moving = self.presence(&format!("switch-{id}"), on, cx);
-        let at = move |t: f32| px(INSET + travel * t);
-        let fill = div().absolute().inset_0().rounded_full().bg(theme.primary);
-        let knob = div().absolute().top(px(INSET)).size(px(KNOB)).rounded_full().bg(white()).shadow_sm();
-        let (fill, knob) = match moving {
-            Some((coming, n)) => (
-                fill.with_animation(ElementId::Name(format!("switch-{id}-fill-{n}").into()), Animation::new(FOLD_ANIM).with_easing(ease_out_quint()), move |d, t| d.opacity(if coming { t } else { 1. - t })).into_any_element(),
-                knob.with_animation(ElementId::Name(format!("switch-{id}-knob-{n}").into()), Animation::new(FOLD_ANIM).with_easing(ease_out_quint()), move |d, t| d.left(at(if coming { t } else { 1. - t }))).into_any_element(),
-            ),
-            None => (fill.opacity(if on { 1. } else { 0. }).into_any_element(), knob.left(at(if on { 1. } else { 0. })).into_any_element()),
-        };
+        let moving = self.amount(&format!("switch-{id}"), on, cx);
+        let there = moving.unwrap_or(if on { 1. } else { 0. });
+        let fill = div().absolute().inset_0().rounded_full().bg(theme.primary).opacity(there);
+        let knob = div().absolute().top(px(INSET)).left(px(INSET + travel * there)).size(px(KNOB)).rounded_full().bg(white()).shadow_sm();
         div()
             .id(SharedString::from(format!("switch-{id}")))
             .relative()
@@ -429,14 +669,14 @@ impl Motion {
             .when(live, |d| d.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| turn(this, !on, window, cx))))
             .child(fill)
             .child(knob)
+            .when(moving.is_some(), |d| d.child(next_frame()))
             .into_any_element()
     }
 
     /// A choice among a few: a muted track, the chosen one on a raised
     /// plate. The plate is one element under the row, placed from where
-    /// each segment sat at the last draw, and slides from the old choice
-    /// to the new over a moment, keyed on the new choice so a click plays
-    /// it once. On the first draw, before any segment is measured, the
+    /// each segment sat at the last draw, and slides from where it is
+    /// seen to the new choice over a moment, turned round part way too. On the first draw, before any segment is measured, the
     /// chosen one paints its own plate, so nothing flashes. `fill` shares
     /// the width it is given among the choices.
     #[allow(clippy::type_complexity)]
@@ -446,33 +686,18 @@ impl Motion {
         let dark = theme.mode.is_dark();
         let track_bg = if dark { theme.tab_bar_segmented } else { theme.muted };
         let plate_bg = if dark { theme.secondary_active } else { theme.popover };
-        let (from, to) = {
-            let mut st = self.choices.borrow_mut();
-            let e = st.entry(control).or_insert((current, current, None));
-            if e.1 != current {
-                e.0 = e.1;
-                e.1 = current;
-                e.2 = Some(Instant::now());
+        let (seen, moving) = {
+            let segments = self.segments.borrow();
+            let place = |key: &str| segments.get(&format!("{control}-{key}")).copied();
+            let mut plates = self.plates.borrow_mut();
+            let plate = plates.entry(control).or_insert(Plate { on: current, from: None, run: Glide::rest(1., SLIDE) });
+            if plate.on != current {
+                let from = place(plate.on).map(|b| plate.seen(b));
+                *plate = Plate { on: current, from, run: Glide::going(0., 1., SLIDE).soft() };
             }
-            // The slide belongs to the change. A control drawn anew later
-            // (its window opened again) is a new element, whose animation
-            // would start over and slide the plate once more from a
-            // choice made long before.
-            let sliding = e.2.is_some_and(|at| at.elapsed() < SLIDE + Duration::from_millis(80));
-            (if sliding { e.0 } else { e.1 }, e.1)
+            (place(current).map(|b| (plate.seen(b), b)), !plate.run.done())
         };
-        let (b_from, b_to) = {
-            let b = self.segments.borrow();
-            (b.get(&format!("{control}-{from}")).copied(), b.get(&format!("{control}-{to}")).copied())
-        };
-        let plate = match (b_from, b_to) {
-            (Some(a), Some(b)) => Some(div().absolute().rounded(round).bg(plate_bg).shadow_sm().with_animation(ElementId::Name(format!("{control}-plate-{to}").into()), Animation::new(SLIDE).with_easing(ease_out_quint()), move |d, t| {
-                let x = a.origin.x + (b.origin.x - a.origin.x) * t;
-                let w = a.size.width + (b.size.width - a.size.width) * t;
-                d.left(x).top(b.origin.y).w(w).h(b.size.height)
-            })),
-            _ => None,
-        };
+        let plate = seen.map(|((x, w), b)| div().absolute().left(x).top(b.origin.y).w(w).h(b.size.height).rounded(round).bg(plate_bg).shadow_sm().when(moving, |d| d.child(next_frame())));
         let measured = plate.is_some();
         let ids: Vec<String> = options.iter().map(|(k, _, _)| format!("{control}-{k}")).collect();
         let segments = self.segments.clone();
@@ -501,6 +726,9 @@ impl Motion {
             .children(options.into_iter().map(|(key, icon, label)| {
                 let active = key == current;
                 let on = on.clone();
+                let light = format!("seg-{control}-{key}");
+                let there = chosen(&light, active);
+                let quiet = mix(theme.muted_foreground, theme.foreground, lit(&light));
                 h_flex()
                     .id(SharedString::from(format!("{control}-{key}")))
                     .h(seg_h)
@@ -512,16 +740,11 @@ impl Motion {
                     .text_size(seg_text)
                     .when(fill, |d| d.flex_1().justify_center())
                     .when(active && !measured, |d| d.bg(plate_bg).shadow_sm())
-                    // A hover that changes the text's color is set in every
-                    // state, never under a `when`: gpui hears the pointer
-                    // leave only while a hover style is set, and a segment
-                    // came back to rest lit.
-                    .text_color(if active { theme.foreground } else { theme.muted_foreground })
-                    .hover(|s| s.text_color(theme.foreground))
-                    .when(active, |d| d.font_weight(FontWeight::MEDIUM))
+                    .text_color(mix(quiet, theme.foreground, there))
+                    .child(hover_layer(light))
                     .on_click(cx.listener(move |this, _, window, cx| on(this, key, window, cx)))
                     .when(!icon.is_empty(), |d| d.child(Icon::default().path(icon).with_size(seg_text + px(1.5))))
-                    .child(label)
+                    .child(weighted(label, there, theme.foreground, quiet))
             }));
         h_flex()
             .id(SharedString::from(format!("{control}-track")))
@@ -541,12 +764,7 @@ impl Motion {
 /// no id (`next_frame`).
 pub fn run(at: Instant, len: Duration) -> (f32, bool) {
     let r = at.elapsed().as_secs_f32() / len.as_secs_f32();
-    (ease_out_quint()(r.min(1.)), r < 1.)
-}
-
-/// A change's eased run as how far in its thing stands.
-pub fn amount_of(coming: bool, t: f32) -> f32 {
-    if coming { t } else { 1. - t }
+    (eased(r.min(1.)), r < 1.)
 }
 
 /// Width and height from the first bytes of a PNG, JPEG, GIF or WebP.
@@ -612,6 +830,89 @@ pub fn file_image_dims(path: &std::path::Path) -> Option<(u32, u32)> {
 mod tests {
     // Not `super::*`: gpui's glob brings its own `test` attribute.
     use super::{key_pieces, KeyPiece};
+    use super::{Glide, Plate, FOLD_ANIM, SLIDE};
+    use gpui::{point, px, size, Bounds};
+    use std::time::Instant;
+
+    fn part_way(from: f32, to: f32) -> Glide {
+        Glide { at: Instant::now().checked_sub(SLIDE / 4), ..Glide::going(from, to, SLIDE) }
+    }
+
+    /// Turned round at any moment it goes on from where it is seen, and
+    /// asked for the same again it does not start over.
+    #[test]
+    fn a_glide_turns_round_with_no_jump() {
+        let mut out = part_way(0., 1.);
+        let seen = out.now();
+        assert!(seen > 0.5 && seen < 1.);
+        out.head(0.);
+        assert!((out.now() - seen).abs() < 0.05, "{seen} then {}", out.now());
+        let begun = out.at;
+        out.head(0.);
+        assert!(out.at == begun && out.to() == 0.);
+        assert!(Glide::rest(1., FOLD_ANIM).done() && Glide::rest(1., FOLD_ANIM).now() == 1.);
+    }
+
+    /// So does the plate of a choice, from between two segments.
+    #[test]
+    fn a_plate_turns_round_with_no_jump() {
+        let [one, two] = [3., 103.].map(|x| Bounds { origin: point(px(x), px(3.)), size: size(px(100.), px(22.)) });
+        let going = Plate { on: "two", from: Some((one.origin.x, one.size.width)), run: part_way(0., 1.) };
+        let seen = going.seen(two);
+        assert!(seen.0 > one.origin.x && seen.0 < two.origin.x);
+        let back = Plate { on: "one", from: Some(seen), run: Glide::going(0., 1., SLIDE) };
+        assert!((back.seen(one).0 - seen.0).abs() < px(8.));
+        assert!(Plate { run: Glide::rest(1., SLIDE), ..back }.seen(one).0 == one.origin.x);
+    }
+
+    /// What makes a thing blink or jump is not written anywhere in the
+    /// window's sources: each of these was, looked right in a picture of
+    /// either state, and was seen only by whoever went back and forth
+    /// (`docs/principles.md`, Nothing jumps).
+    #[test]
+    fn nothing_blinks_by_the_way_it_is_written() {
+        const LIGHT: &str = "a hover style is there or not from one frame to the next: `Lights::lights`, or `hover_layer` and `lit`";
+        const CLOCK: &str = "a clock of its own cannot be turned round: `Glide`, or `run` for what only comes or only goes";
+        // In two pieces each, so that this list is not what it finds. The
+        // last ones are written here, where the clocks are, and nowhere
+        // else.
+        let never = [
+            (concat!(".hover", "(|"), LIGHT, false),
+            (concat!(".hover", "(move|"), LIGHT, false),
+            (concat!(".group_", "hover("), LIGHT, false),
+            (concat!(".repeat", "()"), "it asks for every frame the display has: `ambient::phase`", false),
+            (concat!("elapsed().as_secs_f32()", "/"), CLOCK, true),
+            (concat!("ease_out_quint()", "("), CLOCK, true),
+        ];
+        let mut found = Vec::new();
+        let mut folders = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+        while let Some(dir) = folders.pop() {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|e| e != "rs") {
+                    continue;
+                }
+                let clocks = path.ends_with("src/widgets.rs");
+                let src = std::fs::read_to_string(&path).unwrap();
+                // As it is meant and not as it is broken over lines, less
+                // its comments, and the line each letter came from.
+                let code: Vec<(char, usize)> = src.lines().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//")).flat_map(|(n, l)| l.chars().filter(|c| !c.is_whitespace()).map(move |c| (c, n + 1))).collect();
+                let text: String = code.iter().map(|c| c.0).collect();
+                for (what, instead, _) in never.iter().filter(|n| !(clocks && n.2)) {
+                    for (at, _) in text.match_indices(*what) {
+                        let line = code[text[..at].chars().count()].1;
+                        found.push(format!("{}:{line}: `{what}`: {instead}", path.display()));
+                    }
+                }
+            }
+        }
+        assert!(found.is_empty(), "\n{}", found.join("\n"));
+    }
+
 
     fn shown(text: &str) -> Vec<String> {
         key_pieces(text)
@@ -736,10 +1037,9 @@ pub fn card_button(id: &'static str, icon: &'static str, words: impl Into<Shared
         .items_center()
         .justify_center()
         .rounded(px(6.))
-        .text_color(if on { theme.primary } else { theme.muted_foreground })
-        .when(on, |d| d.bg(theme.primary.opacity(0.14)))
+        .text_color(mix(theme.muted_foreground, theme.primary, chosen(id, on)))
+        .lights_or(id, on, if live { wash } else { transparent_black() }, theme.primary.opacity(0.14))
         .when(!live, |d| d.opacity(0.4))
-        .when(live && !on, |d| d.hover(move |d| d.bg(wash)))
         .cursor_pointer()
         .child(Icon::default().path(icon).with_size(px(14.)))
         .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))

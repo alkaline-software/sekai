@@ -8,6 +8,7 @@ use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{h_flex, v_flex, Icon, Sizable as _};
 
+use crate::widgets::Lights as _;
 use crate::pane::{FindClose, FindNextHere, FindPreviousHere};
 use crate::widgets::{choice_pill, swallow_click, Press};
 
@@ -200,7 +201,7 @@ impl Reader {
                         .h(px(b[3] - b[1]))
                         .rounded(px(2.))
                         .cursor_pointer()
-                        .hover(|s| s.bg(cx.theme().primary.opacity(0.12)))
+                        .lights(format!("pdf-link-{}-{page}-{ix}", cx.entity_id()), cx.theme().primary.opacity(0.12))
                         .managed_tooltip(move |window, cx| crate::widgets::tip(words.clone(), window, cx))
                         // The words under it are not picked up by the press.
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
@@ -372,10 +373,10 @@ impl Reader {
             .flex()
             .items_center()
             .justify_center()
-            .when(lit, |d| d.bg(theme.primary.opacity(if theme.mode.is_dark() { 0.24 } else { 0.14 })))
-            .when(able, |d| d.cursor_pointer().when(!lit, |d| d.hover(move |s| s.bg(hover))))
+            .lights_or(id, lit, hover.opacity(if able { 1. } else { 0. }), theme.primary.opacity(if theme.mode.is_dark() { 0.24 } else { 0.14 }))
+            .when(able, |d| d.cursor_pointer())
             .managed_tooltip(move |window, cx| crate::widgets::tip(tip.clone(), window, cx))
-            .child(Icon::default().path(icon).with_size(px(14.)).text_color(if lit { theme.primary } else if able { theme.muted_foreground } else { theme.muted_foreground.opacity(0.45) }))
+            .child(Icon::default().path(icon).with_size(px(14.)).text_color(crate::widgets::mix(theme.muted_foreground.opacity(if able { 1. } else { 0.45 }), theme.primary, crate::widgets::chosen(id, lit))))
     }
 }
 

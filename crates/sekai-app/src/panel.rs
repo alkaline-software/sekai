@@ -14,7 +14,6 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
@@ -22,8 +21,9 @@ use gpui_component::input::InputState;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{v_flex, ActiveTheme as _, Icon, Sizable as _};
 
+use crate::widgets::Lights as _;
 use crate::reader::{places, search};
-use crate::widgets::{swallow_click, Motion, SLIDE};
+use crate::widgets::{hover_layer, mix, swallow_click, weighted, Glide, Motion, SLIDE};
 
 pub(crate) use crate::reader::places::Beside;
 
@@ -90,8 +90,8 @@ pub(crate) struct Panel {
     what: Beside,
     /// What it shows as it goes, and as it comes again.
     was: Beside,
-    /// The press that turned it, for as long as it moves.
-    turned: Option<Instant>,
+    /// How far out it is, on its way since the press that turned it.
+    way: Glide,
     /// How much of its width is out in this draw, 0 to 1.
     out: f32,
     wide: f32,
@@ -113,7 +113,7 @@ impl Panel {
         Panel {
             what: Beside::None,
             was: Beside::Pages,
-            turned: None,
+            way: Glide::rest(0., SLIDE),
             out: 0.,
             wide: 0.,
             filter,
@@ -142,18 +142,14 @@ impl Panel {
         if what != Beside::None {
             self.was = what;
         }
-        self.turned = None;
+        self.way = Glide::rest(if self.is_out() { 1. } else { 0. }, SLIDE);
     }
 
     /// Out or away at a press. A second press while it moves turns it back
     /// from where it had got.
     pub(crate) fn turn(&mut self, to: Beside) {
         if (to == Beside::None) != (self.what == Beside::None) {
-            let now = Instant::now();
-            self.turned = Some(match self.turned {
-                Some(at) if at.elapsed() < SLIDE => now.checked_sub(SLIDE - at.elapsed()).unwrap_or(now),
-                _ => now,
-            });
+            self.way.head(if to == Beside::None { 0. } else { 1. });
         }
         self.what = to;
         if to != Beside::None {
@@ -164,12 +160,7 @@ impl Panel {
     /// Before the sheet is laid out: how far out it is, in a sheet this
     /// wide.
     pub(crate) fn step(&mut self, room: f32) {
-        let on = self.is_out();
-        let t = self.turned.map_or(1., |at| ease_out_quint()((at.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).min(1.)));
-        if self.turned.is_some_and(|at| at.elapsed() >= SLIDE) {
-            self.turned = None;
-        }
-        self.out = if on { t } else { 1. - t };
+        self.out = self.way.now();
         let mut kept = places::kept();
         kept.side = kept.side.clamp(LEAST, MOST);
         // The window may be narrower than it was pulled for.
@@ -177,7 +168,7 @@ impl Panel {
     }
 
     pub(crate) fn moving(&self) -> bool {
-        self.turned.is_some()
+        !self.way.done()
     }
 
     pub(crate) fn pulling(&self) -> bool {
@@ -268,6 +259,7 @@ impl Panel {
             self.here = Some((Beside::Pages, now));
             self.keep(tops[now], tops[now + 1] - tops[now]);
         }
+        let owner = cx.entity_id();
         let rows = pages.into_iter().map(|Thumb { page, size: (w, h), image }| {
             let on = page == now;
             v_flex()
@@ -281,14 +273,13 @@ impl Panel {
                 .items_center()
                 .rounded(px(8.))
                 .cursor_pointer()
-                .when(on, |d| d.bg(theme.primary.opacity(0.16)))
-                .hover(|s| if on { s } else { s.bg(theme.foreground.opacity(0.06)) })
+                .lights_or(format!("panel-page-{owner}-{page}"), on, theme.foreground.opacity(0.06), theme.primary.opacity(0.16))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     swallow_click(window, cx);
                     this.panel_page(page, window, cx);
                 }))
                 .child(div().w(px(w)).h(px(h)).flex_shrink_0().border_1().border_color(theme.border).bg(ground).children(image.map(|i| img(ImageSource::Render(i)).size_full())))
-                .child(div().h(px(20.)).flex().items_center().text_size(px(10.5)).text_color(if on { theme.foreground } else { theme.muted_foreground }).child((page + 1).to_string()))
+                .child(div().h(px(20.)).flex().items_center().text_size(px(10.5)).text_color(mix(theme.muted_foreground, theme.foreground, crate::widgets::chosen(&format!("panel-page-{owner}-{page}"), on))).child((page + 1).to_string()))
                 .into_any_element()
         });
         let rows: Vec<AnyElement> = rows.collect();
@@ -335,9 +326,11 @@ impl Panel {
                 let (goes, lit) = (h.goes, here == Some(n));
                 let open = !self.folded.contains(&ix);
                 let turns = h.kids && !filtered;
+                let owner = cx.entity_id();
+                let (light, fold) = (format!("panel-head-{owner}-{ix}"), format!("panel-fold-{owner}-{ix}"));
+                let there = crate::widgets::chosen(&light, lit);
                 div()
                     .id(("panel-head", ix))
-                    .group("panel-head")
                     .absolute()
                     .top(px(ROW * n as f32))
                     .left_0()
@@ -348,9 +341,7 @@ impl Panel {
                     .pl(px(if folds { 2. } else { 9. } + 12. * h.depth.min(8) as f32))
                     .pr(px(8.))
                     .text_size(px(12.5))
-                    .text_color(if lit { theme.primary } else if own && (filtered || h.depth == 0) { theme.foreground } else { theme.muted_foreground })
-                    .when(lit, |d| d.font_weight(FontWeight::MEDIUM))
-                    .child(crate::look::row_plate(6., (false, false)).map(|d| if lit { d.bg(theme.primary.opacity(0.1)) } else if goes { d.group_hover("panel-head", |s| s.bg(theme.foreground.opacity(0.06))) } else { d }))
+                                        .child(crate::look::row_plate(6., (false, false)).lights_or(light.clone(), lit, theme.foreground.opacity(if goes { 0.06 } else { 0. }), theme.primary.opacity(0.1)))
                     .when(goes, |d| {
                         d.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| {
                             swallow_click(window, cx);
@@ -369,8 +360,8 @@ impl Panel {
                                 .justify_center()
                                 .when(turns, |d| {
                                     d.cursor_pointer()
-                                        .text_color(theme.muted_foreground)
-                                        .hover(|s| s.text_color(theme.foreground))
+                                        .text_color(mix(theme.muted_foreground, theme.foreground, crate::widgets::lit(&fold)))
+                                        .child(hover_layer(fold))
                                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             swallow_click(window, cx);
@@ -385,7 +376,7 @@ impl Panel {
                                 }),
                         )
                     })
-                    .child(div().flex_1().min_w_0().truncate().child(h.title.clone()))
+                    .child(div().flex_1().min_w_0().child(weighted(h.title.clone(), there, theme.primary, if own && (filtered || h.depth == 0) { theme.foreground } else { theme.muted_foreground })))
                     .into_any_element()
             })
             .collect();
