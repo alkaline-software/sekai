@@ -22,6 +22,8 @@ pub struct FieldCtx {
     pub title: Arc<str>,
     pub author: Arc<str>,
     pub filename: Arc<str>,
+    /// The text is in a header or a footer. (Studio addition.)
+    pub margins: bool,
 }
 
 /// A footnote's or endnote's number, as its section's options give it.

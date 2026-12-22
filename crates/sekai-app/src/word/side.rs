@@ -24,12 +24,16 @@ const GLIDE: Duration = Duration::from_millis(240);
 pub(super) struct Look {
     /// The body pale, while a header or a footer is written in.
     pub(super) body_pale: bool,
+    /// The headers and footers, while the text between them is written in.
+    pub(super) margins_pale: bool,
     /// What was changed marked as such.
     pub(super) changes: bool,
+    /// The marks of what is between the words: spaces, tabs, paragraphs.
+    pub(super) marks: bool,
 }
 
 /// How the small pages are drawn: as the document reads.
-const SMALL: Look = Look { body_pale: false, changes: true };
+const SMALL: Look = Look { body_pale: false, margins_pale: false, changes: true, marks: false };
 
 pub(super) struct Side {
     pub(super) panel: Panel,
@@ -256,7 +260,7 @@ impl WordPane {
                     });
                     return;
                 }
-                let made = cx.background_executor().spawn(async move { picture(&doc, &unmarked(layout.pages.get(page)?), px_w, SMALL) }).await;
+                let made = cx.background_executor().spawn(async move { picture(&doc, layout.pages.get(page)?, px_w, SMALL) }).await;
                 let _ = this.update(cx, |this, cx| {
                     this.side.drawing = false;
                     // One that would not be drawn is not asked for again
@@ -305,27 +309,13 @@ impl WordPane {
     }
 }
 
-/// A page with nothing marked in its words: small, the lines under words
-/// spelled wrong were most of what was seen of them.
-fn unmarked(page: &wordcraft_layout::Page) -> wordcraft_layout::Page {
-    let mut page = page.clone();
-    let all = page.items.iter_mut().chain(&mut page.header).chain(&mut page.footer);
-    for item in all {
-        if let wordcraft_layout::Placed::Lines { para, .. } = item {
-            if !para.issues.is_empty() {
-                Arc::make_mut(para).issues.clear();
-            }
-        }
-    }
-    page
-}
-
 /// A page's picture, `px_w` pixels wide.
 pub(super) fn picture(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page, px_w: u32, look: Look) -> Option<Arc<RenderImage>> {
     let mut how = wordcraft_render::RenderOptions::default();
-    how.display.dim_header = false;
+    how.display.dim_header = look.margins_pale;
     how.display.dim_body = look.body_pale;
     how.display.markup = look.changes;
+    how.display.marks = look.marks;
     how.display.placeholders = true;
     // A page the renderer panics on is left undrawn, not the app.
     let shot = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wordcraft_render::render_page(doc, page, px_w as f32 / page.w.max(1.), &how))).ok()?;

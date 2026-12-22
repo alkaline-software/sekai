@@ -150,6 +150,22 @@ pub fn pos(at: At) -> Pos {
     Pos { para: at.0, ch: at.1 }
 }
 
+/// The caret as it is drawn: as tall as the letter before it (or the one
+/// after, at a line's beginning), whatever room its line has. The line's own
+/// height is `layout.caret`.
+pub fn caret(layout: &TextLayout, at: At) -> Option<(f64, f64, f64)> {
+    let (x, top, bottom) = layout.caret(pos(at))?;
+    let line = layout.lines.iter().find(|l| l.para == at.0 && l.top == top)?;
+    let run = |ch: usize| layout.runs.iter().find(|r| r.para == at.0 && !r.cells.is_empty() && (r.chars.0..r.chars.1).contains(&ch));
+    let letter = if at.1 > line.start { run(at.1 - 1) } else { run(at.1) };
+    let Some(r) = letter else {
+        return Some((x, top, bottom));
+    };
+    let (up, down) = r.face.vertical_metrics();
+    let em = r.size / r.face.units_per_em().max(1.);
+    Some((x, line.baseline - up * em, line.baseline + down * em))
+}
+
 /// The place among the words under a point of the slide.
 pub fn hit(words: &(TextLayout, Affine), p: Point) -> At {
     let at = words.0.hit(words.1.inverse() * p);
@@ -356,6 +372,28 @@ mod tests {
         assert_eq!(word_in(&body, (0, 1)), Some(((0, 0), (0, 3))));
         assert_eq!(word_in(&body, (0, 3)), None);
         assert_eq!(word_in(&body, (0, 7)), None);
+    }
+
+    #[test]
+    fn the_caret_is_as_tall_as_its_letters_whatever_the_line() {
+        let mut s = Session::with_new();
+        let mut tall = |lines: f64| {
+            s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+            s.execute("insert.textBox", &json!({"rect": [40, 40, 400, 40], "text": "kiln"})).unwrap();
+            s.execute("format.size", &json!({"size": 32})).unwrap();
+            s.execute("format.lineSpacing", &json!({"lines": lines})).unwrap();
+            let st = s.doc().unwrap();
+            let id = st.selection.shapes.first().copied().or_else(|| st.current_slide().unwrap().shapes.last().map(|s| s.id)).unwrap();
+            s.execute("text.edit", &json!({"id": id, "end": true})).unwrap();
+            let st = s.doc().unwrap();
+            let t = st.selection.text.as_ref().unwrap();
+            let (layout, _) = words(st, t).unwrap();
+            let (_, top, bottom) = caret(&layout, t.caret).unwrap();
+            bottom - top
+        };
+        let one = tall(1.);
+        assert!((32.0..45.0).contains(&one), "{one}");
+        assert!((tall(2.) - one).abs() < 0.01);
     }
 
     #[test]

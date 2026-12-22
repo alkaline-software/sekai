@@ -24,13 +24,15 @@ pub struct Accent {
     pub link: [&'static str; 2],
 }
 
-/// Seven hues of one lightness and chroma in OKLCH: 0.52 and 0.13 in the
-/// light appearance, 0.74 and 0.105 in the dark, the chroma eased for the
-/// hues that are loud at it and amber's light shade a little lighter,
-/// where an orange at 0.52 is brown. They go round the wheel in even
-/// steps and leave out two places: the red-orange around hue 40, and the
-/// blues between teal and periwinkle.
+/// Sekai's own blue, then the studio's seven. All are hues of one
+/// lightness and chroma in OKLCH: 0.52 and 0.13 in the light appearance,
+/// 0.74 and 0.105 in the dark, the chroma eased for the hues that are loud
+/// at it and amber's light shade a little lighter, where an orange at 0.52
+/// is brown. The seven go round the wheel in even steps and leave out the
+/// red-orange around hue 40; the blue stands at 250, between teal and
+/// periwinkle, its chroma eased to 0.115 and 0.1.
 pub const ACCENTS: &[Accent] = &[
+    Accent { key: "lapis", name: phrase("Lapis"), light: ["#2D6CA8", "#2666A2", "#185A95"], dark: ["#79B0E8", "#85BCF5", "#6DA3DA"], link: ["#2666A2", "#79B0E8"] },
     Accent { key: "periwinkle", name: phrase("Periwinkle"), light: ["#5061B3", "#4A5BAC", "#4050A0"], dark: ["#94A7ED", "#A0B3FB", "#879AE0"], link: ["#4A5BAC", "#94A7ED"] },
     Accent { key: "orchid", name: phrase("Orchid"), light: ["#845293", "#7E4C8D", "#724181"], dark: ["#C498D2", "#D1A4DF", "#B78BC4"], link: ["#7E4C8D", "#C498D2"] },
     Accent { key: "rose", name: phrase("Rose"), light: ["#9C4A66", "#954360", "#893856"], dark: ["#DA93A9", "#E79FB5", "#CC879C"], link: ["#954360", "#DA93A9"] },

@@ -251,6 +251,7 @@ impl Shell {
         .detach();
         *MAIN.lock().unwrap_or_else(|p| p.into_inner()) = Some(cx.entity().downgrade());
         let cfg = Config::load();
+        crate::proof::follow(&cfg, cx);
         let filter = cx.new(|cx| gpui_component::input::InputState::new(window, cx).placeholder(t("Filter")));
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
         let mut heads = Panel::new(Some(filter));
@@ -374,6 +375,7 @@ impl Shell {
             self.say(tf("The settings could not be written: {e}", &[("e", &e)]), true, cx);
         }
         self.shared = Rc::new(self.cfg.clone());
+        crate::proof::follow(&self.cfg, cx);
         for tab in &self.tabs {
             let cfg = self.shared.clone();
             tab.pane.update(cx, |p, cx| p.set_cfg(cfg, cx));
@@ -578,16 +580,6 @@ impl Shell {
             PaneEvent::Colored(key) => {
                 for tab in &self.tabs {
                     tab.pane.update(cx, |p, cx| p.grammar_ready(key, cx));
-                }
-            }
-            PaneEvent::Settled => {
-                let (learned, ignored) = (pane.read(cx).learned.clone(), pane.read(cx).ignored.clone());
-                for tab in self.tabs.iter().filter(|t| t.pane != *pane) {
-                    let (learned, ignored) = (learned.clone(), ignored.clone());
-                    tab.pane.update(cx, |p, cx| {
-                        (p.learned, p.ignored) = (learned, ignored);
-                        p.keep_issues(cx);
-                    });
                 }
             }
         }

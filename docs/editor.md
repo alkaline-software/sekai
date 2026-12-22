@@ -41,4 +41,9 @@ Sublime Text's on a Mac and off one (`sublime.rs`). Those a person may change ar
 
 ## Spelling
 
-English is Harper's, other languages the system's checker's. Markdown, Quarto and plain text only.
+Every document that can be written in is checked: markdown, Quarto, LaTeX, Typst, plain text, Word, Excel, PowerPoint and tables. English is Harper's, other languages the system's checker's (`sekai-core/src/check.rs`, Emaki's file as it is), and the marks and their menu are Emaki's: a wavy line, red for a spelling and blue for grammar, with the corrections, Learn Spelling and Ignore on the right click. `proof.rs` holds what the panes share: the words learned and ignored, a block of text with its answers kept by what it says, the marks of a pane, and the menu.
+
+- **Code is never checked.** In a format that is drawn, code is what is set in a monospaced face (`office_faces::monospaced`): a run, a paragraph or a cell. In plain text it is what the marks say: backticks and fences, a header, `\verb`, `\lstinline`, `verbatim`, Typst's raw text. A file of code is not checked at all. The code is blanked in a mask as long as the text (`Block`), so a place in one is a place in the other.
+- **A line that goes on is one with the last.** The newlines within a paragraph are spaces in its text and its mask both, or the first word of a wrapped line is marked for having no capital.
+- **A piece draws its own words** (a paragraph with a formula, a callout, a footnote), so its marks are handed to its text view as words (`mark_pieces`, the toolkit's `TextWaves`). A right click on one opens the piece at that word, and the menu is the lines' own.
+- A text too long to be written in as it reads is not checked.

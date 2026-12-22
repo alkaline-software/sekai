@@ -332,15 +332,6 @@
   "de": "Bernstein",
   "es": "Ámbar"
  },
- "Animation": {
-  "zh-Hans": "动画",
-  "zh-Hant": "動畫",
-  "ja": "アニメーション",
-  "ko": "애니메이션",
-  "fr": "Animation",
-  "de": "Animation",
-  "es": "Animación"
- },
  "Animation's Length": {
   "zh-Hans": "动画时长",
   "zh-Hant": "動畫時長",
@@ -772,15 +763,6 @@
   "fr": "Rebond",
   "de": "Springen",
   "es": "Rebote"
- },
- "Box": {
-  "zh-Hans": "方框",
-  "zh-Hant": "方框",
-  "ja": "囲む",
-  "ko": "상자",
-  "fr": "Encadrement",
-  "de": "Kasten",
-  "es": "Cuadro"
  },
  "Box and Whisker": {
   "zh-Hans": "箱形图",
@@ -4030,6 +4012,15 @@
   "fr": "Langue",
   "de": "Sprache",
   "es": "Idioma"
+ },
+ "Lapis": {
+  "zh-Hans": "青金蓝",
+  "zh-Hant": "青金藍",
+  "ja": "ラピス",
+  "ko": "라피스",
+  "fr": "Lapis",
+  "de": "Lapis",
+  "es": "Lapislázuli"
  },
  "Largest": {
   "zh-Hans": "最大值",
@@ -7514,15 +7505,6 @@
   "de": "Das Update ist fehlgeschlagen: {e}",
   "es": "La actualización no se completó: {e}"
  },
- "The word could not be kept: {e}": {
-  "zh-Hans": "无法记住这个词：{e}",
-  "zh-Hant": "無法記住這個詞：{e}",
-  "ja": "この単語を登録できませんでした：{e}",
-  "ko": "단어를 저장하지 못했습니다: {e}",
-  "fr": "Le mot n’a pas pu être gardé : {e}",
-  "de": "Das Wort konnte nicht gemerkt werden: {e}",
-  "es": "No se pudo guardar la palabra: {e}"
- },
  "Theme Colors": {
   "zh-Hans": "主题颜色",
   "zh-Hant": "佈景主題色彩",
@@ -8872,5 +8854,3686 @@
   "fr": "{what} copié.",
   "de": "{what} kopiert.",
   "es": "{what} copiado."
+ },
+ "Actual Size": {
+  "zh-Hans": "实际大小",
+  "zh-Hant": "實際大小",
+  "ja": "実際のサイズ",
+  "ko": "실제 크기",
+  "fr": "Taille réelle",
+  "de": "Originalgröße",
+  "es": "Tamaño real"
+ },
+ "Add an Item": {
+  "zh-Hans": "添加一项",
+  "zh-Hant": "加入一項",
+  "ja": "項目を追加",
+  "ko": "항목 추가",
+  "fr": "Ajouter un élément",
+  "de": "Eintrag hinzufügen",
+  "es": "Añadir un elemento"
+ },
+ "All Tools": {
+  "zh-Hans": "全部工具",
+  "zh-Hant": "全部工具",
+  "ja": "すべてのツール",
+  "ko": "모든 도구",
+  "fr": "Tous les outils",
+  "de": "Alle Werkzeuge",
+  "es": "Todas las herramientas"
+ },
+ "Anything Can Change": {
+  "zh-Hans": "可以任意修改",
+  "zh-Hant": "可以任意修改",
+  "ja": "すべて変更可",
+  "ko": "모두 변경 가능",
+  "fr": "Tout est modifiable",
+  "de": "Alles änderbar",
+  "es": "Todo se puede cambiar"
+ },
+ "At the Page’s Foot": {
+  "zh-Hans": "在页面底部",
+  "zh-Hant": "在頁面底部",
+  "ja": "ページの下端",
+  "ko": "페이지 아래쪽",
+  "fr": "En bas de page",
+  "de": "Am Seitenende",
+  "es": "Al pie de la página"
+ },
+ "Author": {
+  "zh-Hans": "作者",
+  "zh-Hant": "作者",
+  "ja": "作成者",
+  "ko": "작성자",
+  "fr": "Auteur",
+  "de": "Autor",
+  "es": "Autor"
+ },
+ "Average of the Cells Above": {
+  "zh-Hans": "上方单元格的平均值",
+  "zh-Hant": "上方儲存格的平均值",
+  "ja": "上のセルの平均",
+  "ko": "위쪽 셀의 평균",
+  "fr": "Moyenne des cellules au-dessus",
+  "de": "Mittelwert der Zellen darüber",
+  "es": "Promedio de las celdas superiores"
+ },
+ "Basic": {
+  "zh-Hans": "基本",
+  "zh-Hant": "基本",
+  "ja": "基本",
+  "ko": "기본",
+  "fr": "Simple",
+  "de": "Einfach",
+  "es": "Básico"
+ },
+ "Black and White": {
+  "zh-Hans": "黑白",
+  "zh-Hant": "黑白",
+  "ja": "白黒",
+  "ko": "흑백",
+  "fr": "Noir et blanc",
+  "de": "Schwarz-Weiß",
+  "es": "Blanco y negro"
+ },
+ "Blank Page": {
+  "zh-Hans": "空白页",
+  "zh-Hant": "空白頁",
+  "ja": "空白のページ",
+  "ko": "빈 페이지",
+  "fr": "Page vierge",
+  "de": "Leere Seite",
+  "es": "Página en blanco"
+ },
+ "Blur": {
+  "zh-Hans": "模糊",
+  "zh-Hant": "模糊",
+  "ja": "ぼかし",
+  "ko": "흐림",
+  "fr": "Flou",
+  "de": "Weichzeichnen",
+  "es": "Desenfoque"
+ },
+ "Bookmark": {
+  "zh-Hans": "书签",
+  "zh-Hant": "書籤",
+  "ja": "ブックマーク",
+  "ko": "책갈피",
+  "fr": "Signet",
+  "de": "Textmarke",
+  "es": "Marcador"
+ },
+ "Bookmark…": {
+  "zh-Hans": "书签…",
+  "zh-Hant": "書籤…",
+  "ja": "ブックマーク…",
+  "ko": "책갈피…",
+  "fr": "Signet…",
+  "de": "Textmarke…",
+  "es": "Marcador…"
+ },
+ "Border": {
+  "zh-Hans": "边框",
+  "zh-Hant": "邊框",
+  "ja": "枠線",
+  "ko": "테두리",
+  "fr": "Bordure",
+  "de": "Rahmen",
+  "es": "Borde"
+ },
+ "Both Sides": {
+  "zh-Hans": "两侧",
+  "zh-Hant": "兩側",
+  "ja": "両側",
+  "ko": "양쪽",
+  "fr": "Des deux côtés",
+  "de": "Beide Seiten",
+  "es": "Ambos lados"
+ },
+ "Brighter": {
+  "zh-Hans": "更亮",
+  "zh-Hant": "更亮",
+  "ja": "明るく",
+  "ko": "더 밝게",
+  "fr": "Plus clair",
+  "de": "Heller",
+  "es": "Más claro"
+ },
+ "Calendar": {
+  "zh-Hans": "日历",
+  "zh-Hant": "日曆",
+  "ja": "カレンダー",
+  "ko": "달력",
+  "fr": "Calendrier",
+  "de": "Kalender",
+  "es": "Calendario"
+ },
+ "Capitalize Each Word": {
+  "zh-Hans": "每个单词首字母大写",
+  "zh-Hant": "每個單字首字母大寫",
+  "ja": "各単語の先頭を大文字に",
+  "ko": "각 단어를 대문자로",
+  "fr": "Majuscule à chaque mot",
+  "de": "Jeden Wortanfang groß",
+  "es": "Mayúscula en cada palabra"
+ },
+ "Case": {
+  "zh-Hans": "大小写",
+  "zh-Hant": "大小寫",
+  "ja": "大文字と小文字",
+  "ko": "대/소문자",
+  "fr": "Casse",
+  "de": "Groß/Klein",
+  "es": "Mayúsculas"
+ },
+ "Casual": {
+  "zh-Hans": "随性",
+  "zh-Hant": "隨性",
+  "ja": "カジュアル",
+  "ko": "캐주얼",
+  "fr": "Décontracté",
+  "de": "Locker",
+  "es": "Informal"
+ },
+ "Cell": {
+  "zh-Hans": "单元格",
+  "zh-Hant": "儲存格",
+  "ja": "セル",
+  "ko": "셀",
+  "fr": "Cellule",
+  "de": "Zelle",
+  "es": "Celda"
+ },
+ "Cell Margins…": {
+  "zh-Hans": "单元格边距…",
+  "zh-Hant": "儲存格邊距…",
+  "ja": "セルの余白…",
+  "ko": "셀 여백…",
+  "fr": "Marges des cellules…",
+  "de": "Zellränder…",
+  "es": "Márgenes de celda…"
+ },
+ "Cell Size…": {
+  "zh-Hans": "单元格大小…",
+  "zh-Hant": "儲存格大小…",
+  "ja": "セルのサイズ…",
+  "ko": "셀 크기…",
+  "fr": "Taille des cellules…",
+  "de": "Zellgröße…",
+  "es": "Tamaño de celda…"
+ },
+ "Center Tab": {
+  "zh-Hans": "居中制表位",
+  "zh-Hant": "置中定位點",
+  "ja": "中央揃えタブ",
+  "ko": "가운데 탭",
+  "fr": "Tabulation centrée",
+  "de": "Zentrierter Tabstopp",
+  "es": "Tabulación centrada"
+ },
+ "Centered": {
+  "zh-Hans": "居中",
+  "zh-Hant": "置中",
+  "ja": "中央揃え",
+  "ko": "가운데",
+  "fr": "Centré",
+  "de": "Zentriert",
+  "es": "Centrado"
+ },
+ "Character Border": {
+  "zh-Hans": "字符边框",
+  "zh-Hant": "字元框線",
+  "ja": "囲み線",
+  "ko": "글자 테두리",
+  "fr": "Bordure de caractère",
+  "de": "Zeichenrahmen",
+  "es": "Borde de carácter"
+ },
+ "Character Spacing": {
+  "zh-Hans": "字符间距",
+  "zh-Hant": "字元間距",
+  "ja": "文字間隔",
+  "ko": "글자 간격",
+  "fr": "Espacement des caractères",
+  "de": "Zeichenabstand",
+  "es": "Espacio entre caracteres"
+ },
+ "Circle": {
+  "zh-Hans": "圆形",
+  "zh-Hant": "圓形",
+  "ja": "円",
+  "ko": "원",
+  "fr": "Cercle",
+  "de": "Kreis",
+  "es": "Círculo"
+ },
+ "Color": {
+  "zh-Hans": "颜色",
+  "zh-Hant": "顏色",
+  "ja": "色",
+  "ko": "색",
+  "fr": "Couleur",
+  "de": "Farbe",
+  "es": "Color"
+ },
+ "Color {n}": {
+  "zh-Hans": "颜色 {n}",
+  "zh-Hant": "顏色 {n}",
+  "ja": "色 {n}",
+  "ko": "색 {n}",
+  "fr": "Couleur {n}",
+  "de": "Farbe {n}",
+  "es": "Color {n}"
+ },
+ "Colorful": {
+  "zh-Hans": "多彩",
+  "zh-Hant": "多彩",
+  "ja": "カラフル",
+  "ko": "다채롭게",
+  "fr": "Multicolore",
+  "de": "Bunt",
+  "es": "Multicolor"
+ },
+ "Column Left": {
+  "zh-Hans": "左侧插入列",
+  "zh-Hant": "左側插入欄",
+  "ja": "左に列",
+  "ko": "왼쪽 열",
+  "fr": "Colonne à gauche",
+  "de": "Spalte links",
+  "es": "Columna izquierda"
+ },
+ "Column Right": {
+  "zh-Hans": "右侧插入列",
+  "zh-Hant": "右側插入欄",
+  "ja": "右に列",
+  "ko": "오른쪽 열",
+  "fr": "Colonne à droite",
+  "de": "Spalte rechts",
+  "es": "Columna derecha"
+ },
+ "Commas Between Cells": {
+  "zh-Hans": "单元格之间用逗号",
+  "zh-Hant": "儲存格之間用逗號",
+  "ja": "セルの間にコンマ",
+  "ko": "셀 사이에 쉼표",
+  "fr": "Virgules entre les cellules",
+  "de": "Kommas zwischen Zellen",
+  "es": "Comas entre celdas"
+ },
+ "Comments Only": {
+  "zh-Hans": "只能批注",
+  "zh-Hant": "只能加註解",
+  "ja": "コメントのみ",
+  "ko": "메모만",
+  "fr": "Commentaires seulement",
+  "de": "Nur Kommentare",
+  "es": "Solo comentarios"
+ },
+ "Compact": {
+  "zh-Hans": "紧凑",
+  "zh-Hant": "緊湊",
+  "ja": "コンパクト",
+  "ko": "좁게",
+  "fr": "Compact",
+  "de": "Kompakt",
+  "es": "Compacto"
+ },
+ "Compare": {
+  "zh-Hans": "比较",
+  "zh-Hant": "比較",
+  "ja": "比較",
+  "ko": "비교",
+  "fr": "Comparer",
+  "de": "Vergleichen",
+  "es": "Comparar"
+ },
+ "Compare with a File…": {
+  "zh-Hans": "与文件比较…",
+  "zh-Hant": "與檔案比較…",
+  "ja": "ファイルと比較…",
+  "ko": "파일과 비교…",
+  "fr": "Comparer avec un fichier…",
+  "de": "Mit einer Datei vergleichen…",
+  "es": "Comparar con un archivo…"
+ },
+ "Corrections": {
+  "zh-Hans": "校正",
+  "zh-Hant": "校正",
+  "ja": "修整",
+  "ko": "수정",
+  "fr": "Corrections",
+  "de": "Korrekturen",
+  "es": "Correcciones"
+ },
+ "Count of the Cells Above": {
+  "zh-Hans": "上方单元格的个数",
+  "zh-Hant": "上方儲存格的個數",
+  "ja": "上のセルの個数",
+  "ko": "위쪽 셀의 개수",
+  "fr": "Nombre de cellules au-dessus",
+  "de": "Anzahl der Zellen darüber",
+  "es": "Número de celdas superiores"
+ },
+ "Cover Page": {
+  "zh-Hans": "封面",
+  "zh-Hant": "封面",
+  "ja": "表紙",
+  "ko": "표지",
+  "fr": "Page de garde",
+  "de": "Deckblatt",
+  "es": "Portada"
+ },
+ "Crop…": {
+  "zh-Hans": "裁剪…",
+  "zh-Hant": "裁剪…",
+  "ja": "トリミング…",
+  "ko": "자르기…",
+  "fr": "Rogner…",
+  "de": "Zuschneiden…",
+  "es": "Recortar…"
+ },
+ "Dashed": {
+  "zh-Hans": "虚线",
+  "zh-Hant": "虛線",
+  "ja": "破線",
+  "ko": "파선",
+  "fr": "Tirets",
+  "de": "Gestrichelt",
+  "es": "Guiones"
+ },
+ "Date Kept Up to Date": {
+  "zh-Hans": "自动更新的日期",
+  "zh-Hant": "自動更新的日期",
+  "ja": "自動更新の日付",
+  "ko": "자동으로 바뀌는 날짜",
+  "fr": "Date mise à jour",
+  "de": "Aktuelles Datum",
+  "es": "Fecha actualizada"
+ },
+ "Decimal Tab": {
+  "zh-Hans": "小数点制表位",
+  "zh-Hant": "小數點定位點",
+  "ja": "小数点揃えタブ",
+  "ko": "소수점 탭",
+  "fr": "Tabulation décimale",
+  "de": "Dezimaltabstopp",
+  "es": "Tabulación decimal"
+ },
+ "Default": {
+  "zh-Hans": "默认",
+  "zh-Hant": "預設",
+  "ja": "標準",
+  "ko": "기본값",
+  "fr": "Par défaut",
+  "de": "Standard",
+  "es": "Predeterminado"
+ },
+ "Delete All Comments": {
+  "zh-Hans": "删除所有批注",
+  "zh-Hant": "刪除所有註解",
+  "ja": "すべてのコメントを削除",
+  "ko": "모든 메모 삭제",
+  "fr": "Supprimer tous les commentaires",
+  "de": "Alle Kommentare löschen",
+  "es": "Eliminar todos los comentarios"
+ },
+ "Delete Comments": {
+  "zh-Hans": "删除批注",
+  "zh-Hant": "刪除註解",
+  "ja": "コメントを削除",
+  "ko": "메모 삭제",
+  "fr": "Supprimer des commentaires",
+  "de": "Kommentare löschen",
+  "es": "Eliminar comentarios"
+ },
+ "Delete This Comment": {
+  "zh-Hans": "删除此批注",
+  "zh-Hant": "刪除此註解",
+  "ja": "このコメントを削除",
+  "ko": "이 메모 삭제",
+  "fr": "Supprimer ce commentaire",
+  "de": "Diesen Kommentar löschen",
+  "es": "Eliminar este comentario"
+ },
+ "Diagram Colors": {
+  "zh-Hans": "图示颜色",
+  "zh-Hant": "圖示顏色",
+  "ja": "図の色",
+  "ko": "도식 색",
+  "fr": "Couleurs du diagramme",
+  "de": "Diagrammfarben",
+  "es": "Colores del diagrama"
+ },
+ "Diagram Layout": {
+  "zh-Hans": "图示布局",
+  "zh-Hant": "圖示版面配置",
+  "ja": "図のレイアウト",
+  "ko": "도식 레이아웃",
+  "fr": "Disposition du diagramme",
+  "de": "Diagrammlayout",
+  "es": "Diseño del diagrama"
+ },
+ "Distribute": {
+  "zh-Hans": "分散对齐",
+  "zh-Hant": "分散對齊",
+  "ja": "均等割り付け",
+  "ko": "균등 분할",
+  "fr": "Répartir",
+  "de": "Verteilt",
+  "es": "Distribuir"
+ },
+ "Document Grid": {
+  "zh-Hans": "文档网格",
+  "zh-Hant": "文件格線",
+  "ja": "文字グリッド",
+  "ko": "문서 눈금",
+  "fr": "Grille du document",
+  "de": "Dokumentraster",
+  "es": "Cuadrícula del documento"
+ },
+ "Dot and Dash": {
+  "zh-Hans": "点划线",
+  "zh-Hant": "點虛線",
+  "ja": "一点鎖線",
+  "ko": "일점쇄선",
+  "fr": "Point-tiret",
+  "de": "Strichpunkt",
+  "es": "Punto y raya"
+ },
+ "Dotted": {
+  "zh-Hans": "点线",
+  "zh-Hant": "點線",
+  "ja": "点線",
+  "ko": "점선",
+  "fr": "Pointillés",
+  "de": "Gepunktet",
+  "es": "Punteado"
+ },
+ "Double": {
+  "zh-Hans": "双线",
+  "zh-Hant": "雙線",
+  "ja": "二重",
+  "ko": "이중",
+  "fr": "Double",
+  "de": "Doppelt",
+  "es": "Doble"
+ },
+ "Double Strikethrough": {
+  "zh-Hans": "双删除线",
+  "zh-Hant": "雙刪除線",
+  "ja": "二重取り消し線",
+  "ko": "이중 취소선",
+  "fr": "Barré double",
+  "de": "Doppelt durchgestrichen",
+  "es": "Doble tachado"
+ },
+ "Down the Page": {
+  "zh-Hans": "自上而下",
+  "zh-Hant": "由上而下",
+  "ja": "上から下へ",
+  "ko": "위에서 아래로",
+  "fr": "Vers le bas",
+  "de": "Nach unten",
+  "es": "Hacia abajo"
+ },
+ "Drop Cap": {
+  "zh-Hans": "首字下沉",
+  "zh-Hant": "首字放大",
+  "ja": "ドロップキャップ",
+  "ko": "단락의 첫 문자 장식",
+  "fr": "Lettrine",
+  "de": "Initiale",
+  "es": "Letra capital"
+ },
+ "Edit Items…": {
+  "zh-Hans": "编辑各项…",
+  "zh-Hant": "編輯各項…",
+  "ja": "項目を編集…",
+  "ko": "항목 편집…",
+  "fr": "Modifier les éléments…",
+  "de": "Einträge bearbeiten…",
+  "es": "Editar elementos…"
+ },
+ "Embossed": {
+  "zh-Hans": "阳文",
+  "zh-Hant": "浮凸",
+  "ja": "浮き出し",
+  "ko": "양각",
+  "fr": "Relief",
+  "de": "Relief",
+  "es": "Relieve"
+ },
+ "Enclose": {
+  "zh-Hans": "带圈",
+  "zh-Hant": "圍繞",
+  "ja": "囲み文字",
+  "ko": "원 문자",
+  "fr": "Entourer",
+  "de": "Umschließen",
+  "es": "Rodear"
+ },
+ "Enclosed Character": {
+  "zh-Hans": "带圈字符",
+  "zh-Hant": "圍繞字元",
+  "ja": "囲い文字",
+  "ko": "원 문자",
+  "fr": "Caractère entouré",
+  "de": "Umschlossenes Zeichen",
+  "es": "Carácter rodeado"
+ },
+ "Endnotes to Footnotes": {
+  "zh-Hans": "尾注转为脚注",
+  "zh-Hant": "章節附註轉為註腳",
+  "ja": "文末脚注を脚注に",
+  "ko": "미주를 각주로",
+  "fr": "Notes de fin en notes de bas de page",
+  "de": "Endnoten zu Fußnoten",
+  "es": "Notas al final a notas al pie"
+ },
+ "Engraved": {
+  "zh-Hans": "阴文",
+  "zh-Hant": "陰刻",
+  "ja": "浮き彫り",
+  "ko": "음각",
+  "fr": "Empreinte",
+  "de": "Gravur",
+  "es": "Grabado"
+ },
+ "Every Change Tracked": {
+  "zh-Hans": "修订全部记录",
+  "zh-Hant": "追蹤所有修訂",
+  "ja": "すべての変更を記録",
+  "ko": "모든 변경 추적",
+  "fr": "Toutes les modifications suivies",
+  "de": "Alle Änderungen verfolgt",
+  "es": "Todo cambio registrado"
+ },
+ "Few Colors": {
+  "zh-Hans": "少量颜色",
+  "zh-Hant": "少量顏色",
+  "ja": "色数を減らす",
+  "ko": "색 줄이기",
+  "fr": "Peu de couleurs",
+  "de": "Wenige Farben",
+  "es": "Pocos colores"
+ },
+ "Fewer Tools": {
+  "zh-Hans": "收起工具",
+  "zh-Hant": "收合工具",
+  "ja": "ツールを減らす",
+  "ko": "도구 줄이기",
+  "fr": "Moins d’outils",
+  "de": "Weniger Werkzeuge",
+  "es": "Menos herramientas"
+ },
+ "Field": {
+  "zh-Hans": "域",
+  "zh-Hant": "功能變數",
+  "ja": "フィールド",
+  "ko": "필드",
+  "fr": "Champ",
+  "de": "Feld",
+  "es": "Campo"
+ },
+ "File Name": {
+  "zh-Hans": "文件名",
+  "zh-Hant": "檔案名稱",
+  "ja": "ファイル名",
+  "ko": "파일 이름",
+  "fr": "Nom du fichier",
+  "de": "Dateiname",
+  "es": "Nombre del archivo"
+ },
+ "Footnote Options": {
+  "zh-Hans": "脚注选项",
+  "zh-Hant": "註腳選項",
+  "ja": "脚注のオプション",
+  "ko": "각주 옵션",
+  "fr": "Options des notes",
+  "de": "Fußnotenoptionen",
+  "es": "Opciones de notas"
+ },
+ "Footnotes to Endnotes": {
+  "zh-Hans": "脚注转为尾注",
+  "zh-Hant": "註腳轉為章節附註",
+  "ja": "脚注を文末脚注に",
+  "ko": "각주를 미주로",
+  "fr": "Notes de bas de page en notes de fin",
+  "de": "Fußnoten zu Endnoten",
+  "es": "Notas al pie a notas al final"
+ },
+ "Formatting Marks": {
+  "zh-Hans": "格式标记",
+  "zh-Hant": "格式標記",
+  "ja": "編集記号",
+  "ko": "편집 기호",
+  "fr": "Marques de mise en forme",
+  "de": "Formatierungszeichen",
+  "es": "Marcas de formato"
+ },
+ "Formula": {
+  "zh-Hans": "公式",
+  "zh-Hant": "公式",
+  "ja": "数式",
+  "ko": "수식",
+  "fr": "Formule",
+  "de": "Formel",
+  "es": "Fórmula"
+ },
+ "Four Lines": {
+  "zh-Hans": "四行",
+  "zh-Hant": "四行",
+  "ja": "4 行",
+  "ko": "네 줄",
+  "fr": "Quatre lignes",
+  "de": "Vier Zeilen",
+  "es": "Cuatro líneas"
+ },
+ "Frame": {
+  "zh-Hans": "加框",
+  "zh-Hant": "加框",
+  "ja": "囲み線",
+  "ko": "테두리",
+  "fr": "Encadrer",
+  "de": "Rahmen",
+  "es": "Marco"
+ },
+ "From File": {
+  "zh-Hans": "来自文件",
+  "zh-Hant": "來自檔案",
+  "ja": "ファイルから",
+  "ko": "파일에서",
+  "fr": "D’un fichier",
+  "de": "Aus Datei",
+  "es": "Desde archivo"
+ },
+ "Glowing": {
+  "zh-Hans": "发光",
+  "zh-Hant": "光暈",
+  "ja": "光彩",
+  "ko": "네온",
+  "fr": "Lumineux",
+  "de": "Leuchtend",
+  "es": "Resplandor"
+ },
+ "Gradient": {
+  "zh-Hans": "渐变",
+  "zh-Hant": "漸層",
+  "ja": "グラデーション",
+  "ko": "그라데이션",
+  "fr": "Dégradé",
+  "de": "Verlauf",
+  "es": "Degradado"
+ },
+ "Heading Colors": {
+  "zh-Hans": "标题颜色",
+  "zh-Hant": "標題顏色",
+  "ja": "見出しの色",
+  "ko": "제목 색",
+  "fr": "Couleurs des titres",
+  "de": "Farben der Überschriften",
+  "es": "Colores de los títulos"
+ },
+ "Heading {n}": {
+  "zh-Hans": "标题 {n}",
+  "zh-Hant": "標題 {n}",
+  "ja": "見出し {n}",
+  "ko": "제목 {n}",
+  "fr": "Titre {n}",
+  "de": "Überschrift {n}",
+  "es": "Título {n}"
+ },
+ "Hidden Text": {
+  "zh-Hans": "隐藏文字",
+  "zh-Hant": "隱藏文字",
+  "ja": "隠し文字",
+  "ko": "숨겨진 텍스트",
+  "fr": "Texte masqué",
+  "de": "Verborgener Text",
+  "es": "Texto oculto"
+ },
+ "Hollow": {
+  "zh-Hans": "空心",
+  "zh-Hant": "空心",
+  "ja": "中抜き",
+  "ko": "속 빈 글자",
+  "fr": "Creux",
+  "de": "Hohl",
+  "es": "Hueco"
+ },
+ "Hyphen Only Where a Line Breaks": {
+  "zh-Hans": "只在换行处出现的连字符",
+  "zh-Hant": "只在換行處出現的連字號",
+  "ja": "改行時だけのハイフン",
+  "ko": "줄이 바뀔 때만 보이는 하이픈",
+  "fr": "Tiret seulement en fin de ligne",
+  "de": "Bindestrich nur am Zeilenende",
+  "es": "Guion solo al partir la línea"
+ },
+ "Hyphen That Keeps a Line Together": {
+  "zh-Hans": "不换行连字符",
+  "zh-Hant": "不換行連字號",
+  "ja": "改行しないハイフン",
+  "ko": "줄 바꿈 없는 하이픈",
+  "fr": "Trait d’union insécable",
+  "de": "Geschützter Bindestrich",
+  "es": "Guion de no separación"
+ },
+ "Hyphenation": {
+  "zh-Hans": "断字",
+  "zh-Hant": "斷字",
+  "ja": "ハイフネーション",
+  "ko": "하이픈 넣기",
+  "fr": "Coupure de mots",
+  "de": "Silbentrennung",
+  "es": "División de palabras"
+ },
+ "In the Contents": {
+  "zh-Hans": "列入目录",
+  "zh-Hant": "列入目錄",
+  "ja": "目次に入れる",
+  "ko": "목차에 넣기",
+  "fr": "Dans la table des matières",
+  "de": "Ins Inhaltsverzeichnis",
+  "es": "En el índice de contenido"
+ },
+ "Index": {
+  "zh-Hans": "索引",
+  "zh-Hant": "索引",
+  "ja": "索引",
+  "ko": "색인",
+  "fr": "Index",
+  "de": "Index",
+  "es": "Índice alfabético"
+ },
+ "Index Entry": {
+  "zh-Hans": "索引项",
+  "zh-Hant": "索引項目",
+  "ja": "索引項目",
+  "ko": "색인 항목",
+  "fr": "Entrée d’index",
+  "de": "Indexeintrag",
+  "es": "Entrada de índice"
+ },
+ "Invert": {
+  "zh-Hans": "反相",
+  "zh-Hant": "反轉",
+  "ja": "反転",
+  "ko": "반전",
+  "fr": "Inverser",
+  "de": "Umkehren",
+  "es": "Invertir"
+ },
+ "Item {n}": {
+  "zh-Hans": "第 {n} 项",
+  "zh-Hant": "第 {n} 項",
+  "ja": "項目 {n}",
+  "ko": "항목 {n}",
+  "fr": "Élément {n}",
+  "de": "Eintrag {n}",
+  "es": "Elemento {n}"
+ },
+ "Keep Lines on One Page": {
+  "zh-Hans": "段中不分页",
+  "zh-Hant": "段落中不分頁",
+  "ja": "段落を分割しない",
+  "ko": "단락의 줄을 한 페이지에",
+  "fr": "Lignes solidaires",
+  "de": "Zeilen zusammenhalten",
+  "es": "Conservar líneas juntas"
+ },
+ "Keep Together": {
+  "zh-Hans": "段中不分页",
+  "zh-Hant": "段中不分頁",
+  "ja": "分割しない",
+  "ko": "줄 유지",
+  "fr": "Lignes solidaires",
+  "de": "Zusammenhalten",
+  "es": "Mantener junto"
+ },
+ "Keep with Next": {
+  "zh-Hans": "与下段同页",
+  "zh-Hant": "與下段同頁",
+  "ja": "次と同じページ",
+  "ko": "다음과 함께",
+  "fr": "Avec le suivant",
+  "de": "Mit nächstem",
+  "es": "Con el siguiente"
+ },
+ "Keep with the Next Paragraph": {
+  "zh-Hans": "与下一段同页",
+  "zh-Hant": "與下一段同頁",
+  "ja": "次の段落と分離しない",
+  "ko": "다음 단락과 함께",
+  "fr": "Paragraphes solidaires",
+  "de": "Nicht vom nächsten Absatz trennen",
+  "es": "Conservar con el párrafo siguiente"
+ },
+ "Kinds of Bullet": {
+  "zh-Hans": "项目符号库",
+  "zh-Hant": "項目符號庫",
+  "ja": "行頭文字の種類",
+  "ko": "글머리 기호 종류",
+  "fr": "Types de puces",
+  "de": "Aufzählungszeichen",
+  "es": "Tipos de viñeta"
+ },
+ "Kinds of Number": {
+  "zh-Hans": "编号库",
+  "zh-Hant": "編號庫",
+  "ja": "段落番号の種類",
+  "ko": "번호 종류",
+  "fr": "Types de numéros",
+  "de": "Nummernformate",
+  "es": "Tipos de número"
+ },
+ "Kinds of Underline": {
+  "zh-Hans": "下划线样式",
+  "zh-Hant": "底線樣式",
+  "ja": "下線の種類",
+  "ko": "밑줄 종류",
+  "fr": "Types de soulignement",
+  "de": "Unterstreichungsarten",
+  "es": "Tipos de subrayado"
+ },
+ "Large Titles": {
+  "zh-Hans": "大标题",
+  "zh-Hant": "大標題",
+  "ja": "大きな見出し",
+  "ko": "큰 제목",
+  "fr": "Grands titres",
+  "de": "Große Titel",
+  "es": "Títulos grandes"
+ },
+ "Larger": {
+  "zh-Hans": "增大",
+  "zh-Hant": "放大",
+  "ja": "大きく",
+  "ko": "크게",
+  "fr": "Agrandir",
+  "de": "Größer",
+  "es": "Más grande"
+ },
+ "Leave Out of the Contents": {
+  "zh-Hans": "不列入目录",
+  "zh-Hant": "不列入目錄",
+  "ja": "目次に入れない",
+  "ko": "목차에서 제외",
+  "fr": "Hors de la table des matières",
+  "de": "Nicht ins Inhaltsverzeichnis",
+  "es": "Fuera del índice de contenido"
+ },
+ "Leave Unchecked": {
+  "zh-Hans": "不检查拼写",
+  "zh-Hant": "不檢查拼字",
+  "ja": "校正しない",
+  "ko": "맞춤법 검사 안 함",
+  "fr": "Ne pas vérifier",
+  "de": "Nicht prüfen",
+  "es": "No revisar"
+ },
+ "Left Only": {
+  "zh-Hans": "仅左侧",
+  "zh-Hant": "僅左側",
+  "ja": "左側のみ",
+  "ko": "왼쪽만",
+  "fr": "À gauche seulement",
+  "de": "Nur links",
+  "es": "Solo a la izquierda"
+ },
+ "Left Tab": {
+  "zh-Hans": "左对齐制表位",
+  "zh-Hant": "靠左定位點",
+  "ja": "左揃えタブ",
+  "ko": "왼쪽 탭",
+  "fr": "Tabulation à gauche",
+  "de": "Linker Tabstopp",
+  "es": "Tabulación izquierda"
+ },
+ "Letters as They Are (100%)": {
+  "zh-Hans": "字符原宽（100%）",
+  "zh-Hant": "字元原寬（100%）",
+  "ja": "標準の文字幅（100%）",
+  "ko": "원래 글자 너비 (100%)",
+  "fr": "Largeur normale (100 %)",
+  "de": "Normale Breite (100 %)",
+  "es": "Ancho normal (100 %)"
+ },
+ "Level {n}": {
+  "zh-Hans": "第 {n} 级",
+  "zh-Hant": "第 {n} 階",
+  "ja": "レベル {n}",
+  "ko": "수준 {n}",
+  "fr": "Niveau {n}",
+  "de": "Ebene {n}",
+  "es": "Nivel {n}"
+ },
+ "Line Between": {
+  "zh-Hans": "分隔线",
+  "zh-Hant": "分隔線",
+  "ja": "境界線",
+  "ko": "단 사이 선",
+  "fr": "Ligne séparatrice",
+  "de": "Zwischenlinie",
+  "es": "Línea entre columnas"
+ },
+ "Line Break": {
+  "zh-Hans": "换行符",
+  "zh-Hant": "換行符號",
+  "ja": "改行",
+  "ko": "줄 바꿈",
+  "fr": "Saut de ligne",
+  "de": "Zeilenumbruch",
+  "es": "Salto de línea"
+ },
+ "Lines and Characters": {
+  "zh-Hans": "行和字符",
+  "zh-Hant": "行與字元",
+  "ja": "行と文字",
+  "ko": "줄과 글자",
+  "fr": "Lignes et caractères",
+  "de": "Zeilen und Zeichen",
+  "es": "Líneas y caracteres"
+ },
+ "Long Dash": {
+  "zh-Hans": "长破折号",
+  "zh-Hant": "長破折號",
+  "ja": "全角ダッシュ",
+  "ko": "긴 줄표",
+  "fr": "Tiret long",
+  "de": "Langer Strich",
+  "es": "Raya"
+ },
+ "Loose": {
+  "zh-Hans": "稀疏",
+  "zh-Hant": "寬鬆",
+  "ja": "広く",
+  "ko": "넓게",
+  "fr": "Étendu",
+  "de": "Weit",
+  "es": "Expandido"
+ },
+ "Lowered": {
+  "zh-Hans": "下移",
+  "zh-Hant": "降低",
+  "ja": "下げる",
+  "ko": "내림",
+  "fr": "Abaissé",
+  "de": "Tiefergestellt",
+  "es": "Disminuido"
+ },
+ "Make the Style Match This": {
+  "zh-Hans": "按所选内容更新样式",
+  "zh-Hant": "依選取內容更新樣式",
+  "ja": "選択個所にスタイルを合わせる",
+  "ko": "선택 영역에 맞게 스타일 업데이트",
+  "fr": "Adapter le style à la sélection",
+  "de": "Formatvorlage an Auswahl anpassen",
+  "es": "Actualizar el estilo según la selección"
+ },
+ "Mark Entry": {
+  "zh-Hans": "标记索引项",
+  "zh-Hant": "標記項目",
+  "ja": "項目を登録",
+  "ko": "항목 표시",
+  "fr": "Marquer l’entrée",
+  "de": "Eintrag markieren",
+  "es": "Marcar entrada"
+ },
+ "Mark Index Entry…": {
+  "zh-Hans": "标记索引项…",
+  "zh-Hant": "標記索引項目…",
+  "ja": "索引項目を登録…",
+  "ko": "색인 항목 표시…",
+  "fr": "Marquer une entrée d’index…",
+  "de": "Indexeintrag markieren…",
+  "es": "Marcar entrada de índice…"
+ },
+ "Marks": {
+  "zh-Hans": "标记",
+  "zh-Hant": "標記",
+  "ja": "記号",
+  "ko": "기호",
+  "fr": "Marques",
+  "de": "Zeichen",
+  "es": "Marcas"
+ },
+ "Minimal": {
+  "zh-Hans": "极简",
+  "zh-Hant": "極簡",
+  "ja": "ミニマル",
+  "ko": "최소",
+  "fr": "Minimaliste",
+  "de": "Minimal",
+  "es": "Mínimo"
+ },
+ "Narrow Left": {
+  "zh-Hans": "左侧窄栏",
+  "zh-Hant": "左側窄欄",
+  "ja": "左を狭く",
+  "ko": "왼쪽 좁게",
+  "fr": "Gauche étroite",
+  "de": "Links schmal",
+  "es": "Izquierda estrecha"
+ },
+ "Narrow Letters (80%)": {
+  "zh-Hans": "窄字符（80%）",
+  "zh-Hant": "窄字元（80%）",
+  "ja": "狭い文字（80%）",
+  "ko": "좁은 글자 (80%)",
+  "fr": "Lettres étroites (80 %)",
+  "de": "Schmale Zeichen (80 %)",
+  "es": "Letras estrechas (80 %)"
+ },
+ "Narrow Right": {
+  "zh-Hans": "右侧窄栏",
+  "zh-Hant": "右側窄欄",
+  "ja": "右を狭く",
+  "ko": "오른쪽 좁게",
+  "fr": "Droite étroite",
+  "de": "Rechts schmal",
+  "es": "Derecha estrecha"
+ },
+ "New Item": {
+  "zh-Hans": "新的一项",
+  "zh-Hant": "新的一項",
+  "ja": "新しい項目",
+  "ko": "새 항목",
+  "fr": "Nouvel élément",
+  "de": "Neuer Eintrag",
+  "es": "Elemento nuevo"
+ },
+ "New Page First": {
+  "zh-Hans": "段前分页",
+  "zh-Hant": "段前分頁",
+  "ja": "前で改ページ",
+  "ko": "앞에서 페이지 나누기",
+  "fr": "Saut de page avant",
+  "de": "Neue Seite davor",
+  "es": "Salto de página antes"
+ },
+ "New Style": {
+  "zh-Hans": "新建样式",
+  "zh-Hant": "新增樣式",
+  "ja": "新しいスタイル",
+  "ko": "새 스타일",
+  "fr": "Nouveau style",
+  "de": "Neue Vorlage",
+  "es": "Estilo nuevo"
+ },
+ "New Style from This…": {
+  "zh-Hans": "用所选内容新建样式…",
+  "zh-Hant": "以選取內容新增樣式…",
+  "ja": "選択個所から新しいスタイル…",
+  "ko": "선택 영역으로 새 스타일…",
+  "fr": "Nouveau style d’après la sélection…",
+  "de": "Neue Vorlage aus Auswahl…",
+  "es": "Estilo nuevo según la selección…"
+ },
+ "Next Footnote": {
+  "zh-Hans": "下一条脚注",
+  "zh-Hant": "下一個註腳",
+  "ja": "次の脚注",
+  "ko": "다음 각주",
+  "fr": "Note suivante",
+  "de": "Nächste Fußnote",
+  "es": "Nota siguiente"
+ },
+ "No Lone Lines": {
+  "zh-Hans": "孤行控制",
+  "zh-Hant": "段落遺留字串控制",
+  "ja": "1 行残さない",
+  "ko": "한 줄만 남기지 않기",
+  "fr": "Sans lignes isolées",
+  "de": "Keine Einzelzeilen",
+  "es": "Sin líneas sueltas"
+ },
+ "No Lone Lines at a Page’s Edge": {
+  "zh-Hans": "页首页尾不留单独一行",
+  "zh-Hant": "頁首頁尾不留單獨一行",
+  "ja": "ページの端に 1 行だけ残さない",
+  "ko": "페이지 끝에 한 줄만 남기지 않기",
+  "fr": "Éviter veuves et orphelines",
+  "de": "Absatzkontrolle",
+  "es": "Control de líneas viudas y huérfanas"
+ },
+ "Number of Pages": {
+  "zh-Hans": "总页数",
+  "zh-Hant": "總頁數",
+  "ja": "ページ数",
+  "ko": "페이지 수",
+  "fr": "Nombre de pages",
+  "de": "Seitenzahl gesamt",
+  "es": "Número de páginas"
+ },
+ "Number of Words": {
+  "zh-Hans": "总字数",
+  "zh-Hant": "總字數",
+  "ja": "単語数",
+  "ko": "단어 수",
+  "fr": "Nombre de mots",
+  "de": "Wortzahl",
+  "es": "Número de palabras"
+ },
+ "Numbered Throughout": {
+  "zh-Hans": "连续编号",
+  "zh-Hant": "連續編號",
+  "ja": "通し番号",
+  "ko": "연속 번호",
+  "fr": "Numérotation continue",
+  "de": "Durchgehend nummeriert",
+  "es": "Numeración continua"
+ },
+ "Numbers the Headings": {
+  "zh-Hans": "为标题编号",
+  "zh-Hant": "為標題編號",
+  "ja": "見出しに番号を付ける",
+  "ko": "제목에 번호 매기기",
+  "fr": "Numérote les titres",
+  "de": "Nummeriert die Überschriften",
+  "es": "Numera los títulos"
+ },
+ "Numbers the Paragraphs": {
+  "zh-Hans": "为段落编号",
+  "zh-Hant": "為段落編號",
+  "ja": "段落に番号を付ける",
+  "ko": "단락에 번호 매기기",
+  "fr": "Numérote les paragraphes",
+  "de": "Nummeriert die Absätze",
+  "es": "Numera los párrafos"
+ },
+ "On the Line": {
+  "zh-Hans": "标准位置",
+  "zh-Hant": "標準位置",
+  "ja": "標準の位置",
+  "ko": "기준선",
+  "fr": "Sur la ligne",
+  "de": "Auf der Linie",
+  "es": "En la línea"
+ },
+ "Outlined": {
+  "zh-Hans": "轮廓",
+  "zh-Hant": "外框",
+  "ja": "輪郭",
+  "ko": "윤곽선",
+  "fr": "Contour",
+  "de": "Umriss",
+  "es": "Contorno"
+ },
+ "Overlapping Circles": {
+  "zh-Hans": "重叠的圆",
+  "zh-Hant": "重疊的圓",
+  "ja": "重なる円",
+  "ko": "겹친 원",
+  "fr": "Cercles qui se chevauchent",
+  "de": "Überlappende Kreise",
+  "es": "Círculos superpuestos"
+ },
+ "Paragraph": {
+  "zh-Hans": "段落",
+  "zh-Hant": "段落",
+  "ja": "段落",
+  "ko": "단락",
+  "fr": "Paragraphe",
+  "de": "Absatz",
+  "es": "Párrafo"
+ },
+ "Paragraph Shading": {
+  "zh-Hans": "段落底纹",
+  "zh-Hant": "段落網底",
+  "ja": "段落の網かけ",
+  "ko": "단락 음영",
+  "fr": "Trame du paragraphe",
+  "de": "Absatzschattierung",
+  "es": "Sombreado del párrafo"
+ },
+ "Paragraph Spacing": {
+  "zh-Hans": "段落间距",
+  "zh-Hant": "段落間距",
+  "ja": "段落の間隔",
+  "ko": "단락 간격",
+  "fr": "Espacement des paragraphes",
+  "de": "Absatzabstand",
+  "es": "Espacio entre párrafos"
+ },
+ "Paste Text": {
+  "zh-Hans": "粘贴文本",
+  "zh-Hant": "貼上文字",
+  "ja": "テキストを貼り付け",
+  "ko": "텍스트 붙여넣기",
+  "fr": "Coller le texte",
+  "de": "Text einfügen",
+  "es": "Pegar texto"
+ },
+ "Phonetic": {
+  "zh-Hans": "注音",
+  "zh-Hant": "注音",
+  "ja": "ふりがな",
+  "ko": "윗주",
+  "fr": "Phonétique",
+  "de": "Lautschrift",
+  "es": "Fonética"
+ },
+ "Phonetic Guide": {
+  "zh-Hans": "拼音指南",
+  "zh-Hant": "注音標示",
+  "ja": "ふりがな",
+  "ko": "윗주",
+  "fr": "Guide phonétique",
+  "de": "Phonetische Hilfe",
+  "es": "Guía fonética"
+ },
+ "Phonetic Guide…": {
+  "zh-Hans": "拼音指南…",
+  "zh-Hant": "注音標示…",
+  "ja": "ふりがな…",
+  "ko": "윗주…",
+  "fr": "Guide phonétique…",
+  "de": "Phonetische Hilfe…",
+  "es": "Guía fonética…"
+ },
+ "Picture Border": {
+  "zh-Hans": "图片边框",
+  "zh-Hant": "圖片框線",
+  "ja": "図の枠線",
+  "ko": "그림 테두리",
+  "fr": "Bordure de l’image",
+  "de": "Bildrahmen",
+  "es": "Borde de imagen"
+ },
+ "Picture Color": {
+  "zh-Hans": "图片颜色",
+  "zh-Hant": "圖片色彩",
+  "ja": "図の色",
+  "ko": "그림 색",
+  "fr": "Couleur de l’image",
+  "de": "Bildfarbe",
+  "es": "Color de imagen"
+ },
+ "Picture Effects": {
+  "zh-Hans": "图片效果",
+  "zh-Hant": "圖片效果",
+  "ja": "図の効果",
+  "ko": "그림 효과",
+  "fr": "Effets de l’image",
+  "de": "Bildeffekte",
+  "es": "Efectos de imagen"
+ },
+ "Picture Style": {
+  "zh-Hans": "图片样式",
+  "zh-Hant": "圖片樣式",
+  "ja": "図のスタイル",
+  "ko": "그림 스타일",
+  "fr": "Style d’image",
+  "de": "Bildformat",
+  "es": "Estilo de imagen"
+ },
+ "Pixels": {
+  "zh-Hans": "像素化",
+  "zh-Hant": "像素化",
+  "ja": "モザイク",
+  "ko": "픽셀화",
+  "fr": "Pixels",
+  "de": "Verpixelt",
+  "es": "Píxeles"
+ },
+ "Position": {
+  "zh-Hans": "位置",
+  "zh-Hant": "位置",
+  "ja": "位置",
+  "ko": "위치",
+  "fr": "Position",
+  "de": "Position",
+  "es": "Posición"
+ },
+ "Position on the Page": {
+  "zh-Hans": "在页面上的位置",
+  "zh-Hant": "在頁面上的位置",
+  "ja": "ページ上の位置",
+  "ko": "페이지에서의 위치",
+  "fr": "Position sur la page",
+  "de": "Position auf der Seite",
+  "es": "Posición en la página"
+ },
+ "Radial": {
+  "zh-Hans": "射线",
+  "zh-Hant": "放射狀",
+  "ja": "放射",
+  "ko": "방사형",
+  "fr": "Radial",
+  "de": "Radial",
+  "es": "Radial"
+ },
+ "Raised": {
+  "zh-Hans": "上移",
+  "zh-Hant": "提高",
+  "ja": "上げる",
+  "ko": "올림",
+  "fr": "Surélevé",
+  "de": "Höhergestellt",
+  "es": "Aumentado"
+ },
+ "Reading Only": {
+  "zh-Hans": "只能阅读",
+  "zh-Hant": "唯讀",
+  "ja": "閲覧のみ",
+  "ko": "읽기만",
+  "fr": "Lecture seule",
+  "de": "Nur lesen",
+  "es": "Solo lectura"
+ },
+ "Ready-made Tables": {
+  "zh-Hans": "现成表格",
+  "zh-Hant": "現成表格",
+  "ja": "既製の表",
+  "ko": "빠른 표",
+  "fr": "Tableaux prêts à l’emploi",
+  "de": "Fertige Tabellen",
+  "es": "Tablas prediseñadas"
+ },
+ "Reflected": {
+  "zh-Hans": "映像",
+  "zh-Hant": "反射",
+  "ja": "反射",
+  "ko": "반사",
+  "fr": "Reflet",
+  "de": "Spiegelung",
+  "es": "Reflejo"
+ },
+ "Relaxed": {
+  "zh-Hans": "宽松",
+  "zh-Hant": "寬鬆",
+  "ja": "ゆったり",
+  "ko": "여유 있게",
+  "fr": "Aéré",
+  "de": "Großzügig",
+  "es": "Relajado"
+ },
+ "Remove Background": {
+  "zh-Hans": "删除背景",
+  "zh-Hant": "移除背景",
+  "ja": "背景を削除",
+  "ko": "배경 제거",
+  "fr": "Supprimer l’arrière-plan",
+  "de": "Hintergrund entfernen",
+  "es": "Quitar fondo"
+ },
+ "Restart at 1": {
+  "zh-Hans": "从 1 重新开始",
+  "zh-Hant": "從 1 重新開始",
+  "ja": "1 から振り直す",
+  "ko": "1부터 다시 시작",
+  "fr": "Recommencer à 1",
+  "de": "Neu bei 1 beginnen",
+  "es": "Reiniciar en 1"
+ },
+ "Restrict": {
+  "zh-Hans": "限制",
+  "zh-Hant": "限制",
+  "ja": "制限",
+  "ko": "제한",
+  "fr": "Restreindre",
+  "de": "Einschränken",
+  "es": "Restringir"
+ },
+ "Restrict Editing": {
+  "zh-Hans": "限制编辑",
+  "zh-Hant": "限制編輯",
+  "ja": "編集の制限",
+  "ko": "편집 제한",
+  "fr": "Restreindre la modification",
+  "de": "Bearbeitung einschränken",
+  "es": "Restringir edición"
+ },
+ "Right Only": {
+  "zh-Hans": "仅右侧",
+  "zh-Hant": "僅右側",
+  "ja": "右側のみ",
+  "ko": "오른쪽만",
+  "fr": "À droite seulement",
+  "de": "Nur rechts",
+  "es": "Solo a la derecha"
+ },
+ "Right Tab": {
+  "zh-Hans": "右对齐制表位",
+  "zh-Hant": "靠右定位點",
+  "ja": "右揃えタブ",
+  "ko": "오른쪽 탭",
+  "fr": "Tabulation à droite",
+  "de": "Rechter Tabstopp",
+  "es": "Tabulación derecha"
+ },
+ "Rotation": {
+  "zh-Hans": "旋转角度",
+  "zh-Hant": "旋轉角度",
+  "ja": "回転",
+  "ko": "회전",
+  "fr": "Rotation",
+  "de": "Drehung",
+  "es": "Rotación"
+ },
+ "Rotation…": {
+  "zh-Hans": "旋转角度…",
+  "zh-Hant": "旋轉角度…",
+  "ja": "回転…",
+  "ko": "회전…",
+  "fr": "Rotation…",
+  "de": "Drehung…",
+  "es": "Rotación…"
+ },
+ "Rounded": {
+  "zh-Hans": "圆角",
+  "zh-Hant": "圓角",
+  "ja": "角丸",
+  "ko": "둥근 모서리",
+  "fr": "Arrondi",
+  "de": "Abgerundet",
+  "es": "Redondeado"
+ },
+ "Row": {
+  "zh-Hans": "行",
+  "zh-Hant": "列",
+  "ja": "行",
+  "ko": "행",
+  "fr": "Ligne",
+  "de": "Zeile",
+  "es": "Fila"
+ },
+ "Row Above": {
+  "zh-Hans": "上方插入行",
+  "zh-Hant": "上方插入列",
+  "ja": "上に行",
+  "ko": "위쪽 행",
+  "fr": "Ligne au-dessus",
+  "de": "Zeile darüber",
+  "es": "Fila superior"
+ },
+ "Row Below": {
+  "zh-Hans": "下方插入行",
+  "zh-Hant": "下方插入列",
+  "ja": "下に行",
+  "ko": "아래쪽 행",
+  "fr": "Ligne au-dessous",
+  "de": "Zeile darunter",
+  "es": "Fila inferior"
+ },
+ "Ruler": {
+  "zh-Hans": "标尺",
+  "zh-Hant": "尺規",
+  "ja": "ルーラー",
+  "ko": "눈금자",
+  "fr": "Règle",
+  "de": "Lineal",
+  "es": "Regla"
+ },
+ "Section, Next Even Page": {
+  "zh-Hans": "分节，下一偶数页",
+  "zh-Hant": "分節，下一偶數頁",
+  "ja": "セクション、次の偶数ページ",
+  "ko": "구역, 다음 짝수 페이지",
+  "fr": "Section, page paire suivante",
+  "de": "Abschnitt, nächste gerade Seite",
+  "es": "Sección, siguiente página par"
+ },
+ "Section, Next Odd Page": {
+  "zh-Hans": "分节，下一奇数页",
+  "zh-Hant": "分節，下一奇數頁",
+  "ja": "セクション、次の奇数ページ",
+  "ko": "구역, 다음 홀수 페이지",
+  "fr": "Section, page impaire suivante",
+  "de": "Abschnitt, nächste ungerade Seite",
+  "es": "Sección, siguiente página impar"
+ },
+ "Select": {
+  "zh-Hans": "选择",
+  "zh-Hant": "選取",
+  "ja": "選択",
+  "ko": "선택",
+  "fr": "Sélectionner",
+  "de": "Auswählen",
+  "es": "Seleccionar"
+ },
+ "Sentence case": {
+  "zh-Hans": "句首字母大写",
+  "zh-Hant": "句首字母大寫",
+  "ja": "文の先頭を大文字に",
+  "ko": "문장의 첫 글자를 대문자로",
+  "fr": "Majuscule en début de phrase",
+  "de": "Satzanfang groß",
+  "es": "Mayúscula inicial de frase"
+ },
+ "Sepia": {
+  "zh-Hans": "棕褐色",
+  "zh-Hant": "深褐色",
+  "ja": "セピア",
+  "ko": "세피아",
+  "fr": "Sépia",
+  "de": "Sepia",
+  "es": "Sepia"
+ },
+ "Shadowed": {
+  "zh-Hans": "阴影",
+  "zh-Hant": "陰影",
+  "ja": "影付き",
+  "ko": "그림자",
+  "fr": "Ombré",
+  "de": "Schattiert",
+  "es": "Con sombra"
+ },
+ "Shape Effects": {
+  "zh-Hans": "形状效果",
+  "zh-Hant": "圖案效果",
+  "ja": "図形の効果",
+  "ko": "도형 효과",
+  "fr": "Effets de forme",
+  "de": "Formeffekte",
+  "es": "Efectos de forma"
+ },
+ "Shape Fill": {
+  "zh-Hans": "形状填充",
+  "zh-Hant": "圖案填滿",
+  "ja": "図形の塗りつぶし",
+  "ko": "도형 채우기",
+  "fr": "Remplissage",
+  "de": "Fülleffekt",
+  "es": "Relleno de forma"
+ },
+ "Shape Outline": {
+  "zh-Hans": "形状轮廓",
+  "zh-Hant": "圖案外框",
+  "ja": "図形の枠線",
+  "ko": "도형 윤곽선",
+  "fr": "Contour de forme",
+  "de": "Formkontur",
+  "es": "Contorno de forma"
+ },
+ "Sharper": {
+  "zh-Hans": "更清晰",
+  "zh-Hant": "更銳利",
+  "ja": "くっきり",
+  "ko": "더 선명하게",
+  "fr": "Plus net",
+  "de": "Schärfer",
+  "es": "Más nítido"
+ },
+ "Short Dash": {
+  "zh-Hans": "短破折号",
+  "zh-Hant": "短破折號",
+  "ja": "半角ダッシュ",
+  "ko": "짧은 줄표",
+  "fr": "Tiret court",
+  "de": "Kurzer Strich",
+  "es": "Semirraya"
+ },
+ "Shown in Capitals": {
+  "zh-Hans": "全部大写",
+  "zh-Hant": "全部大寫",
+  "ja": "すべて大文字",
+  "ko": "모두 대문자",
+  "fr": "Tout en majuscules",
+  "de": "Großbuchstaben",
+  "es": "Todo en mayúsculas"
+ },
+ "Sides": {
+  "zh-Hans": "两侧文字",
+  "zh-Hant": "兩側文字",
+  "ja": "左右",
+  "ko": "양옆",
+  "fr": "Côtés",
+  "de": "Seiten",
+  "es": "Lados"
+ },
+ "Single": {
+  "zh-Hans": "单线",
+  "zh-Hant": "單線",
+  "ja": "一重",
+  "ko": "한 줄",
+  "fr": "Simple",
+  "de": "Einfach",
+  "es": "Simple"
+ },
+ "Small Capitals": {
+  "zh-Hans": "小型大写字母",
+  "zh-Hant": "小型大寫字",
+  "ja": "小型英大文字",
+  "ko": "작은 대문자",
+  "fr": "Petites majuscules",
+  "de": "Kapitälchen",
+  "es": "Versalitas"
+ },
+ "Smaller": {
+  "zh-Hans": "减小",
+  "zh-Hant": "縮小",
+  "ja": "小さく",
+  "ko": "작게",
+  "fr": "Réduire",
+  "de": "Kleiner",
+  "es": "Más pequeño"
+ },
+ "Space That Keeps a Line Together": {
+  "zh-Hans": "不换行空格",
+  "zh-Hant": "不換行空格",
+  "ja": "改行しないスペース",
+  "ko": "줄 바꿈 없는 공백",
+  "fr": "Espace insécable",
+  "de": "Geschütztes Leerzeichen",
+  "es": "Espacio de no separación"
+ },
+ "Special Characters": {
+  "zh-Hans": "特殊字符",
+  "zh-Hant": "特殊字元",
+  "ja": "特殊文字",
+  "ko": "특수 문자",
+  "fr": "Caractères spéciaux",
+  "de": "Sonderzeichen",
+  "es": "Caracteres especiales"
+ },
+ "Split Table": {
+  "zh-Hans": "拆分表格",
+  "zh-Hant": "分割表格",
+  "ja": "表の分割",
+  "ko": "표 나누기",
+  "fr": "Fractionner le tableau",
+  "de": "Tabelle teilen",
+  "es": "Dividir tabla"
+ },
+ "Start At": {
+  "zh-Hans": "起始编号",
+  "zh-Hant": "起始編號",
+  "ja": "開始番号",
+  "ko": "시작 번호",
+  "fr": "Commencer à",
+  "de": "Beginnen bei",
+  "es": "Empezar en"
+ },
+ "Start At…": {
+  "zh-Hans": "起始编号…",
+  "zh-Hant": "起始編號…",
+  "ja": "開始番号…",
+  "ko": "시작 번호…",
+  "fr": "Commencer à…",
+  "de": "Beginnen bei…",
+  "es": "Empezar en…"
+ },
+ "Start on a New Page": {
+  "zh-Hans": "从新的一页开始",
+  "zh-Hant": "從新的一頁開始",
+  "ja": "新しいページから始める",
+  "ko": "새 페이지에서 시작",
+  "fr": "Commencer sur une nouvelle page",
+  "de": "Auf neuer Seite beginnen",
+  "es": "Empezar en página nueva"
+ },
+ "Style Name": {
+  "zh-Hans": "样式名称",
+  "zh-Hant": "樣式名稱",
+  "ja": "スタイル名",
+  "ko": "스타일 이름",
+  "fr": "Nom du style",
+  "de": "Name der Vorlage",
+  "es": "Nombre del estilo"
+ },
+ "Style Set": {
+  "zh-Hans": "样式集",
+  "zh-Hant": "樣式集",
+  "ja": "スタイルセット",
+  "ko": "스타일 모음",
+  "fr": "Jeu de styles",
+  "de": "Formatvorlagensatz",
+  "es": "Conjunto de estilos"
+ },
+ "Subtitle": {
+  "zh-Hans": "副标题",
+  "zh-Hant": "副標題",
+  "ja": "サブタイトル",
+  "ko": "부제",
+  "fr": "Sous-titre",
+  "de": "Untertitel",
+  "es": "Subtítulo"
+ },
+ "Sum of the Cells Above": {
+  "zh-Hans": "上方单元格求和",
+  "zh-Hant": "上方儲存格加總",
+  "ja": "上のセルの合計",
+  "ko": "위쪽 셀의 합계",
+  "fr": "Somme des cellules au-dessus",
+  "de": "Summe der Zellen darüber",
+  "es": "Suma de las celdas superiores"
+ },
+ "Sum of the Cells to the Left": {
+  "zh-Hans": "左侧单元格求和",
+  "zh-Hant": "左側儲存格加總",
+  "ja": "左のセルの合計",
+  "ko": "왼쪽 셀의 합계",
+  "fr": "Somme des cellules à gauche",
+  "de": "Summe der Zellen links",
+  "es": "Suma de las celdas de la izquierda"
+ },
+ "Tab Stop": {
+  "zh-Hans": "制表位",
+  "zh-Hant": "定位點",
+  "ja": "タブ位置",
+  "ko": "탭 위치",
+  "fr": "Tabulation",
+  "de": "Tabstopp",
+  "es": "Tabulación"
+ },
+ "Tab Stop…": {
+  "zh-Hans": "制表位…",
+  "zh-Hant": "定位點…",
+  "ja": "タブ位置…",
+  "ko": "탭 위치…",
+  "fr": "Tabulation…",
+  "de": "Tabstopp…",
+  "es": "Tabulación…"
+ },
+ "Table Alignment": {
+  "zh-Hans": "表格对齐方式",
+  "zh-Hant": "表格對齊方式",
+  "ja": "表の配置",
+  "ko": "표 맞춤",
+  "fr": "Alignement du tableau",
+  "de": "Tabellenausrichtung",
+  "es": "Alineación de la tabla"
+ },
+ "Table to Text": {
+  "zh-Hans": "表格转换为文本",
+  "zh-Hant": "表格轉換為文字",
+  "ja": "表を文字列に変換",
+  "ko": "표를 텍스트로",
+  "fr": "Tableau en texte",
+  "de": "Tabelle in Text",
+  "es": "Tabla a texto"
+ },
+ "Tabs Between Cells": {
+  "zh-Hans": "单元格之间用制表符",
+  "zh-Hant": "儲存格之間用定位字元",
+  "ja": "セルの間にタブ",
+  "ko": "셀 사이에 탭",
+  "fr": "Tabulations entre les cellules",
+  "de": "Tabulatoren zwischen Zellen",
+  "es": "Tabulaciones entre celdas"
+ },
+ "Text Effects": {
+  "zh-Hans": "文本效果",
+  "zh-Hant": "文字效果",
+  "ja": "文字の効果",
+  "ko": "텍스트 효과",
+  "fr": "Effets de texte",
+  "de": "Texteffekte",
+  "es": "Efectos de texto"
+ },
+ "Text Shading": {
+  "zh-Hans": "文字底纹",
+  "zh-Hant": "文字網底",
+  "ja": "文字の網かけ",
+  "ko": "글자 음영",
+  "fr": "Trame du texte",
+  "de": "Textschattierung",
+  "es": "Sombreado del texto"
+ },
+ "Text at Commas to a Table": {
+  "zh-Hans": "按逗号将文本转为表格",
+  "zh-Hant": "依逗號將文字轉為表格",
+  "ja": "コンマ区切りの文字列を表に",
+  "ko": "쉼표로 나눈 텍스트를 표로",
+  "fr": "Texte à virgules en tableau",
+  "de": "Text mit Kommas in Tabelle",
+  "es": "Texto con comas a tabla"
+ },
+ "Text at Tabs to a Table": {
+  "zh-Hans": "按制表符将文本转为表格",
+  "zh-Hant": "依定位字元將文字轉為表格",
+  "ja": "タブ区切りの文字列を表に",
+  "ko": "탭으로 나눈 텍스트를 표로",
+  "fr": "Texte à tabulations en tableau",
+  "de": "Text mit Tabulatoren in Tabelle",
+  "es": "Texto con tabulaciones a tabla"
+ },
+ "Text from a File…": {
+  "zh-Hans": "文件中的文字…",
+  "zh-Hant": "檔案中的文字…",
+  "ja": "ファイルから文字列…",
+  "ko": "파일의 텍스트…",
+  "fr": "Texte d’un fichier…",
+  "de": "Text aus Datei…",
+  "es": "Texto de un archivo…"
+ },
+ "Text on Its Sides": {
+  "zh-Hans": "两侧的文字",
+  "zh-Hant": "兩側的文字",
+  "ja": "左右の文字",
+  "ko": "양옆의 텍스트",
+  "fr": "Texte sur les côtés",
+  "de": "Text an den Seiten",
+  "es": "Texto a los lados"
+ },
+ "The Wider Side": {
+  "zh-Hans": "较宽的一侧",
+  "zh-Hant": "較寬的一側",
+  "ja": "広い側",
+  "ko": "넓은 쪽",
+  "fr": "Le côté le plus large",
+  "de": "Die breitere Seite",
+  "es": "El lado más ancho"
+ },
+ "The two could not be compared.": {
+  "zh-Hans": "无法比较这两份文档。",
+  "zh-Hant": "無法比較這兩份文件。",
+  "ja": "2 つの文書を比較できませんでした。",
+  "ko": "두 문서를 비교할 수 없습니다.",
+  "fr": "Les deux documents n’ont pas pu être comparés.",
+  "de": "Die beiden Dokumente konnten nicht verglichen werden.",
+  "es": "No se pudieron comparar los dos documentos."
+ },
+ "The words of that file could not be put in.": {
+  "zh-Hans": "无法插入该文件的文字。",
+  "zh-Hant": "無法插入該檔案的文字。",
+  "ja": "そのファイルの文字列を挿入できませんでした。",
+  "ko": "그 파일의 텍스트를 넣을 수 없습니다.",
+  "fr": "Le texte de ce fichier n’a pas pu être inséré.",
+  "de": "Der Text dieser Datei konnte nicht eingefügt werden.",
+  "es": "No se pudo insertar el texto de ese archivo."
+ },
+ "Theme": {
+  "zh-Hans": "主题",
+  "zh-Hant": "佈景主題",
+  "ja": "テーマ",
+  "ko": "테마",
+  "fr": "Thème",
+  "de": "Design",
+  "es": "Tema"
+ },
+ "Thick": {
+  "zh-Hans": "粗线",
+  "zh-Hant": "粗線",
+  "ja": "太線",
+  "ko": "굵게",
+  "fr": "Épais",
+  "de": "Dick",
+  "es": "Grueso"
+ },
+ "Thick Frame": {
+  "zh-Hans": "粗框",
+  "zh-Hant": "粗框",
+  "ja": "太い枠",
+  "ko": "굵은 틀",
+  "fr": "Cadre épais",
+  "de": "Dicker Rahmen",
+  "es": "Marco grueso"
+ },
+ "Thin Frame": {
+  "zh-Hans": "细框",
+  "zh-Hant": "細框",
+  "ja": "細い枠",
+  "ko": "얇은 틀",
+  "fr": "Cadre fin",
+  "de": "Dünner Rahmen",
+  "es": "Marco fino"
+ },
+ "Three Lines": {
+  "zh-Hans": "三行",
+  "zh-Hant": "三行",
+  "ja": "3 行",
+  "ko": "세 줄",
+  "fr": "Trois lignes",
+  "de": "Drei Zeilen",
+  "es": "Tres líneas"
+ },
+ "Tight": {
+  "zh-Hans": "紧缩",
+  "zh-Hant": "緊縮",
+  "ja": "狭く",
+  "ko": "좁게",
+  "fr": "Resserré",
+  "de": "Eng",
+  "es": "Estrecho"
+ },
+ "To Text": {
+  "zh-Hans": "转为文本",
+  "zh-Hant": "轉為文字",
+  "ja": "文字列に",
+  "ko": "텍스트로",
+  "fr": "En texte",
+  "de": "In Text",
+  "es": "A texto"
+ },
+ "Two Dots and a Dash": {
+  "zh-Hans": "双点划线",
+  "zh-Hant": "雙點虛線",
+  "ja": "二点鎖線",
+  "ko": "이점쇄선",
+  "fr": "Deux points-tiret",
+  "de": "Strich-Punkt-Punkt",
+  "es": "Dos puntos y raya"
+ },
+ "Two Lines": {
+  "zh-Hans": "两行",
+  "zh-Hant": "兩行",
+  "ja": "2 行",
+  "ko": "두 줄",
+  "fr": "Deux lignes",
+  "de": "Zwei Zeilen",
+  "es": "Dos líneas"
+ },
+ "UPPERCASE": {
+  "zh-Hans": "全部大写",
+  "zh-Hant": "全部大寫",
+  "ja": "すべて大文字",
+  "ko": "모두 대문자",
+  "fr": "MAJUSCULES",
+  "de": "GROSSBUCHSTABEN",
+  "es": "MAYÚSCULAS"
+ },
+ "Under the Text": {
+  "zh-Hans": "在文字下方",
+  "zh-Hant": "在文字下方",
+  "ja": "文字列の直後",
+  "ko": "텍스트 아래",
+  "fr": "Sous le texte",
+  "de": "Unter dem Text",
+  "es": "Debajo del texto"
+ },
+ "Up the Page": {
+  "zh-Hans": "自下而上",
+  "zh-Hant": "由下而上",
+  "ja": "下から上へ",
+  "ko": "아래에서 위로",
+  "fr": "Vers le haut",
+  "de": "Nach oben",
+  "es": "Hacia arriba"
+ },
+ "Update Index": {
+  "zh-Hans": "更新索引",
+  "zh-Hant": "更新索引",
+  "ja": "索引を更新",
+  "ko": "색인 업데이트",
+  "fr": "Mettre l’index à jour",
+  "de": "Index aktualisieren",
+  "es": "Actualizar índice"
+ },
+ "Update Style": {
+  "zh-Hans": "更新样式",
+  "zh-Hant": "更新樣式",
+  "ja": "スタイルを更新",
+  "ko": "스타일 업데이트",
+  "fr": "Actualiser le style",
+  "de": "Vorlage aktualisieren",
+  "es": "Actualizar estilo"
+ },
+ "Vertical Alignment": {
+  "zh-Hans": "垂直对齐",
+  "zh-Hant": "垂直對齊",
+  "ja": "垂直方向の配置",
+  "ko": "세로 맞춤",
+  "fr": "Alignement vertical",
+  "de": "Vertikale Ausrichtung",
+  "es": "Alineación vertical"
+ },
+ "Very Loose": {
+  "zh-Hans": "很稀疏",
+  "zh-Hant": "很寬鬆",
+  "ja": "とても広く",
+  "ko": "아주 넓게",
+  "fr": "Très étendu",
+  "de": "Sehr weit",
+  "es": "Muy expandido"
+ },
+ "Vivid": {
+  "zh-Hans": "鲜艳",
+  "zh-Hant": "鮮豔",
+  "ja": "鮮やか",
+  "ko": "선명하게",
+  "fr": "Vif",
+  "de": "Kräftig",
+  "es": "Vivo"
+ },
+ "Washed Out": {
+  "zh-Hans": "冲蚀",
+  "zh-Hant": "刷淡",
+  "ja": "ウォッシュアウト",
+  "ko": "희미하게",
+  "fr": "Délavé",
+  "de": "Ausgewaschen",
+  "es": "Decolorado"
+ },
+ "Wave": {
+  "zh-Hans": "波浪线",
+  "zh-Hant": "波浪線",
+  "ja": "波線",
+  "ko": "물결선",
+  "fr": "Ondulé",
+  "de": "Wellenlinie",
+  "es": "Ondulado"
+ },
+ "Wide Letters (150%)": {
+  "zh-Hans": "宽字符（150%）",
+  "zh-Hant": "寬字元（150%）",
+  "ja": "広い文字（150%）",
+  "ko": "넓은 글자 (150%)",
+  "fr": "Lettres larges (150 %)",
+  "de": "Breite Zeichen (150 %)",
+  "es": "Letras anchas (150 %)"
+ },
+ "With Letters over Each Part": {
+  "zh-Hans": "每部分以字母开头",
+  "zh-Hant": "每部分以字母開頭",
+  "ja": "頭文字の見出し付き",
+  "ko": "머리글자 포함",
+  "fr": "Avec une lettre par partie",
+  "de": "Mit Buchstaben über jedem Teil",
+  "es": "Con letras en cada parte"
+ },
+ "Word Art": {
+  "zh-Hans": "艺术字",
+  "zh-Hant": "文字藝術師",
+  "ja": "ワードアート",
+  "ko": "워드아트",
+  "fr": "Texte décoratif",
+  "de": "Schriftkunst",
+  "es": "Texto decorativo"
+ },
+ "Words Only": {
+  "zh-Hans": "仅单词",
+  "zh-Hant": "僅單字",
+  "ja": "単語のみ",
+  "ko": "단어만",
+  "fr": "Mots seulement",
+  "de": "Nur Wörter",
+  "es": "Solo palabras"
+ },
+ "Your Words Here": {
+  "zh-Hans": "在此输入文字",
+  "zh-Hant": "在此輸入文字",
+  "ja": "ここに文字を入力",
+  "ko": "여기에 텍스트 입력",
+  "fr": "Votre texte ici",
+  "de": "Ihr Text hier",
+  "es": "Su texto aquí"
+ },
+ "lowercase": {
+  "zh-Hans": "全部小写",
+  "zh-Hant": "全部小寫",
+  "ja": "すべて小文字",
+  "ko": "모두 소문자",
+  "fr": "minuscules",
+  "de": "kleinbuchstaben",
+  "es": "minúsculas"
+ },
+ "tOGGLE cASE": {
+  "zh-Hans": "切换大小写",
+  "zh-Hant": "切換大小寫",
+  "ja": "大文字と小文字を入れ替え",
+  "ko": "대/소문자 바꾸기",
+  "fr": "iNVERSER lA cASSE",
+  "de": "gROSS/kLEIN uMKEHREN",
+  "es": "aLTERNAR mAYÚSCULAS"
+ },
+ "Accent {n}": {
+  "zh-Hans": "强调色 {n}",
+  "zh-Hant": "輔色 {n}",
+  "ja": "アクセント {n}",
+  "ko": "강조색 {n}",
+  "fr": "Accentuation {n}",
+  "de": "Akzent {n}",
+  "es": "Énfasis {n}"
+ },
+ "Action Button": {
+  "zh-Hans": "动作按钮",
+  "zh-Hant": "動作按鈕",
+  "ja": "動作設定ボタン",
+  "ko": "실행 단추",
+  "fr": "Bouton d’action",
+  "de": "Aktionsschaltfläche",
+  "es": "Botón de acción"
+ },
+ "Another Animation": {
+  "zh-Hans": "再加一个动画",
+  "zh-Hant": "再加一個動畫",
+  "ja": "アニメーションの追加",
+  "ko": "애니메이션 추가",
+  "fr": "Autre animation",
+  "de": "Weitere Animation",
+  "es": "Otra animación"
+ },
+ "Background Gradient": {
+  "zh-Hans": "渐变背景",
+  "zh-Hant": "漸層背景",
+  "ja": "背景のグラデーション",
+  "ko": "배경 그라데이션",
+  "fr": "Dégradé d’arrière-plan",
+  "de": "Hintergrundverlauf",
+  "es": "Degradado de fondo"
+ },
+ "Background Picture…": {
+  "zh-Hans": "图片背景…",
+  "zh-Hant": "圖片背景…",
+  "ja": "背景の図…",
+  "ko": "배경 그림…",
+  "fr": "Image d’arrière-plan…",
+  "de": "Hintergrundbild…",
+  "es": "Imagen de fondo…"
+ },
+ "Bullet Color": {
+  "zh-Hans": "项目符号颜色",
+  "zh-Hant": "項目符號顏色",
+  "ja": "行頭文字の色",
+  "ko": "글머리 기호 색",
+  "fr": "Couleur des puces",
+  "de": "Farbe der Aufzählungszeichen",
+  "es": "Color de viñeta"
+ },
+ "Bullet Size": {
+  "zh-Hans": "项目符号大小",
+  "zh-Hant": "項目符號大小",
+  "ja": "行頭文字のサイズ",
+  "ko": "글머리 기호 크기",
+  "fr": "Taille des puces",
+  "de": "Größe der Aufzählungszeichen",
+  "es": "Tamaño de viñeta"
+ },
+ "Capitals as Written": {
+  "zh-Hans": "按原样大小写",
+  "zh-Hant": "依原樣大小寫",
+  "ja": "入力どおりの大文字",
+  "ko": "입력한 대로",
+  "fr": "Casse telle quelle",
+  "de": "Wie geschrieben",
+  "es": "Mayúsculas como se escribieron"
+ },
+ "Combine": {
+  "zh-Hans": "组合",
+  "zh-Hant": "合併",
+  "ja": "型抜き/合成",
+  "ko": "결합",
+  "fr": "Combiner",
+  "de": "Kombinieren",
+  "es": "Combinar"
+ },
+ "Comments": {
+  "zh-Hans": "批注",
+  "zh-Hant": "註解",
+  "ja": "コメント",
+  "ko": "메모",
+  "fr": "Commentaires",
+  "de": "Kommentare",
+  "es": "Comentarios"
+ },
+ "Crop to Shape": {
+  "zh-Hans": "裁剪为形状",
+  "zh-Hant": "裁剪成圖形",
+  "ja": "図形に合わせてトリミング",
+  "ko": "도형에 맞춰 자르기",
+  "fr": "Rogner à la forme",
+  "de": "Auf Form zuschneiden",
+  "es": "Recortar a la forma"
+ },
+ "Delay": {
+  "zh-Hans": "延迟",
+  "zh-Hant": "延遲",
+  "ja": "遅延",
+  "ko": "지연",
+  "fr": "Délai",
+  "de": "Verzögerung",
+  "es": "Retraso"
+ },
+ "First Slide": {
+  "zh-Hans": "第一张幻灯片",
+  "zh-Hant": "第一張投影片",
+  "ja": "最初のスライド",
+  "ko": "첫 슬라이드",
+  "fr": "Première diapositive",
+  "de": "Erste Folie",
+  "es": "Primera diapositiva"
+ },
+ "Fragment": {
+  "zh-Hans": "拆分",
+  "zh-Hant": "分割",
+  "ja": "切り出し",
+  "ko": "조각",
+  "fr": "Fragmenter",
+  "de": "In Einzelteile zerlegen",
+  "es": "Fragmentar"
+ },
+ "From This Slide": {
+  "zh-Hans": "从当前开始",
+  "zh-Hant": "從目前開始",
+  "ja": "このスライドから",
+  "ko": "현재 슬라이드부터",
+  "fr": "Dès celle-ci",
+  "de": "Ab dieser Folie",
+  "es": "Desde esta"
+ },
+ "Information": {
+  "zh-Hans": "信息",
+  "zh-Hant": "資訊",
+  "ja": "情報",
+  "ko": "정보",
+  "fr": "Informations",
+  "de": "Information",
+  "es": "Información"
+ },
+ "Intersect": {
+  "zh-Hans": "相交",
+  "zh-Hant": "交集",
+  "ja": "重なり抽出",
+  "ko": "교차",
+  "fr": "Intersection",
+  "de": "Schnittmenge",
+  "es": "Intersecar"
+ },
+ "Last Slide": {
+  "zh-Hans": "最后一张幻灯片",
+  "zh-Hant": "最後一張投影片",
+  "ja": "最後のスライド",
+  "ko": "마지막 슬라이드",
+  "fr": "Dernière diapositive",
+  "de": "Letzte Folie",
+  "es": "Última diapositiva"
+ },
+ "Letters Stacked": {
+  "zh-Hans": "堆积",
+  "zh-Hant": "堆疊",
+  "ja": "縦に積み重ね",
+  "ko": "글자 세로 쌓기",
+  "fr": "Lettres empilées",
+  "de": "Gestapelt",
+  "es": "Letras apiladas"
+ },
+ "Lines Break at the Edge": {
+  "zh-Hans": "自动换行",
+  "zh-Hant": "自動換行",
+  "ja": "端で折り返す",
+  "ko": "가장자리에서 줄 바꿈",
+  "fr": "Retour à la ligne au bord",
+  "de": "Umbruch am Rand",
+  "es": "Ajustar líneas al borde"
+ },
+ "Lines Run On": {
+  "zh-Hans": "不换行",
+  "zh-Hant": "不換行",
+  "ja": "折り返さない",
+  "ko": "줄 바꿈 안 함",
+  "fr": "Sans retour à la ligne",
+  "de": "Ohne Umbruch",
+  "es": "Sin ajuste de línea"
+ },
+ "Merge Shapes": {
+  "zh-Hans": "合并形状",
+  "zh-Hant": "合併圖案",
+  "ja": "図形の結合",
+  "ko": "도형 병합",
+  "fr": "Fusionner les formes",
+  "de": "Formen zusammenführen",
+  "es": "Combinar formas"
+ },
+ "Outline, {n} pt": {
+  "zh-Hans": "轮廓，{n} 磅",
+  "zh-Hant": "外框，{n} 點",
+  "ja": "輪郭、{n} pt",
+  "ko": "윤곽선, {n}pt",
+  "fr": "Contour, {n} pt",
+  "de": "Kontur, {n} pt",
+  "es": "Contorno, {n} pt"
+ },
+ "Picture Fill…": {
+  "zh-Hans": "图片填充…",
+  "zh-Hant": "圖片填滿…",
+  "ja": "図で塗りつぶし…",
+  "ko": "그림 채우기…",
+  "fr": "Remplir avec une image…",
+  "de": "Bildfüllung…",
+  "es": "Relleno con imagen…"
+ },
+ "Present": {
+  "zh-Hans": "放映",
+  "zh-Hant": "放映",
+  "ja": "開始",
+  "ko": "쇼 시작",
+  "fr": "Présenter",
+  "de": "Vorführen",
+  "es": "Presentar"
+ },
+ "Previous Slide": {
+  "zh-Hans": "上一张幻灯片",
+  "zh-Hant": "上一張投影片",
+  "ja": "前のスライド",
+  "ko": "이전 슬라이드",
+  "fr": "Diapositive précédente",
+  "de": "Vorherige Folie",
+  "es": "Diapositiva anterior"
+ },
+ "Remove All on This Slide": {
+  "zh-Hans": "清除本页动画",
+  "zh-Hant": "清除本頁動畫",
+  "ja": "このスライドのすべてを削除",
+  "ko": "이 슬라이드에서 모두 제거",
+  "fr": "Tout supprimer sur cette diapositive",
+  "de": "Alle auf dieser Folie entfernen",
+  "es": "Quitar todas en esta diapositiva"
+ },
+ "Shape Grows with the Text": {
+  "zh-Hans": "形状随文字调整",
+  "zh-Hant": "圖案隨文字調整",
+  "ja": "文字に合わせて図形を拡大",
+  "ko": "텍스트에 맞춰 도형 조정",
+  "fr": "La forme suit le texte",
+  "de": "Form wächst mit dem Text",
+  "es": "La forma crece con el texto"
+ },
+ "Shape Style": {
+  "zh-Hans": "形状样式",
+  "zh-Hant": "圖案樣式",
+  "ja": "図形のスタイル",
+  "ko": "도형 스타일",
+  "fr": "Style de forme",
+  "de": "Formenart",
+  "es": "Estilo de forma"
+ },
+ "Slide Seen Last": {
+  "zh-Hans": "上次看的幻灯片",
+  "zh-Hant": "上次檢視的投影片",
+  "ja": "直前に表示したスライド",
+  "ko": "마지막으로 본 슬라이드",
+  "fr": "Dernière diapositive affichée",
+  "de": "Zuletzt angezeigte Folie",
+  "es": "Última diapositiva vista"
+ },
+ "Slides from an Outline…": {
+  "zh-Hans": "从大纲新建幻灯片…",
+  "zh-Hant": "從大綱新增投影片…",
+  "ja": "アウトラインからスライド…",
+  "ko": "개요에서 슬라이드…",
+  "fr": "Diapositives d’après un plan…",
+  "de": "Folien aus Gliederung…",
+  "es": "Diapositivas de un esquema…"
+ },
+ "Start": {
+  "zh-Hans": "开始",
+  "zh-Hant": "開始",
+  "ja": "開始",
+  "ko": "시작",
+  "fr": "Départ",
+  "de": "Start",
+  "es": "Inicio"
+ },
+ "Style {n}": {
+  "zh-Hans": "样式 {n}",
+  "zh-Hant": "樣式 {n}",
+  "ja": "スタイル {n}",
+  "ko": "스타일 {n}",
+  "fr": "Style {n}",
+  "de": "Format {n}",
+  "es": "Estilo {n}"
+ },
+ "Subtract": {
+  "zh-Hans": "剪除",
+  "zh-Hant": "減去",
+  "ja": "単純型抜き",
+  "ko": "빼기",
+  "fr": "Soustraire",
+  "de": "Subtrahieren",
+  "es": "Restar"
+ },
+ "Table Without Shading": {
+  "zh-Hans": "清除表格底纹",
+  "zh-Hant": "清除表格網底",
+  "ja": "表の網かけをなくす",
+  "ko": "표 음영 없애기",
+  "fr": "Tableau sans trame",
+  "de": "Tabelle ohne Schattierung",
+  "es": "Tabla sin sombreado"
+ },
+ "Text Fit": {
+  "zh-Hans": "文字适应",
+  "zh-Hant": "文字調整",
+  "ja": "文字の自動調整",
+  "ko": "텍스트 맞춤",
+  "fr": "Ajustement du texte",
+  "de": "Textanpassung",
+  "es": "Ajuste del texto"
+ },
+ "Text Margins…": {
+  "zh-Hans": "文字边距…",
+  "zh-Hant": "文字邊距…",
+  "ja": "文字の余白…",
+  "ko": "텍스트 여백…",
+  "fr": "Marges du texte…",
+  "de": "Textränder…",
+  "es": "Márgenes del texto…"
+ },
+ "Text Shrinks to Fit": {
+  "zh-Hans": "溢出时缩小文字",
+  "zh-Hant": "溢位時縮小文字",
+  "ja": "はみ出す場合に縮小",
+  "ko": "넘치면 텍스트 크기 조정",
+  "fr": "Le texte rétrécit pour tenir",
+  "de": "Text verkleinert sich",
+  "es": "El texto se reduce para caber"
+ },
+ "Text Stays Its Size": {
+  "zh-Hans": "不自动调整",
+  "zh-Hant": "不自動調整",
+  "ja": "自動調整なし",
+  "ko": "자동 맞춤 안 함",
+  "fr": "Le texte garde sa taille",
+  "de": "Text behält seine Größe",
+  "es": "El texto conserva su tamaño"
+ },
+ "Turn the Slides": {
+  "zh-Hans": "切换横向和纵向",
+  "zh-Hant": "切換橫向和直向",
+  "ja": "縦横を入れ替える",
+  "ko": "가로세로 바꾸기",
+  "fr": "Pivoter les diapositives",
+  "de": "Folien drehen",
+  "es": "Girar las diapositivas"
+ },
+ "Union": {
+  "zh-Hans": "联合",
+  "zh-Hant": "聯集",
+  "ja": "接合",
+  "ko": "통합",
+  "fr": "Union",
+  "de": "Vereinigung",
+  "es": "Unión"
+ },
+ "Very Tight": {
+  "zh-Hans": "很紧",
+  "zh-Hant": "非常緊縮",
+  "ja": "とても狭く",
+  "ko": "아주 좁게",
+  "fr": "Très resserré",
+  "de": "Sehr eng",
+  "es": "Muy estrecho"
+ },
+ "Above Each Group": {
+  "zh-Hans": "在每组上方",
+  "zh-Hant": "在每組上方",
+  "ja": "各グループの上",
+  "ko": "각 그룹 위",
+  "fr": "Au-dessus de chaque groupe",
+  "de": "Über jeder Gruppe",
+  "es": "Encima de cada grupo"
+ },
+ "All on One Page": {
+  "zh-Hans": "全部放在一页",
+  "zh-Hant": "全部放在一頁",
+  "ja": "1 ページに収める",
+  "ko": "한 페이지에 모두",
+  "fr": "Tout sur une page",
+  "de": "Alles auf eine Seite",
+  "es": "Todo en una página"
+ },
+ "All {n} Sheets": {
+  "zh-Hans": "全部 {n} 张工作表",
+  "zh-Hant": "全部 {n} 張工作表",
+  "ja": "全 {n} シート",
+  "ko": "시트 {n}개 전체",
+  "fr": "Les {n} feuilles",
+  "de": "Alle {n} Blätter",
+  "es": "Las {n} hojas"
+ },
+ "Analysis of Variance": {
+  "zh-Hans": "方差分析",
+  "zh-Hant": "變異數分析",
+  "ja": "分散分析",
+  "ko": "분산 분석",
+  "fr": "Analyse de variance",
+  "de": "Varianzanalyse",
+  "es": "Análisis de varianza"
+ },
+ "As They Are": {
+  "zh-Hans": "按原值",
+  "zh-Hant": "依原值",
+  "ja": "そのまま",
+  "ko": "원래 값",
+  "fr": "Tels quels",
+  "de": "Wie sie sind",
+  "es": "Tal como están"
+ },
+ "Automatic Except Data Tables": {
+  "zh-Hans": "除模拟运算表外自动",
+  "zh-Hant": "除運算列表外自動",
+  "ja": "データ テーブル以外自動",
+  "ko": "데이터 표만 제외하고 자동",
+  "fr": "Automatique sauf tables de données",
+  "de": "Automatisch außer Datentabellen",
+  "es": "Automático excepto tablas de datos"
+ },
+ "Axis Titles and Legend": {
+  "zh-Hans": "坐标轴标题和图例",
+  "zh-Hant": "座標軸標題和圖例",
+  "ja": "軸ラベルと凡例",
+  "ko": "축 제목과 범례",
+  "fr": "Titres des axes et légende",
+  "de": "Achsentitel und Legende",
+  "es": "Títulos de ejes y leyenda"
+ },
+ "Axis Titles, No Legend": {
+  "zh-Hans": "坐标轴标题，无图例",
+  "zh-Hant": "座標軸標題，無圖例",
+  "ja": "軸ラベル、凡例なし",
+  "ko": "축 제목, 범례 없음",
+  "fr": "Titres des axes, sans légende",
+  "de": "Achsentitel, keine Legende",
+  "es": "Títulos de ejes, sin leyenda"
+ },
+ "Below Each Group": {
+  "zh-Hans": "在每组下方",
+  "zh-Hant": "在每組下方",
+  "ja": "各グループの下",
+  "ko": "각 그룹 아래",
+  "fr": "Au-dessous de chaque groupe",
+  "de": "Unter jeder Gruppe",
+  "es": "Debajo de cada grupo"
+ },
+ "Break Above and Left of This Cell": {
+  "zh-Hans": "在此单元格上方和左侧分页",
+  "zh-Hant": "在此儲存格上方和左側分頁",
+  "ja": "このセルの上と左で改ページ",
+  "ko": "이 셀의 위쪽과 왼쪽에서 나누기",
+  "fr": "Saut au-dessus et à gauche de cette cellule",
+  "de": "Umbruch über und links dieser Zelle",
+  "es": "Salto encima y a la izquierda de esta celda"
+ },
+ "Cells That Read This One": {
+  "zh-Hans": "引用此单元格的单元格",
+  "zh-Hant": "參照此儲存格的儲存格",
+  "ja": "このセルを参照するセル",
+  "ko": "이 셀을 참조하는 셀",
+  "fr": "Cellules qui lisent celle-ci",
+  "de": "Zellen, die diese lesen",
+  "es": "Celdas que leen esta"
+ },
+ "Cells This One Reads": {
+  "zh-Hans": "此单元格引用的单元格",
+  "zh-Hant": "此儲存格參照的儲存格",
+  "ja": "このセルが参照するセル",
+  "ko": "이 셀이 참조하는 셀",
+  "fr": "Cellules lues par celle-ci",
+  "de": "Zellen, die diese liest",
+  "es": "Celdas que lee esta"
+ },
+ "Cells with something in them": {
+  "zh-Hans": "有内容的单元格",
+  "zh-Hant": "有內容的儲存格",
+  "ja": "内容のあるセル",
+  "ko": "내용이 있는 셀",
+  "fr": "Cellules non vides",
+  "de": "Zellen mit Inhalt",
+  "es": "Celdas con contenido"
+ },
+ "Chart Layout": {
+  "zh-Hans": "图表布局",
+  "zh-Hant": "圖表版面配置",
+  "ja": "グラフのレイアウト",
+  "ko": "차트 레이아웃",
+  "fr": "Disposition du graphique",
+  "de": "Diagrammlayout",
+  "es": "Diseño del gráfico"
+ },
+ "Chart of This Report": {
+  "zh-Hans": "数据透视图",
+  "zh-Hant": "樞紐分析圖",
+  "ja": "ピボットグラフ",
+  "ko": "피벗 차트",
+  "fr": "Graphique croisé",
+  "de": "PivotChart",
+  "es": "Gráfico dinámico"
+ },
+ "Charts": {
+  "zh-Hans": "图表",
+  "zh-Hant": "圖表",
+  "ja": "グラフ",
+  "ko": "차트",
+  "fr": "Graphiques",
+  "de": "Diagramme",
+  "es": "Gráficos"
+ },
+ "Circular Formulas Repeat": {
+  "zh-Hans": "循环引用时反复计算",
+  "zh-Hant": "循環參照時反覆計算",
+  "ja": "循環参照を反復計算",
+  "ko": "순환 참조 반복 계산",
+  "fr": "Itérer les formules circulaires",
+  "de": "Zirkelbezüge iterieren",
+  "es": "Iterar fórmulas circulares"
+ },
+ "Columns, Level {n}": {
+  "zh-Hans": "列，级别 {n}",
+  "zh-Hant": "欄，層級 {n}",
+  "ja": "列、レベル {n}",
+  "ko": "열, 수준 {n}",
+  "fr": "Colonnes, niveau {n}",
+  "de": "Spalten, Ebene {n}",
+  "es": "Columnas, nivel {n}"
+ },
+ "Compatibility": {
+  "zh-Hans": "兼容性",
+  "zh-Hant": "相容性",
+  "ja": "互換性",
+  "ko": "호환성",
+  "fr": "Compatibilité",
+  "de": "Kompatibilität",
+  "es": "Compatibilidad"
+ },
+ "Consolidate…": {
+  "zh-Hans": "合并计算…",
+  "zh-Hant": "合併彙算…",
+  "ja": "統合…",
+  "ko": "통합…",
+  "fr": "Consolider…",
+  "de": "Konsolidieren…",
+  "es": "Consolidar…"
+ },
+ "Correlation": {
+  "zh-Hans": "相关系数",
+  "zh-Hant": "相關係數",
+  "ja": "相関",
+  "ko": "상관 분석",
+  "fr": "Corrélation",
+  "de": "Korrelation",
+  "es": "Correlación"
+ },
+ "Covariance": {
+  "zh-Hans": "协方差",
+  "zh-Hant": "共變數",
+  "ja": "共分散",
+  "ko": "공분산",
+  "fr": "Covariance",
+  "de": "Kovarianz",
+  "es": "Covarianza"
+ },
+ "Data Analysis": {
+  "zh-Hans": "数据分析",
+  "zh-Hant": "資料分析",
+  "ja": "データ分析",
+  "ko": "데이터 분석",
+  "fr": "Analyse de données",
+  "de": "Datenanalyse",
+  "es": "Análisis de datos"
+ },
+ "Database": {
+  "zh-Hans": "数据库",
+  "zh-Hant": "資料庫",
+  "ja": "データベース",
+  "ko": "데이터베이스",
+  "fr": "Base de données",
+  "de": "Datenbank",
+  "es": "Base de datos"
+ },
+ "Delete Cells": {
+  "zh-Hans": "删除单元格",
+  "zh-Hant": "刪除儲存格",
+  "ja": "セルの削除",
+  "ko": "셀 삭제",
+  "fr": "Supprimer des cellules",
+  "de": "Zellen löschen",
+  "es": "Eliminar celdas"
+ },
+ "Descriptive Statistics": {
+  "zh-Hans": "描述统计",
+  "zh-Hant": "敘述統計",
+  "ja": "基本統計量",
+  "ko": "기술 통계",
+  "fr": "Statistiques descriptives",
+  "de": "Beschreibende Statistik",
+  "es": "Estadística descriptiva"
+ },
+ "Double Underline": {
+  "zh-Hans": "双下划线",
+  "zh-Hant": "雙底線",
+  "ja": "二重下線",
+  "ko": "이중 밑줄",
+  "fr": "Double soulignement",
+  "de": "Doppelt unterstrichen",
+  "es": "Doble subrayado"
+ },
+ "Down": {
+  "zh-Hans": "向下",
+  "zh-Hant": "向下",
+  "ja": "下へ",
+  "ko": "아래로",
+  "fr": "Vers le bas",
+  "de": "Nach unten",
+  "es": "Abajo"
+ },
+ "Empty Cells": {
+  "zh-Hans": "空单元格",
+  "zh-Hant": "空白儲存格",
+  "ja": "空白セル",
+  "ko": "빈 셀",
+  "fr": "Cellules vides",
+  "de": "Leere Zellen",
+  "es": "Celdas vacías"
+ },
+ "Engineering": {
+  "zh-Hans": "工程",
+  "zh-Hant": "工程",
+  "ja": "エンジニアリング",
+  "ko": "공학",
+  "fr": "Ingénierie",
+  "de": "Technik",
+  "es": "Ingeniería"
+ },
+ "Errors": {
+  "zh-Hans": "错误",
+  "zh-Hant": "錯誤",
+  "ja": "エラー",
+  "ko": "오류",
+  "fr": "Erreurs",
+  "de": "Fehler",
+  "es": "Errores"
+ },
+ "Everything": {
+  "zh-Hans": "全部",
+  "zh-Hant": "全部",
+  "ja": "すべて",
+  "ko": "모두",
+  "fr": "Tout",
+  "de": "Alles",
+  "es": "Todo"
+ },
+ "Everything typed is allowed.": {
+  "zh-Hans": "输入的内容都符合规则。",
+  "zh-Hant": "輸入的內容都符合規則。",
+  "ja": "入力はすべて規則どおりです。",
+  "ko": "입력된 값이 모두 규칙에 맞습니다.",
+  "fr": "Toutes les saisies sont permises.",
+  "de": "Alle Eingaben sind erlaubt.",
+  "es": "Todo lo escrito está permitido."
+ },
+ "Filter by a List of Terms…": {
+  "zh-Hans": "高级筛选…",
+  "zh-Hant": "進階篩選…",
+  "ja": "詳細フィルター…",
+  "ko": "고급 필터…",
+  "fr": "Filtre avancé…",
+  "de": "Spezialfilter…",
+  "es": "Filtro avanzado…"
+ },
+ "Filters": {
+  "zh-Hans": "筛选",
+  "zh-Hant": "篩選",
+  "ja": "フィルター",
+  "ko": "필터",
+  "fr": "Filtres",
+  "de": "Filter",
+  "es": "Filtros"
+ },
+ "First Row and Column": {
+  "zh-Hans": "首行和首列",
+  "zh-Hant": "首列和首欄",
+  "ja": "先頭行と先頭列",
+  "ko": "첫 행과 첫 열",
+  "fr": "Première ligne et colonne",
+  "de": "Erste Zeile und Spalte",
+  "es": "Primera fila y columna"
+ },
+ "For Columns": {
+  "zh-Hans": "仅对列启用",
+  "zh-Hant": "僅開啟欄",
+  "ja": "列のみ",
+  "ko": "열에만",
+  "fr": "Pour les colonnes",
+  "de": "Für Spalten",
+  "es": "Para columnas"
+ },
+ "For Rows": {
+  "zh-Hans": "仅对行启用",
+  "zh-Hant": "僅開啟列",
+  "ja": "行のみ",
+  "ko": "행에만",
+  "fr": "Pour les lignes",
+  "de": "Für Zeilen",
+  "es": "Para filas"
+ },
+ "For Rows and Columns": {
+  "zh-Hans": "对行和列启用",
+  "zh-Hant": "開啟列與欄",
+  "ja": "行と列",
+  "ko": "행 및 열",
+  "fr": "Pour les lignes et les colonnes",
+  "de": "Für Zeilen und Spalten",
+  "es": "Para filas y columnas"
+ },
+ "Forecast Sheet…": {
+  "zh-Hans": "预测工作表…",
+  "zh-Hant": "預測工作表…",
+  "ja": "予測シート…",
+  "ko": "예측 시트…",
+  "fr": "Feuille de prévision…",
+  "de": "Prognoseblatt…",
+  "es": "Hoja de previsión…"
+ },
+ "Formatting": {
+  "zh-Hans": "格式",
+  "zh-Hant": "格式",
+  "ja": "書式",
+  "ko": "서식",
+  "fr": "Mise en forme",
+  "de": "Formatierung",
+  "es": "Formato"
+ },
+ "Formula Step by Step": {
+  "zh-Hans": "公式求值",
+  "zh-Hant": "評估值公式",
+  "ja": "数式の検証",
+  "ko": "수식 계산",
+  "fr": "Évaluer la formule",
+  "de": "Formel auswerten",
+  "es": "Evaluar fórmula"
+ },
+ "Grand Totals": {
+  "zh-Hans": "总计",
+  "zh-Hant": "總計",
+  "ja": "総計",
+  "ko": "총합계",
+  "fr": "Totaux généraux",
+  "de": "Gesamtergebnisse",
+  "es": "Totales generales"
+ },
+ "Header and Footer…": {
+  "zh-Hans": "页眉和页脚…",
+  "zh-Hant": "頁首及頁尾…",
+  "ja": "ヘッダーとフッター…",
+  "ko": "머리글/바닥글…",
+  "fr": "En-tête et pied de page…",
+  "de": "Kopf- und Fußzeile…",
+  "es": "Encabezado y pie de página…"
+ },
+ "Insert Cells": {
+  "zh-Hans": "插入单元格",
+  "zh-Hant": "插入儲存格",
+  "ja": "セルの挿入",
+  "ko": "셀 삽입",
+  "fr": "Insérer des cellules",
+  "de": "Zellen einfügen",
+  "es": "Insertar celdas"
+ },
+ "Last Cell": {
+  "zh-Hans": "最后一个单元格",
+  "zh-Hant": "最後一個儲存格",
+  "ja": "最後のセル",
+  "ko": "마지막 셀",
+  "fr": "Dernière cellule",
+  "de": "Letzte Zelle",
+  "es": "Última celda"
+ },
+ "Legend Below, with Gridlines": {
+  "zh-Hans": "图例在下，有网格线",
+  "zh-Hant": "圖例在下，有格線",
+  "ja": "凡例を下、目盛線あり",
+  "ko": "아래쪽 범례, 눈금선",
+  "fr": "Légende en bas, avec quadrillage",
+  "de": "Legende unten, mit Gitternetz",
+  "es": "Leyenda abajo, con cuadrícula"
+ },
+ "Legend Below, with Labels": {
+  "zh-Hans": "图例在下，有数据标签",
+  "zh-Hant": "圖例在下，有資料標籤",
+  "ja": "凡例を下、ラベルあり",
+  "ko": "아래쪽 범례, 레이블",
+  "fr": "Légende en bas, avec étiquettes",
+  "de": "Legende unten, mit Beschriftung",
+  "es": "Leyenda abajo, con etiquetas"
+ },
+ "Legend at the Right": {
+  "zh-Hans": "图例在右",
+  "zh-Hant": "圖例在右",
+  "ja": "凡例を右",
+  "ko": "오른쪽 범례",
+  "fr": "Légende à droite",
+  "de": "Legende rechts",
+  "es": "Leyenda a la derecha"
+ },
+ "Legend on Top, with Labels": {
+  "zh-Hans": "图例在上，有数据标签",
+  "zh-Hant": "圖例在上，有資料標籤",
+  "ja": "凡例を上、ラベルあり",
+  "ko": "위쪽 범례, 레이블",
+  "fr": "Légende en haut, avec étiquettes",
+  "de": "Legende oben, mit Beschriftung",
+  "es": "Leyenda arriba, con etiquetas"
+ },
+ "Links": {
+  "zh-Hans": "链接",
+  "zh-Hant": "連結",
+  "ja": "リンク",
+  "ko": "링크",
+  "fr": "Liens",
+  "de": "Links",
+  "es": "Vínculos"
+ },
+ "Lock Cell": {
+  "zh-Hans": "锁定单元格",
+  "zh-Hant": "鎖定儲存格",
+  "ja": "セルのロック",
+  "ko": "셀 잠금",
+  "fr": "Verrouiller la cellule",
+  "de": "Zelle sperren",
+  "es": "Bloquear celda"
+ },
+ "Move the Others Down": {
+  "zh-Hans": "其他单元格下移",
+  "zh-Hant": "其他儲存格下移",
+  "ja": "ほかのセルを下へ",
+  "ko": "다른 셀을 아래로",
+  "fr": "Décaler vers le bas",
+  "de": "Übrige nach unten",
+  "es": "Desplazar hacia abajo"
+ },
+ "Move the Others Left": {
+  "zh-Hans": "其他单元格左移",
+  "zh-Hant": "其他儲存格左移",
+  "ja": "ほかのセルを左へ",
+  "ko": "다른 셀을 왼쪽으로",
+  "fr": "Décaler vers la gauche",
+  "de": "Übrige nach links",
+  "es": "Desplazar a la izquierda"
+ },
+ "Move the Others Right": {
+  "zh-Hans": "其他单元格右移",
+  "zh-Hant": "其他儲存格右移",
+  "ja": "ほかのセルを右へ",
+  "ko": "다른 셀을 오른쪽으로",
+  "fr": "Décaler vers la droite",
+  "de": "Übrige nach rechts",
+  "es": "Desplazar a la derecha"
+ },
+ "Move the Others Up": {
+  "zh-Hans": "其他单元格上移",
+  "zh-Hant": "其他儲存格上移",
+  "ja": "ほかのセルを上へ",
+  "ko": "다른 셀을 위로",
+  "fr": "Décaler vers le haut",
+  "de": "Übrige nach oben",
+  "es": "Desplazar hacia arriba"
+ },
+ "Name from These Cells": {
+  "zh-Hans": "根据所选内容创建名称",
+  "zh-Hant": "從選取範圍建立名稱",
+  "ja": "選択範囲から名前を作成",
+  "ko": "선택 영역에서 이름 만들기",
+  "fr": "Nommer d’après ces cellules",
+  "de": "Namen aus diesen Zellen",
+  "es": "Nombres a partir de estas celdas"
+ },
+ "Names in the First Column": {
+  "zh-Hans": "名称在首列",
+  "zh-Hant": "名稱在首欄",
+  "ja": "名前は先頭列",
+  "ko": "이름이 첫 열에 있음",
+  "fr": "Noms dans la première colonne",
+  "de": "Namen in der ersten Spalte",
+  "es": "Nombres en la primera columna"
+ },
+ "Names in the First Row": {
+  "zh-Hans": "名称在首行",
+  "zh-Hant": "名稱在首列",
+  "ja": "名前は先頭行",
+  "ko": "이름이 첫 행에 있음",
+  "fr": "Noms dans la première ligne",
+  "de": "Namen in der ersten Zeile",
+  "es": "Nombres en la primera fila"
+ },
+ "Narrow": {
+  "zh-Hans": "窄",
+  "zh-Hant": "窄",
+  "ja": "狭い",
+  "ko": "좁게",
+  "fr": "Étroites",
+  "de": "Schmal",
+  "es": "Estrecho"
+ },
+ "Next Error": {
+  "zh-Hans": "下一个错误",
+  "zh-Hant": "下一個錯誤",
+  "ja": "次のエラー",
+  "ko": "다음 오류",
+  "fr": "Erreur suivante",
+  "de": "Nächster Fehler",
+  "es": "Error siguiente"
+ },
+ "No other cell reads this one.": {
+  "zh-Hans": "没有单元格引用它。",
+  "zh-Hant": "沒有儲存格參照它。",
+  "ja": "このセルを参照するセルはありません。",
+  "ko": "이 셀을 참조하는 셀이 없습니다.",
+  "fr": "Aucune cellule ne lit celle-ci.",
+  "de": "Keine andere Zelle liest diese.",
+  "es": "Ninguna otra celda lee esta."
+ },
+ "No values were found that fit.": {
+  "zh-Hans": "没有找到符合条件的值。",
+  "zh-Hant": "找不到符合條件的值。",
+  "ja": "条件に合う値が見つかりません。",
+  "ko": "조건에 맞는 값을 찾지 못했습니다.",
+  "fr": "Aucune valeur ne convient.",
+  "de": "Keine passenden Werte gefunden.",
+  "es": "No se encontraron valores que cumplan."
+ },
+ "Numbers": {
+  "zh-Hans": "数字",
+  "zh-Hant": "數字",
+  "ja": "数値",
+  "ko": "숫자",
+  "fr": "Nombres",
+  "de": "Zahlen",
+  "es": "Números"
+ },
+ "One Page Tall": {
+  "zh-Hans": "一页高",
+  "zh-Hant": "一頁高",
+  "ja": "高さ 1 ページ",
+  "ko": "높이 한 페이지",
+  "fr": "Une page en hauteur",
+  "de": "Eine Seite hoch",
+  "es": "Una página de alto"
+ },
+ "One Page Wide": {
+  "zh-Hans": "一页宽",
+  "zh-Hant": "一頁寬",
+  "ja": "幅 1 ページ",
+  "ko": "너비 한 페이지",
+  "fr": "Une page en largeur",
+  "de": "Eine Seite breit",
+  "es": "Una página de ancho"
+ },
+ "Outline Level": {
+  "zh-Hans": "分级显示级别",
+  "zh-Hant": "大綱層級",
+  "ja": "アウトライン レベル",
+  "ko": "윤곽 수준",
+  "fr": "Niveau du plan",
+  "de": "Gliederungsebene",
+  "es": "Nivel de esquema"
+ },
+ "Page": {
+  "zh-Hans": "页面",
+  "zh-Hant": "頁面",
+  "ja": "ページ",
+  "ko": "페이지",
+  "fr": "Page",
+  "de": "Seite",
+  "es": "Página"
+ },
+ "Page Breaks": {
+  "zh-Hans": "分页符",
+  "zh-Hant": "分頁符號",
+  "ja": "改ページ",
+  "ko": "페이지 나누기",
+  "fr": "Sauts de page",
+  "de": "Seitenumbrüche",
+  "es": "Saltos de página"
+ },
+ "Paper": {
+  "zh-Hans": "纸张",
+  "zh-Hant": "紙張",
+  "ja": "用紙",
+  "ko": "용지",
+  "fr": "Papier",
+  "de": "Papier",
+  "es": "Papel"
+ },
+ "Part of the Column": {
+  "zh-Hans": "占列的百分比",
+  "zh-Hant": "占欄的百分比",
+  "ja": "列に対する比率",
+  "ko": "열 비율",
+  "fr": "Part de la colonne",
+  "de": "Anteil an der Spalte",
+  "es": "Parte de la columna"
+ },
+ "Part of the Row": {
+  "zh-Hans": "占行的百分比",
+  "zh-Hant": "占列的百分比",
+  "ja": "行に対する比率",
+  "ko": "행 비율",
+  "fr": "Part de la ligne",
+  "de": "Anteil an der Zeile",
+  "es": "Parte de la fila"
+ },
+ "Part of the Whole": {
+  "zh-Hans": "占总计的百分比",
+  "zh-Hant": "占總計的百分比",
+  "ja": "総計に対する比率",
+  "ko": "총합계 비율",
+  "fr": "Part du total",
+  "de": "Anteil am Ganzen",
+  "es": "Parte del total"
+ },
+ "Print Area": {
+  "zh-Hans": "打印区域",
+  "zh-Hant": "列印範圍",
+  "ja": "印刷範囲",
+  "ko": "인쇄 영역",
+  "fr": "Zone d’impression",
+  "de": "Druckbereich",
+  "es": "Área de impresión"
+ },
+ "Print Gridlines": {
+  "zh-Hans": "打印网格线",
+  "zh-Hant": "列印格線",
+  "ja": "目盛線を印刷",
+  "ko": "눈금선 인쇄",
+  "fr": "Imprimer le quadrillage",
+  "de": "Gitternetz drucken",
+  "es": "Imprimir cuadrícula"
+ },
+ "Print Row and Column Names": {
+  "zh-Hans": "打印行号列标",
+  "zh-Hant": "列印列名與欄名",
+  "ja": "行列番号を印刷",
+  "ko": "행/열 머리글 인쇄",
+  "fr": "Imprimer les en-têtes",
+  "de": "Überschriften drucken",
+  "es": "Imprimir encabezados"
+ },
+ "Printed Size": {
+  "zh-Hans": "打印缩放",
+  "zh-Hant": "列印縮放",
+  "ja": "印刷の拡大縮小",
+  "ko": "인쇄 배율",
+  "fr": "Échelle d’impression",
+  "de": "Druckgröße",
+  "es": "Escala de impresión"
+ },
+ "Printed on Every Page": {
+  "zh-Hans": "每页重复打印",
+  "zh-Hant": "每頁重複列印",
+  "ja": "各ページに印刷",
+  "ko": "모든 페이지에 인쇄",
+  "fr": "Imprimé sur chaque page",
+  "de": "Auf jeder Seite drucken",
+  "es": "Impreso en cada página"
+ },
+ "Product": {
+  "zh-Hans": "乘积",
+  "zh-Hant": "乘積",
+  "ja": "積",
+  "ko": "곱",
+  "fr": "Produit",
+  "de": "Produkt",
+  "es": "Producto"
+ },
+ "Protect the Workbook": {
+  "zh-Hans": "保护工作簿",
+  "zh-Hant": "保護活頁簿",
+  "ja": "ブックの保護",
+  "ko": "통합 문서 보호",
+  "fr": "Protéger le classeur",
+  "de": "Arbeitsmappe schützen",
+  "es": "Proteger el libro"
+ },
+ "Rank": {
+  "zh-Hans": "排名",
+  "zh-Hant": "排名",
+  "ja": "順位",
+  "ko": "순위",
+  "fr": "Rang",
+  "de": "Rang",
+  "es": "Clasificación"
+ },
+ "Rank and Percentile": {
+  "zh-Hans": "排位与百分比排位",
+  "zh-Hant": "等級和百分比",
+  "ja": "順位と百分位数",
+  "ko": "순위와 백분율",
+  "fr": "Rang et centile",
+  "de": "Rang und Quantil",
+  "es": "Rango y percentil"
+ },
+ "Refresh": {
+  "zh-Hans": "刷新",
+  "zh-Hant": "重新整理",
+  "ja": "更新",
+  "ko": "새로 고침",
+  "fr": "Actualiser",
+  "de": "Aktualisieren",
+  "es": "Actualizar"
+ },
+ "Remove All Breaks": {
+  "zh-Hans": "删除所有分页符",
+  "zh-Hant": "移除所有分頁",
+  "ja": "すべての改ページを解除",
+  "ko": "모든 나누기 제거",
+  "fr": "Supprimer tous les sauts",
+  "de": "Alle Umbrüche entfernen",
+  "es": "Quitar todos los saltos"
+ },
+ "Remove This Break": {
+  "zh-Hans": "删除此分页符",
+  "zh-Hant": "移除此分頁",
+  "ja": "この改ページを解除",
+  "ko": "이 나누기 제거",
+  "fr": "Supprimer ce saut",
+  "de": "Diesen Umbruch entfernen",
+  "es": "Quitar este salto"
+ },
+ "Report Layout": {
+  "zh-Hans": "报表布局",
+  "zh-Hant": "報表版面配置",
+  "ja": "レポートのレイアウト",
+  "ko": "보고서 레이아웃",
+  "fr": "Disposition du rapport",
+  "de": "Berichtslayout",
+  "es": "Diseño de informe"
+ },
+ "Resolve": {
+  "zh-Hans": "解决",
+  "zh-Hant": "解決",
+  "ja": "解決",
+  "ko": "해결",
+  "fr": "Résoudre",
+  "de": "Erledigen",
+  "es": "Resolver"
+ },
+ "Rows": {
+  "zh-Hans": "行",
+  "zh-Hant": "列",
+  "ja": "行",
+  "ko": "행",
+  "fr": "Lignes",
+  "de": "Zeilen",
+  "es": "Filas"
+ },
+ "Rows, Level {n}": {
+  "zh-Hans": "行，级别 {n}",
+  "zh-Hant": "列，層級 {n}",
+  "ja": "行、レベル {n}",
+  "ko": "행, 수준 {n}",
+  "fr": "Lignes, niveau {n}",
+  "de": "Zeilen, Ebene {n}",
+  "es": "Filas, nivel {n}"
+ },
+ "Running Total": {
+  "zh-Hans": "累计",
+  "zh-Hant": "累計",
+  "ja": "累計",
+  "ko": "누계",
+  "fr": "Cumul",
+  "de": "Laufende Summe",
+  "es": "Total acumulado"
+ },
+ "Select What Breaks the Rules": {
+  "zh-Hans": "选中不符合规则的内容",
+  "zh-Hant": "選取不符合規則的內容",
+  "ja": "規則に合わない入力を選択",
+  "ko": "규칙에 어긋난 값 선택",
+  "fr": "Sélectionner les données non valides",
+  "de": "Ungültige Daten auswählen",
+  "es": "Seleccionar datos no válidos"
+ },
+ "Series Color": {
+  "zh-Hans": "系列颜色",
+  "zh-Hant": "數列色彩",
+  "ja": "系列の色",
+  "ko": "계열 색",
+  "fr": "Couleur de série",
+  "de": "Reihenfarbe",
+  "es": "Color de serie"
+ },
+ "Series…": {
+  "zh-Hans": "序列…",
+  "zh-Hant": "數列…",
+  "ja": "連続データ…",
+  "ko": "연속 데이터…",
+  "fr": "Série…",
+  "de": "Reihe…",
+  "es": "Serie…"
+ },
+ "Sheet": {
+  "zh-Hans": "工作表",
+  "zh-Hant": "工作表",
+  "ja": "シート",
+  "ko": "시트",
+  "fr": "Feuille",
+  "de": "Blatt",
+  "es": "Hoja"
+ },
+ "Shown As": {
+  "zh-Hans": "值显示方式",
+  "zh-Hant": "值的顯示方式",
+  "ja": "計算の種類",
+  "ko": "값 표시 형식",
+  "fr": "Affiché comme",
+  "de": "Anzeigen als",
+  "es": "Mostrar como"
+ },
+ "Solver…": {
+  "zh-Hans": "规划求解…",
+  "zh-Hant": "規劃求解…",
+  "ja": "ソルバー…",
+  "ko": "해 찾기…",
+  "fr": "Solveur…",
+  "de": "Solver…",
+  "es": "Solver…"
+ },
+ "Spread": {
+  "zh-Hans": "标准偏差",
+  "zh-Hant": "標準差",
+  "ja": "標準偏差",
+  "ko": "표준 편차",
+  "fr": "Écart type",
+  "de": "Standardabweichung",
+  "es": "Desviación estándar"
+ },
+ "Subtotals": {
+  "zh-Hans": "分类汇总",
+  "zh-Hant": "小計",
+  "ja": "小計",
+  "ko": "부분합",
+  "fr": "Sous-totaux",
+  "de": "Teilergebnisse",
+  "es": "Subtotales"
+ },
+ "Summed Up As": {
+  "zh-Hans": "汇总方式",
+  "zh-Hant": "摘要方式",
+  "ja": "集計方法",
+  "ko": "값 요약 기준",
+  "fr": "Synthétisé par",
+  "de": "Zusammenfassen nach",
+  "es": "Resumir por"
+ },
+ "Tab Color": {
+  "zh-Hans": "标签颜色",
+  "zh-Hant": "索引標籤色彩",
+  "ja": "見出しの色",
+  "ko": "탭 색",
+  "fr": "Couleur d’onglet",
+  "de": "Registerfarbe",
+  "es": "Color de etiqueta"
+ },
+ "Tabular": {
+  "zh-Hans": "表格",
+  "zh-Hant": "列表",
+  "ja": "表形式",
+  "ko": "테이블",
+  "fr": "Tabulaire",
+  "de": "Tabellarisch",
+  "es": "Tabular"
+ },
+ "The Block Around": {
+  "zh-Hans": "当前区域",
+  "zh-Hant": "目前區域",
+  "ja": "周囲のセル範囲",
+  "ko": "현재 셀 영역",
+  "fr": "La zone en cours",
+  "de": "Aktueller Bereich",
+  "es": "La región actual"
+ },
+ "The Whole Sheet": {
+  "zh-Hans": "整张工作表",
+  "zh-Hant": "整張工作表",
+  "ja": "シート全体",
+  "ko": "전체 시트",
+  "fr": "Toute la feuille",
+  "de": "Das ganze Blatt",
+  "es": "Toda la hoja"
+ },
+ "There are no errors.": {
+  "zh-Hans": "没有错误。",
+  "zh-Hant": "沒有錯誤。",
+  "ja": "エラーはありません。",
+  "ko": "오류가 없습니다.",
+  "fr": "Il n’y a pas d’erreur.",
+  "de": "Es gibt keine Fehler.",
+  "es": "No hay errores."
+ },
+ "These Cells": {
+  "zh-Hans": "所选单元格",
+  "zh-Hant": "選取的儲存格",
+  "ja": "選択したセル",
+  "ko": "선택한 셀",
+  "fr": "Ces cellules",
+  "de": "Diese Zellen",
+  "es": "Estas celdas"
+ },
+ "This cell reads no other.": {
+  "zh-Hans": "此单元格没有引用其他单元格。",
+  "zh-Hant": "此儲存格沒有參照其他儲存格。",
+  "ja": "このセルはほかのセルを参照していません。",
+  "ko": "이 셀은 다른 셀을 참조하지 않습니다.",
+  "fr": "Cette cellule n’en lit aucune autre.",
+  "de": "Diese Zelle liest keine andere.",
+  "es": "Esta celda no lee ninguna otra."
+ },
+ "Total of This Column": {
+  "zh-Hans": "此列的汇总",
+  "zh-Hant": "此欄的合計",
+  "ja": "この列の集計",
+  "ko": "이 열의 요약",
+  "fr": "Total de cette colonne",
+  "de": "Ergebnis dieser Spalte",
+  "es": "Total de esta columna"
+ },
+ "Unprotect the Workbook": {
+  "zh-Hans": "撤销工作簿保护",
+  "zh-Hant": "取消保護活頁簿",
+  "ja": "ブックの保護を解除",
+  "ko": "통합 문서 보호 해제",
+  "fr": "Ôter la protection du classeur",
+  "de": "Arbeitsmappenschutz aufheben",
+  "es": "Desproteger el libro"
+ },
+ "Usual Column Width…": {
+  "zh-Hans": "默认列宽…",
+  "zh-Hant": "預設欄寬…",
+  "ja": "既定の列の幅…",
+  "ko": "기본 열 너비…",
+  "fr": "Largeur de colonne par défaut…",
+  "de": "Standardspaltenbreite…",
+  "es": "Ancho predeterminado…"
+ },
+ "Values": {
+  "zh-Hans": "值",
+  "zh-Hant": "值",
+  "ja": "値",
+  "ko": "값",
+  "fr": "Valeurs",
+  "de": "Werte",
+  "es": "Valores"
+ },
+ "Visible Cells": {
+  "zh-Hans": "可见单元格",
+  "zh-Hant": "可見儲存格",
+  "ja": "可視セル",
+  "ko": "보이는 셀",
+  "fr": "Cellules visibles",
+  "de": "Sichtbare Zellen",
+  "es": "Celdas visibles"
+ },
+ "What Is Written": {
+  "zh-Hans": "内容",
+  "zh-Hant": "內容",
+  "ja": "内容",
+  "ko": "내용",
+  "fr": "Le contenu",
+  "de": "Inhalte",
+  "es": "El contenido"
+ },
+ "When Asked": {
+  "zh-Hans": "手动",
+  "zh-Hant": "手動",
+  "ja": "手動",
+  "ko": "수동",
+  "fr": "Sur demande",
+  "de": "Auf Anforderung",
+  "es": "Cuando se pida"
+ },
+ "Wide": {
+  "zh-Hans": "宽",
+  "zh-Hant": "寬",
+  "ja": "広い",
+  "ko": "넓게",
+  "fr": "Larges",
+  "de": "Breit",
+  "es": "Ancho"
+ },
+ "Workbook": {
+  "zh-Hans": "工作簿",
+  "zh-Hant": "活頁簿",
+  "ja": "ブック",
+  "ko": "통합 문서",
+  "fr": "Classeur",
+  "de": "Arbeitsmappe",
+  "es": "Libro"
+ },
+ "Workbook Statistics": {
+  "zh-Hans": "工作簿统计信息",
+  "zh-Hant": "活頁簿統計資料",
+  "ja": "ブックの統計情報",
+  "ko": "통합 문서 통계",
+  "fr": "Statistiques du classeur",
+  "de": "Arbeitsmappenstatistik",
+  "es": "Estadísticas del libro"
+ },
+ "Written Values": {
+  "zh-Hans": "常量",
+  "zh-Hant": "常數",
+  "ja": "定数",
+  "ko": "상수",
+  "fr": "Constantes",
+  "de": "Konstanten",
+  "es": "Constantes"
+ },
+ "Zoom to These Cells": {
+  "zh-Hans": "缩放到选定区域",
+  "zh-Hant": "縮放至選取範圍",
+  "ja": "選択範囲に合わせて拡大/縮小",
+  "ko": "선택 영역 확대/축소",
+  "fr": "Zoom sur ces cellules",
+  "de": "Auf diese Zellen zoomen",
+  "es": "Zoom a estas celdas"
+ },
+ "Step": {
+  "zh-Hans": "步长",
+  "zh-Hant": "間距",
+  "ja": "増分",
+  "ko": "단계",
+  "fr": "Pas",
+  "de": "Schritt",
+  "es": "Paso"
+ },
+ "Stop At": {
+  "zh-Hans": "终止值",
+  "zh-Hant": "終止值",
+  "ja": "停止値",
+  "ko": "종료 값",
+  "fr": "Jusqu’à",
+  "de": "Endwert",
+  "es": "Hasta"
+ },
+ "Terms In": {
+  "zh-Hans": "条件区域",
+  "zh-Hant": "準則範圍",
+  "ja": "検索条件範囲",
+  "ko": "조건 범위",
+  "fr": "Critères dans",
+  "de": "Kriterien in",
+  "es": "Criterios en"
+ },
+ "Cells to Add Up": {
+  "zh-Hans": "要合并的单元格",
+  "zh-Hant": "要彙算的儲存格",
+  "ja": "統合元のセル",
+  "ko": "통합할 셀",
+  "fr": "Cellules à additionner",
+  "de": "Zu summierende Zellen",
+  "es": "Celdas que sumar"
+ },
+ "Result At": {
+  "zh-Hans": "结果位置",
+  "zh-Hant": "結果位置",
+  "ja": "結果の位置",
+  "ko": "결과 위치",
+  "fr": "Résultat en",
+  "de": "Ergebnis bei",
+  "es": "Resultado en"
+ },
+ "Times": {
+  "zh-Hans": "时间",
+  "zh-Hant": "時間",
+  "ja": "時系列",
+  "ko": "시간",
+  "fr": "Dates",
+  "de": "Zeitachse",
+  "es": "Tiempos"
+ },
+ "How Many More": {
+  "zh-Hans": "预测个数",
+  "zh-Hant": "預測個數",
+  "ja": "予測の数",
+  "ko": "예측 개수",
+  "fr": "Combien de plus",
+  "de": "Wie viele weitere",
+  "es": "Cuántos más"
+ },
+ "By Changing Cells": {
+  "zh-Hans": "可变单元格",
+  "zh-Hant": "變數儲存格",
+  "ja": "変化させるセル",
+  "ko": "변경할 셀",
+  "fr": "Cellules variables",
+  "de": "Veränderbare Zellen",
+  "es": "Celdas variables"
+ },
+ "Such That": {
+  "zh-Hans": "约束",
+  "zh-Hant": "限制式",
+  "ja": "制約条件",
+  "ko": "제약 조건",
+  "fr": "Contraintes",
+  "de": "Nebenbedingungen",
+  "es": "Restricciones"
+ },
+ "Direction": {
+  "zh-Hans": "方向",
+  "zh-Hant": "方向",
+  "ja": "方向",
+  "ko": "방향",
+  "fr": "Direction",
+  "de": "Richtung",
+  "es": "Dirección"
+ },
+ "Length": {
+  "zh-Hans": "时长",
+  "zh-Hant": "時間長度",
+  "ja": "長さ",
+  "ko": "길이",
+  "fr": "Durée",
+  "de": "Dauer",
+  "es": "Duración"
+ },
+ "Every Slide": {
+  "zh-Hans": "全部应用",
+  "zh-Hant": "全部套用",
+  "ja": "すべてのスライド",
+  "ko": "모든 슬라이드",
+  "fr": "Toutes les diapos",
+  "de": "Alle Folien",
+  "es": "Todas"
+ },
+ "Reapply": {
+  "zh-Hans": "重新应用",
+  "zh-Hant": "重新套用",
+  "ja": "再適用",
+  "ko": "다시 적용",
+  "fr": "Réappliquer",
+  "de": "Erneut anwenden",
+  "es": "Volver a aplicar"
+ },
+ "Repeated Rows": {
+  "zh-Hans": "重复行",
+  "zh-Hant": "重複列",
+  "ja": "重複する行",
+  "ko": "중복 행",
+  "fr": "Lignes répétées",
+  "de": "Doppelte Zeilen",
+  "es": "Filas repetidas"
  }
 }

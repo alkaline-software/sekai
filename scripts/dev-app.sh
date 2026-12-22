@@ -36,7 +36,13 @@ app=target/debug/dev.noindex/Sekai.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 rm -f "$app/Contents/MacOS/Sekai"
 cp -c "$bin" "$app/Contents/MacOS/Sekai" 2>/dev/null || cp "$bin" "$app/Contents/MacOS/Sekai"
-cp -f crates/sekai-app/assets/icon/icon.icns "$app/Contents/Resources/Sekai.icns"
+# The icon's file is named by what is in it, and the bundle is registered
+# again before it opens. The Dock keeps a bundle's picture by its path and
+# what its Info.plist says; this one's path and version never change, so a
+# new icon under the old name stayed the old one there.
+icon="Sekai-$(cksum < crates/sekai-app/assets/icon/icon.icns | cut -d' ' -f1)"
+rm -f "$app/Contents/Resources/"*.icns
+cp -f crates/sekai-app/assets/icon/icon.icns "$app/Contents/Resources/$icon.icns"
 # The dev build has an identifier of its own, so the system keeps its
 # permissions and its windows apart from the installed copy's.
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -50,7 +56,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>0</string>
   <key>CFBundleShortVersionString</key><string>dev</string>
   <key>CFBundleExecutable</key><string>Sekai</string>
-  <key>CFBundleIconFile</key><string>Sekai</string>
+  <key>CFBundleIconFile</key><string>$icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -63,6 +69,8 @@ PLIST
 
 identity="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 codesign --force --sign "${identity:--}" "$app" >/dev/null 2>&1 || codesign --force --sign - "$app" >/dev/null 2>&1
+touch "$app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 
 # `open` hands the app the opener's environment, so the opener's is made
 # the one the Dock would give: no shell's PATH, no terminal's marks, the

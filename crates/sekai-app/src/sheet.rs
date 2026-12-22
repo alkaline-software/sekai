@@ -32,6 +32,7 @@ use crate::magnet::{Magnet, To};
 use crate::menu::Menus;
 use crate::widgets::{Anchors, Motion};
 
+mod borders;
 pub mod data;
 mod edit;
 mod filter;
@@ -39,8 +40,10 @@ mod find;
 mod fit;
 mod letters;
 mod menus;
+mod more;
 mod objects;
 mod paint;
+mod proof;
 mod pull;
 mod side;
 mod strip;
@@ -275,12 +278,17 @@ pub struct SheetPane {
     noted: Cell<Option<(u32, u32)>>,
     pages: crate::ribbon::Kept<tools::Tab>,
     was_here: Option<tools::Here>,
+    /// The chart's series a color is chosen for.
+    series_at: usize,
     asked: Option<crate::asking::Card<tools::Asked>>,
     picker: Entity<crate::office_ui::Picker>,
     pop_find: Entity<InputState>,
     pop_rule: Entity<InputState>,
     ask_field: Entity<InputState>,
     name_field: Entity<InputState>,
+    proofed: proof::Proofed,
+    /// Where the marks are drawn, for the pointer: the cell, the letters' room and their bytes.
+    under: RefCell<Vec<((u32, u32), Bounds<Pixels>, std::ops::Range<usize>)>>,
     naming: bool,
     side: side::Side,
     find: find::FindBar,
@@ -428,12 +436,15 @@ impl SheetPane {
             noted: Default::default(),
             pages: crate::ribbon::Kept::new(tools::Tab::Home),
             was_here: None,
+            series_at: 0,
             asked: None,
             picker,
             pop_find,
             pop_rule,
             ask_field,
             name_field,
+            proofed: Default::default(),
+            under: Default::default(),
             naming: false,
             side,
             find,
@@ -1473,7 +1484,8 @@ impl Render for SheetPane {
                 size(px((most.0 + room.0 - held.0) as f32), px((most.1 + room.1 - held.1) as f32))
             },
         };
-        let field = self.render_field(&geo, &theme, cx);
+        self.proof_sync(&geo, cx);
+        let field = self.render_field(&geo, &theme, window, cx);
         let grid = div()
             .id("sheet-grid")
             .relative()
@@ -1510,44 +1522,47 @@ impl Render for SheetPane {
     }
 }
 
+/// The line round the cell being written in, which stands outside it.
+const EDGE: Pixels = px(2.);
+
 impl SheetPane {
     /// The field, over the cell it writes in: unseen while nothing is being
     /// written, so an input method's window opens by the cell. In the bar
     /// it stands there (`render_bar`).
-    fn render_field(&self, geo: &Geo, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_field(&self, geo: &Geo, theme: &gpui_component::Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.edit.as_ref().is_some_and(|e| e.place == Place::Bar) || geo.n.0 == 0 {
             return None;
         }
         let (r, c) = self.edit.as_ref().map_or(self.sel.active, |e| e.at);
         let b = self.cell_box(geo, r, c);
         let open = self.edit.is_some();
-        // As wide as what is in it, up to the edge of the view.
-        let k = self.zoom;
-        let room = (self.frame.get().right() - self.frame.get().left() - b.left()).max(b.size.width);
+        // Its words stand where the cell's do, in the cell's own face, and it
+        // is as wide as they are, up to the edge of the view.
+        let hand = self.hand(r, c, geo, theme, window);
+        let words = self.written(cx);
+        let most = (self.frame.get().right() - self.frame.get().left() - b.left()).max(b.size.width);
+        let wide = (hand.width(&words, window) + hand.left * 2. + hand.words).max(b.size.width).min(most);
+        let top = hand.top(b.size.height, words.split('\n').count());
         let held = geo.held_px();
         let hidden = (c >= geo.held.1 && f32::from(b.right()) < geo.num_w + held.0 as f32) || (r >= geo.held.0 && f32::from(b.bottom()) < geo.head_h + held.1 as f32);
-        let words = 12. * k;
-        let chars = self.written(cx).lines().map(|l| l.chars().map(|c| if c as u32 >= 0x1100 { 2 } else { 1 }).sum()).max().unwrap_or(0);
         Some(
             div()
                 .id("sheet-field")
                 .absolute()
-                .left(b.left())
-                .top(b.top())
-                .min_w(b.size.width + px(1.))
-                .max_w(room)
+                .left(b.left() - if open { EDGE } else { px(0.) })
+                .top(b.top() - if open { EDGE } else { px(0.) })
                 .when(!open, |d| d.w(b.size.width).h(b.size.height).overflow_hidden().opacity(0.))
                 .when(open, |d| {
-                    d.min_h(b.size.height + px(1.)).occlude().bg(theme.background).border_2().border_color(theme.primary).rounded(px(3.)).shadow(crate::widgets::float_shadow(theme)).w(self.field_w(chars, b.size.width, room))
+                    d.w(wide + EDGE * 2. - px(1.)).min_h(b.size.height + EDGE * 2. - px(1.)).occlude().bg(hand.ground).border(EDGE).border_color(theme.primary).rounded(px(3.)).shadow(crate::widgets::float_shadow(theme))
                 })
                 .when(hidden && open, |d| d.opacity(0.))
-                .flex()
-                .items_center()
-                .text_size(px(words))
+                .text_color(hand.ink)
+                .font(hand.font)
                 // A right click in the words being written is the field's,
                 // and leaves the cell being written in.
                 .when(open, |d| d.on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation()))
-                .child(Textarea::new(&self.field).with_size(gpui_component::Size::Size(px(words / 0.875))).appearance(false).bordered(false))
+                // The input's own room (8 and 2) is within the cell's.
+                .child(div().ml(hand.left - px(8.)).mt(top - px(2.)).child(Textarea::new(&self.field).with_size(gpui_component::Size::Size(hand.words / 0.875)).appearance(false).bordered(false).line_height(hand.tall).on_secondary_click(self.field_ask(cx))))
                 .into_any_element(),
         )
     }

@@ -18,7 +18,8 @@ use std::rc::Rc;
 use crate::live::{self, EditorEvent};
 use sekai_core::doc_edit::{self as text, Map};
 use sekai_core::math::Dialect;
-use gpui_component::text::{KeptViews, TextViewState};
+use sekai_core::check::Kind;
+use gpui_component::text::{KeptViews, TextViewState, TextWaves};
 
 use super::*;
 
@@ -37,6 +38,8 @@ pub(crate) struct DocCanvas {
     /// The reading view's state for each piece, by the piece's key.
     pub(crate) states: HashMap<u64, Entity<TextViewState>>,
     pub(crate) kept: KeptViews,
+    /// The marks of each piece, which draws its own words, by the piece's key.
+    pub(crate) waves: HashMap<u64, TextWaves>,
     /// What the pieces were made from: the editor's count of readings and
     /// the look.
     pub(crate) made: Option<(u64, u64)>,
@@ -152,13 +155,18 @@ impl Pane {
                 // On a link, what the conversation offers on one.
                 EditorEvent::Menu(at, menu) => match &menu.link {
                     Some(l) => this.open_menu(*at, crate::links::items(&l.url, &l.words, &l.raw), cx),
-                    None => this.doc_menu(editor, *at, menu.table.clone(), cx),
+                    // On a mark, its corrections and nothing else, as in the
+                    // editor of the file as it is written.
+                    None => match &menu.issue {
+                        Some(i) if !this.corrections_at(i.range.start, cx).is_empty() => this.open_menu(*at, this.corrections_at(i.range.start, cx), cx),
+                        _ => this.doc_menu(editor, *at, menu.table.clone(), cx),
+                    },
                 },
                 EditorEvent::OpenLink(url) => this.open_link(&SharedString::from(url.clone()), window, cx),
                 _ => {}
             })];
             let find = gpui_component::input::SearchPanel::new(DocFind(editor.downgrade()), window, cx);
-            self.doc_canvas = Some(DocCanvas { path, editor, held: source.clone(), states: HashMap::new(), kept: KeptViews::default(), made: None, find, _subs: subs });
+            self.doc_canvas = Some(DocCanvas { path, editor, held: source.clone(), states: HashMap::new(), kept: KeptViews::default(), waves: HashMap::new(), made: None, find, _subs: subs });
         }
         let canvas = self.doc_canvas.as_mut()?;
         if changed && canvas.held != source {
@@ -172,7 +180,15 @@ impl Pane {
             }
         });
         self.doc_pieces(cx);
+        if changed {
+            self.mark_writing(cx);
+        }
         Some(editor)
+    }
+
+    /// The editor of the file as it reads, where that is what shows.
+    pub(crate) fn rendered(&self) -> Option<Entity<live::Editor>> {
+        self.doc_canvas.as_ref().filter(|c| !self.raw && self.doc_editable() && self.view.as_ref().is_some_and(|v| v.path == c.path)).map(|c| c.editor.clone())
     }
 
     /// ⌘F (⌥⌘F with `replace`) with the keyboard in a file written in as
@@ -218,6 +234,7 @@ impl Pane {
                 s.replace_bytes(span, &with, caret, window, cx);
             }
         });
+        self.writing_changed(&state, cx);
         cx.notify();
     }
 
@@ -295,8 +312,10 @@ impl Pane {
             }
             fold_pieces.sort_by_key(|p| p.first);
             canvas.states.retain(|k, _| fold_pieces.iter().any(|p| p.key == *k));
+            canvas.waves.retain(|k, _| fold_pieces.iter().any(|p| p.key == *k));
             canvas.made = Some(made);
             editor.update(cx, |e, cx| e.set_pieces(fold_pieces, cx));
+            self.mark_pieces(cx);
             return;
         }
         let source = editor.read(cx).text();
@@ -340,6 +359,7 @@ impl Pane {
             let (kept, face, quarto) = (kept.clone(), face.clone(), quarto.or_else(|| formulas(&words)));
             // Where its words are painted, for the letter a press opens it at.
             let hits = gpui_component::text::TextHits::new();
+            let waves = canvas.waves.entry(key).or_default().clone();
             let draw: Rc<dyn Fn(&mut Window, &mut App) -> AnyElement> = if is_header {
                 Rc::new(move |_, cx| {
                     let theme = cx.theme();
@@ -362,7 +382,7 @@ impl Pane {
                         .text_size(px(size))
                         .line_height(relative(1.6))
                         .when_some(face.clone(), |d, face| crate::fonts::Faced::faced(d, face, cx))
-                        .child(crate::prose::md_view_piece(state.clone(), words.clone(), quarto, kept.clone(), crate::fonts::code_px(size), Some(hits.clone()), cx))
+                        .child(crate::prose::md_view_piece(state.clone(), words.clone(), quarto, kept.clone(), crate::fonts::code_px(size), Some(hits.clone()), waves.clone(), cx))
                         .into_any_element()
                 })
             };
@@ -373,8 +393,30 @@ impl Pane {
         pieces.extend(fold_pieces);
         pieces.sort_by_key(|p| p.first);
         canvas.states.retain(|k, _| used.contains(k));
+        canvas.waves.retain(|k, _| used.contains(k));
         canvas.made = Some(made);
         editor.update(cx, |e, cx| e.set_pieces(pieces, cx));
+        self.mark_pieces(cx);
+    }
+
+    /// The marks of the pieces' own words (a paragraph with a formula, a
+    /// callout, a footnote), which are drawn apart from the editor's lines. A
+    /// piece knows its words and not their places in the file, so a mark of
+    /// grammar is left out where its words are there twice.
+    pub(crate) fn mark_pieces(&self, cx: &mut Context<Self>) {
+        let Some(canvas) = self.doc_canvas.as_ref() else { return };
+        let mut changed = false;
+        {
+            let e = canvas.editor.read(cx);
+            for (key, words, issues) in e.piece_issues() {
+                let Some(waves) = canvas.waves.get(&key) else { continue };
+                let marks = issues.into_iter().filter(|(kind, said)| *kind == Kind::Spelling || words.split(|c: char| !c.is_alphanumeric()).filter(|w| *w == said).count() == 1).map(|(kind, said)| (said, crate::proof::ink(kind, cx)));
+                changed |= waves.set(marks.collect());
+            }
+        }
+        if changed {
+            canvas.editor.update(cx, |_, cx| cx.notify());
+        }
     }
 
     /// The folds of a document's own code as pieces (`live::Fold`): a run
@@ -429,7 +471,7 @@ impl Pane {
                     let words = format!("![](<{}>){}", at.display(), width.map(|w| format!("{{width={w}}}")).unwrap_or_default());
                     let state = canvas.states.entry(key).or_insert_with(|| cx.new(|cx| TextViewState::markdown(&words, cx))).clone();
                     let kept = kept.clone();
-                    Rc::new(move |_, cx| div().w_full().text_size(px(size)).child(crate::prose::md_view_piece(state.clone(), words.clone(), quarto, kept.clone(), crate::fonts::code_px(size), None, cx)).into_any_element())
+                    Rc::new(move |_, cx| div().w_full().text_size(px(size)).child(crate::prose::md_view_piece(state.clone(), words.clone(), quarto, kept.clone(), crate::fonts::code_px(size), None, Default::default(), cx)).into_any_element())
                 }
             };
             out.push(live::Piece { first: fold.first, last: fold.last, key, out: (0., 0., 0.), draw, hits: None });
@@ -639,16 +681,19 @@ impl DocSet {
         };
         let state = canvas.states.entry(key).or_insert_with(|| cx.new(|cx| TextViewState::markdown(&words, cx))).clone();
         let (kept, face, size, dialect) = (canvas.kept.clone(), self.face.clone(), self.size, self.dialect);
+        let waves = canvas.waves.entry(key).or_default().clone();
+        let hits = gpui_component::text::TextHits::new();
+        let shown = hits.clone();
         let draw: Rc<dyn Fn(&mut Window, &mut App) -> AnyElement> = Rc::new(move |_, cx| {
             div()
                 .w_full()
                 .text_size(px(size))
                 .line_height(relative(1.6))
                 .when_some(face.clone(), |d, face| crate::fonts::Faced::faced(d, face, cx))
-                .child(crate::prose::md_view_piece(state.clone(), words.clone(), Some(dialect), kept.clone(), crate::fonts::code_px(size), None, cx))
+                .child(crate::prose::md_view_piece(state.clone(), words.clone(), Some(dialect), kept.clone(), crate::fonts::code_px(size), Some(shown.clone()), waves.clone(), cx))
                 .into_any_element()
         });
-        live::Piece { first, last, key, out: (0., 0., 0.), draw, hits: None }
+        live::Piece { first, last, key, out: (0., 0., 0.), draw, hits: Some(hits) }
     }
 }
 

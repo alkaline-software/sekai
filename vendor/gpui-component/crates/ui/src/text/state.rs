@@ -94,6 +94,8 @@ pub struct TextViewState {
     pub(crate) headings: Option<super::HeadingSpots>,
     /// Emaki: where its runs of text are painted (`find.rs`).
     pub(crate) hits: Option<super::TextHits>,
+    /// Words with a wavy line under them (`find.rs`). (Studio addition.)
+    pub(crate) waves: Option<super::TextWaves>,
     /// Emaki: the caller's element in a block's place, and what a press
     /// on a block is handed to (`edit.rs`).
     pub(crate) edit: Option<super::EditSlot>,
@@ -178,6 +180,7 @@ impl TextViewState {
             find: None,
             headings: None,
             hits: None,
+            waves: None,
             edit: None,
             unit_click: None,
             select_all: false,

@@ -213,6 +213,9 @@ pub struct Base {
     slides: HashMap<SlideId, SlideBase>,
     order: Vec<SlideId>,
     sections: Vec<Section>,
+    /// The slides are spoken of in PowerPoint's later way, which is read
+    /// and not written.
+    pub modern_comments: bool,
     /// Shapes the engine draws as a group and the file has as SmartArt:
     /// words written in one would make it plain shapes.
     pub smart: HashSet<(SlideId, ShapeId)>,
@@ -286,7 +289,8 @@ impl Base {
                 media.insert(item.id, name.trim_start_matches('/').to_string());
             }
         }
-        Some(Base { presentation, masters: deck.masters.clone(), master_parts: masters, size: deck.slide_size, layouts, media, slides, order: deck.slides.iter().map(|s| s.id).collect(), sections: deck.sections.clone(), smart, package })
+        let modern_comments = package.get("[Content_Types].xml").is_some_and(|b| String::from_utf8_lossy(&b).contains("application/vnd.ms-powerpoint.comments+xml"));
+        Some(Base { presentation, masters: deck.masters.clone(), master_parts: masters, size: deck.slide_size, layouts, media, slides, order: deck.slides.iter().map(|s| s.id).collect(), sections: deck.sections.clone(), modern_comments, smart, package })
     }
 
     /// What a slide just made from another is to be written from. `old`
@@ -444,7 +448,7 @@ impl<'a> Writer<'a> {
         let bytes = self.zip()?;
         let package = Package::open(Arc::new(bytes.clone())).ok_or_else(unread)?;
         let smart = base.smart.iter().filter(|(slide, _)| slides.contains_key(slide)).copied().collect();
-        let next = Base { package, presentation: base.presentation.clone(), masters: self.deck.masters.clone(), master_parts: base.master_parts.clone(), size: self.deck.slide_size, layouts: base.layouts.clone(), media: self.media, slides, order: self.deck.slides.iter().map(|s| s.id).collect(), sections: self.deck.sections.clone(), smart };
+        let next = Base { package, presentation: base.presentation.clone(), masters: self.deck.masters.clone(), master_parts: base.master_parts.clone(), size: self.deck.slide_size, layouts: base.layouts.clone(), media: self.media, slides, order: self.deck.slides.iter().map(|s| s.id).collect(), sections: self.deck.sections.clone(), modern_comments: base.modern_comments, smart };
         Ok((bytes, next))
     }
 
@@ -506,6 +510,9 @@ impl<'a> Writer<'a> {
         self.parts.insert(part.to_string(), doc.text().into_bytes());
         if was.is_none_or(|w| w.model.notes != slide.notes) {
             self.notes(engine, k, was, part, &mut rels)?;
+        }
+        if was.map_or(&[][..], |w| &w.model.comments) != &slide.comments[..] && !self.base.modern_comments {
+            self.said(slide, &mut rels)?;
         }
         self.put_rels(&rels);
         Ok(())
@@ -617,6 +624,86 @@ impl<'a> Writer<'a> {
         self.parts.insert(part.clone(), doc.text().into_bytes());
         self.put_rels(&its);
         rels.to(&format!("{REL}/notesSlide"), &part, false);
+        Ok(())
+    }
+
+    /// What is said about a slide, in a part of its own, and who said it in
+    /// the deck's. An answer is told by the one it answers.
+    fn said(&mut self, slide: &Slide, rels: &mut Rels) -> Result<(), String> {
+        const KIND: &str = "application/vnd.openxmlformats-officedocument.presentationml.";
+        const P15: &str = "http://schemas.microsoft.com/office/powerpoint/2012/main";
+        let had = rels.of("comments");
+        if slide.comments.is_empty() {
+            if let Some(r) = had {
+                rels.drop_id(&r.id);
+            }
+            return Ok(());
+        }
+        let name = self.base.presentation.clone();
+        let mut own = self.rels(&name);
+        let people = match own.of("commentAuthors") {
+            Some(r) => r.target,
+            None => {
+                let part = self.free("ppt", "commentAuthors", "xml");
+                self.say_type(&part, &format!("{KIND}commentAuthors+xml"));
+                own.to(&format!("{REL}/commentAuthors"), &part, false);
+                self.put_rels(&own);
+                self.parts.insert(part.clone(), format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<p:cmAuthorLst xmlns:a=\"{}\" xmlns:r=\"{REL}\" xmlns:p=\"{}\"/>", PREFIXES[0].1, PREFIXES.iter().find(|p| p.0 == "p").map_or("", |p| p.1)).into_bytes());
+                part
+            }
+        };
+        let mut who = self.part(&people).and_then(|b| xml::parse(&b)).ok_or_else(unread)?;
+        let p = prefix_of(&who.root);
+        let mut list = El { name: "p:cmLst".into(), attrs: Vec::new(), children: Vec::new() };
+        for (prefix, uri) in PREFIXES.iter().filter(|x| ["a", "r", "p"].contains(&x.0)) {
+            list.set(&format!("xmlns:{prefix}"), *uri);
+        }
+        // The numbers go on from the last each person has had.
+        let mut one = |c: &deckcraft_model::Comment, to: Option<(String, String)>| {
+            let author = if c.author.is_empty() { t("Author").to_string() } else { c.author.clone() };
+            let is = |e: &El| e.attr("name").map(xml::unescape).as_deref() == Some(author.as_str());
+            if !who.root.els().any(is) {
+                let id = who.root.els().filter_map(|e| e.attr("id")?.parse::<u32>().ok()).max().map_or(0, |n| n + 1);
+                let short: String = if c.initials.is_empty() { author.chars().take(1).collect() } else { c.initials.clone() };
+                who.root.children.push(Node::El(El::new(&format!("{p}cmAuthor")).with("id", id.to_string()).with("name", xml::escape(&author)).with("initials", xml::escape(&short)).with("lastIdx", "0").with("clrIdx", id.to_string())));
+            }
+            let Some(person) = who.root.els_mut().find(|e| is(e)) else { return (String::new(), String::new()) };
+            let idx = (person.attr("lastIdx").and_then(|n| n.parse::<u32>().ok()).unwrap_or(0) + 1).to_string();
+            person.set("lastIdx", idx.clone());
+            let id = person.attr("id").unwrap_or("0").to_string();
+            let day = c.date.as_str();
+            let pos = |v: f64| format!("{}", (v * 8.).round().clamp(0., 1e9) as i64);
+            let mut el = El::new("p:cm").with("authorId", id.clone());
+            if !day.is_empty() {
+                el.set("dt", xml::escape(day));
+            }
+            el.set("idx", idx.clone());
+            el.children.push(Node::El(El::new("p:pos").with("x", pos(c.x)).with("y", pos(c.y))));
+            el.children.push(Node::El(El { name: "p:text".into(), attrs: Vec::new(), children: vec![Node::Raw(xml::escape(&c.text))] }));
+            let parent = to.map(|(a, n)| Node::El(El::new("p15:parentCm").with("authorId", a).with("idx", n)));
+            let thread = El { name: "p15:threadingInfo".into(), attrs: vec![("xmlns:p15".into(), P15.into()), ("timeZoneBias".into(), "0".into())], children: parent.into_iter().collect() };
+            let ext = El { name: "p:ext".into(), attrs: vec![("uri".into(), "{C676402C-5697-4E1C-873F-D02D1690AC5C}".into())], children: vec![Node::El(thread)] };
+            el.children.push(Node::El(El { name: "p:extLst".into(), attrs: Vec::new(), children: vec![Node::El(ext)] }));
+            list.children.push(Node::El(el));
+            (id, idx)
+        };
+        for c in &slide.comments {
+            let first = one(c, None);
+            for answer in &c.replies {
+                one(answer, Some(first.clone()));
+            }
+        }
+        let part = match had {
+            Some(r) => r.target,
+            None => {
+                let part = self.free("ppt/comments", "comment", "xml");
+                self.say_type(&part, &format!("{KIND}comments+xml"));
+                rels.to(&format!("{REL}/comments"), &part, false);
+                part
+            }
+        };
+        self.parts.insert(people, who.text().into_bytes());
+        self.parts.insert(part, Doc { root: list, before: who.before }.text().into_bytes());
         Ok(())
     }
 
@@ -1585,6 +1672,46 @@ mod tests {
             ("no gridlines", &[("insert.chart", json!({"type": "column"})), ("chart.options", json!({"gridlines": false, "legend": null}))]),
             ("two builds", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.set", json!({"effect": "fade"})), ("shape.insert", json!({"preset": "ellipse", "rect": [140, 80, 60, 50]})), ("animation.set", json!({"effect": "wipe"})), ("animation.move", json!({"index": 1, "to": 0}))]),
             ("a build gone", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.set", json!({"effect": "fade"})), ("animation.remove", json!({"index": 0}))]),
+            // The rows under the first.
+            ("larger", &[("title", json!(null)), ("format.grow", json!({}))]),
+            ("smaller", &[("title", json!(null)), ("format.shrink", json!({}))]),
+            ("capitals", &[("title", json!(null)), ("format.case", json!({"mode": "upper"}))]),
+            ("small capitals", &[("title", json!(null)), ("format.caps", json!({"caps": "small"}))]),
+            ("spread", &[("title", json!(null)), ("format.spacing", json!({"pt": 3}))]),
+            ("shadowed words", &[("title", json!(null)), ("format.textShadow", json!({"on": true}))]),
+            ("outlined words", &[("title", json!(null)), ("format.textOutline", json!({"color": "#FF0000", "width": 1}))]),
+            ("no wrap", &[("title", json!(null)), ("format.wrap", json!({"on": false}))]),
+            ("margins", &[("title", json!(null)), ("format.margins", json!({"left": 12, "top": 6}))]),
+            ("stacked", &[("title", json!(null)), ("format.direction", json!({"dir": "stacked"}))]),
+            ("fits the words", &[("title", json!(null)), ("format.autofit", json!({"mode": "resize"}))]),
+            ("right to left", &[("title", json!(null)), ("format.rtl", json!({"on": true}))]),
+            ("a bullet of a color", &[("title", json!(null)), ("format.bullets", json!({"on": true, "char": "◆", "color": "#AA0000", "size": 80}))]),
+            ("numbered from three", &[("title", json!(null)), ("format.numbering", json!({"on": true, "scheme": "circleNumDbPlain", "start": 3}))]),
+            ("distributed", &[("title", json!(null)), ("format.paragraph", json!({"align": "distributed"}))]),
+            ("shapes union", &[("edit.selectAll", json!({})), ("edit.delete", json!({})), ("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [60, 30, 90, 50]})), ("edit.selectAll", json!({})), ("shape.merge", json!({"op": "union"}))]),
+            ("shapes combine", &[("edit.selectAll", json!({})), ("edit.delete", json!({})), ("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [60, 30, 90, 50]})), ("edit.selectAll", json!({})), ("shape.merge", json!({"op": "combine"}))]),
+            ("shapes fragment", &[("edit.selectAll", json!({})), ("edit.delete", json!({})), ("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [60, 30, 90, 50]})), ("edit.selectAll", json!({})), ("shape.merge", json!({"op": "fragment"}))]),
+            ("shapes intersect", &[("edit.selectAll", json!({})), ("edit.delete", json!({})), ("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [60, 30, 90, 50]})), ("edit.selectAll", json!({})), ("shape.merge", json!({"op": "intersect"}))]),
+            ("shapes subtract", &[("edit.selectAll", json!({})), ("edit.delete", json!({})), ("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [60, 30, 90, 50]})), ("edit.selectAll", json!({})), ("shape.merge", json!({"op": "subtract"}))]),
+            ("quick style", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.quickStyle", json!({"index": 23}))]),
+            ("an action", &[("insert.actionButton", json!({"kind": "forward"}))]),
+            ("a comment", &[("comment.add", json!({"text": "Why?"}))]),
+            ("a comment answered", &[("comment.add", json!({"text": "Why?"})), ("comment.reply", json!({"index": 0, "text": "So."}))]),
+            ("column width", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.columnWidth", json!({"col": 1, "width": 50}))]),
+            ("row height", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.rowHeight", json!({"row": 1, "height": 70}))]),
+            ("ground gradient", &[("design.background", json!({"gradient": {"stops": [[0, "#FF0000"], [1, "#0000FF"]], "angle": 90}}))]),
+            ("ground picture", &[("design.background", json!({"picture": DOT}))]),
+            ("ground none", &[("design.background", json!({"color": "#112233"})), ("design.background", json!({"reset": true}))]),
+            ("picture fill", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.fill", json!({"picture": DOT}))]),
+            ("no fill", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.fill", json!({"none": true}))]),
+            ("see through", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.fill", json!({"transparency": 0.5}))]),
+            ("animations gone", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.set", json!({"effect": "fade"})), ("animation.clear", json!({}))]),
+            ("delayed", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.set", json!({"effect": "fade"})), ("animation.timing", json!({"delay": 500}))]),
+            ("two on one", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.add", json!({"effect": "fade"})), ("animation.add", json!({"effect": "pulse"}))]),
+            ("picture outline", &[("insert.picture", json!({"data": DOT, "rect": [20, 20, 100, 80]})), ("shape.line", json!({"color": "#FF0000", "width": 3}))]),
+            ("a comment gone", &[("comment.add", json!({"text": "One"})), ("comment.add", json!({"text": "Two"})), ("comment.delete", json!({"index": 0}))]),
+            ("turned a little", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.rotate", json!({"deg": 20}))]),
+            ("theme gradient", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.fill", json!({"gradient": {"stops": [[0, {"scheme": "accent2", "lumMod": 40000, "lumOff": 60000}], [1, "accent2"]], "angle": 45}}))]),
             ("on every slide", &[("transition.set", json!({"kind": "push"})), ("transition.applyAll", json!({}))]),
         ];
         let mut lost = Vec::new();

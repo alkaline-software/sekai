@@ -106,6 +106,31 @@ impl TextFind {
     }
 }
 
+/// Words with a wavy line under them, each in its ink, wherever they stand whole in the view and are not code: what a check of the writing found. The application holds one and hands it to the view (`TextView::waves`). (Studio addition.)
+#[derive(Clone, Default)]
+pub struct TextWaves(Rc<RefCell<Vec<(String, gpui::Hsla)>>>);
+
+impl TextWaves {
+    /// The words to mark. True where they are others than before.
+    pub fn set(&self, words: Vec<(String, gpui::Hsla)>) -> bool {
+        let changed = *self.0.borrow() != words;
+        if changed {
+            *self.0.borrow_mut() = words;
+        }
+        changed
+    }
+
+    pub(crate) fn in_text(&self, text: &str) -> Vec<(Range<usize>, gpui::Hsla)> {
+        self.0.borrow().iter().flat_map(|(word, ink)| whole(text, word).into_iter().map(|r| (r, *ink))).collect()
+    }
+}
+
+/// Where `word` stands in `text` with no letter against it.
+fn whole(text: &str, word: &str) -> Vec<Range<usize>> {
+    let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    find_in(text, word, true).into_iter().filter(|r| !letter(text[..r.start].chars().next_back()) && !letter(text[r.end..].chars().next())).collect()
+}
+
 /// Emaki: where a text view's headings were painted, in the order the
 /// document paints them, each with its level. The application holds one
 /// (`TextView::headings`) and reads it after a frame: an outline of the
@@ -206,6 +231,12 @@ impl KeptViews {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wave_is_under_whole_words() {
+        assert_eq!(whole("teh cat, tehn (teh)", "teh"), vec![0..3, 15..18]);
+        assert!(whole("tehn", "teh").is_empty());
+    }
 
     #[test]
     fn finds_in_order_and_steps_round() {

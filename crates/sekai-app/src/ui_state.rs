@@ -29,6 +29,11 @@ pub struct UiState {
     pub settings_section: Option<String>,
     /// The contents beside a file are out.
     pub contents: Option<bool>,
+    /// Every row of an Office file's tools shows, and Word's rulers do.
+    pub all_tools: Option<bool>,
+    pub ruler: Option<bool>,
+    /// A deck's notes show under its slide.
+    pub notes: Option<bool>,
     /// The folder chosen for the sidebar.
     pub folder: Option<std::path::PathBuf>,
     /// The files open, in the tabs' order.
@@ -42,6 +47,13 @@ fn file() -> std::path::PathBuf {
 impl UiState {
     pub fn load() -> Self {
         paths::read_json(&file()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    }
+
+    /// Something changed at a press, written at once.
+    pub fn edit(change: impl FnOnce(&mut Self)) {
+        let mut ui = Self::load();
+        change(&mut ui);
+        ui.save();
     }
 
     pub fn save(&self) {

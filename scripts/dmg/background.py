@@ -18,7 +18,7 @@ APP = "Sekai"
 W, H = 1320, 840
 CREAM = (250, 249, 245)        # the app's page, #FAF9F5
 INK = (31, 30, 29)             # the app's ink, #1F1E1D
-ACCENT = (80, 97, 179)         # the product's accent, periwinkle's light shade, #5061B3
+ACCENT = (45, 108, 168)        # the product's accent, lapis's light shade, #2D6CA8
 FONT = Path(os.environ.get("DMG_FONT", Path.home() / "Library/Fonts/LXGWWenKai-Medium.ttf"))
 OUT = Path(__file__).with_name("background.png")
 

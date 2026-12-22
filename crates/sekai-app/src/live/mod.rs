@@ -38,6 +38,6 @@ pub(crate) use editor::{
     Here, Listed, Make, SelectLineStart, SelectRight, SelectUp, SelectWordLeft, SelectWordRight, Tab, TableFacts, ToggleTask, Up, WordLeft, WordRight, LIVE_CONTEXT,
 };
 #[allow(unused_imports)]
-pub(crate) use markdown::{code_around, Align, Prose};
-pub(crate) use dialect::{Dialect, Fold, FoldKind};
+pub(crate) use markdown::{analyze_with, code_around, prose, Align, Prose};
+pub(crate) use dialect::{analyze as analyze_dialect, Dialect, Fold, FoldKind};
 pub(crate) use rhythm::Heading;

@@ -26,6 +26,7 @@ mod office_ui;
 mod pane;
 mod panel;
 mod pictures;
+mod proof;
 mod prose;
 mod reader;
 mod ribbon;

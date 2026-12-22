@@ -14,7 +14,8 @@ A comma- or tab-separated file, a Parquet file and a workbook are all one grid (
 | `src/sheet/paint.rs` | the drawing: cells, heads, what is chosen, charts, pictures |
 | `src/sheet/edit.rs` | the field, the keys, the clipboard, filling, rows and columns |
 | `src/sheet/menus.rs` | the menus, and `menu_act`, which every choice, tool and key comes to |
-| `src/sheet/tools.rs` | a workbook's pages of tools (Home, Insert, Formulas, Data, View, and one for the table, the chart, the picture or the shape chosen), what each tool runs and what it asks |
+| `src/sheet/tools.rs` | a workbook's pages of tools (Home, Insert, Page, Formulas, Data, Review, View, and one for the table, the PivotTable, the chart, the picture or the shape chosen), what each tool runs and what it asks |
+| `src/sheet/more.rs` | the tools in the rows under the first, the Page, Review and PivotTable pages, and what they ask |
 | `src/sheet/objects.rs` | charts, pictures and shapes over the cells: drawing, choosing, moving, sizing, writing in a shape |
 | `src/sheet/letters.rs` | words drawn at a turn |
 | `src/sheet/filter.rs` `find.rs` `side.rs` `strip.rs` | the filter's card, the find, the list at the side and a comment's card, a text file's tools, the zoom, the bar and the foot |
@@ -62,6 +63,9 @@ Measured on Excel 16.118 for the Mac. `sheet/fit.rs` has the sizes and `sheet/ta
 - **Turned words stand by how they are turned**: 90 and below 0 at the right, 1 to 89 and -90 at the left, stacked in the middle.
 - **A date in the short or long form of the machine follows its region**, as Excel shows it, whatever the file was made with.
 - **A chart nobody touched is saved as it was read.** The model knows a part of what one can say.
+- **Borders** (`sheet/borders.rs`): two cells share one line, the heavier of what they ask for, on the grid's own line. A double line closes round each cell. Dashes are counted from the sheet's corner, so they go on from cell to cell. Words that run over the cells beside them hide the lines they cross, the grid's too.
+- **A cell is written in where it stands** (`Hand` in `sheet/paint.rs`): the field has the cell's face, size, ink and ground, and its words do not move as it opens.
+- **Words in cells are checked as they come into view** (`sheet/proof.rs`): text only, never a formula, a number or a cell in a monospaced face. The marks are drawn where the letters are.
 - **A format is tidied before it is saved.** Excel calls a file damaged for one wrong letter in it.
 
 Of 230 formulas run in both, these differ: the names of dates by region, the sign `DOLLAR` puts, `VALUE` of a date written another region's way, and the last figures of `MINVERSE` and `BESSELJ`. A data bar reaches the whole cell, where Excel's stops at nine tenths.
@@ -72,4 +76,4 @@ Of 230 formulas run in both, these differ: the names of dates by region, the sig
 
 ## What it does not do
 
-Rows and columns grouped are folded from the Data page, with no gutter beside their numbers. Slicers and timelines are kept in the file and not drawn. There is no page setup, as Sekai does not print.
+Rows and columns grouped are folded from the Data page, with no gutter beside their numbers. Slicers and timelines are kept in the file and not drawn. The Page page writes how Excel is to print the sheet (paper, margins, breaks, repeated rows); Sekai itself does not print. Scenarios and the watch window are left out: the engine keeps them where Excel does not look. A combined chart is not made new, since it is saved as a plain one.

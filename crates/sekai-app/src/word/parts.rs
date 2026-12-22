@@ -170,7 +170,9 @@ impl WordPane {
         }
         let sections = id.starts_with("layout.") || (id == "insert.pageNumber" && with["position"] != "current");
         if !sections || !self.in_header() {
-            self.run(id, with, cx);
+            if self.run(id, with, cx) && matches!(id, "insert.shape" | "insert.chart" | "insert.smartArt") {
+                self.choose_put(cx);
+            }
             return;
         }
         let header = self.part_kind() != Some(PartKind::Footer);

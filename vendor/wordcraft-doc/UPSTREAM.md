@@ -9,6 +9,8 @@ Each is marked `(Studio addition.)` where it is made.
 1. **Kerning and ligatures are asked for** (`CharProps::ligatures`, `ResolvedChar::kerned` and `ligatures`): Word sets text without either unless the run or its style says so.
 2. **A space Word chooses** (`AUTO_SPACE`, `ResolvedPara::auto_space`): a paragraph's space before or after may be Word's own, 14pt.
 3. **Spaces that add up** (`Settings::spaces_add_up`): the document's word for adding the space after a paragraph to the next one's before.
+4. **Seven more underlines and seventeen more borders** (`Underline`, `BorderStyle`): upstream read them as a near one, and saved that in their place.
+5. **The document's compatibility switches** (`Settings::compat_on`, `compat_set`), kept as they were read.
 
 ## Taking a newer one
 

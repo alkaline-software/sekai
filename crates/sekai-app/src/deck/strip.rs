@@ -46,6 +46,11 @@ pub struct Look {
     pub measures: [f64; 4],
     /// There are words, or a place for them.
     pub words: bool,
+    /// The list the lines are in, all in one: whether it is of bullets, and
+    /// the sign or how it counts.
+    pub list: Option<(bool, String)>,
+    /// The room round the words, in points: left, top, right, bottom.
+    pub air: [f64; 4],
 }
 
 /// The one answer all give, if they give one.
@@ -151,6 +156,12 @@ impl Look {
                 [p.margin_left.unwrap_or(0.), p.indent.unwrap_or(0.), room(p.space_before), room(p.space_after)]
             }),
             words,
+            list: same(&paras.iter().map(|p| match &p.bullet {
+                Some(Bullet::Char { char }) => Some((true, char.clone())),
+                Some(Bullet::AutoNum { scheme, .. }) => Some((false, scheme.clone())),
+                _ => None,
+            }).collect::<Vec<_>>()).flatten(),
+            air: [7.2, 3.6, 7.2, 3.6],
         };
         // The box they stand in; a cell has its own.
         let writing = st.selection.text.as_ref().filter(|t| !t.notes);
@@ -163,6 +174,7 @@ impl Look {
             (Some((ShapeKind::Shape, shape)), _) => {
                 let body = resolve::body(&ctx, shape);
                 (look.anchor, look.columns) = (Some(body.anchor.unwrap_or(Anchor::Top)), body.columns.unwrap_or(1).max(1));
+                look.air = [body.inset_l.unwrap_or(7.2), body.inset_t.unwrap_or(3.6), body.inset_r.unwrap_or(7.2), body.inset_b.unwrap_or(3.6)];
             }
             _ => {}
         }
@@ -185,7 +197,7 @@ impl Look {
 }
 
 /// A color as the engine's commands are given one.
-fn color_of(v: &Value) -> Option<ColorRef> {
+pub(super) fn color_of(v: &Value) -> Option<ColorRef> {
     match v {
         Value::String(s) if s.starts_with('#') => Rgba::from_hex(s).map(ColorRef::rgb),
         Value::String(s) => SchemeSlot::from_xml(s).map(ColorRef::scheme),
@@ -487,7 +499,7 @@ impl DeckPane {
                 Cell2 { key: name.into(), words: t(words).into(), face }
             })
             .collect();
-        self.drop(what, Card::Cells(Cells { cells, across: 8, size: (32., 30.), named: false, chosen: now }), window, cx);
+        self.drop(what, Card::Cells(Cells { cells, across: 8, size: (32., 30.), named: false, chosen: now, more: Vec::new() }), window, cx);
     }
 
     /// The layouts as they look, drawn once off the main thread; the list
@@ -527,12 +539,15 @@ impl DeckPane {
         let cells = names.iter().map(|(id, name)| Cell2 { key: id.0.to_string().into(), words: name.clone().into(), face: Face::Picture(self.layouts.iter().find(|(x, _)| x == id).map(|(_, p)| p.clone())) }).collect();
         let wide = 118.;
         let tall = ((wide - 8.) * (size.height / size.width.max(1.)) as f32 + 10.).clamp(40., 120.);
-        self.drop("deck-layout", Card::Cells(Cells { cells, across: 3, size: (wide, tall), named: true, chosen: Some(now.0.to_string().into()) }), window, cx);
+        self.drop("deck-layout", Card::Cells(Cells { cells, across: 3, size: (wide, tall), named: true, chosen: Some(now.0.to_string().into()), more: Vec::new() }), window, cx);
     }
 
     /// A choice of what the strip dropped.
     pub(super) fn picked(&mut self, what: &'static str, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let color = |key: &str| if key.starts_with(['{', '"']) { serde_json::from_str(key).unwrap_or(Value::Null) } else { json!(key) };
+        if self.picked_more(what, key, window, cx) {
+            return;
+        }
         match what {
             "deck-font" => {
                 crate::office_faces::bring([key], crate::office_faces::For::Deck);

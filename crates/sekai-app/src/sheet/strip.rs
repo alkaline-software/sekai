@@ -326,7 +326,7 @@ impl SheetPane {
                     .min_w_0()
                     .h_full()
                     .overflow_hidden()
-                    .when(writing, |d| d.child(div().size_full().px(px(2.)).pt(px(3.)).child(Textarea::new(&self.field).with_size(gpui_component::Size::Size(px(12. / 0.875))).appearance(false).bordered(false))))
+                    .when(writing, |d| d.child(div().size_full().px(px(2.)).pt(px(3.)).child(Textarea::new(&self.field).with_size(gpui_component::Size::Size(px(12. / 0.875))).appearance(false).bordered(false).on_secondary_click(self.field_ask(cx)))))
                     .when(!writing, |d| {
                         d.cursor_text().px(px(10.)).pt(px(6.)).child(div().when(!self.bar_tall, |d| d.truncate()).child(if self.bar_tall { words } else { words.replace('\n', " ") })).on_mouse_down(
                             MouseButton::Left,

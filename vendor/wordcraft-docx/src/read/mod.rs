@@ -955,6 +955,11 @@ impl Reader<'_> {
                 "w:linkStyles" => s.link_styles = on_off(k),
                 "w:compat" => {
                     s.spaces_add_up = k.children("w:doNotUseHTMLParagraphAutoSpacing").next().is_some_and(on_off); // (Studio addition.)
+                    // What this reader has no use for goes back into the file as it was. (Studio addition: upstream dropped it.)
+                    const KEPT: usize = 96;
+                    s.compat_on = k.els().filter(|c| c.name != "w:compatSetting" && c.name.starts_with("w:") && c.name.len() < 80 && on_off(c)).map(|c| c.name.clone()).take(KEPT).collect();
+                    let at = |c: &El, n: &str| c.attr(n).unwrap_or_default().chars().take(200).collect::<String>();
+                    s.compat_set = k.children("w:compatSetting").filter(|c| c.attr("w:name").is_some_and(|n| n != "compatibilityMode")).map(|c| (at(c, "w:name"), at(c, "w:uri"), at(c, "w:val"))).take(KEPT).collect();
                     // Only Word's own setting: another `w:uri` names a different application's.
                     let mode = k
                         .children("w:compatSetting")

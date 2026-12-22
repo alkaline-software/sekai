@@ -78,6 +78,8 @@ pub struct TextView {
     headings: Option<super::HeadingSpots>,
     /// Emaki: where its runs of text are painted (`TextHits`).
     hits: Option<super::TextHits>,
+    /// Words with a wavy line under them (`TextWaves`). (Studio addition.)
+    waves: Option<super::TextWaves>,
     /// Emaki: the views kept registered while drawn from a cache
     /// (`KeptViews`).
     kept: Option<super::KeptViews>,
@@ -128,6 +130,7 @@ impl TextView {
             find: None,
             headings: None,
             hits: None,
+            waves: None,
             kept: None,
             edit: None,
             unit_click: None,
@@ -152,6 +155,7 @@ impl TextView {
             find: None,
             headings: None,
             hits: None,
+            waves: None,
             kept: None,
             edit: None,
             unit_click: None,
@@ -176,6 +180,7 @@ impl TextView {
             find: None,
             headings: None,
             hits: None,
+            waves: None,
             kept: None,
             edit: None,
             unit_click: None,
@@ -216,6 +221,12 @@ impl TextView {
     /// under a point (`TextHits`).
     pub fn hits(mut self, hits: Option<super::TextHits>) -> Self {
         self.hits = hits;
+        self
+    }
+
+    /// Words with a wavy line under them, for a check of the writing (`TextWaves`). (Studio addition.)
+    pub fn waves(mut self, waves: Option<super::TextWaves>) -> Self {
+        self.waves = waves;
         self
     }
 
@@ -417,6 +428,7 @@ impl Element for TextView {
             state.find = self.find.clone();
             state.headings = self.headings.clone();
             state.hits = self.hits.clone();
+            state.waves = self.waves.clone();
             state.edit = self.edit.clone();
             state.unit_click = self.unit_click.clone();
             if state.text_view_style != self.text_view_style {

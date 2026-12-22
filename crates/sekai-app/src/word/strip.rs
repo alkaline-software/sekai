@@ -22,7 +22,7 @@ pub(super) fn neat(v: f64) -> String {
 }
 
 /// Office's palette, each color from light to dark.
-fn office_palette() -> Vec<Vec<Swatch>> {
+pub(super) fn office_palette() -> Vec<Vec<Swatch>> {
     [0x4472C4, 0xED7D31, 0xFFC000, 0x70AD47, 0x5B9BD5, 0x7030A0, 0xE64980, 0x808080u32]
         .into_iter()
         .map(|c| {
@@ -113,6 +113,9 @@ impl WordPane {
     /// What was chosen in a card.
     pub(super) fn chose(&mut self, what: &'static str, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        if let Some((id, with)) = self.chose_more(what, key, window, cx) {
+            return self.act(id, with, cx);
+        }
         let hex = || json!(key.strip_prefix('#'));
         let (id, with) = match what {
             "word-paper-ink" => ("design.pageColor", json!({ "color": hex() })),

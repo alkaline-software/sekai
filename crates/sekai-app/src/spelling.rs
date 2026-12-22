@@ -1,114 +1,194 @@
-//! The spelling and grammar of a file of prose in its editor: markdown,
-//! Quarto and plain text, in the language Settings names
-//! (`sekai_core::check`), marked with the editor's own wavy underlines
-//! and corrected from the right click's menu. Code is not checked.
+//! The spelling and grammar of a file of prose, in both its editors:
+//! markdown, Quarto, LaTeX, Typst and plain text. The check and its words
+//! are `proof.rs`'s; here is what of a file is prose, and its marks put
+//! under the words as they are written and as they read.
+//!
+//! A file is read by the same analysis its rendered editor draws it by
+//! (`live::prose`), so what that knows as code, a formula, a command or a
+//! mark is not checked, whichever way the file shows. A file of code is
+//! not checked at all.
 
+use std::ops::Range;
 use std::path::Path;
 
 use gpui::*;
-use gpui_component::input::{EditorState, TextDecoration};
-use gpui_component::ActiveTheme as _;
+use gpui_component::input::EditorState;
+use sekai_core::check::{self, Issue, Kind};
 
-use sekai_core::check::{self, Kind};
-
+use crate::live;
 use crate::menu::MenuDo;
-use crate::pane::Pane;
+use crate::pane::{dialect_of, same_text, Pane, PaneEvent};
+use crate::proof::{self, Block, Marked, CHECK_AFTER, CHECK_WORD_AFTER};
 
-/// How long the typing pauses before a text is checked, and how much
-/// longer before the word at the caret is marked.
-const CHECK_AFTER: std::time::Duration = std::time::Duration::from_millis(300);
-const CHECK_WORD_AFTER: std::time::Duration = std::time::Duration::from_millis(1200);
+/// Past this many bytes a file is not checked.
+const CHECK_MOST: usize = 2_000_000;
 
-/// Past this many bytes a file is not checked: Harper reads the whole
-/// text at each pause in the typing.
-pub(crate) const CHECK_MOST: usize = 200_000;
+/// What the words of a file are marked up in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Written {
+    /// Nothing: its lines are its words.
+    Plain,
+    Markdown,
+    Of(live::Dialect),
+}
 
-/// Whether a file is prose the check reads: markdown, Quarto, R
-/// Markdown and plain text, by its extension.
-pub(crate) fn checked(path: &Path) -> bool {
+/// How a file of prose is written, by its extension; none for any other.
+fn written(path: &Path) -> Option<Written> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "md" | "markdown" | "qmd" | "rmd" | "txt" | "text")
+    match ext.as_str() {
+        "md" | "markdown" | "mdown" | "mkd" | "qmd" | "rmd" => Some(Written::Markdown),
+        "txt" | "text" => Some(Written::Plain),
+        "tex" | "typ" => dialect_of(path).map(Written::Of),
+        _ => None,
+    }
+}
+
+/// A file's text with all that is not prose blanked, and its blocks, each
+/// with where it begins. A block's lines are one text in it: a line that
+/// ends in a comma goes on in the next, which begins with no capital.
+fn blocks(text: &str, how: Written, language: &'static str) -> (String, Vec<(usize, Block)>) {
+    let on = |s: &str| s.replace('\n', " ");
+    let analysis = match how {
+        Written::Plain => {
+            let mut out = Vec::new();
+            let mut at = 0;
+            for part in text.split("\n\n") {
+                out.push((at, Block::masked(on(part), on(part), language, true)));
+                at += part.len() + 2;
+            }
+            return (text.to_string(), out);
+        }
+        Written::Markdown => live::analyze_with(text, true),
+        Written::Of(dialect) => live::analyze_dialect(text, dialect),
+    };
+    let (mut mask, runs) = live::prose(text, &analysis);
+    if how == Written::Markdown {
+        for r in attributes(text) {
+            proof::blank(&mut mask, r);
+        }
+    }
+    let out = runs
+        .into_iter()
+        .filter_map(|run| {
+            let r = run.start..run.start + run.text.len();
+            Some((run.start, Block::masked(on(text.get(r.clone())?), on(mask.get(r)?), language, run.sentences)))
+        })
+        .collect();
+    (mask, out)
+}
+
+/// What Pandoc and Quarto write in braces, which markdown takes for words: a
+/// heading's or a span's attributes (`{#sec-one .wide}`), a shortcode
+/// (`{{< video … >}}`), and a fenced div's line whole.
+fn attributes(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if line.trim_start().starts_with(":::") {
+            out.push(at..at + line.len());
+        } else {
+            let mut from = 0;
+            while let Some(open) = line[from..].find('{').map(|i| i + from) {
+                let own = line[open + 1..].starts_with(['.', '#', '{', '=', '-']);
+                let Some(close) = line[open..].find('}').map(|i| i + open) else { break };
+                let end = close + line[close..].bytes().take_while(|b| *b == b'}').count();
+                if own || line[open..close].contains('=') {
+                    out.push(at + open..at + end);
+                }
+                from = end;
+            }
+        }
+        at += line.len();
+    }
+    out
 }
 
 impl Pane {
-    /// Whether the editor showing holds a file the check reads, and the
-    /// check is on.
-    pub(crate) fn checking(&self) -> bool {
-        self.cfg.app.check_writing && self.editor.as_ref().is_some_and(|ed| ed.saved.is_some() && checked(&ed.path))
+    /// How the file in the editor is written, where it is checked.
+    fn checking(&self, cx: &App) -> Option<(Written, &'static str)> {
+        let how = self.editor.as_ref().filter(|ed| ed.saved.is_some()).and_then(|ed| written(&ed.path))?;
+        Some((how, proof::language(cx)?))
     }
 
     /// One change of the file's text by the person's hand: the marks
     /// move with the words until the text is checked again.
     pub(crate) fn writing_changed(&mut self, state: &Entity<EditorState>, cx: &mut Context<Self>) {
         let Some(ed) = self.editor.as_mut().filter(|ed| ed.state == *state) else { return };
+        if same_text(state.read(cx).text(), &ed.issues_for) {
+            return;
+        }
         let new = state.read(cx).value().to_string();
         ed.issues = check::carry(&ed.issues_for, &new, &ed.issues);
         ed.issues_for = new;
+        ed.check_at_caret = false;
         self.mark_writing(cx);
         self.check_soon(cx);
     }
 
     /// The file's text was set from outside a keystroke (formatted at a
-    /// save, a draft back): what was marked was another text's. Run at
-    /// every draw, as the composer's is.
+    /// save, a draft back), so what was marked was another text's; or a word
+    /// was taught in some tab, or the settings changed. Run at every draw.
     pub(crate) fn writing_sync(&mut self, cx: &mut Context<Self>) {
-        if !self.checking() {
-            return;
-        }
+        let checking = self.checking(cx).is_some();
+        let rev = proof::rev(cx);
         let Some(ed) = self.editor.as_mut() else { return };
         // Compared where it stands, as this runs at every draw: a copy of
         // the file here was two, at each frame of a scroll.
-        if *ed.state.read(cx).text() == ed.issues_for {
+        let same = same_text(ed.state.read(cx).text(), &ed.issues_for);
+        if same && (ed.check_rev == rev || !checking && ed.issues.is_empty()) {
             return;
         }
-        let now = ed.state.read(cx).value().to_string();
-        // This text has no marks until its check answers. Left as the old
-        // text's, every draw till then began the check again and dropped
-        // the one waiting: a window that drew on (a GIF, a turn at work)
-        // was never checked.
-        ed.issues.clear();
-        ed.issues_for = now;
+        if !same {
+            // This text has no marks until its check answers.
+            ed.issues.clear();
+            ed.issues_for = ed.state.read(cx).value().to_string();
+        }
         self.check_soon(cx);
     }
 
-    /// Checks the file's text once the typing has paused, English is Harper's, off the main
-    /// thread; another language's spelling is the system's. The word
-    /// being typed is marked a little later than the rest.
+    /// Checks the file's text once the typing has paused, off the main
+    /// thread. The word being typed is marked a little later than the rest.
     pub(crate) fn check_soon(&mut self, cx: &mut Context<Self>) {
-        let checking = self.checking();
+        let checking = self.checking(cx);
+        let rev = proof::rev(cx);
         let Some(ed) = self.editor.as_mut() else { return };
         ed.check_serial += 1;
+        ed.check_rev = rev;
         let serial = ed.check_serial;
         let (state, text) = (ed.state.clone(), ed.state.read(cx).value().to_string());
-        if !checking || text.trim().is_empty() || text.len() > CHECK_MOST {
+        let Some((how, language)) = checking.filter(|_| !text.trim().is_empty() && text.len() <= CHECK_MOST) else {
             ed.issues.clear();
             ed.issues_for = text;
             self.mark_writing(cx);
             return;
-        }
-        let language = self.cfg.app.writing_language.clone();
+        };
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(CHECK_AFTER).await;
             let same = |this: &Self| this.editor.as_ref().is_some_and(|ed| ed.state == state && ed.check_serial == serial);
             if !this.read_with(cx, |this, _| same(this)).unwrap_or(false) {
                 return;
             }
-            let mut found = if check::is_english(&language) {
-                let (text, british) = (text.clone(), language == "en-GB");
-                cx.background_spawn(async move { check::english(&text, british) }).await
-            } else {
-                crate::sys::spelling(&text, &language).await
-            };
-            found.extend(check::capitals(&text));
+            let own = text.clone();
+            let (mask, blocks) = cx.background_spawn(async move { blocks(&own, how, language) }).await;
+            let fresh = cx.update(|cx| blocks.iter().filter(|(_, b)| !b.is_blank() && proof::known(b.key(), cx).is_none()).map(|(_, b)| b.clone()).collect::<Vec<_>>());
+            if !fresh.is_empty() {
+                proof::read(fresh, cx).await;
+            }
             let shown = this.update(cx, |this, cx| {
                 if !same(this) {
                     return false;
                 }
-                let kept = check::keep(&text, found, &this.learned, &this.ignored);
+                let found: Vec<Issue> = blocks
+                    .iter()
+                    .filter_map(|(at, b)| Some((at, proof::known(b.key(), cx)?)))
+                    .flat_map(|(at, found)| found.iter().map(|i| Issue { range: i.range.start + at..i.range.end + at, ..i.clone() }).collect::<Vec<_>>())
+                    .collect();
+                let kept = proof::keep(&mask, found, cx);
+                let rev = proof::rev(cx);
                 if let Some(ed) = this.editor.as_mut() {
                     ed.issues = kept;
                     ed.issues_for = text;
-                    ed.check_at_caret = false;
+                    ed.check_rev = rev;
                 }
                 this.mark_writing(cx);
                 true
@@ -136,49 +216,64 @@ impl Pane {
     /// that said Harper's words, went as the pointer moved to it, and
     /// narrowed the editor while it was up. They are set again from the
     /// issues at every change, since the editor keeps them as bytes of
-    /// the text they were set on.
+    /// the text they were set on. The rendered editor draws the same ones.
     pub(crate) fn mark_writing(&mut self, cx: &mut Context<Self>) {
-        let (danger, info) = (cx.theme().danger, cx.theme().info);
+        let rendered = self.rendered();
         let Some(ed) = self.editor.as_mut() else { return };
-        let marks: Vec<TextDecoration> = if ed.issues_for.as_str() == ed.state.read(cx).value().as_ref() {
-            let caret = ed.state.read(cx).cursor();
-            ed.issues
-                .iter()
-                .filter(|i| i.kind == Kind::Grammar || ed.check_at_caret || i.range.end != caret)
-                .filter(|i| i.kind == Kind::Spelling || !i.fixes.is_empty())
-                .map(|i| {
-                    let color = if i.kind == Kind::Spelling { danger } else { info };
-                    TextDecoration::new(i.range.clone(), HighlightStyle { underline: Some(UnderlineStyle { thickness: px(1.), color: Some(color), wavy: true }), ..Default::default() })
-                })
-                .collect()
+        let shown: Vec<Issue> = if same_text(ed.state.read(cx).text(), &ed.issues_for) {
+            let caret = rendered.as_ref().map_or_else(|| ed.state.read(cx).cursor(), |e| e.read(cx).selection_bytes().end);
+            ed.issues.iter().filter(|i| proof::shows(i) && (i.kind == Kind::Grammar || ed.check_at_caret || i.range.end != caret)).cloned().collect()
         } else {
             Vec::new()
         };
+        let marks: Vec<_> = shown.iter().map(|i| proof::decoration(i, cx)).collect();
         match &ed.spell_marks {
             Some(set) => set.set(marks, cx),
             None if marks.is_empty() => {}
             None => ed.spell_marks = Some(ed.state.update(cx, |s, cx| s.create_decorations_collection(marks, cx))),
         }
+        if let Some(editor) = rendered {
+            let same = editor.read(cx).text() == ed.issues_for;
+            editor.update(cx, |e, cx| e.set_issues(if same { shown } else { Vec::new() }, cx));
+            self.mark_pieces(cx);
+        }
+    }
+
+    /// The mark at a byte of the file's text, as its menu needs it.
+    fn marked(&self, byte: usize, cx: &App) -> Option<Marked> {
+        let (_, language) = self.checking(cx)?;
+        let ed = self.editor.as_ref().filter(|ed| same_text(ed.state.read(cx).text(), &ed.issues_for))?;
+        let issue = ed.issues.iter().find(|i| proof::shows(i) && i.range.start <= byte && byte <= i.range.end)?;
+        Some(Marked { words: ed.issues_for.get(issue.range.clone())?.to_string(), issue: issue.clone(), language })
     }
 
     /// What could stand in place of the marked words under a point of
     /// the editor, as its menu's first choices.
     pub(crate) fn corrections(&self, at: Point<Pixels>, cx: &App) -> Vec<(&'static str, MenuDo)> {
-        let Some(ed) = self.editor.as_ref() else { return Vec::new() };
-        let state = ed.state.read(cx);
-        if !self.checking() || ed.issues_for.as_str() != state.value().as_ref() {
-            return Vec::new();
-        }
-        let offset = state.offset_at(at);
-        ed.issues.iter().find(|i| i.range.start <= offset && offset <= i.range.end).map(|issue| Self::issue_items(issue, &ed.issues_for, &self.cfg.app.writing_language)).unwrap_or_default()
+        let Some(byte) = self.editor.as_ref().map(|ed| ed.state.read(cx).offset_at(at)) else { return Vec::new() };
+        self.corrections_at(byte, cx)
+    }
+
+    pub(crate) fn corrections_at(&self, byte: usize, cx: &App) -> Vec<(&'static str, MenuDo)> {
+        self.marked(byte, cx).map(|m| m.items()).unwrap_or_default()
     }
 
     /// A correction chosen from the menu goes where the marked words
     /// were, as one step for undo.
-    pub(crate) fn fix(&mut self, range: std::ops::Range<usize>, with: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn fix(&mut self, range: Range<usize>, with: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(deck) = self.deck().cloned() {
+            return deck.update(cx, |d, cx| d.fix(&with, window, cx));
+        }
+        let rendered = self.rendered();
         let Some(ed) = self.editor.as_ref() else { return };
-        if ed.state.read(cx).value().as_ref() != ed.issues_for.as_str() || ed.issues_for.get(range.clone()).is_none() {
+        if !same_text(ed.state.read(cx).text(), &ed.issues_for) || ed.issues_for.get(range.clone()).is_none() {
             return;
+        }
+        if let Some(editor) = rendered {
+            return editor.update(cx, |e, cx| {
+                e.fix_issue(range, &with, cx);
+                window.focus(&e.focus_handle(cx), cx);
+            });
         }
         let caret = range.start + with.len();
         ed.state.update(cx, |s, cx| {
@@ -187,14 +282,51 @@ impl Pane {
         });
     }
 
-    /// After Learn Spelling or Ignore: the file's marks less the ones
-    /// those took, as the composer's are.
-    pub(crate) fn keep_issues(&mut self, cx: &mut Context<Self>) {
-        let (learned, ignored) = (self.learned.clone(), self.ignored.clone());
-        let Some(ed) = self.editor.as_mut() else { return };
-        let text = std::mem::take(&mut ed.issues_for);
-        ed.issues = check::keep(&text, std::mem::take(&mut ed.issues), &learned, &ignored);
-        ed.issues_for = text;
-        self.mark_writing(cx);
+    /// A word taught or ignored: every tab's marks follow at its next draw
+    /// (`proof::rev`). What went wrong keeping it is said.
+    pub(crate) fn word_kept(&mut self, kept: std::io::Result<()>, cx: &mut Context<Self>) {
+        if let Err(e) = kept {
+            cx.emit(PaneEvent::Bad(proof::unkept(e)));
+        }
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Not the toolkit's own of the name.
+    use core::prelude::v1::test;
+
+    /// The words marked in a file of this name.
+    fn marked(name: &str, text: &str) -> Vec<String> {
+        let (mask, blocks) = blocks(text, written(Path::new(name)).unwrap(), "en-US");
+        let mut found = Vec::new();
+        for (at, b) in blocks {
+            found.extend(b.read_now().into_iter().map(|i| Issue { range: i.range.start + at..i.range.end + at, ..i }));
+        }
+        check::keep(&mask, found, &Default::default(), &Default::default()).iter().filter(|i| proof::shows(i)).map(|i| text[i.range.clone()].to_string()).collect()
+    }
+
+    #[test]
+    fn a_line_that_goes_on_is_no_mistake() {
+        assert_eq!(marked("a.md", "This sentense has $x_i$ in it.\n"), ["sentense"]);
+        assert_eq!(marked("a.md", "This has a mistake,\nover two lines, and so\nit goes.\n"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn code_is_checked_in_no_kind_of_file() {
+        let md = "---\ntitle: A tset\n---\n\n# Notes on skipy {#sec-notse .wdie}\n\nCall `lodd_data` and `qeury`, then readd.\n\n```r\nplto(mtcras)\n```\n\n~~~\nanohter blokc\n~~~\n\n    indnted code\n\n::: {.callout-ntoe}\nIt is fien.\n:::\n\n{{< vidoe clip.mp4 >}}\n\n<!-- a coment -->\n\n$$\nalhpa\n$$\n";
+        assert_eq!(marked("a.qmd", md), ["skipy", "readd", "fien"]);
+        let tex = "\\documentclass{artcle}\n\\usepackage{hyperrfe}\n\\begin{document}\n\\section{A tset}\nWe use \\texttt{nmupy} and \\verb|skipy| or \\lstinline{nmupy} to laod it \\cite{smtih2020}.\n\n\\begin{verbatim}\nanohter blokc\n\\end{verbatim}\n\n\\begin{lstlisting}[language=Python]\nimprot this\n\\end{lstlisting}\n\n$\\alhpa$ is fien.\n\\end{document}\n";
+        assert_eq!(marked("a.tex", tex), ["tset", "laod", "fien"]);
+        let lines = "\\begin{document}\n\\section{Introducton}\nThis sentense has a mistake, and \\texttt{numpy_arrray} has none.\nCall \\verb|sckit_lern| or \\lstinline{pandsa} here. See \\cite{smth2020} and $x_{idx} = \\alpha$.\n\\end{document}\n";
+        assert_eq!(marked("a.tex", lines), ["Introducton", "sentense"]);
+        let typ = "#import \"tmeplate.typ\": conf\n#set text(fnot: \"Arail\")\n\n= A tset\n\nWe use `nmupy` and #raw(\"skipy\") to laod it @smtih2020.\n\n```python\nimprot this\n```\n\n// a coment\nIt is fien.\n";
+        assert_eq!(marked("a.typ", typ), ["tset", "laod", "fien"]);
+        assert_eq!(marked("a.txt", "We laod `skipy` here.\n\n```\nanohter blokc\n```\n\nIt is fien."), ["laod", "fien"]);
+        for code in ["a.py", "a.R", "a.json", "a.csv", "a.html", "a.bib"] {
+            assert_eq!(written(Path::new(code)), None, "{code}");
+        }
     }
 }

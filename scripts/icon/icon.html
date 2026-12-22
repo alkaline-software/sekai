@@ -67,9 +67,9 @@
 // cream with a fifth of the accent in it (`ground`): ACCENT_LIGHT and
 // ACCENT_DARK are the accent's base shades in the two appearances
 // (docs/design.md, The accents), and a product sets all three to its own.
-const NAVY = '#2b2556', AMBER = '#ffb83e', VIOLET = '#6a3fd9', ACCENT = '#77bca1';
+const NAVY = '#2b2556', AMBER = '#ffb83e', VIOLET = '#6a3fd9', ACCENT = '#79b0e8';
 const AT_WORK = false;
-const ACCENT_LIGHT = '#327860', ACCENT_DARK = '#77BCA1';
+const ACCENT_LIGHT = '#2D6CA8', ACCENT_DARK = '#79B0E8';
 const CREAM = ['#fdf8ee', '#f1e4d0'];   // the studio's ground, top left to bottom right
 
 // The ground with the accent in it: each end of the cream mixed with the
@@ -101,42 +101,31 @@ function snap(u, v, w) {
 }
 
 // ---------------------------------------------------------------------------
-// The subject: a globe on its stand, its latitudes lines of writing, one of
-// them amber, its night side in the accent. Sekai is the world, and what is
-// in it is words. `u` is pixels per unit, so the drawing can simplify as it
-// gets small: below 32 px the lines are two and thicker.
+// The subject: one ribbon folded twice, its front white, its back in the
+// accent, the amber stroke a line of writing on the fold. It reads as an S
+// and as pages turned over: every kind of file is one strip of text. `small`
+// is the form under 32 px, whose lines are thicker and whose writing is
+// gone.
 // ---------------------------------------------------------------------------
 
-const GLOBE = { x: 47, y: 44, r: 25.5 }, TILT = 23 * Math.PI / 180, ARM = 35;
+// The ribbon's three faces, top to bottom; the middle one lies over the
+// others and is drawn last.
+const TOP = [[72, 20], [72, 37], [28, 50], [28, 33]];
+const FOOT = [[72, 50], [72, 67], [28, 80], [28, 63]];
+const FOLD = [[28, 33], [72, 50], [72, 67], [28, 50]];
 
-// The stand: an arm round the globe's right from pole to pole, its foot and
-// its base.
-function drawStand(ctx, u, color, w) {
-  const { x, y } = GLOBE;
-  const top = -Math.PI / 2 + TILT, foot = Math.PI / 2 + TILT;
-  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.beginPath(); ctx.arc(x, y, ARM, top, foot); ctx.stroke();
-  // The poles, where the arm holds it.
-  for (const at of [top, foot]) stroke(ctx, [[x + Math.cos(at) * (GLOBE.r + 1), y + Math.sin(at) * (GLOBE.r + 1)], [x + Math.cos(at) * ARM, y + Math.sin(at) * ARM]], color, w);
-  const [base, bw] = snap(u, 86, w);
-  stroke(ctx, [[x, y + ARM], [x, base]], color, w);
-  stroke(ctx, [[x - 14, base], [x + 14, base]], color, bw);
+function face(ctx, pts) {
+  ctx.beginPath();
+  for (const [x, y] of pts) ctx.lineTo(x, y);
+  ctx.closePath();
 }
 
-function drawGlobe(ctx, u, small) {
-  const { x, y, r } = GLOBE, w = small ? 5 : 3;
-  drawStand(ctx, u, NAVY, w);
-  ctx.save();
-  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.clip();
-  // The night side: what a circle moved up and to the left leaves.
-  ctx.beginPath(); ctx.rect(0, 0, 100, 100); ctx.moveTo(x - 8 + r + 2, y - 7); ctx.arc(x - 8, y - 7, r + 2, 0, 2 * Math.PI, true); ctx.fillStyle = ACCENT; ctx.fill();
-  ctx.restore();
-  const rows = small ? [[36, 34, 55, NAVY], [49, 36, 58, AMBER]] : [[32.5, 39, 54, NAVY], [43, 32, 60, AMBER], [53.5, 37, 52, NAVY]];
-  for (const [at, xa, xb, color] of rows) {
-    const [ys, ws] = snap(u, at, small ? 6.5 : 4.5);
-    stroke(ctx, [[xa, ys], [xb, ys]], color, ws);
+function drawRibbon(ctx, u, small) {
+  ctx.lineJoin = 'round'; ctx.strokeStyle = NAVY; ctx.lineWidth = small ? 4.6 : 3;
+  for (const [pts, fill] of [[TOP, '#ffffff'], [FOOT, '#ffffff'], [FOLD, ACCENT]]) {
+    face(ctx, pts); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
   }
-  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.strokeStyle = NAVY; ctx.lineWidth = w; ctx.stroke();
+  if (!small) stroke(ctx, [[41, 46.5], [59, 53.5]], AMBER, 4.5);
 }
 
 // VARIANT 0 draws the subject in use; another number draws that candidate
@@ -147,15 +136,12 @@ const VARIANT = 0;
 
 const CANDIDATES = [
   {
-    name: 'A globe of words',
-    desc: 'A globe on its stand, its latitudes three lines of writing with the amber one at the equator, its night side in the accent. Below 32 px the lines become two thicker strokes so they do not blur together.',
-    subject: drawGlobe,
+    name: 'A folded ribbon',
+    desc: 'One ribbon folded twice into an S, white in front and the accent behind, with the amber stroke a line of writing on the fold. Below 32 px the lines are thicker and the writing goes.',
+    subject: drawRibbon,
     // The silhouette and the one feature cut out of it, for a menu bar.
-    silhouette(ctx) { ctx.beginPath(); ctx.arc(GLOBE.x, GLOBE.y, GLOBE.r, 0, 7); ctx.fill(); drawStand(ctx, 100, '#000', 5); },
-    cut(ctx) {
-      stroke(ctx, [[36, 37], [58, 37]], '#000', 6);
-      stroke(ctx, [[36, 50], [54, 50]], '#000', 6);
-    },
+    silhouette(ctx) { for (const pts of [TOP, FOOT, FOLD]) { face(ctx, pts); ctx.fill(); ctx.stroke(); } },
+    cut(ctx) { stroke(ctx, [[28, 33], [72, 50]], '#000', 3); stroke(ctx, [[28, 50], [72, 67]], '#000', 3); },
   },
 ];
 

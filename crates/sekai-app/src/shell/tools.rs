@@ -270,12 +270,26 @@ impl Shell {
     pub(super) fn tools_h(&self, cx: &App) -> f32 {
         match (self.has_row(cx), self.paged(cx)) {
             (false, _) => 0.,
-            (_, true) => crate::ribbon::NAMES_H + BAR_H,
+            (_, true) => crate::ribbon::NAMES_H + self.stood(cx).unwrap_or(BAR_H),
             _ => BAR_H,
         }
     }
 
-    /// The two rows of a file whose tools are in pages: at the left what
+    /// How tall the rows of tools of a file in pages stand, as they were
+    /// just drawn.
+    fn stood(&self, cx: &App) -> Option<f32> {
+        let pane = self.shown_pane()?;
+        let p = pane.read(cx);
+        if let Some(word) = p.word_here() {
+            return Some(word.read(cx).kept().stood());
+        }
+        if let Some(deck) = p.deck() {
+            return Some(deck.read(cx).kept().stood());
+        }
+        p.grid().map(|g| g.read(cx).kept().stood())
+    }
+
+    /// The rows of a file whose tools are in pages: at the left what
     /// puts the panel out, saves and undoes, the pages' names in the
     /// middle, the place and the zoom at the right, and under them the
     /// tools of the page showing, in the middle too.
@@ -288,14 +302,14 @@ impl Shell {
         let fits = |&(count, full, dress, middle): &(bool, bool, Dress, bool)| ribbon::fits::<V>(whole, (left, wide(of.read(cx), count, full)), dress, middle, cx);
         let (count, full, dress, _) = GIVING.into_iter().find(fits).unwrap_or(GIVING[5]);
         let right = wide(of.read(cx), count, full);
-        let (history, names, leaving, tools, view) = of.update(cx, |v, cx| (ribbon::history(v, cx), ribbon::names(v, whole, (left, right), dress, cx), ribbon::leaving(v, whole, cx), ribbon::tools(v, whole, cx), view(v, count, full, cx)));
+        let (history, names, tools, view) = of.update(cx, |v, cx| (ribbon::history(v, cx), ribbon::names(v, whole, (left, right), dress, cx), ribbon::tools(v, whole, cx), view(v, count, full, cx)));
         let ends = h_flex().gap(px(TOOL_GAP)).when_some(beside, |d, b| d.child(b).child(crate::office_ui::divider(&theme))).child(save).child(history);
         v_flex()
             .w_full()
             .flex_shrink_0()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(h_flex().relative().w_full().h(px(ribbon::NAMES_H)).px(px(SHEET_MARGIN)).justify_between().items_center().border_b_1().border_color(theme.border).child(ends).child(view).child(div().absolute().top_0().left(px(SHEET_MARGIN)).h_full().child(names)))
-            .child(h_flex().relative().w_full().h(px(BAR_H)).px(px(SHEET_MARGIN)).justify_center().items_center().children(leaving).child(h_flex().id("page-tools").max_w_full().overflow_x_scroll().child(tools)))
+            .child(div().w_full().px(px(SHEET_MARGIN)).child(tools))
             .into_any_element()
     }
 

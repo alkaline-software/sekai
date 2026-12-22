@@ -447,6 +447,11 @@ pub struct Settings {
     /// The spaces after a paragraph and before the next are added up (`w:doNotUseHTMLParagraphAutoSpacing`), where Word takes the larger. (Studio addition.)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spaces_add_up: bool,
+    /// The other switches of `w:compat` that are on, by name, and its settings (name, `w:uri`, value): kept for the file, and `balanceSingleByteDoubleByteWidth` is read here. (Studio addition.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compat_on: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compat_set: Vec<(String, String, String)>,
     /// Drawing grid spacing in points, across and down (View › Gridlines); ECMA-376's default is 1/8 inch.
     pub grid_h: f32,
     pub grid_v: f32,
@@ -535,6 +540,8 @@ impl Default for Settings {
             protect_hash: Vec::new(),
             compat_mode: COMPAT_MODE_CURRENT,
             spaces_add_up: false,
+            compat_on: Vec::new(),
+            compat_set: Vec::new(),
             grid_h: DEFAULT_GRID,
             grid_v: DEFAULT_GRID,
             math: None,

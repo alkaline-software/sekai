@@ -18,6 +18,25 @@ pub enum Asked {
     Margins,
     Size,
     Alt,
+    /// How a word is said, written over it.
+    Ruby,
+    Bookmark,
+    /// The name of a style made of what the caret is in.
+    Style,
+    /// The number a list goes on from.
+    From,
+    Tab,
+    /// A word for the index.
+    Entry,
+    Cell,
+    CellAir,
+    Crop,
+    Angle,
+    ChartTitle,
+    /// The chart's names and numbers, with this many rows of them.
+    ChartData(usize),
+    /// What a diagram says, a field an item.
+    Items,
 }
 
 /// How a source is said in a menu: who, and when, and what.
@@ -75,6 +94,24 @@ impl WordPane {
                 let m = self.section().map_or([72.; 4], |s| [s.margin_top, s.margin_bottom, s.margin_left, s.margin_right]);
                 [phrase("Top"), phrase("Bottom"), phrase("Left"), phrase("Right")].into_iter().zip(m).map(|(w, v)| (w, points(v / CM))).collect()
             }
+            Asked::Ruby => vec![(phrase("Phonetic Guide"), String::new())],
+            Asked::Bookmark => blank(&[phrase("Bookmark")]),
+            Asked::Style => blank(&[phrase("Style Name")]),
+            Asked::From => vec![(phrase("Start At"), "1".into())],
+            Asked::Tab => blank(&[phrase("Tab Stop")]),
+            Asked::Entry => vec![(phrase("Index Entry"), self.session.selected_text().trim().to_string())],
+            Asked::Angle => blank(&[phrase("Rotation")]),
+            Asked::Cell => {
+                let (w, h) = self.cell_here();
+                vec![(phrase("Column Width"), points(w / CM)), (phrase("Row Height"), h.map(|h| points(h / CM)).unwrap_or_default())]
+            }
+            Asked::CellAir => {
+                let m = self.table_here().and_then(|t| t.props.cell_margins).unwrap_or([0., 5.4, 0., 5.4]);
+                [phrase("Top"), phrase("Left"), phrase("Bottom"), phrase("Right")].into_iter().zip(m).map(|(w, v)| (w, points(v / CM))).collect()
+            }
+            Asked::Crop => [phrase("Left"), phrase("Top"), phrase("Right"), phrase("Bottom")].into_iter().zip(self.crop_here()).map(|(w, v)| (w, points(v * 100.))).collect(),
+            Asked::ChartTitle => vec![(phrase("Chart Title"), wordcraft_engine::cmd::chart::selected_chart(&self.session).and_then(|c| c.title.clone()).unwrap_or_default())],
+            Asked::ChartData(_) | Asked::Items => Vec::new(),
             Asked::Size => {
                 let (w, h) = self.size_here().unwrap_or_default();
                 vec![(phrase("Width"), points(w / CM)), (phrase("Height"), points(h / CM))]
@@ -90,9 +127,13 @@ impl WordPane {
         let under = under.and_then(|u| self.anchors.borrow().get(u).copied());
         let Some(spot) = under.or_else(|| self.caret_spot()) else { return };
         let fields: Vec<(SharedString, String)> = self.fields(&what).into_iter().map(|(words, value)| (if words == "DOI" || words.contains("://") { words.into() } else { t(words).into() }, value)).collect();
+        let fields = self.numbered_fields(&what).unwrap_or(fields);
         let mut dress = Dress::plain(fields.len() > 1);
         match what {
-            Asked::Margins | Asked::Size => dress.unit = "cm",
+            Asked::Margins | Asked::Size | Asked::Cell | Asked::CellAir => dress.unit = "cm",
+            Asked::Crop => dress.unit = "%",
+            Asked::ChartData(_) => dress.wide = 420.,
+            Asked::Items => dress.wide = 340.,
             Asked::Paragraph => dress.unit = "pt",
             Asked::Source(was) => {
                 (dress.wide, dress.gone) = (380., was.is_some());
@@ -205,6 +246,79 @@ impl Asks for WordPane {
                     self.run("arrange.bounds", with, cx);
                 }
             }
+            Asked::Ruby => {
+                self.run("format.phonetic", json!({ "ruby": if one.is_empty() { Value::Null } else { json!(one) } }), cx);
+            }
+            Asked::Bookmark if !one.is_empty() => {
+                // A bookmark's name has no spaces and begins with a letter.
+                let mut name: String = one.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+                if !name.starts_with(char::is_alphabetic) {
+                    name.insert(0, 'b');
+                }
+                self.run("insert.bookmark", json!({ "name": name }), cx);
+            }
+            Asked::Style if !one.is_empty() => {
+                if self.run("styles.create", json!({"name": one, "fromSelection": true}), cx) {
+                    self.run("styles.apply", json!({ "style": one }), cx);
+                }
+            }
+            Asked::From => {
+                if let Some(n) = at(0) {
+                    self.run("para.setNumberingValue", json!({ "value": n.max(0.) as u64 }), cx);
+                }
+            }
+            Asked::Tab => {
+                if let Some(cm) = at(0).filter(|v| *v > 0.) {
+                    self.run("para.tabs", json!({"set": [{"pos": cm * CM as f64}]}), cx);
+                }
+            }
+            Asked::Entry if !one.is_empty() => {
+                self.run("references.markEntry", json!({ "entry": one }), cx);
+            }
+            Asked::Angle => {
+                if let Some(degrees) = at(0) {
+                    self.run("arrange.rotation", json!({ "degrees": degrees }), cx);
+                }
+            }
+            Asked::Cell => {
+                let (was_w, was_h) = self.cell_here();
+                let moved = |v: f64, was: f32| (v as f32 * CM - was).abs() > 0.2;
+                if let Some(w) = at(0).filter(|v| *v > 0. && moved(*v, was_w)) {
+                    self.run("table.columnWidth", json!({ "width": w * CM as f64 }), cx);
+                }
+                if let Some(h) = at(1).filter(|v| *v > 0. && moved(*v, was_h.unwrap_or(0.))) {
+                    self.run("table.rowHeight", json!({ "height": h * CM as f64 }), cx);
+                }
+            }
+            Asked::CellAir => {
+                if let (Some(top), Some(left), Some(bottom), Some(right)) = (at(0), at(1), at(2), at(3)) {
+                    let pt = |v: f64| v.max(0.) * CM as f64;
+                    self.run("table.cellMargins", json!({"top": pt(top), "left": pt(left), "bottom": pt(bottom), "right": pt(right)}), cx);
+                }
+            }
+            Asked::Crop => {
+                if let (Some(l), Some(top), Some(r), Some(b)) = (at(0), at(1), at(2), at(3)) {
+                    let part = |v: f64| (v / 100.).clamp(0., 0.45);
+                    self.run("picture.crop", json!({"left": part(l), "top": part(top), "right": part(r), "bottom": part(b)}), cx);
+                }
+            }
+            Asked::ChartTitle => {
+                self.run("chart.title", json!({ "text": if one.is_empty() { Value::Null } else { json!(one) } }), cx);
+            }
+            Asked::ChartData(_) => {
+                let names: Vec<String> = one.split([',', '，', ';', '\t']).map(|c| c.trim().to_string()).collect();
+                let rows: Vec<Value> = typed[1..].iter().filter_map(|t| asking::series(t)).collect();
+                if !rows.is_empty() {
+                    self.run("chart.editData", json!({"data": {"categories": names, "series": rows}}), cx);
+                }
+            }
+            Asked::Items => {
+                let was = wordcraft_engine::cmd::smart_art::selected_smart_art(&self.session);
+                let items: Vec<Value> = typed.iter().enumerate().filter(|(_, t)| !t.is_empty()).map(|(i, text)| json!({"text": text, "level": was.as_ref().and_then(|w| w.items.get(i)).map_or(0, |i| i.level)})).collect();
+                if !items.is_empty() {
+                    self.run("smartArt.items", json!({ "items": items }), cx);
+                }
+            }
             _ => {}
         }
         cx.notify();
@@ -212,6 +326,38 @@ impl Asks for WordPane {
 }
 
 impl WordPane {
+    /// The fields of a card that has as many as the thing has parts, and one
+    /// more for another.
+    fn numbered_fields(&self, what: &Asked) -> Option<Vec<(SharedString, String)>> {
+        let named = |words: &'static str, i: usize| tf(words, &[("n", &(i + 1).to_string())]).into();
+        match what {
+            Asked::ChartData(rows) => {
+                let c = wordcraft_engine::cmd::chart::selected_chart(&self.session)?;
+                let mut all = vec![(SharedString::from(t("Categories")), c.categories.join(", "))];
+                all.extend((0..=*rows).map(|i| (named(phrase("Series {n}"), i), c.series.get(i).map(|s| format!("{}: {}", s.name, s.values.iter().map(|v| v.map(strip::neat).unwrap_or_default()).collect::<Vec<_>>().join(", "))).unwrap_or_default())));
+                Some(all)
+            }
+            Asked::Items => {
+                let d = wordcraft_engine::cmd::smart_art::selected_smart_art(&self.session)?;
+                Some((0..=d.items.len()).map(|i| (named(phrase("Item {n}"), i), d.items.get(i).map(|x| x.text.clone()).unwrap_or_default())).collect())
+            }
+            _ => None,
+        }
+    }
+
+    /// How wide the caret's column is, and how tall its row where that is set.
+    fn cell_here(&self) -> (f32, Option<f32>) {
+        let (Some((_, row, column)), Some(t)) = (self.session.sel.focus.path.cell(), self.table_here()) else { return (0., None) };
+        (t.grid.get(column).copied().unwrap_or(0.), t.rows.get(row).and_then(|r| r.props.height))
+    }
+
+    fn crop_here(&self) -> [f32; 4] {
+        match wordcraft_engine::cmd::objects::object_selection(&self.session) {
+            Some((_, wordcraft_doc::InlineObject::Image { crop, .. })) => *crop,
+            _ => [0.; 4],
+        }
+    }
+
     /// A tag no source of the document's has: who and when.
     fn new_tag(&self, s: &wordcraft_doc::Source) -> String {
         let who: String = s.author.split([',', ';']).next().unwrap_or("").chars().filter(|c| c.is_alphanumeric()).collect();

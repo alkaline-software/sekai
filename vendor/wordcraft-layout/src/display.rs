@@ -348,16 +348,6 @@ pub fn revision_color(i: u32) -> Rgb {
     C.get(i as usize % C.len()).copied().unwrap_or(C[0])
 }
 
-fn stroke_of(u: Underline) -> Stroke {
-    match u {
-        Underline::Dotted => Stroke::Dotted,
-        Underline::Dash | Underline::DotDash | Underline::DotDotDash => Stroke::Dashed,
-        Underline::Double => Stroke::Double,
-        Underline::Wave | Underline::DoubleWave => Stroke::Wave,
-        _ => Stroke::Solid,
-    }
-}
-
 /// Draw items for a page.
 pub fn page_display(doc: &Document, page: &Page, opts: &DisplayOptions) -> Vec<Draw> {
     let mut out = Vec::new();
@@ -517,14 +507,15 @@ fn rule(x0: f32, y0: f32, x1: f32, y1: f32, b: &Border, alpha: f32) -> Draw {
     }
 }
 
-/// Closed box around one line segment of a character-border group, widened by `space`.
-// Note: border drawn outside text advance, reserve width in line breaking if overlap shows.
+/// Closed box around one line segment of a character-border group: `top` and `bottom` are the inner edges, `space` widens it.
 fn char_box(b: &Border, x0: f32, x1: f32, top: f32, bottom: f32, alpha: f32, out: &mut Vec<Draw>) {
-    let (l, r) = (x0 - b.space, x1 + b.space);
-    out.push(rule(l, top, r, top, b, alpha));
-    out.push(rule(l, bottom, r, bottom, b, alpha));
-    out.push(rule(l, top, l, bottom, b, alpha));
-    out.push(rule(r, top, r, bottom, b, alpha));
+    let mut v = Vec::new();
+    crate::borders::frame(Rect::new(x0 - b.space, top, x1 - x0 + 2.0 * b.space, (bottom - top).max(0.0)), [Some(*b); 4], [crate::borders::Side::Own; 4], &mut v);
+    for r in &v {
+        if let Placed::Rule { x0, y0, x1, y1, border } = r {
+            crate::borders::draw(*x0, *y0, *x1, *y1, border, alpha, out);
+        }
+    }
 }
 
 fn item(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, out: &mut Vec<Draw>) {
@@ -536,7 +527,9 @@ fn item(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, out: &mu
 fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, outer: Spin, out: &mut Vec<Draw>) {
     match it {
         Placed::Fill { rect, color } => out.push(Draw::Fill { rect: *rect, color: *color, alpha }),
-        Placed::Rule { x0, y0, x1, y1, border } => out.push(rule(*x0, *y0, *x1, *y1, border, alpha)),
+        // (A balloon's leader is the one that slants.)
+        Placed::Rule { x0, y0, x1, y1, border } if (x1 - x0).abs() > 0.01 && (y1 - y0).abs() > 0.01 => out.push(rule(*x0, *y0, *x1, *y1, border, alpha)),
+        Placed::Rule { x0, y0, x1, y1, border } => crate::borders::draw(*x0, *y0, *x1, *y1, border, alpha, out),
         Placed::Image { rect, media, crop, spin, .. } => {
             spun(*spin, *rect, vec![Draw::Image { rect: *rect, media: media.clone(), crop: *crop, alpha }], out)
         }
@@ -624,7 +617,7 @@ fn lines(
             }
         }
         // Backgrounds first: highlight and character shading; character borders group equal adjacent borders.
-        let mut open: Option<(Border, f32, f32)> = None;
+        let mut open: Option<(Border, f32, f32, f32, f32)> = None;
         for k in line.c0..line.c1 {
             let (Some(c), Some(cx), Some(nx)) = (pl.clusters.get(k), line.cl_left(k), line.cl_right(k)) else { continue };
             let Some(st) = pl.styles.get(c.style as usize) else { continue };
@@ -632,24 +625,37 @@ fn lines(
                 continue;
             }
             if let Some(h) = st.rc.highlight.or(st.rc.shading) {
-                out.push(Draw::Fill { rect: Rect::new(x + cx, top, (nx - cx).max(0.0), line.height), color: h, alpha });
+                // As tall as the line's text: what line spacing or a grid adds stays white. (Studio change: upstream filled the line.)
+                // Inside its own border.
+                let edge = st.rc.border.filter(|b| b.is_visible()).map_or(0.0, |b| crate::borders::band(Some(b)) + b.space);
+                let (over, below) = ((line.text.0 - edge).max(0.0), (line.text.1 - edge).max(0.0));
+                let rect = Rect::new(x + cx, base - over, (nx - cx).max(0.0), over + below);
+                // One plate for text that runs on: two that touch would show a seam. (Studio addition.)
+                match out.last_mut() {
+                    Some(Draw::Fill { rect: p, color, alpha: a }) if *color == h && *a == alpha && p.y == rect.y && p.h == rect.h && (p.right() - rect.x).abs() < 0.02 => p.w = rect.right() - p.x,
+                    _ => out.push(Draw::Fill { rect, color: h, alpha }),
+                }
             }
             let b = st.rc.border;
-            if let Some((ob, x0, x1)) = open.as_mut()
+            // A border is round its own letters, outside them, and inside a line too low for it. (Studio change: upstream drew it round the line.)
+            let (half, edge) = b.map_or((0.0, 0.0), |b| (crate::borders::band(Some(b)), b.space));
+            let (hi, lo) = ((base - st.shift - st.ascent - edge).max(top + half), (base - st.shift + st.descent + edge).min(bottom - half));
+            if let Some((ob, x0, x1, y0, y1)) = open.as_mut()
                 && Some(*ob) == b
             {
+                (*y0, *y1) = (y0.min(hi), y1.max(lo));
                 // Right-to-left text grows leftwards.
                 *x0 = x0.min(x + cx);
                 *x1 = x1.max(x + nx);
                 continue;
             }
-            if let Some((ob, x0, x1)) = open.take() {
-                char_box(&ob, x0, x1, top, bottom, alpha, out);
+            if let Some((ob, x0, x1, y0, y1)) = open.take() {
+                char_box(&ob, x0, x1, y0, y1, alpha, out);
             }
-            open = b.map(|b| (b, x + cx, x + nx));
+            open = b.map(|b| (b, x + cx, x + nx, hi, lo));
         }
-        if let Some((ob, x0, x1)) = open {
-            char_box(&ob, x0, x1, top, bottom, alpha, out);
+        if let Some((ob, x0, x1, y0, y1)) = open {
+            char_box(&ob, x0, x1, y0, y1, alpha, out);
         }
         // Label.
         if li == 0
@@ -851,7 +857,6 @@ fn lines(
             {
                 end_k -= 1;
             }
-            let thick = (st.size / 18.0).max(0.5);
             let underline = match (ins_mark, del_mark) {
                 (Some(InsertMark::Underline), _) | (_, Some(DeleteMark::Underline)) => Underline::Single,
                 (Some(InsertMark::DoubleUnderline), _) => Underline::Double,
@@ -861,8 +866,9 @@ fn lines(
             let struck = rc.strike || double || ins_mark == Some(InsertMark::Strikethrough) || del_mark == Some(DeleteMark::Strikethrough);
             let spans = if underline != Underline::None || struck { line.spans(run_start, end_k) } else { Vec::new() };
             for (x0, x1) in spans.into_iter().map(|(a, b)| (x + a, x + b)).filter(|(a, b)| b > a) {
-                if underline != Underline::None {
-                    let uy = base - st.shift + st.size * 0.12;
+                if underline != Underline::None
+                    && let Some((rule, shift)) = crate::strokes::under(pl, line, run_start)
+                {
                     let ucolor = rc.underline_color.unwrap_or(color);
                     if underline == Underline::Words {
                         for kk in run_start..end_k {
@@ -875,17 +881,19 @@ fn lines(
                             if a < x0 - 0.01 || b > x1 + 0.01 {
                                 continue; // drawn with its own span
                             }
-                            out.push(Draw::Line { x0: a, y0: uy, x1: b, y1: uy, width: thick, color: ucolor, stroke: Stroke::Solid, alpha });
+                            crate::strokes::draw(underline, a, b, base - shift, rule, ucolor, alpha, out);
                         }
                     } else {
-                        let w = if underline == Underline::Thick { thick * 2.0 } else { thick };
-                        out.push(Draw::Line { x0, y0: uy, x1, y1: uy, width: w, color: ucolor, stroke: stroke_of(underline), alpha });
+                        crate::strokes::draw(underline, x0, x1, base - shift, rule, ucolor, alpha, out);
                     }
                 }
                 if struck {
-                    let sy = base - st.shift - st.size * 0.28;
-                    let stroke = if double { Stroke::Double } else { Stroke::Solid };
-                    out.push(Draw::Line { x0, y0: sy, x1, y1: sy, width: thick, color, stroke, alpha });
+                    let r = crate::strokes::through(st);
+                    // Two lines stand as far apart as they are thick, on either side of where the one would be.
+                    for off in if double { &[-1.0, 1.0][..] } else { &[0.0][..] } {
+                        let y = base - st.shift + r.top + r.thick * (0.5 + off);
+                        out.push(Draw::Fill { rect: Rect::new(x0, y - r.thick / 2.0, x1 - x0, r.thick), color, alpha });
+                    }
                 }
             }
         }
@@ -951,6 +959,7 @@ fn lines(
             let obj = para.and_then(|p| p.objects.get(oi));
             let rect = inline_rect(obj, cx, base, c.adv, c.obj_h);
             let spin = obj.and_then(InlineObject::frame).map(|(_, _, f)| f.spin()).unwrap_or_default();
+            let from = out.len();
             match obj {
                 Some(o @ (InlineObject::Image { .. } | InlineObject::Shape { .. } | InlineObject::Group { .. })) => {
                     object_draws(o, rect, Spin::default(), alpha, opts, out)
@@ -966,6 +975,11 @@ fn lines(
                     }
                 }
                 _ => {}
+            }
+            // A line of an exact height shows what of a picture is in it. (Studio addition: upstream drew it whole, over the lines above.)
+            if matches!(pl.rp.line_spacing, wordcraft_doc::props::LineSpacing::Exactly(_)) && rect.y < top - 0.01 && !matches!(obj, Some(InlineObject::Equation { .. })) {
+                let items = out.split_off(from);
+                out.push(Draw::Clip { rect: Rect::new(rect.x - 2.0, top, rect.w + 4.0, bottom - top), items });
             }
         }
         // Enclosed characters' shapes, in the text's colour.

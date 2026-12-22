@@ -154,7 +154,7 @@ jobs:
           vpk pack --packId AlkalineSoftware.Sekai --packVersion $version --packDir pack --mainExe Sekai.exe `
             --packTitle Sekai --packAuthors "Alkaline Software" `
             --icon crates/sekai-app/assets/icon/icon.ico `
-            --splashImage scripts/splash/splash.png --splashProgressColor "#5061B3" `
+            --splashImage scripts/splash/splash.png --splashProgressColor "#2D6CA8" `
             --channel ${{ matrix.rid }} --runtime ${{ matrix.rid }} --noPortable `
             --outputDir velopack @sign
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

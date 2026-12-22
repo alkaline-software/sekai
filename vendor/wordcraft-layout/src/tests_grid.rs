@@ -86,17 +86,6 @@ fn character_grid_places_east_asian_text_on_the_pitch() {
     assert!(line.xs.windows(2).all(|w| w[1] > w[0]));
 }
 
-/// On paper other than Letter the grid is a little closer, as Word lays it out. (Studio addition.)
-#[test]
-fn a_grid_is_closer_on_other_paper() {
-    let text = vec!["Grid line"; 10].join("\n");
-    let mut d = with_grid(&text, DocGridType::Lines, 0);
-    let letter = lines(&lay(&d)).1[0];
-    (d.last_section.page_w, d.last_section.page_h) = (595.3, 841.9);
-    let a4 = lines(&lay(&d)).1[0];
-    assert!((letter - 18.0).abs() < 1e-3 && (a4 - 18.0 * 749.0 / 750.0).abs() < 1e-3, "{letter} and {a4}");
-}
-
 /// A mark that closes a clause stands past the end of its line where its word fits: an East Asian
 /// one where the lines are set to both margins, and none where the paragraph says no. (Studio addition.)
 #[test]

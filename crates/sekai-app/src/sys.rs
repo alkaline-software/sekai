@@ -525,7 +525,8 @@ pub fn spelling(text: &str, language: &str) -> impl std::future::Future<Output =
     use objc2::runtime::AnyObject;
     use objc2_app_kit::{NSSpellChecker, NSTextCheckingOrthographyKey};
     use objc2_foundation::{NSDictionary, NSOrthography, NSRange, NSString, NSTextCheckingResult, NSTextCheckingType};
-    const MOST: usize = 60;
+    // Many blocks are asked about at once (`proof::read`).
+    const MOST: usize = 20_000;
     let (tx, rx) = futures::channel::oneshot::channel::<Vec<(usize, usize)>>();
     let tx = std::sync::Mutex::new(Some(tx));
     let handler = block2::RcBlock::new(move |_: isize, found: std::ptr::NonNull<objc2_foundation::NSArray<NSTextCheckingResult>>, _: std::ptr::NonNull<NSOrthography>, _: isize| {

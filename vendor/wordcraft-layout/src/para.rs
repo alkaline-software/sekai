@@ -97,6 +97,8 @@ pub struct Line {
     pub baseline: f32,
     /// What line spacing or a grid of lines leaves empty below the text: it may go past the page's end. (Studio addition.)
     pub under: f32,
+    /// The text's own height over and under the baseline, without what line spacing or a grid adds: what shading and highlight fill. (Studio addition.)
+    pub text: (f32, f32),
     /// Cluster index range.
     pub c0: usize,
     pub c1: usize,
@@ -365,8 +367,6 @@ pub struct Grid {
     pub font_size: f32,
     /// `snapToChars`: all text snaps to the character grid, not just East Asian characters.
     pub snap_all: bool,
-    /// The paper is other than Letter. Word then lays a grid out a little closer: 749 parts of 750 down and 599 of 600 across (measured on A4 with three margins and four pitches and on 700 by 900 points; on Letter exact). (Studio addition.)
-    pub closer: bool,
 }
 
 impl Grid {
@@ -377,27 +377,23 @@ impl Grid {
         let font_size = if size.is_finite() { size.clamp(1.0, 1584.0) } else { 10.5 };
         let chars = s.grid_char_pitch(font_size);
         let snap_all = s.doc_grid.is_some_and(|g| g.kind == wordcraft_doc::section::DocGridType::SnapToChars);
-        let closer = !((s.page_w - 612.0).abs() < 1.0 && (s.page_h - 792.0).abs() < 1.0);
-        Grid { line: Some(line), chars, font_size, snap_all, closer }
+        Grid { line: Some(line), chars, font_size, snap_all }
     }
     /// A cache key for paragraph layouts.
-    pub fn key(&self) -> (u32, u32, u32, bool, bool) {
-        (self.line.map_or(0, f32::to_bits), self.chars.map_or(0, f32::to_bits), self.font_size.to_bits(), self.snap_all, self.closer)
+    pub fn key(&self) -> (u32, u32, u32, bool) {
+        (self.line.map_or(0, f32::to_bits), self.chars.map_or(0, f32::to_bits), self.font_size.to_bits(), self.snap_all)
     }
     /// A line `h` tall at `m` line spacing: whole pitches as its text needs, or `m` pitches where that is more (Word: 12pt YaHei takes two pitches at 1, 1.25 and 1.5; a 16pt heading at 2.41 takes 2.41 of them). (Studio addition: upstream multiplied the whole pitches.)
     fn line_height(&self, h: f32, m: f32) -> f32 {
         let whole = self.snap_height(h);
-        if m < 1.0 { whole * m } else { whole.max(self.line.unwrap_or(0.0) * self.down() * m) }
+        if m < 1.0 { whole * m } else { whole.max(self.line.unwrap_or(0.0) * m) }
     }
     /// `h` rounded up to whole line pitches (unchanged without a line grid).
     pub fn snap_height(&self, h: f32) -> f32 {
         match self.line {
-            Some(p) if h.is_finite() => ((h / p - 0.001).ceil().clamp(1.0, 10_000.0) * p * self.down()).min(1e6),
+            Some(p) if h.is_finite() => ((h / p - 0.001).ceil().clamp(1.0, 10_000.0) * p).min(1e6),
             _ => h,
         }
-    }
-    fn down(&self) -> f32 {
-        if self.closer { 749.0 / 750.0 } else { 1.0 }
     }
 }
 
@@ -410,7 +406,7 @@ pub fn is_east_asian(c: char) -> bool {
         | 0xFE30..=0xFE4F | 0xFF01..=0xFF60 | 0xFFE0..=0xFFE6 | 0x20000..=0x3FFFF)
 }
 
-/// Character grid. A grid of lines and characters adds the same room after every character, Latin letters and spaces too, whatever its size (Word at 9 to 22 points, with 0, 1000 and 2000 of `w:charSpace`; see [`Grid::closer`]). With `snapToChars` East Asian characters take whole cells, the glyph centered in them, and a larger one as many as its size needs. (Studio addition: upstream gave whole cells in both.)
+/// Character grid. A grid of lines and characters adds the same room after every character, Latin letters and spaces too, whatever its size (Word at 9 to 22 points, with 0, 1000 and 2000 of `w:charSpace`). With `snapToChars` East Asian characters take whole cells, the glyph centered in them, and a larger one as many as its size needs. (Studio addition: upstream gave whole cells in both.)
 fn snap_chars(b: &mut Builder, text: &str, grid: &Grid) {
     let Some(pitch) = grid.chars else { return };
     let base = grid.font_size.max(1.0);
@@ -419,7 +415,7 @@ fn snap_chars(b: &mut Builder, text: &str, grid: &Grid) {
             continue;
         }
         if !grid.snap_all {
-            c.adv = (c.adv + pitch - base).max(0.0) * if grid.closer { 599.0 / 600.0 } else { 1.0 };
+            c.adv = (c.adv + pitch - base).max(0.0);
             continue;
         }
         let Some(ch) = text.get(c.start..).and_then(|t| t.chars().next()) else { continue };
@@ -461,16 +457,33 @@ fn auto_space(b: &mut Builder, text: &str, rp: &ResolvedPara) {
             continue;
         }
         let Some(st) = b.styles.get(p.style as usize) else { continue };
-        let average = st.face.skrifa().and_then(|f| {
-            use skrifa::raw::TableProvider;
-            f.os2().ok().map(|t| f64::from(t.x_avg_char_width()) / st.face.upem.max(1.0))
-        });
-        let room = average.filter(|w| (0.1..=1.5).contains(w)).unwrap_or(0.5) as f32 / 2.0 * st.size;
+        let room = average_width(&st.face).unwrap_or(0.5) as f32 / 2.0 * st.size;
         if let Some(p) = b.clusters.get_mut(k - 1) {
             p.adv += room;
             p.auto = room;
         }
     }
+}
+
+/// In a header or a footer, a space beside a page's number is as wide as an East Asian face's: half an em, or the average width of the face the run names for East Asian text where that is a Latin one (Word with eight faces, in English and Chinese documents alike; the same words in the body have plain spaces). (Studio addition.)
+fn beside_page_numbers(b: &mut Builder, numbers: &[usize]) {
+    for &k in numbers {
+        for at in [k.checked_sub(1), Some(k + 1)].into_iter().flatten() {
+            let Some(c) = b.clusters.get(at).filter(|c| c.kind == ClKind::Space && c.end == c.start + 1) else { continue };
+            let Some(st) = b.styles.get(c.style as usize) else { continue };
+            let named = st.rc.font_ea.as_ref().map(|f| wordcraft_fonts::word::resolve(f, st.rc.bold, st.rc.italic)).filter(|r| !r.substituted && !r.face.is_east_asian());
+            let wide = named.and_then(|r| average_width(&r.face)).unwrap_or(0.5) as f32 * st.size;
+            if let Some(c) = b.clusters.get_mut(at) {
+                c.adv = c.adv.max(wide);
+            }
+        }
+    }
+}
+
+/// The average width of a face's letters, in ems.
+fn average_width(face: &wordcraft_fonts::FontFace) -> Option<f64> {
+    use skrifa::raw::TableProvider;
+    face.skrifa().and_then(|f| f.os2().ok().map(|t| f64::from(t.x_avg_char_width()) / face.upem.max(1.0))).filter(|w| (0.1..=1.5).contains(w))
 }
 
 /// An area text wraps around.
@@ -633,6 +646,11 @@ fn east_asian(c: char) -> bool {
     crate::kinsoku::is_east_asian(c) || matches!(u32::from(c), 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7AF)
 }
 
+/// Korean's own letters. (Studio addition.)
+fn is_hangul(c: char) -> bool {
+    matches!(u32::from(c), 0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF)
+}
+
 /// What Word leaves off a run unless its format asks for it: kerning (`w:kern`) and ligatures (`w14:ligatures`); letters set apart are never joined. Scripts that need their font's joining keep all of it. (Studio addition.)
 fn features(rc: &ResolvedChar, complex: bool) -> Vec<wordcraft_fonts::Feature> {
     if complex {
@@ -757,6 +775,17 @@ impl<'a> Builder<'a> {
                 wordcraft_fonts::FontDb::global().fallback_for_east_asian(&ea, primary.id(), rc.bold, rc.italic).map(|f| FaceRef::of(&f))
             }
         };
+        // A Japanese, Korean or Traditional Chinese face has not every character of Simplified Chinese, and a Chinese one has no hangul: Word sets those it lacks in Microsoft YaHei and in Batang, whose lines are of other heights, and so are the lines they are in. (Studio addition: they were in whichever face the fallback came to first.)
+        let named_ea = primary_ea.unwrap_or(primary);
+        let lent = |of: &str, hangul: bool| {
+            Some(of)
+                .filter(|_| named_ea.is_east_asian() && text.chars().any(|c| east_asian(c) && is_hangul(c) == hangul && !named_ea.covers(c)))
+                .map(|of| wordcraft_fonts::word::resolve(of, rc.bold, rc.italic))
+                .filter(|r| !r.substituted)
+                .map(|r| r.face)
+        };
+        let (lent_han, lent_hangul) = (lent("Microsoft YaHei", false), lent("Batang", true));
+        let lent_ea = |c: char| if !east_asian(c) || named_ea.covers(c) { None } else if is_hangul(c) { lent_hangul } else { lent_han }.filter(|f| f.covers(c));
         // Split by font coverage (fallback faces), small caps case, script formatting and direction.
         let mut seg_start = 0;
         let mut cur: Option<SegKey> = None;
@@ -776,6 +805,7 @@ impl<'a> Builder<'a> {
             let face = match cur {
                 Some(k) if mark => k.face,
                 _ if !complex && east_asian(c) && primary_ea.is_some_and(|f| f.covers(c)) => primary_ea,
+                _ if !complex && lent_ea(c).is_some() => lent_ea(c),
                 _ if prim.covers(dc) || c.is_whitespace() || c.is_control() || c == SOFT_HYPHEN || (c == NB_HYPHEN && prim.covers('-')) => None,
                 // Stay in the fallback face the word started in while it covers the letters.
                 Some(SegKey { face: Some(f), .. }) if f.covers(dc) => Some(f),
@@ -1148,6 +1178,15 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     if let Some(spacing) = env.read_line_spacing.filter(|s| s.is_finite() && (1.0..=2.0).contains(s)) {
         rp.line_spacing = wordcraft_doc::props::LineSpacing::Multiple(spacing);
     }
+    // A document whose spaces add up leaves none to Word: the space is the number written beside the wish, 5 points from Word itself. (Studio addition.)
+    if doc.settings.spaces_add_up {
+        for (auto, space) in [(rp.auto_space.0, &mut rp.space_before), (rp.auto_space.1, &mut rp.space_after)] {
+            if auto {
+                *space = 5.0;
+            }
+        }
+        rp.auto_space = (false, false);
+    }
     let para_style = p.props.style.as_deref();
     let table_chr = env.table.map(|t| &t.chr);
     // Indents in characters are measured in the paragraph mark's font size.
@@ -1170,6 +1209,8 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let mark_rc = resolve(&p.mark);
     let mark_style = b.style(&mark_rc, None, false);
     let mut has_page_fields = false;
+    // The clusters that are page numbers in a header or a footer. (Studio addition.)
+    let mut page_numbers: Vec<usize> = Vec::new();
     let mut notes = Vec::new();
     let mut obj_index = 0usize;
     // Drop cap: the first character, sized so its capital spans `lines` lines.
@@ -1315,6 +1356,9 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                     None => {
                                         let (t, page_dep) = field_text(instr, result, env.fields);
                                         has_page_fields |= page_dep;
+                                        if env.fields.margins && matches!(crate::fields::field_name(instr).as_str(), "PAGE" | "NUMPAGES") {
+                                            page_numbers.push(b.clusters.len());
+                                        }
                                         b.shape_atomic(&t, start, end, &rc);
                                     }
                                 }
@@ -1389,6 +1433,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         }
     }
     auto_space(&mut b, &p.text, &rp);
+    // Only where the document balances the widths of East Asian and other characters.
+    if env.doc.settings.compat_on.iter().any(|n| n == "w:balanceSingleByteDoubleByteWidth") {
+        beside_page_numbers(&mut b, &page_numbers);
+    }
     // A paragraph off the grid of lines still has the room a grid of characters adds. (Studio addition.)
     if rp.snap_to_grid || !env.grid.snap_all {
         snap_chars(&mut b, &p.text, &env.grid);
@@ -1591,6 +1639,24 @@ fn next_tab(x: f32, tabs: &[TabStop], default_tab: f32, hanging_at: Option<f32>)
     })
 }
 
+/// The room a border round letters takes above and below each cluster: its line and its space, and none where the bordered text begins with a space (Word with seventeen lines of both kinds). Empty where nothing is bordered. (Studio addition.)
+fn letter_edges(pl: &ParaLayout) -> Vec<f32> {
+    let border = |c: &Cluster| pl.styles.get(c.style as usize).and_then(|s| s.rc.border).filter(|b| b.is_visible());
+    if !pl.styles.iter().any(|s| s.rc.border.is_some_and(|b| b.is_visible())) {
+        return Vec::new();
+    }
+    let (mut last, mut room) = (None, 0.0);
+    let mut edge = |c: &Cluster| {
+        let b = border(c);
+        if b != last {
+            last = b;
+            room = b.filter(|_| c.kind != ClKind::Space).map_or(0.0, |b| crate::borders::band(Some(b)) + b.space);
+        }
+        room
+    };
+    pl.clusters.iter().map(&mut edge).collect()
+}
+
 fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, level: Option<&Level>, hangs: &Hangs) {
     let suffix = level.map(|l| l.suffix);
     let rp = pl.rp.clone();
@@ -1636,6 +1702,9 @@ fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, 
     } else {
         env.exclusions
     };
+    let edges = letter_edges(pl);
+    // What a grid of characters adds after the last one of a line set to both margins may stand past its end. (Studio addition.)
+    let grid_room = env.grid.chars.filter(|_| shrink_spaces && !env.grid.snap_all).map_or(0.0, |pitch| (pitch - env.grid.font_size.max(1.0)).max(0.0));
     let mut first_x0: Option<f32> = None;
     let mut hcache: Vec<(u16, u32, f32)> = Vec::new();
     let mut lines: Vec<Line> = Vec::new();
@@ -1793,7 +1862,7 @@ fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, 
             let shrink = if shrink_spaces && !has_tab { give } else { 0.0 };
             // A closing mark whose word fits stands past the end. (Studio addition.)
             let hung = (hangs.clause.contains(&j) || shrink > 0.0 && hangs.latin.contains(&j)) && c.break_after_mark(pl, j) && x <= right_edge + shrink + 0.01 && pending_tab.is_none();
-            let fits = absorbs || hung || x + c.adv - c.auto <= right_edge + (shrink - 0.003).max(0.01) || c.kind == ClKind::Space || c.kind == ClKind::Marker;
+            let fits = absorbs || hung || x + c.adv - c.auto - grid_room <= right_edge + (shrink - 0.003).max(0.01) || c.kind == ClKind::Space || c.kind == ClKind::Marker;
             if !fits && j > c0 {
                 // Wrap: back up to the last break opportunity on this line.
                 end = LineEnd::Wrap;
@@ -1905,7 +1974,7 @@ fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, 
                 ClKind::Space => (w + c.adv, g + c.adv * MAX_SPACE_SHRINK),
                 _ => (w + c.auto, g + c.auto * MAX_AUTO_SHRINK),
             });
-            let over = xs.get(k - c0).copied().unwrap_or(0.0) + mark - auto - right_edge;
+            let over = xs.get(k - c0).copied().unwrap_or(0.0) + mark - auto - grid_room - right_edge;
             latin_hung = hangs.latin.contains(&k) && over >= give;
             // A mark that hangs is not squeezed in; half of one that does not is let off.
             let over = if latin_hung {
@@ -1979,7 +2048,7 @@ fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, 
                 } else {
                     // `obj_h` is set on text clusters only under ruby text, which the line grows to fit.
                     // A border round the letters takes room above and below them. (Studio addition.)
-                    let edge = st.rc.border.filter(|b| b.is_visible()).map_or(0.0, |b| b.width + b.space);
+                    let edge = edges.get(c0 + k).copied().unwrap_or(0.0);
                     ((st.ascent + st.shift.max(0.0)).max(c.obj_h + st.shift) + edge, st.descent + (-st.shift).max(0.0) + edge)
                 };
                 asc = asc.max(a);
@@ -2017,8 +2086,7 @@ fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, 
         };
         let baseline = if centred {
             let up = asc.max(obj_asc);
-            // Word's stands a third of a point under the middle, at every size and pitch. (Studio addition.)
-            top + ((height - up - desc) / 2.0).max(0.0) + up + if grid.is_some_and(|g| g.closer) { 0.35 } else { 0.0 }
+            top + ((height - up - desc) / 2.0).max(0.0) + up
         } else {
             top + baseline_offset(rp.line_spacing, asc, height, desc).max(obj_asc.min(height - desc))
         };
@@ -2081,6 +2149,8 @@ fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, 
             baseline,
             // All but the last of it: a line that lacked 0.4pt was moved on, ones that lacked 1.1 and 3.6 with more below them stayed.
             under: if centred { (top + height - baseline - desc - 1.0).max(0.0) } else if matches!(rp.line_spacing, LineSpacing::Multiple(_)) { (top + height - baseline - desc).max(0.0) } else { 0.0 },
+            // A line of an exact height is filled whole, and so is one closer than single.
+            text: if matches!(rp.line_spacing, LineSpacing::Exactly(_)) { (baseline - top, top + height - baseline) } else { (asc.max(obj_asc).min(baseline - top), desc.min(top + height - baseline)) },
             c0,
             c1,
             xs,
@@ -2137,6 +2207,7 @@ fn break_lines(pl: &mut ParaLayout, text: &str, env: &ParaEnv, mark_style: u16, 
                     height: h,
                     baseline: top + if grid.is_some() { h - desc } else { baseline_offset(rp.line_spacing, asc, h, desc) },
                     under: 0.0,
+                    text: (asc, desc),
                     c0: n,
                     c1: n,
                     xs: vec![x0],
@@ -2661,10 +2732,12 @@ impl ParaLayout {
         }
         best
     }
-    /// Line ascent/descent of the paragraph mark (for empty paragraphs and caret height).
-    pub fn caret_metrics(&self, li: usize) -> (f32, f32) {
+    /// How far over and under the line's baseline the caret at byte `off` of line `li` reaches: the height of the letter before it, or of the first one's at the head of the line, whatever the line's spacing and what else is on it. (Studio change: upstream gave the line's height.)
+    pub fn caret_metrics(&self, li: usize, off: usize) -> (f32, f32) {
         let Some(l) = self.lines.get(li) else { return (10.0, 3.0) };
-        (l.baseline - l.top, l.top + l.height - l.baseline)
+        let on = || (l.c0..l.c1).filter_map(|k| self.clusters.get(k)).filter(|c| c.kind != ClKind::Marker && !matches!(c.kind, ClKind::Object(_)));
+        let st = on().filter(|c| c.start < off).last().or_else(|| on().next()).and_then(|c| self.styles.get(c.style as usize));
+        st.map_or(l.text, |s| (s.ascent + s.shift, s.descent - s.shift))
     }
 }
 

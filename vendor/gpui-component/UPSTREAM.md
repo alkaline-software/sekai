@@ -412,6 +412,12 @@ upstream revision finds them.
 
 99. `crates/base/src/input/base/state.rs` (`letter_on`, `letter_under`, `select_for_menu`, `context_menu_capabilities`), `crates/ui/src/input/{mod,input,textarea,editor}.rs` (`FieldMenu`) and `crates/ui/src/text/inline.rs`: a right click selects the word under it in every field, by the letter the pointer is on, so the right half of a word's last letter is that word and not the space after it, and a click off the words puts the caret there; a field that hides its letters selects nothing and offers no Copy. The menu itself is the application's: a field with no answer of its own (`on_secondary_click`) hands the click to `FieldMenu`, and the system's menu and the builder for one (`context_menu`) are gone from the fields. In a text view a right click on a space selects nothing.
 
+100. `crates/ui/src/text/find.rs` (`TextWaves`), `text_view.rs` (`TextView::waves`), `state.rs`, `inline.rs`, `mod.rs`: words with a wavy line under them in a text view, each in its ink, wherever they stand whole and are not code: the marks of a check of the writing in a paragraph the rendered editor hands to a text view (one with a formula in it, a callout). Marked `(Studio addition.)`.
+
+## Its tests
+
+The whole suite runs in a copy, since this folder is a workspace of its own whose lock is upstream's: copy `vendor/` elsewhere, put Sekai's `Cargo.lock` and upstream's `themes/` (from the cargo checkout of the revision above) in the copy of this folder, add `[patch."https://github.com/zed-industries/zed"]` with `gpui = { path = "../gpui/crates/gpui" }` to its `Cargo.toml`, and run `cargo test --workspace --lib`. Two tests say what this copy does where upstream does otherwise: the room after the line numbers, and the find's panel drawn until its close has played.
+
 ## Updating
 
 Check out the new upstream revision, copy the four crates over these, re-apply

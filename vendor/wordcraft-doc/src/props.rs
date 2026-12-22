@@ -53,10 +53,18 @@ pub enum Underline {
     DotDotDash,
     Wave,
     DoubleWave,
+    // The heavy and long kinds. (Studio addition: upstream read each as the plain kind nearest to it, and a save wrote that.)
+    DottedHeavy,
+    DashHeavy,
+    DashLong,
+    DashLongHeavy,
+    DotDashHeavy,
+    DotDotDashHeavy,
+    WaveHeavy,
 }
 
 impl Underline {
-    pub const ALL: [Underline; 11] = [
+    pub const ALL: [Underline; 18] = [
         Underline::None,
         Underline::Single,
         Underline::Words,
@@ -68,6 +76,13 @@ impl Underline {
         Underline::DotDotDash,
         Underline::Wave,
         Underline::DoubleWave,
+        Underline::DottedHeavy,
+        Underline::DashHeavy,
+        Underline::DashLong,
+        Underline::DashLongHeavy,
+        Underline::DotDashHeavy,
+        Underline::DotDotDashHeavy,
+        Underline::WaveHeavy,
     ];
     /// The OOXML `w:u/@w:val` name.
     pub fn ooxml(self) -> &'static str {
@@ -83,15 +98,18 @@ impl Underline {
             Underline::DotDotDash => "dotDotDash",
             Underline::Wave => "wave",
             Underline::DoubleWave => "wavyDouble",
+            Underline::DottedHeavy => "dottedHeavy",
+            Underline::DashHeavy => "dashedHeavy",
+            Underline::DashLong => "dashLong",
+            Underline::DashLongHeavy => "dashLongHeavy",
+            Underline::DotDashHeavy => "dashDotHeavy",
+            Underline::DotDotDashHeavy => "dashDotDotHeavy",
+            Underline::WaveHeavy => "wavyHeavy",
         }
     }
     pub fn from_ooxml(s: &str) -> Underline {
         Underline::ALL.iter().copied().find(|u| u.ooxml() == s).unwrap_or(match s {
-            "thickDash" | "dashLong" | "dashedHeavy" | "dashLongHeavy" => Underline::Dash,
-            "dottedHeavy" => Underline::Dotted,
-            "wavyHeavy" => Underline::Wave,
-            "dashDotHeavy" => Underline::DotDash,
-            "dashDotDotHeavy" => Underline::DotDotDash,
+            "thickDash" => Underline::DashHeavy,
             _ => Underline::Single,
         })
     }
@@ -525,6 +543,24 @@ pub enum BorderStyle {
     Triple,
     DotDash,
     Wave,
+    // The rest of Word's kinds. (Studio addition: upstream read them as one of those above, and saved them as that.)
+    DashSmallGap,
+    DotDotDash,
+    DoubleWave,
+    DashDotStroked,
+    ThinThickSmallGap,
+    ThickThinSmallGap,
+    ThinThickThinSmallGap,
+    ThinThickMediumGap,
+    ThickThinMediumGap,
+    ThinThickThinMediumGap,
+    ThinThickLargeGap,
+    ThickThinLargeGap,
+    ThinThickThinLargeGap,
+    ThreeDEmboss,
+    ThreeDEngrave,
+    Outset,
+    Inset,
 }
 
 impl BorderStyle {
@@ -539,6 +575,23 @@ impl BorderStyle {
             BorderStyle::Triple => "triple",
             BorderStyle::DotDash => "dotDash",
             BorderStyle::Wave => "wave",
+            BorderStyle::DashSmallGap => "dashSmallGap",
+            BorderStyle::DotDotDash => "dotDotDash",
+            BorderStyle::DoubleWave => "doubleWave",
+            BorderStyle::DashDotStroked => "dashDotStroked",
+            BorderStyle::ThinThickSmallGap => "thinThickSmallGap",
+            BorderStyle::ThickThinSmallGap => "thickThinSmallGap",
+            BorderStyle::ThinThickThinSmallGap => "thinThickThinSmallGap",
+            BorderStyle::ThinThickMediumGap => "thinThickMediumGap",
+            BorderStyle::ThickThinMediumGap => "thickThinMediumGap",
+            BorderStyle::ThinThickThinMediumGap => "thinThickThinMediumGap",
+            BorderStyle::ThinThickLargeGap => "thinThickLargeGap",
+            BorderStyle::ThickThinLargeGap => "thickThinLargeGap",
+            BorderStyle::ThinThickThinLargeGap => "thinThickThinLargeGap",
+            BorderStyle::ThreeDEmboss => "threeDEmboss",
+            BorderStyle::ThreeDEngrave => "threeDEngrave",
+            BorderStyle::Outset => "outset",
+            BorderStyle::Inset => "inset",
         }
     }
     pub fn from_ooxml(s: &str) -> BorderStyle {
@@ -546,11 +599,28 @@ impl BorderStyle {
             "nil" | "none" => BorderStyle::None,
             "double" => BorderStyle::Double,
             "dotted" => BorderStyle::Dotted,
-            "dashed" | "dashSmallGap" => BorderStyle::Dashed,
+            "dashed" => BorderStyle::Dashed,
             "thick" => BorderStyle::Thick,
             "triple" => BorderStyle::Triple,
-            "dotDash" | "dotDotDash" => BorderStyle::DotDash,
-            "wave" | "doubleWave" => BorderStyle::Wave,
+            "dotDash" => BorderStyle::DotDash,
+            "wave" => BorderStyle::Wave,
+            "dashSmallGap" => BorderStyle::DashSmallGap,
+            "dotDotDash" => BorderStyle::DotDotDash,
+            "doubleWave" => BorderStyle::DoubleWave,
+            "dashDotStroked" => BorderStyle::DashDotStroked,
+            "thinThickSmallGap" => BorderStyle::ThinThickSmallGap,
+            "thickThinSmallGap" => BorderStyle::ThickThinSmallGap,
+            "thinThickThinSmallGap" => BorderStyle::ThinThickThinSmallGap,
+            "thinThickMediumGap" => BorderStyle::ThinThickMediumGap,
+            "thickThinMediumGap" => BorderStyle::ThickThinMediumGap,
+            "thinThickThinMediumGap" => BorderStyle::ThinThickThinMediumGap,
+            "thinThickLargeGap" => BorderStyle::ThinThickLargeGap,
+            "thickThinLargeGap" => BorderStyle::ThickThinLargeGap,
+            "thinThickThinLargeGap" => BorderStyle::ThinThickThinLargeGap,
+            "threeDEmboss" => BorderStyle::ThreeDEmboss,
+            "threeDEngrave" => BorderStyle::ThreeDEngrave,
+            "outset" => BorderStyle::Outset,
+            "inset" => BorderStyle::Inset,
             _ => BorderStyle::Single,
         }
     }

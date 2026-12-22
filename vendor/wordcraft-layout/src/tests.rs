@@ -95,7 +95,7 @@ fn deletions_leave_the_final_text_layout() {
     let texts = |l: &DocLayout, markup: bool| -> (String, usize) {
         let items = display::page_display(&d, &l.pages[0], &display::DisplayOptions { markup, ..Default::default() });
         let text = items.iter().filter_map(|i| if let display::Draw::Glyphs { text, .. } = i { Some(text.as_str()) } else { None }).collect();
-        (text, items.iter().filter(|i| matches!(i, display::Draw::Line { .. })).count())
+        (text, items.iter().filter(|i| matches!(i, display::Draw::Line { .. } | display::Draw::Fill { .. })).count())
     };
     // Markup: the deletion is laid out and struck through, the insertion underlined, and the
     // changed line has a bar in the margin.
@@ -828,7 +828,7 @@ fn display_has_glyphs_and_marks() {
     let l = lay(&d);
     let items = display::page_display(&d, &l.pages[0], &display::DisplayOptions { marks: true, ..Default::default() });
     assert!(items.iter().any(|i| matches!(i, display::Draw::Glyphs { .. })));
-    assert!(items.iter().any(|i| matches!(i, display::Draw::Line { .. })));
+    assert!(items.iter().any(|i| matches!(i, display::Draw::Fill { .. })));
     assert!(items.iter().any(|i| matches!(i, display::Draw::Mark { ch: '¶', .. })));
     assert!(items.iter().any(|i| matches!(i, display::Draw::Mark { ch: '→', .. })));
 }
@@ -918,8 +918,26 @@ fn border_lines(d: &Document) -> Vec<(f32, f32, f32, f32)> {
 fn border_lines_in(d: &Document, l: &DocLayout) -> Vec<(f32, f32, f32, f32)> {
     display::page_display(d, &l.pages[0], &display::DisplayOptions::default())
         .into_iter()
-        .filter_map(|i| if let display::Draw::Line { x0, y0, x1, y1, .. } = i { Some((x0, y0, x1, y1)) } else { None })
+        .filter_map(|i| if let display::Draw::Fill { rect: r, .. } = i { Some(if r.w > r.h { (r.x, r.y + r.h / 2.0, r.right(), r.y + r.h / 2.0) } else { (r.x + r.w / 2.0, r.y, r.x + r.w / 2.0, r.bottom()) }) } else { None })
         .collect()
+}
+
+#[test]
+fn a_border_round_letters_makes_the_line_taller_unless_a_space_leads() {
+    use wordcraft_doc::props::Border;
+    let height = |text: &str, from: usize, to: usize| {
+        let mut d = Document::from_text(text);
+        if to > from {
+            d.format_range(&Pos::body(0, from), &Pos::body(0, to), &|c| c.border = Some(Border::single(0.5))).unwrap();
+        }
+        let l = lay(&d);
+        let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!() };
+        para.lines[0].height
+    };
+    let plain = height("one two three", 0, 0);
+    let room = height("one two three", 4, 7) - plain;
+    assert!((1.0..1.3).contains(&room), "{room}");
+    assert!((height("one two three", 3, 7) - plain).abs() < 0.02);
 }
 
 #[test]
@@ -934,7 +952,11 @@ fn character_border_draws_one_box_around_run() {
     assert_eq!(lines.len(), 4, "{lines:?}");
     let Some(Placed::Lines { para, x, y, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!() };
     let (gx0, gx1) = (x + para.x_of(0, 0).unwrap(), x + para.x_of(0, 5).unwrap());
-    let (top, bottom) = (*y, y + para.lines[0].height);
+    // Round the run's own letters, and outside them. (Studio change: upstream drew it round the line.)
+    let (line, st) = (&para.lines[0], &para.styles[0]);
+    let base = y + line.baseline - line.top;
+    let (top, bottom) = (base - st.ascent - 0.25, base + st.descent + 0.25);
+    let (gx0, gx1) = (gx0 - 0.5, gx1 + 0.5);
     let horiz: Vec<_> = lines.iter().filter(|l| l.1 == l.3).collect();
     let vert: Vec<_> = lines.iter().filter(|l| l.0 == l.2).collect();
     assert_eq!(horiz.len(), 2);
@@ -982,8 +1004,9 @@ fn runs_differing_only_in_link_or_decoration_keep_their_own_style() {
     };
     assert_eq!(link_of("Alpha"), Some(Some("https://a.example/".into())));
     assert_eq!(link_of("Beta"), Some(Some("https://b.example/".into())));
-    let strokes: Vec<_> = items.iter().filter_map(|i| if let display::Draw::Line { stroke, .. } = i { Some(*stroke) } else { None }).collect();
-    assert!(strokes.contains(&display::Stroke::Solid) && strokes.contains(&display::Stroke::Double), "{strokes:?}");
+    // One line through the struck word, two through the other. (Studio change: upstream's was one of a double kind.)
+    let lines = items.iter().filter(|i| matches!(i, display::Draw::Fill { .. })).count();
+    assert_eq!(lines, 3);
     // Underline colour is per run too.
     let mut d = Document::from_text("Red Blue");
     let red = wordcraft_doc::props::Rgb(0xFF, 0, 0);
@@ -997,7 +1020,7 @@ fn runs_differing_only_in_link_or_decoration_keep_their_own_style() {
     }
     let l = lay(&d);
     let items = display::page_display(&d, &l.pages[0], &display::DisplayOptions::default());
-    let colors: Vec<_> = items.iter().filter_map(|i| if let display::Draw::Line { color, .. } = i { Some(*color) } else { None }).collect();
+    let colors: Vec<_> = items.iter().filter_map(|i| if let display::Draw::Fill { color, .. } = i { Some(*color) } else { None }).collect();
     assert!(colors.contains(&red) && colors.contains(&blue), "{colors:?}");
 }
 
@@ -3084,7 +3107,9 @@ fn a_split_row_moves_shading_below_the_cut_with_it() {
     let fills = |r: &RowLayout| {
         r.items.iter().filter_map(|i| if let Placed::Fill { rect, .. } = i { Some((rect.y, rect.h)) } else { None }).collect::<Vec<_>>()
     };
-    assert_eq!(fills(&a), vec![(0.0, 100.0)], "only the row's shading above the cut stays");
+    // The part that stays is closed under its text. (Studio change: upstream closed it at the cut.)
+    let end = fills(&a);
+    assert!(end.len() == 1 && end[0].0 == 0.0 && end[0].1 > 10.0 && end[0].1 < 30.0 && (a.height - end[0].1).abs() < 0.01, "only the row's shading above the text's end stays: {end:?}");
     let moved = fills(&b);
     assert_eq!(moved.first().map(|f| f.0), Some(0.0), "the row's shading starts the continuation: {moved:?}");
     let nested = moved.get(1).copied().unwrap_or_default();
@@ -4159,6 +4184,12 @@ fn spaces_between_paragraphs_do_not_add_up() {
     d.settings.spaces_add_up = true;
     let both = gap(&d);
     assert!((one - 14.0).abs() < 0.01 && (both - 24.0).abs() < 0.01, "{one} and {both}");
+    // Nor is any of it Word's to choose there.
+    para_mut(&mut d, 1).props.space_before = Some(wordcraft_doc::props::AUTO_SPACE);
+    let left = gap(&d);
+    d.settings.spaces_add_up = false;
+    let chosen = gap(&d);
+    assert!((left - 15.0).abs() < 0.01 && (chosen - 14.0).abs() < 0.01, "{left} and {chosen}");
 }
 
 /// The empty paragraph a section ends in takes no line after other text. (Studio addition.)
@@ -4214,4 +4245,66 @@ fn a_fraction_in_a_fraction_keeps_its_size() {
     assert!(two.windows(2).all(|w| (w[0] - w[1]).abs() < 0.01), "{two:?}");
     let three = sizes("((a/b)/c)/d");
     assert!(three.iter().any(|s| *s < three[three.len() - 1] - 1.0), "{three:?}");
+}
+
+// Word's own ways, measured beside it. (Studio additions.)
+
+/// The fills of one color on a page, joined where they touch.
+fn fills_of(d: &Document, l: &DocLayout, page: usize, c: wordcraft_doc::props::Rgb) -> Vec<wordcraft_geom::Rect> {
+    display::page_display(d, &l.pages[page], &Default::default()).into_iter().filter_map(|i| if let display::Draw::Fill { rect, color, .. } = i { (color == c).then_some(rect) } else { None }).collect()
+}
+
+#[test]
+fn shading_leaves_what_line_spacing_adds_white_and_is_one_plate() {
+    use wordcraft_doc::props::{LineSpacing, Rgb};
+    let c = Rgb(9, 200, 9);
+    let mut d = Document::from_text("one two three\nfour");
+    let n = d.para_at(&Pos::body(0, 0)).unwrap().len();
+    for (i, end) in [(0, n), (1, 4)] {
+        d.format_range(&Pos::body(i, 0), &Pos::body(i, end), &|p| p.shading = Some(c)).unwrap();
+        d.format_paragraphs(&Pos::body(i, 0), &Pos::body(i, 0), &|p| {
+            p.line_spacing = Some(LineSpacing::Multiple(1.5));
+            p.space_after = Some(0.0);
+        })
+        .unwrap();
+    }
+    let f = fills_of(&d, &lay(&d), 0, c);
+    assert_eq!(f.len(), 2, "a line's shading is one plate: {f:?}");
+    let gap = f[1].y - f[0].bottom();
+    assert!(gap > 4.0 && gap < 9.0, "half a line of white between: {gap}");
+}
+
+#[test]
+fn a_caret_is_as_tall_as_its_letters() {
+    use wordcraft_doc::props::LineSpacing;
+    let mut d = Document::from_text("small BIG");
+    d.format_range(&Pos::body(0, 6), &Pos::body(0, 9), &|p| p.size = Some(40.0)).unwrap();
+    let tall = |d: &Document, at: usize| lay(d).caret(&Pos::body(0, at)).unwrap().height;
+    let (small, big) = (tall(&d, 3), tall(&d, 8));
+    assert!(big > small * 3.0, "{small} {big}");
+    d.format_paragraphs(&Pos::body(0, 0), &Pos::body(0, 0), &|p| p.line_spacing = Some(LineSpacing::Multiple(3.0))).unwrap();
+    assert!((tall(&d, 3) - small).abs() < 0.01, "whatever the line's spacing");
+}
+
+#[test]
+fn a_section_may_begin_at_page_0() {
+    let mut d = Document::from_text("a");
+    d.last_section.page_num_start = Some(0);
+    assert_eq!(lay(&d).pages[0].number, 0);
+}
+
+#[test]
+fn a_border_between_rows_takes_room_in_the_lower_one() {
+    use wordcraft_doc::props::{Border, Borders};
+    let table = |b: Option<Border>| {
+        let mut t = wordcraft_doc::Table::new(2, 1, 200.0);
+        t.props.borders = Some(Borders::default());
+        t.props.style = None;
+        t.rows[0].cells[0].props.borders = Some(Borders { bottom: b, ..Default::default() });
+        let mut d = Document::from_text("x\ny");
+        d.insert_block(StoryRef::Body, &Path::top(1), Block::Table(t)).unwrap();
+        lay(&d).caret(&Pos::body(2, 0)).unwrap().top
+    };
+    let more = table(Some(Border::single(3.0))) - table(None);
+    assert!((more - 3.0).abs() < 0.01, "{more}");
 }

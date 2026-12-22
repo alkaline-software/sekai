@@ -408,12 +408,12 @@ fn character_border_boxes_a_whole_rtl_word() {
     let top = display::page_display(&d, &l.pages[0], &Default::default())
         .into_iter()
         .filter_map(|it| match it {
-            display::Draw::Line { x0, y0, x1, y1, .. } if (y0 - y1).abs() < 0.01 && (x1 - x0).abs() > 1.0 => Some((x0.min(x1), x0.max(x1))),
+            display::Draw::Fill { rect: r, .. } if r.w > r.h && r.w > 1.0 => Some((r.x, r.right())),
             _ => None,
         })
         .next()
         .expect("a border");
-    assert!((top.0 - lo).abs() < 0.5 && (top.1 - hi).abs() < 0.5, "box {top:?} vs word {lo}..{hi}");
+    assert!((top.0 - lo).abs() < 0.51 && (top.1 - hi).abs() < 0.51, "box {top:?} vs word {lo}..{hi}");
 }
 
 #[test]

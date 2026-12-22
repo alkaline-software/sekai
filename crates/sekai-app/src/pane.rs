@@ -9,7 +9,7 @@
 //! rendered editor (`pane/doc.rs`), and both are one text: the code
 //! editor's, which the save writes.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -45,7 +45,7 @@ mod save;
 mod tools;
 
 pub(crate) use body::*;
-pub(crate) use doc::DocCanvas;
+pub(crate) use doc::{dialect_of, same_text, DocCanvas};
 pub(crate) use grid::*;
 pub(crate) use heads::*;
 pub(crate) use marks::*;
@@ -84,8 +84,6 @@ pub(crate) enum PaneEvent {
     Changed,
     /// It has no place yet: the window asks for one.
     SaveAs,
-    /// The words never marked again, for every tab.
-    Settled,
     /// A language whose grammar was fetched colors its code now, in
     /// every tab (`grammars.rs`).
     Colored(&'static str),
@@ -180,12 +178,10 @@ pub(crate) struct Pane {
     heads_for: Option<PathBuf>,
     head_pick: Option<(PathBuf, usize, u64)>,
     glide: u64,
-    // -- the marks beside the editor, and the words never marked
+    // -- the marks beside the editor
     pub(crate) peek: Option<FilePeek>,
     peek_serial: u64,
     peek_scroll: ScrollHandle,
-    pub(crate) learned: HashSet<String>,
-    pub(crate) ignored: HashSet<String>,
     here: tools::HereKept,
     /// Where the code editor was last laid out, for the scroll router.
     editor_at: Rc<std::cell::Cell<Bounds<Pixels>>>,
@@ -317,8 +313,6 @@ impl Pane {
             peek: None,
             peek_serial: 0,
             peek_scroll: ScrollHandle::new(),
-            learned: sekai_core::check::learned(),
-            ignored: sekai_core::check::ignored(),
             here: Default::default(),
             editor_at: Default::default(),
             grammar_offer: None,
@@ -355,16 +349,7 @@ impl Pane {
 
     /// The settings changed: what is drawn from them is drawn again.
     pub(crate) fn set_cfg(&mut self, cfg: Rc<Config>, cx: &mut Context<Self>) {
-        let check = cfg.app.check_writing != self.cfg.app.check_writing || cfg.app.writing_language != self.cfg.app.writing_language;
         self.cfg = cfg;
-        if check {
-            self.check_soon(cx);
-            // A Word document's marks are its engine's, on the same switch.
-            let on = self.cfg.app.check_writing;
-            if let Some(word) = self.word.clone() {
-                word.update(cx, |w, cx| w.set_checks(on, cx));
-            }
-        }
         cx.notify();
     }
 
@@ -624,6 +609,8 @@ pub(crate) struct FileEditor {
     pub(crate) issues_for: String,
     pub(crate) check_serial: u64,
     pub(crate) check_at_caret: bool,
+    /// The count of what changes a mark (`proof::rev`) it was checked at.
+    pub(crate) check_rev: u64,
     /// The marks drawn under those, a collection of the editor's
     /// decorations, made at the first marks.
     pub(crate) spell_marks: Option<gpui_component::input::TextDecorationCollection>,
@@ -717,8 +704,6 @@ impl Pane {
     /// A Word document in a pane of its own, to be written in.
     fn take_word(&mut self, path: &Path, doc: wordcraft_doc::Document, window: &mut Window, cx: &mut Context<Self>) {
         let pane = cx.new(|cx| crate::word::WordPane::new(path, doc, window, cx));
-        let checks = self.cfg.app.check_writing;
-        pane.update(cx, |w, cx| w.set_checks(checks, cx));
         cx.subscribe(&pane, |_, _, said: &crate::word::WordEvent, cx| {
             match said {
                 crate::word::WordEvent::Said(words) => cx.emit(PaneEvent::Bad(words.clone())),
@@ -991,7 +976,7 @@ impl Pane {
         })
         .detach();
         let path = want.path.clone();
-        self.editor = Some(FileEditor { key: want.key, path: want.path, lang: want.lang, state, saved: want.saved, mtime, base: None, marks_due: false, marks_busy: false, hunks: Vec::new(), issues: Vec::new(), issues_for: String::new(), check_serial: 0, check_at_caret: true, spell_marks: None });
+        self.editor = Some(FileEditor { key: want.key, path: want.path, lang: want.lang, state, saved: want.saved, mtime, base: None, marks_due: false, marks_busy: false, hunks: Vec::new(), issues: Vec::new(), issues_for: String::new(), check_serial: 0, check_at_caret: true, check_rev: 0, spell_marks: None });
         self.read_base(path, cx);
         self.check_soon(cx);
         self.grammar_check(language, cx);

@@ -37,7 +37,9 @@ use crate::office_ui::{Picked, Picker};
 mod draw;
 mod faces;
 mod keep;
+mod more;
 mod place;
+mod proof;
 mod show;
 mod slides;
 mod stage;
@@ -136,6 +138,14 @@ enum Kept {
     Apart,
 }
 
+impl Kept {
+    /// Whether what is said about the slides can be written: PowerPoint's
+    /// later kind of it is read and left as it is.
+    fn takes_comments(&self) -> bool {
+        !matches!(self, Kept::File(base) if base.modern_comments)
+    }
+}
+
 /// What has the keyboard: the slides at the left, or the slide.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -228,6 +238,7 @@ pub struct DeckPane {
     layouts: Vec<(deckcraft_model::LayoutId, Arc<RenderImage>)>,
     layouts_of: Vec<Arc<Master>>,
     find: Option<Finding>,
+    proofed: proof::Proofed,
     find_open: bool,
     find_input: Entity<InputState>,
     motion: crate::widgets::Motion,
@@ -324,6 +335,7 @@ impl DeckPane {
         // its place, and a thing dragged goes where it is let go but for
         // the guides.
         (session.prefs.autocorrect, session.prefs.smart_quotes, session.prefs.snap_to_grid) = (false, false, false);
+        session.prefs.author = t("Author").into();
         let mut beside = Panel::new(None);
         beside.set(places::kept().deck.unwrap_or(Beside::Pages));
         let mut me = DeckPane {
@@ -369,6 +381,7 @@ impl DeckPane {
             layouts: Vec::new(),
             layouts_of: Vec::new(),
             find: None,
+            proofed: Default::default(),
             find_open: false,
             find_input,
             motion: Default::default(),
@@ -1461,6 +1474,7 @@ fn put_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 impl Render for DeckPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_notes(window, cx);
+        self.proof_sync(cx);
         if self.focus.is_focused(window) {
             self.side = Side::Stage;
         } else if self.list_focus.is_focused(window) {
@@ -1473,7 +1487,11 @@ impl Render for DeckPane {
         let list = self.render_beside(h, window, cx);
         let slide = self.render_stage(stage, window, cx);
         let find = self.render_find(cx);
-        let notes = self.render_notes(notes_h, cx);
+        let shown = more::notes_shown();
+        if shown > 0. && shown < 1. {
+            window.request_animation_frame();
+        }
+        let notes = (shown > 0.).then(|| self.render_notes(notes_h, cx));
         h_flex()
             .id("deck-pane")
             .key_context(DECK_CONTEXT)
@@ -1497,7 +1515,7 @@ impl Render for DeckPane {
                     .w(px(stage.0))
                     .h(px(h))
                     .child(div().relative().w_full().h(px(stage.1)).child(slide).children(find))
-                    .child(notes),
+                    .children(notes),
             )
     }
 }
@@ -1507,6 +1525,16 @@ impl DeckPane {
     fn render_notes(&mut self, h: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let (at, this) = (self.notes_at.clone(), cx.entity());
+        let asked = {
+            let me = cx.entity().downgrade();
+            move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                let me = me.clone();
+                // Asked from inside the field's own update.
+                window.defer(cx, move |window, cx| {
+                    let _ = me.update(cx, |this, cx| this.notes_menu(at, window, cx));
+                });
+            }
+        };
         let pulling = self.notes_pull.is_some();
         div()
             .id("deck-notes")
@@ -1547,7 +1575,7 @@ impl DeckPane {
                 .absolute()
                 .inset_0(),
             )
-            .child(div().size_full().px(px(14.)).py(px(7.)).text_size(px(13.)).child(gpui_component::input::Textarea::new(&self.notes).appearance(false).bordered(false).h(relative(1.))))
+            .child(div().size_full().px(px(14.)).py(px(7.)).text_size(px(13.)).child(gpui_component::input::Textarea::new(&self.notes).appearance(false).bordered(false).h(relative(1.)).on_secondary_click(asked)))
             .child(
                 div().id("deck-notes-edge").absolute().top(px(-3.)).left_0().right_0().h(px(7.)).cursor(CursorStyle::ResizeUpDown).on_mouse_down(
                     MouseButton::Left,

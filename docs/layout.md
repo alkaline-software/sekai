@@ -34,15 +34,16 @@ crates/sekai-app/          the window
   src/live.rs live/          the rendered editor
   src/sublime.rs shortcuts.rs  Sublime Text's commands; the commands whose keys may change
   src/grammars.rs queries/   a fetched language compiled and registered, and the pill that fetches it; the queries of carried languages whose crates have none
-  src/ribbon.rs              the two rows of tools in Word, Excel and PowerPoint: pages, groups, folding, More
+  src/ribbon.rs              the rows of tools in Word, Excel and PowerPoint: pages, the first row and those under it, names, folding, More
   src/asking.rs              the card of fields their tools ask with
-  src/word.rs word/          the Word document's pane: tools (the pages of tools), strip, parts (headers, links, equations, pictures), ask (a card of fields), comments, maths, side (headings and small pages), find, menus (`docs/word.md`)
-  src/sheet.rs sheet/        the grid for tables and workbooks: tools (a workbook's pages of tools), objects (charts, pictures and shapes over the cells), letters (turned words), data, paint, edit, menus, filter, find, side, strip, pull (`docs/sheet.md`)
+  src/word.rs word/          the Word document's pane: tools (the pages of tools), more (the tools under the first row), ruler, strip, parts (headers, links, equations, pictures), ask (a card of fields), comments, maths, side (headings and small pages), find, menus (`docs/word.md`)
+  src/sheet.rs sheet/        the grid for tables and workbooks: tools (a workbook's pages of tools), more (the tools under the first row), objects (charts, pictures and shapes over the cells), letters (turned words), borders, data, paint, edit, menus, filter, find, side, strip, pull (`docs/sheet.md`)
   src/office_faces.rs        Office's own faces where it is installed, and the ones that stand in for them
-  src/deck.rs deck/          the PowerPoint deck's pane: tools (the pages of tools), stage (the slide and the pointer), slides (the panel), strip, draw (pictures), place (where words stand), faces, keep and xml (the file), show (presenting)
+  src/deck.rs deck/          the PowerPoint deck's pane: tools (the pages of tools), more (the tools under the first row), stage (the slide and the pointer), slides (the panel), strip, draw (pictures), place (where words stand), faces, keep and xml (the file), show (presenting)
   src/office_ui.rs           what the strips of Word, Excel and PowerPoint share: button, drop-down, list, colors, gallery
   src/reader.rs reader/      the PDF's pane: file, layout, tiles, work, words, search, find, view, side, strip, places, faces (`docs/pdf.md`)
   src/html_web.rs html_shot.rs  the system's web view (html_menu.js: a right click in it, told to the app); a page drawn where there is none
+  src/proof.rs               the marks of spelling and grammar every pane shares; each pane's own part is its `proof.rs` (`docs/editor.md`, Spelling)
   src/words.rs               the word a press takes, for the panes that find their own
   src/shell/fields.rs        the menu of every field in every window
   src/tabs.rs tree.rs        the tabs' row; the sidebar's folder

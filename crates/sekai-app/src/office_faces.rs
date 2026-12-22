@@ -76,6 +76,22 @@ pub fn face(name: &str, bold: bool, italic: bool) -> Option<std::sync::Arc<wordc
     offices().filter(|db| db.has_family(name)).map(|db| db.face(name, style))
 }
 
+/// Whether text in a family is code: its name says so, or its letters are all one width. A Chinese or Japanese face has letters of one width as well (SimSun, MS Gothic) and is set in words, so one with Chinese in it goes by its name alone.
+pub fn monospaced(name: &str) -> bool {
+    static ASKED: std::sync::LazyLock<Mutex<HashMap<String, bool>>> = std::sync::LazyLock::new(Default::default);
+    let name = name.trim();
+    *ASKED.lock().unwrap_or_else(|e| e.into_inner()).entry(name.to_lowercase()).or_insert_with_key(|key| {
+        const NAMED: [&str; 24] = ["courier", "consolas", "menlo", "monaco", "lucida console", "lucida sans typewriter", "andale", "inconsolata", "iosevka", "hack", "pragmata", "operator mono", "source code", "fira code", "cascadia", "sf mono", "terminal", "fixedsys", "typewriter", "letter gothic", "ocr a", "cmtt", "lmmono", "nimbus mono"];
+        if NAMED.iter().any(|n| key.starts_with(n)) || key.split([' ', '-', '_']).any(|w| matches!(w, "mono" | "monospace" | "monospaced" | "code" | "typewriter")) {
+            return true;
+        }
+        let Some(face) = face(name, false, false) else { return false };
+        let wide = |c: char| Some(face.glyph_for(c)).filter(|g| *g != 0).map(|g| face.advance(g));
+        let one = wide('i').filter(|w| *w > 0.);
+        one.is_some() && "mW.l0".chars().all(|c| wide(c) == one) && wide('中').is_none() && wide('あ').is_none()
+    })
+}
+
 /// Faces to give to the window at the next `read_in`, which is on the main thread: the family's name and its files.
 static WAITING: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
 
@@ -169,13 +185,27 @@ fn named(file: &[u8], index: u32, family: &str, style: &str) -> Option<Vec<u8>> 
     Some(out)
 }
 
+/// The families for a Word document's pages: those it names, and the two Word borrows from. A Japanese face lacks characters of Simplified Chinese and a Chinese one all of Korean, and Word sets those in Microsoft YaHei and in Batang.
+pub fn for_pages(bytes: &[u8]) -> Vec<String> {
+    let (mut names, hangul) = names_in(bytes);
+    let lacks = |c: char| names.iter().filter_map(|n| face(n, false, false)).any(|f| f.is_east_asian() && f.glyph_for(c) == 0);
+    let lent: Vec<&str> = [(lacks('这'), "Microsoft YaHei"), (hangul && lacks('한'), "Batang")].into_iter().filter(|(lent, _)| *lent).map(|(_, name)| name).collect();
+    names.extend(lent.into_iter().map(String::from));
+    names
+}
+
 /// The families an Office file names, in its text, its styles and its theme. A theme names one for every script there is; those of East Asia are taken where the file has such letters.
 pub fn named_in(bytes: &[u8]) -> Vec<String> {
+    names_in(bytes).0
+}
+
+/// Those, and whether there is Korean in the file.
+fn names_in(bytes: &[u8]) -> (Vec<String>, bool) {
     use std::io::Read as _;
-    let Ok(mut zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else { return Vec::new() };
+    let Ok(mut zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else { return (Vec::new(), false) };
     let mut names = std::collections::BTreeSet::new();
     let mut scripts = Vec::new();
-    let mut han = false;
+    let (mut han, mut hangul) = (false, false);
     for i in 0..zip.len() {
         let mut text = Vec::new();
         let Ok(part) = zip.by_index(i) else { continue };
@@ -186,6 +216,7 @@ pub fn named_in(bytes: &[u8]) -> Vec<String> {
         for tag in text.split('<') {
             let (tag, said) = tag.split_once('>').unwrap_or((tag, ""));
             han = han || said.contains(|c| matches!(c, '\u{3041}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}'));
+            hangul = hangul || said.contains(|c| matches!(c, '\u{ac00}'..='\u{d7a3}'));
             let word = |key: &str| tag.split_once(key).and_then(|(_, rest)| rest.split('"').next()).map(|n| n.replace("&amp;", "&"));
             if tag.starts_with("a:font ") {
                 if ["Hans", "Hant", "Jpan", "Hang"].iter().any(|s| tag.contains(&format!("script=\"{s}\""))) {
@@ -205,7 +236,7 @@ pub fn named_in(bytes: &[u8]) -> Vec<String> {
     if han {
         names.extend(scripts);
     }
-    names.into_iter().filter(|n| !n.is_empty() && !n.starts_with('+')).collect()
+    (names.into_iter().filter(|n| !n.is_empty() && !n.starts_with('+')).collect(), hangul)
 }
 
 /// The faces read in, for the window's text, Word's pages and PowerPoint's slides.
@@ -284,6 +315,16 @@ pub fn leave(name: &str, ext: &str, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_face_of_code_is_known_by_its_name_and_its_letters() {
+        for code in ["Consolas", "Courier New", "Menlo", "JetBrains Mono", "Maple Mono NF CN", "Source Code Pro", "Cascadia Code", "SF Mono", "Fira Code"] {
+            assert!(monospaced(code), "{code}");
+        }
+        for prose in ["Calibri", "Times New Roman", "Arial", "Monotype Corsiva", "SimSun", "MS Mincho", "MS Gothic", "PingFang SC", "No Such Face", ""] {
+            assert!(!monospaced(prose), "{prose}");
+        }
+    }
 
     #[test]
     fn a_file_says_which_faces_it_names() {

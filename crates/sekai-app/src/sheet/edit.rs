@@ -136,16 +136,11 @@ impl SheetPane {
             return;
         }
         let b = self.cell_box(&self.geo(), e.at.0, e.at.1);
-        let run = TextRun { len: words.len(), font: font(cx.theme().font_family.clone()), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-        let x = p.x - self.frame.get().left() - b.left() - px(8.);
-        let caret = window.text_system().shape_line(words.into(), px(12. * self.zoom), &[run], None).closest_index_for_x(x);
+        let hand = self.hand(e.at.0, e.at.1, &self.geo(), cx.theme(), window);
+        let run = TextRun { len: words.len(), font: hand.font.clone(), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        let x = p.x - self.frame.get().left() - b.left() - hand.left;
+        let caret = window.text_system().shape_line(words.into(), hand.words, &[run], None).closest_index_for_x(x);
         self.field.update(cx, |s, cx| s.set_selected_range(caret..caret, cx));
-    }
-
-    /// How wide the field stands: as its words are, from its cell's width
-    /// to the edge of the view.
-    pub(super) fn field_w(&self, chars: usize, least: Pixels, most: Pixels) -> Pixels {
-        px((chars as f32 * 7.4 * self.zoom + 34.).clamp(f32::from(least) + 1., f32::from(most).max(f32::from(least) + 1.)))
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {

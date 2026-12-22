@@ -679,6 +679,20 @@ impl Element for Inline {
         self.styled_text
             .paint(global_id, None, bounds, &mut (), &mut (), window, cx);
         self.paint_math(&text_layout, &bounds, window, cx);
+        // Words a check of the writing marked, but for code. (Studio addition.)
+        if let Some(waves) = UiGlobalState::global(cx).text_view_state().and_then(|s| s.read(cx).waves.clone()) {
+            let code = |r: &Range<usize>| [self.mono.as_ref().map(|m| &m.1), self.chip.as_ref().map(|c| &c.1)].into_iter().flatten().flatten().any(|c| c.start < r.end && r.start < c.end);
+            for (range, ink) in waves.in_text(&self.text).into_iter().filter(|(r, _)| !code(r)) {
+                let (Some(from), Some(to), Some(line)) = (text_layout.position_for_index(range.start), text_layout.position_for_index(range.end), text_layout.line_layout_for_index(range.start)) else { continue };
+                if to.y != from.y || to.x <= from.x {
+                    continue;
+                }
+                // As gpui puts a line under its own text.
+                let (ascent, descent) = (line.ascent(), line.descent());
+                let y = from.y + (text_layout.line_height() - ascent - descent) / 2. + ascent + descent * 0.618;
+                window.paint_underline(gpui::point(from.x, y), to.x - from.x, &gpui::UnderlineStyle { thickness: px(1.), color: Some(ink), wavy: true });
+            }
+        }
 
         // layout selections
         let (is_selectable, is_selection, selection) =

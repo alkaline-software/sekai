@@ -11,7 +11,8 @@ DeckCraft (`deckcraft-engine` and the crates under it) holds the deck, the selec
 | `deck.rs` | the pane: reading, saving, typing, the clipboard, the keys, the find, the notes |
 | `deck/stage.rs` | the slide in the middle: what is drawn over it, the pointer, the input method |
 | `deck/slides.rs` | the slides at the left |
-| `deck/tools.rs` | the pages of tools (Home, Insert, Design, Motion, Slide Show, and one for a shape, a picture, a table or a chart that is chosen), what each tool runs and what it asks |
+| `deck/tools.rs` | the pages of tools (Home, Insert, Design, Motion, Slide Show, Review, View, and one for a shape, a picture, a table or a chart that is chosen), what each tool runs and what it asks |
+| `deck/more.rs` | the tools in the rows under the first, the Review and View pages, and the galleries: bullets, numbers, themes, gradients, a shape's styles |
 | `deck/strip.rs` | what the tools say of the selection (`Look`), the cards they drop, and the slide and zoom at the first row's right end |
 | `deck/draw.rs` | slides as pictures, off the main thread |
 | `deck/place.rs` | where words stand, in a cell and in a group too; the find's places |
@@ -38,10 +39,13 @@ On the slide: arrows move what is chosen by 6 points and with ⌥ by 1, Tab goes
 - **A press is let go in `on_mouse_up`, never only in a listener a drag's frame puts up.** A quick click is over before there is a frame with the press in it.
 - **The engine's pointer knows a slide's own shapes.** Words in a table's cell and in a group go through `own_words` and `into_words`, whose place is worked out in `place.rs`.
 - **Letters typed one after another are one step of undo**: `put_words` takes off the step the engine made. What is changed by several commands goes through `one_step`.
+- **The caret is as tall as its letters** (`place::caret`), and the selection as tall as the line.
+- **Spelling is checked on the slide showing** (`deck/proof.rs`), paragraph by paragraph, less the words in a monospaced face. A picture of a slide elsewhere has no marks.
 - **Formatting chosen with the caret between words waits** (`pending`) for the next words typed; the engine has no such thing.
 - **An input method's letters are in the deck until they are decided on**, and the deck, the selection and the history from before them are put back first (`take_back_composing`).
 - **`SEKAI_SHOW_WINDOW=1` for a script that begins a show**, or it covers the person's screen. `drag=x,y,x,y` drags (a fifth word, `hold`, keeps the button down), `compose=` gives an input method's letters, `saveas=` saves with no panel. ⌘C in a probe writes over the person's clipboard.
 - **Files of other programs are tested where they are**: `SEKAI_DECKS=<path>:<path> cargo test -p sekai-app decks_of_other -- --nocapture` changes a word in every slide of each and prints the parts that differ. `SEKAI_DECK=<path> cargo test -p sekai-app a_deck_to_look_at` writes a deck with a shape, a picture, a table and a chart, to look at the tools' own pages.
+- **Comments are written as PowerPoint wrote them before its threads** (`said` in `keep.rs`): `ppt/comments/commentN.xml` and `ppt/commentAuthors.xml`. A deck that has the new kind is not given a second one: `Kept::takes_comments` is false and the tools for them are pale.
 
 ## As PowerPoint has it
 

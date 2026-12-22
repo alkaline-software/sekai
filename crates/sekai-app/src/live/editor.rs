@@ -2297,6 +2297,19 @@ impl Editor {
         cx.notify();
     }
 
+    /// Each piece's key and lines, and the kinds and words of the marks in them.
+    pub fn piece_issues(&self) -> Vec<(u64, String, Vec<(Kind, String)>)> {
+        let text = self.doc.text();
+        let of = |p: &Piece| {
+            let (a, b) = self.piece_ends(p);
+            let r = self.doc.offset_of(a)..self.doc.offset_of(b);
+            let mut said: Vec<(Kind, String)> = self.issues.iter().filter(|i| r.start <= i.range.start && i.range.end <= r.end).filter_map(|i| Some((i.kind, text.get(i.range.clone())?.to_string()))).collect();
+            said.dedup();
+            Some((p.key, text.get(r)?.to_string(), said))
+        };
+        self.pieces.iter().filter(|p| p.last < self.doc.line_count()).filter_map(of).collect()
+    }
+
     /// The bytes a piece covers, start and end.
     fn piece_ends(&self, p: &Piece) -> (Pos, Pos) {
         (Pos::new(p.first, 0), Pos::new(p.last, self.doc.line(p.last).len()))
@@ -2425,6 +2438,21 @@ impl Editor {
         cx.notify();
     }
 
+    /// Where in the text the letter under a point of the window is written,
+    /// in a piece that draws its own words. None where it is on none.
+    fn drawn_place(&self, piece: &Piece, at: Point<Pixels>) -> Option<Pos> {
+        let drawn = piece.hits.as_ref()?.at(at)?;
+        let lines: Vec<&str> = (piece.first..=piece.last.min(self.doc.line_count().saturating_sub(1))).map(|l| self.doc.line(l)).collect();
+        let mut off = drawn_in_source(&lines.join("\n"), &drawn.text, drawn.index, &drawn.before)?;
+        for (n, line) in lines.iter().enumerate() {
+            if off <= line.len() {
+                return Some(self.doc.clamp(Pos::new(piece.first + n, off)));
+            }
+            off -= line.len() + 1;
+        }
+        None
+    }
+
     /// The caret put where a piece just opened was pressed, its lines now
     /// laid out. A press goes to the letter it was on: the words around it
     /// in the drawing are found in the lines as written
@@ -2438,17 +2466,7 @@ impl Editor {
     fn take_reach(&mut self, bounds: Bounds<Pixels>) -> bool {
         let Some((first, x, y, down, at)) = self.reach.take() else { return false };
         let Some(piece) = self.pieces.iter().find(|p| p.first == first).cloned() else { return false };
-        let by_words = at.zip(piece.hits.as_ref()).and_then(|(at, hits)| hits.at(at)).and_then(|drawn| {
-            let lines: Vec<&str> = (first..=piece.last.min(self.doc.line_count().saturating_sub(1))).map(|l| self.doc.line(l)).collect();
-            let mut off = drawn_in_source(&lines.join("\n"), &drawn.text, drawn.index, &drawn.before)?;
-            for (n, line) in lines.iter().enumerate() {
-                if off <= line.len() {
-                    return Some(self.doc.clamp(Pos::new(first + n, off)));
-                }
-                off -= line.len() + 1;
-            }
-            None
-        });
+        let by_words = at.and_then(|at| self.drawn_place(&piece, at));
         let Some(p) = by_words.or_else(|| self.reach_guess(first, piece.last, x, y, down)) else { return false };
         self.sel = Sel::caret(p);
         if let Some((grain, _, _)) = self.drag {
@@ -3473,7 +3491,7 @@ impl Element for EditorElement {
             }
             cx.stop_propagation();
             ed.update(cx, |e, cx| {
-                let at = e.right_press(x, y, window, cx);
+                let at = e.right_press(x, y, ev.position, window, cx);
                 cx.emit(EditorEvent::Menu(ev.position, at));
                 cx.notify();
             });
@@ -3695,7 +3713,7 @@ impl Editor {
 
     /// A right click: what it was on, with the selection put as a Mac's
     /// text puts it.
-    fn right_press(&mut self, x: f32, y: f32, window: &mut Window, cx: &mut Context<Self>) -> MenuAt {
+    fn right_press(&mut self, x: f32, y: f32, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> MenuAt {
         if let Some(control) = self.control_at(x, y) {
             let hover = self.hover;
             let scope = match control {
@@ -3718,14 +3736,27 @@ impl Editor {
             window.focus(&self.focus, cx);
         }
         let place = self.pos_at(x, y, &self.cache.borrow());
+        // A piece is opened at the word the press was on, as a left press opens it.
+        let within = place.and_then(|p| self.shut_piece_at(p.line).cloned()).and_then(|piece| Some((piece.first, self.drawn_place(&piece, at)?)));
+        let place = within.map(|(_, p)| p).or(place);
         let issue = place.and_then(|p| self.issue_at(self.doc.offset_of(p)));
         if issue.is_some() {
             if let Some(p) = place {
                 self.sel = Sel::caret(p);
                 self.kick_blink(cx);
             }
+        } else if let Some((_, p)) = within {
+            let (a, b) = self.sel.range();
+            if self.sel.is_caret() || p < a || b < p {
+                let (a, b) = self.grain_range(p, Grain::Word);
+                self.sel = Sel { anchor: a, head: b };
+                self.kick_blink(cx);
+            }
         } else {
             self.select_for_menu(x, y, cx);
+        }
+        if let Some((first, _)) = within.filter(|_| !self.locked()) {
+            self.open_piece = Some(first);
         }
         let table = place.and_then(|p| self.cell_of(p)).and_then(|c| Some((c, Scope::Cell, self.table_facts(c)?)));
         let blank = !self.locked() && self.doc.line(self.sel.head.line).trim().is_empty() && table.is_none();

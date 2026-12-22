@@ -9,6 +9,8 @@ use gpui::*;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
 
+use serde_json::{json, Value};
+
 use crate::i18n::t;
 use crate::widgets::{choice_pill, float_shadow, press_off, run, swallow_click, Press, MENU_IN};
 
@@ -62,6 +64,17 @@ pub trait Asks: Sized + 'static {
 /// A length or a number as it is typed, with a comma or a point.
 pub fn number(typed: &str) -> Option<f64> {
     typed.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+/// `name: 1, 2, 3` read as a row of a chart: its name and its numbers, an
+/// empty place none.
+pub fn series(typed: &str) -> Option<Value> {
+    let (name, values) = typed.rsplit_once([':', '：']).unwrap_or(("", typed));
+    if typed.trim().is_empty() {
+        return None;
+    }
+    let values: Vec<Value> = values.split([',', '，', ';', '\t']).map(|v| number(v).map_or(Value::Null, |n| json!(n))).collect();
+    Some(json!({"name": name.trim(), "values": values}))
 }
 
 /// The card asked for, under a tool of the row or by the caret: each field

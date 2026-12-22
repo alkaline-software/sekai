@@ -36,9 +36,9 @@ pub enum MenuDo {
     Fix(std::ops::Range<usize>, String),
     /// Never mark this word as misspelled again.
     Learn(String),
-    /// Leave these marked words alone: the rule that marked them, and the
-    /// words.
-    Ignore(String, String),
+    /// Leave these marked words alone: what marked them, by which rule, and
+    /// the words.
+    Ignore(sekai_core::check::Kind, String, String),
     /// What is done to a PDF's pages and words, and whether it is how they are now.
     Read(crate::reader::ReadDo, bool),
     /// A change to a table of the rendered editor, by its cell.
@@ -111,7 +111,7 @@ impl MenuDo {
             .map(|(ix, (label, what))| match what {
                 MenuDo::Rule => Entry::Rule,
                 MenuDo::Note(words) => Entry::Note(words.clone().into()),
-                MenuDo::Fix(_, with) => Entry::choice(ix.to_string(), what.icon(), with.clone()),
+                MenuDo::Fix(_, with) => Entry::choice(ix.to_string(), what.icon(), crate::proof::said(with)),
                 MenuDo::Table(_, _, chosen) => Entry::Choice { id: ix.to_string().into(), icon: what.icon(), label: (*label).into(), picture: false, chosen: *chosen },
                 MenuDo::Read(_, chosen) => Entry::Choice { id: ix.to_string().into(), icon: what.icon(), label: (*label).into(), picture: false, chosen: *chosen },
                 _ => Entry::choice(ix.to_string(), what.icon(), *label),

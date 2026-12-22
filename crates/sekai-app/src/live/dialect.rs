@@ -666,6 +666,28 @@ fn command_end(b: &[u8], at: usize) -> Option<usize> {
     Some(k)
 }
 
+/// The code a command written at `at` sets as it is, inside its marks:
+/// `\verb`, `\lstinline` and `\mintinline`.
+fn verbatim_inline(b: &[u8], at: usize, name: &str) -> Option<Range<usize>> {
+    let mut k = at + 1 + name.len();
+    match name {
+        "verb" => k += usize::from(b.get(k) == Some(&b'*')),
+        "lstinline" | "mintinline" => {
+            if b.get(k) == Some(&b'[') {
+                k = closing(b, k, b'[', b']')? + 1;
+            }
+            // The language comes first.
+            if name == "mintinline" {
+                k = closing(b, k, b'{', b'}').filter(|_| b.get(k) == Some(&b'{'))? + 1;
+            }
+        }
+        _ => return None,
+    }
+    let mark = *b.get(k).filter(|c| c.is_ascii_punctuation())?;
+    let end = if mark == b'{' { closing(b, k, b'{', b'}')? } else { (k + 1..b.len()).find(|&j| b[j] == mark)? };
+    Some(k + 1..end)
+}
+
 /// The spans of a line of LaTeX from `from`.
 fn latex_inline(s: &str, from: usize, base: usize, spans: &mut Vec<Span>) {
     let b = s.as_bytes();
@@ -705,6 +727,13 @@ fn latex_inline(s: &str, from: usize, base: usize, spans: &mut Vec<Span>) {
                     }
                     Some(c) if c.is_ascii_alphabetic() => {
                         let name: String = s[i + 1..].bytes().take_while(|c| c.is_ascii_alphabetic()).map(char::from).collect();
+                        // Code between two of any mark (`\verb|x|`), which may
+                        // hold what is a mark anywhere else.
+                        if let Some(r) = verbatim_inline(b, i, &name) {
+                            spans.push(span(g(i..r.end + 1), SpanKind::Code, g(i..r.start), g(r.end..r.end + 1)));
+                            i = r.end + 1;
+                            continue;
+                        }
                         let Some(end) = command_end(b, i) else {
                             spans.push(code(g(i..b.len())));
                             return;
@@ -1039,6 +1068,17 @@ mod tests {
         let f = folds(tex, &analyze(tex, Dialect::Latex));
         assert_eq!(f[0].kind, FoldKind::Space(16.));
         assert_eq!(f[1].kind, FoldKind::Space(2.));
+    }
+
+    #[test]
+    fn latex_sets_code_between_any_two_marks() {
+        let coded = |s: &str| {
+            let mut spans = Vec::new();
+            latex_inline(s, 0, 0, &mut spans);
+            spans.into_iter().filter(|x| x.kind == SpanKind::Code).map(|x| s[x.open.end..x.close.start].to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(coded("a \\verb|50% $x| b \\verb*+c+, \\lstinline[language=C]{int x} and \\mintinline{r}/y/."), ["50% $x", "c", "int x", "y"]);
+        assert!(coded("\\verbatim and \\verb").is_empty());
     }
 
     #[test]

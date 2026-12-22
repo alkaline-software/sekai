@@ -70,7 +70,14 @@ impl SheetPane {
                 if !self.sel.has(r, c) {
                     self.sel = Sel::at(r, c);
                 }
-                self.cell_menu()
+                // A mark's corrections stand before what else there is to
+                // do there.
+                let mut rows = self.mark_entries((r, c), e.position);
+                if !rows.is_empty() {
+                    rows.push(Entry::Rule);
+                }
+                rows.extend(self.cell_menu());
+                rows
             }
             Hit::Col(c) | Hit::ColEdge(c) => {
                 if !self.sel.ranges.iter().any(|g| g.cols() && (g.c0..=g.c1).contains(&c)) {
@@ -243,6 +250,9 @@ impl SheetPane {
     }
 
     pub(super) fn menu_act(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.proof_act(id, window, cx) {
+            return;
+        }
         // A tool of the strip, from a folded group's menu or from More: one
         // that drops a card drops it under More.
         if let Some(tool) = ["columns", "record", "find"].into_iter().find(|t| *t == id) {

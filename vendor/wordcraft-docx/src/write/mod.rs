@@ -962,11 +962,19 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: O
     }
     w.open("w:compat", &[]);
     // (Studio addition.)
-    if doc.settings.spaces_add_up {
-        w.empty("w:doNotUseHTMLParagraphAutoSpacing", &[]);
+    // In the order they were read in, which is the schema's.
+    let html = "w:doNotUseHTMLParagraphAutoSpacing";
+    for name in doc.settings.compat_on.iter().filter(|n| *n != html || doc.settings.spaces_add_up) {
+        w.empty(name, &[]);
+    }
+    if doc.settings.spaces_add_up && !doc.settings.compat_on.iter().any(|n| n == html) {
+        w.empty(html, &[]);
     }
     let mode = doc.settings.compat_mode.clamp(11, 15).to_string();
     w.empty("w:compatSetting", &[("w:name", "compatibilityMode"), ("w:uri", "http://schemas.microsoft.com/office/word"), ("w:val", &mode)]);
+    for (name, uri, val) in &doc.settings.compat_set {
+        w.empty("w:compatSetting", &[("w:name", name), ("w:uri", uri), ("w:val", val)]);
+    }
     w.close("w:compat");
     if let Some(m) = &s.math {
         math::math_pr(&mut w, m);

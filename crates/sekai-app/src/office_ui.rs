@@ -72,7 +72,29 @@ pub const ICON: f32 = 16.;
 /// icon still in the ink; with nothing to act on it is pale and takes no
 /// press, so give it an `on_click` only where `live`.
 pub fn strip_button(id: impl Into<SharedString>, icon: &'static str, words: impl Into<SharedString>, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
-    let words = words.into();
+    strip_tool(id, icon, None, Some(words.into()), None, lit, live, theme)
+}
+
+/// How much wider than its words a button with its name beside its icon is.
+pub const SAID: f32 = 6. + ICON + 5. + 8.;
+/// The narrow part after a button that drops the kinds there are of what it
+/// does.
+pub const KINDS: f32 = 15.;
+
+/// A button of a strip with its name beside its icon, where it has one to
+/// show, and a bar of color under the icon, for one that gives a color. The
+/// tooltip says what neither does: with the name there, its keys alone.
+#[allow(clippy::too_many_arguments)]
+pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<SharedString>, words: Option<SharedString>, color: Option<Option<Hsla>>, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
+    let named = said.is_some();
+    let edge = theme.foreground.opacity(0.18);
+    let bar = color.map(|color| {
+        let bar = div().absolute().bottom(px(3.5)).left(px(6.)).w(px(16.)).h(px(3.5)).rounded(px(1.75)).border_1().border_color(edge).opacity(if live { 1. } else { 0.4 });
+        match color {
+            Some(c) => bar.bg(c),
+            None => bar,
+        }
+    });
     let (ink, wash) = (theme.foreground, theme.foreground.opacity(0.07));
     let on = theme.primary.opacity(if theme.mode.is_dark() { 0.24 } else { 0.14 });
     let id: SharedString = id.into();
@@ -90,10 +112,10 @@ pub fn strip_button(id: impl Into<SharedString>, icon: &'static str, words: impl
         .id(id.clone())
         .relative()
         .flex_shrink_0()
-        .size(px(BUTTON))
+        .h(px(BUTTON))
         .flex()
         .items_center()
-        .justify_center()
+        .map(|d| if named { d.pl(px(6.)).pr(px(8.)).gap(px(5.)).text_size(px(12.)).whitespace_nowrap() } else { d.w(px(BUTTON)).justify_center() })
         .rounded(px(7.))
         .bg(mix(wash.opacity(over), on, held))
         // Lit in part the icon stays in the ink.
@@ -105,8 +127,59 @@ pub fn strip_button(id: impl Into<SharedString>, icon: &'static str, words: impl
             cx.stop_propagation()
         })
         .when(live, |d| d.cursor_pointer())
+        .when_some(words, |d, words| d.managed_tooltip(move |window, cx| tip(words.clone(), window, cx)))
+        .child(div().flex_shrink_0().when(bar.is_some(), |d| d.pb(px(4.))).child(Icon::default().path(icon).with_size(px(ICON))))
+        .children(said)
+        .children(bar)
+}
+
+/// The narrow part after a button: a press on it drops the kinds there are.
+pub fn kinds_button(id: &'static str, words: impl Into<SharedString>, live: bool, anchors: &Anchors, theme: &Theme) -> Stateful<Div> {
+    let (words, wash) = (words.into(), theme.foreground.opacity(0.07));
+    div()
+        .id(id)
+        .relative()
+        .flex_shrink_0()
+        .w(px(KINDS))
+        .h(px(BUTTON))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .text_color(theme.muted_foreground.opacity(if live { 1. } else { 0.4 }))
+        .when(live, |d| d.cursor_pointer().lights(id, wash))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation()
+        })
         .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
-        .child(Icon::default().path(icon).with_size(px(ICON)))
+        .child(anchor(anchors, id))
+        .child(Icon::default().path("icons/chevron-down.svg").with_size(px(10.)))
+}
+
+/// The button at a row's end that puts what is under the row out and away:
+/// its arrow turns over as it goes.
+pub fn turn_button(id: &'static str, out: bool, words: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let words = words.into();
+    let turn = chosen(&format!("{id}:turn"), out);
+    div()
+        .id(id)
+        .flex_shrink_0()
+        .size(px(BUTTON))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(7.))
+        .cursor_pointer()
+        .text_color(theme.muted_foreground)
+        .lights(id, theme.foreground.opacity(0.07))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation()
+        })
+        .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
+        .child(Icon::default().path("icons/chevron-down.svg").with_size(px(ICON)).rotate(radians(turn * std::f32::consts::PI)))
+        .when(turn > 0. && turn < 1., |d| d.child(next_frame()))
 }
 
 /// The hairline between two groups of a strip.
@@ -141,26 +214,6 @@ pub fn drop_button(id: &'static str, words: impl Into<SharedString>, hint: impl 
         .child(anchor(anchors, id))
         .child(div().flex_1().min_w_0().truncate().child(words.into()))
         .child(Icon::default().path("icons/chevron-down.svg").with_size(px(11.)).text_color(theme.muted_foreground))
-}
-
-/// A button of a strip whose icon has a bar of color under it: the color
-/// it gives.
-pub fn color_button(id: &'static str, icon: &'static str, words: impl Into<SharedString>, color: Option<Hsla>, live: bool, anchors: &Anchors, theme: &Theme) -> Stateful<Div> {
-    let edge = theme.foreground.opacity(0.18);
-    strip_button(id, icon, words, Lit::Off, live, theme).pb(px(4.)).child(anchor(anchors, id)).child(
-        div()
-            .absolute()
-            .bottom(px(3.5))
-            .left(px(6.))
-            .w(px(16.))
-            .h(px(3.5))
-            .rounded(px(1.75))
-            .opacity(if live { 1. } else { 0.4 })
-            .map(|d| match color {
-                Some(c) => d.bg(c).border_1().border_color(edge),
-                None => d.border_1().border_color(edge),
-            }),
-    )
 }
 
 /// How much of a row a button takes, with the gap after it, and a hairline
@@ -450,6 +503,37 @@ pub enum Face {
     Plain(Option<Arc<RenderImage>>),
     /// A letter, a sign.
     Letter(SharedString),
+    /// The first lines of a list: how far in each begins, and its number.
+    Lines(Vec<(f32, SharedString)>),
+}
+
+/// A line as each style of border and underline has it, across the middle
+/// of its cell.
+pub fn stroke(style: &'static str) -> Draw {
+    Rc::new(move |b, ink, window| {
+        let y = f32::from(b.center().y).round();
+        let (x0, x1) = (f32::from(b.left()) + 4., f32::from(b.right()) - 4.);
+        let bar = |x: f32, y: f32, w: f32, h: f32, window: &mut Window| window.paint_quad(fill(Bounds::new(point(px(x), px(y)), size(px(w), px(h))), ink));
+        // What is drawn and what is left, over and over.
+        let steps: &[(f32, f32)] = match style {
+            "dotted" => &[(1.5, 2.5)],
+            "dashed" => &[(6., 3.)],
+            "dotDash" => &[(6., 3.), (1.5, 3.)],
+            "dotDotDash" => &[(6., 3.), (1.5, 3.), (1.5, 3.)],
+            "double" => return [-2., 1.].into_iter().for_each(|d| bar(x0, y + d, x1 - x0, 1., window)),
+            "thick" => return bar(x0, y - 1.5, x1 - x0, 3., window),
+            "wave" => return crate::proof::wave(point(px(x0), px(y)), point(px(x1), px(y)), ink, window),
+            _ => return bar(x0, y - 0.5, x1 - x0, 1., window),
+        };
+        let mut x = x0;
+        for (on, off) in steps.iter().cycle() {
+            if x + on > x1 {
+                break;
+            }
+            bar(x, y - 0.75, *on, 1.5, window);
+            x += on + off;
+        }
+    })
 }
 
 #[derive(Clone)]
@@ -467,6 +551,8 @@ pub struct Cells {
     /// The words under each, over its tooltip.
     pub named: bool,
     pub chosen: Option<SharedString>,
+    /// Rows under them.
+    pub more: Vec<Row>,
 }
 
 /// What a `Picker` shows.
@@ -749,7 +835,16 @@ impl Picker {
                 }
                 Face::Picture(picture) => div().size_full().rounded(px(4.)).border_1().border_color(theme.border).bg(gpui::white()).overflow_hidden().children(picture.clone().map(|p| img(ImageSource::Render(p)).size_full())).into_any_element(),
                 Face::Plain(picture) => div().size_full().children(picture.clone().map(|p| img(ImageSource::Render(p)).size_full())).into_any_element(),
-                Face::Letter(letter) => div().size_full().flex().items_center().justify_center().text_size(px(15.)).child(letter.clone()).into_any_element(),
+                Face::Letter(letter) => div().size_full().flex().items_center().justify_center().text_size(px(if letter.chars().count() > 2 { 11.5 } else { 15. })).child(letter.clone()).into_any_element(),
+                Face::Lines(lines) => v_flex()
+                    .size_full()
+                    .justify_center()
+                    .gap(px(3.))
+                    .px(px(3.))
+                    .children(lines.iter().map(|(from, number)| {
+                        h_flex().h(px(15.)).pl(px(*from)).gap(px(5.)).items_center().text_size(px(11.)).whitespace_nowrap().child(number.clone()).child(div().flex_1().min_w_0().h(px(1.5)).rounded(px(1.)).bg(theme.foreground.opacity(0.22)))
+                    }))
+                    .into_any_element(),
             };
             v_flex()
                 .id(("pick-cell", i))
@@ -767,7 +862,8 @@ impl Picker {
                     this.pick(key.clone(), window, cx);
                 }))
         }));
-        div().child(div().id("pick-cells").max_h(px(380.)).overflow_y_scroll().track_scroll(&self.rows).p(px(5.)).child(body))
+        let more = (!cells.more.is_empty()).then(|| v_flex().p(px(5.)).border_t_1().border_color(theme.border).children(cells.more.iter().enumerate().map(|(i, r)| self.row(i, r, false, false, theme, cx))));
+        div().child(div().id("pick-cells").max_h(px(380.)).overflow_y_scroll().track_scroll(&self.rows).p(px(5.)).child(body)).children(more)
     }
 
     fn table(&self, rows: usize, columns: usize, theme: &Theme, cx: &mut Context<Self>) -> Div {

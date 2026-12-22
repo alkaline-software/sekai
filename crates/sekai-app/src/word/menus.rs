@@ -31,7 +31,12 @@ impl WordPane {
                 }
             }
         }
-        let list = self.menu_here();
+        // A mark's corrections stand before what else there is to do there.
+        let mut list = self.page_at(e.position).and_then(|(page, x, y)| self.session.layout().hit(page, x, y, self.session.sel.focus.story)).map(|at| self.mark_here(&at)).unwrap_or_default();
+        if !list.is_empty() {
+            list.push(Entry::Rule);
+        }
+        list.extend(self.menu_here());
         self.menus.show("word", e.position, list);
         cx.notify();
     }
@@ -57,7 +62,7 @@ impl WordPane {
             list.extend([choice("cut", "icons/scissors.svg", phrase("Cut")), choice("copy", "icons/copy.svg", phrase("Copy"))]);
         }
         list.push(choice("paste", "icons/clipboard.svg", phrase("Paste")));
-        if here == Some(Here::Picture) {
+        if here.is_some_and(Here::drawn) {
             list.push(Entry::Rule);
             list.extend([
                 tool("word-wrap", "icons/text-wrap.svg", phrase("Wrap Text")),
@@ -127,6 +132,9 @@ impl WordPane {
     /// A row of a menu chosen; `what` is the control it dropped from.
     pub(super) fn menu_act(&mut self, what: &'static str, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        if self.proof_act(id, cx) {
+            return;
+        }
         // One of the engine's commands and what it is given.
         if let Some((cmd, with)) = command(id) {
             return self.act(cmd, with, cx);

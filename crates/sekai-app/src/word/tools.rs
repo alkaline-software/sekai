@@ -1,12 +1,11 @@
 //! What a Word document's tools are, page by page: writing, putting things
 //! in, the paper, what is referred to, what is said about it, and what is
-//! done to the thing the caret is in. Each tool is said once, here, and is
-//! drawn as a button, as a row of a folded group's menu, or as a row of
-//! More, whichever the row has room for (`strip.rs`).
+//! done to the thing the caret is in. The first row of each page is here,
+//! what is asked for less is in `more.rs`, and `ribbon.rs` draws both.
 //!
-//! What is left out is left out on purpose: Word's ribbon has some
-//! hundreds of commands, and a person who writes papers, reports and
-//! letters meets these.
+//! What is left out is left out on purpose: letters made from a list of
+//! addresses, a program's own controls in a page, and what the file cannot
+//! keep.
 
 use wordcraft_doc::props::Align;
 use wordcraft_doc::PartKind;
@@ -23,18 +22,22 @@ pub enum Tab {
     #[default]
     Home,
     Insert,
+    Design,
     Layout,
     References,
     Review,
+    View,
     Here,
 }
 
-pub(super) const TABS: [(Tab, &str, &str); 5] = [
+pub(super) const TABS: [(Tab, &str, &str); 7] = [
     (Tab::Home, "icons/pencil.svg", phrase("Home")),
     (Tab::Insert, "icons/insert.svg", phrase("Insert")),
+    (Tab::Design, "icons/palette.svg", phrase("Design")),
     (Tab::Layout, "icons/ruler-2.svg", phrase("Layout")),
     (Tab::References, "icons/quote.svg", phrase("References")),
     (Tab::Review, "icons/message.svg", phrase("Review")),
+    (Tab::View, "icons/eye.svg", phrase("View")),
 ];
 
 /// What the caret is in that has tools of its own.
@@ -44,15 +47,26 @@ pub(super) enum Here {
     Equation,
     Header,
     Picture,
+    Shape,
+    Chart,
+    Diagram,
 }
 
 impl Here {
+    /// One thing chosen whole, drawn larger and moved by its corners.
+    pub(super) fn drawn(self) -> bool {
+        matches!(self, Here::Picture | Here::Shape | Here::Chart | Here::Diagram)
+    }
+
     pub(super) fn looks(self) -> (&'static str, &'static str) {
         match self {
             Here::Table => ("icons/insert-table.svg", phrase("Table")),
             Here::Equation => ("icons/math-function.svg", phrase("Equation")),
             Here::Header => ("icons/box-align-top.svg", phrase("Header")),
             Here::Picture => ("icons/photo.svg", phrase("Picture")),
+            Here::Shape => ("icons/shapes.svg", phrase("Shape")),
+            Here::Chart => ("icons/chart-bar.svg", phrase("Chart")),
+            Here::Diagram => ("icons/sitemap.svg", phrase("Diagram")),
         }
     }
 
@@ -76,7 +90,7 @@ impl Ribbon for WordPane {
     type Page = Tab;
     const PAGES: &'static [(Tab, &'static str, &'static str)] = &TABS;
     const OWN: Tab = Tab::Here;
-    const THINGS: &'static [&'static str] = &[phrase("Table"), phrase("Equation"), phrase("Header"), phrase("Footer"), phrase("Picture")];
+    const THINGS: &'static [&'static str] = &[phrase("Table"), phrase("Equation"), phrase("Header"), phrase("Footer"), phrase("Picture"), phrase("Shape"), phrase("Chart"), phrase("Diagram")];
     const MORE: &'static str = "word-more";
 
     fn kept(&self) -> &Kept<Tab> {
@@ -110,16 +124,21 @@ impl Ribbon for WordPane {
 
     fn sets(&self, tab: Tab) -> Vec<Set<Self>> {
         match tab {
-            Tab::Home => self.home(),
-            Tab::Insert => self.insert(),
-            Tab::Layout => self.layout_page(),
-            Tab::References => self.references(),
-            Tab::Review => self.review(),
+            Tab::Home => and(self.home(), self.home_more()),
+            Tab::Insert => and(self.insert(), self.insert_more()),
+            Tab::Design => self.design_page(),
+            Tab::Layout => and(self.layout_page(), self.layout_more()),
+            Tab::References => and(self.references(), self.references_more()),
+            Tab::Review => and(self.review(), self.review_more()),
+            Tab::View => self.view_page(),
             Tab::Here => match self.here() {
-                Some(Here::Table) => self.table_page(),
+                Some(Here::Table) => and(self.table_page(), self.table_more()),
                 Some(Here::Equation) => self.equation_page(),
                 Some(Here::Header) => self.header_page(),
-                Some(Here::Picture) => self.picture_page(),
+                Some(Here::Picture) => and(self.picture_page(), self.picture_more()),
+                Some(Here::Shape) => and(self.shape_more(), self.picture_page()),
+                Some(Here::Chart) => and(self.chart_more(), self.picture_page()),
+                Some(Here::Diagram) => and(self.diagram_more(), self.picture_page()),
                 None => Vec::new(),
             },
         }
@@ -133,6 +152,11 @@ impl Ribbon for WordPane {
     }
 }
 
+fn and<V>(mut first: Vec<Set<V>>, then: Vec<Set<V>>) -> Vec<Set<V>> {
+    first.extend(then);
+    first
+}
+
 impl WordPane {
     pub(super) fn part_kind(&self) -> Option<PartKind> {
         self.kind_of(self.session.sel.focus.story)
@@ -142,8 +166,14 @@ impl WordPane {
         if self.session.math.is_some() {
             return Some(Here::Equation);
         }
-        if objects::object_selection(&self.session).is_some() {
-            return Some(Here::Picture);
+        if let Some((_, thing)) = objects::object_selection(&self.session) {
+            use wordcraft_doc::{graphic::GraphicKind, InlineObject};
+            return Some(match thing {
+                InlineObject::Graphic { graphic, .. } if graphic.kind == GraphicKind::Chart => Here::Chart,
+                InlineObject::Graphic { .. } => Here::Diagram,
+                InlineObject::Shape { .. } | InlineObject::Group { .. } => Here::Shape,
+                _ => Here::Picture,
+            });
         }
         if self.in_table() {
             return Some(Here::Table);
@@ -168,7 +198,8 @@ impl WordPane {
         let color = |key: &str| st.get(key).and_then(Value::as_str).and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok()).map(|c| Hsla::from(rgb(c)));
         let size = st.get("size").and_then(Value::as_f64).map(strip::neat).unwrap_or_default();
         let para = self.session.doc.para_at(&self.session.sel.focus);
-        let align = para.and_then(|p| p.props.align);
+        // As the paragraph is set, by its style or the document where it says nothing itself.
+        let align = para.map(|p| self.session.doc.styles.resolve_para(&p.props).align);
         let list = lists::caret_list(&self.session).and_then(|num| self.session.doc.numbering.level(num, para.and_then(|p| p.props.numbering).map_or(0, |n| n.level)).map(|l| matches!(l.format, wordcraft_doc::section::NumFormat::Bullet)));
         vec![
             folds(
@@ -188,7 +219,7 @@ impl WordPane {
                 vec![
                     does("word-bold", "icons/bold.svg", phrase("Bold (⌘B)"), "format.bold", json!({})).lit(on("bold")),
                     does("word-italic", "icons/italic.svg", phrase("Italic (⌘I)"), "format.italic", json!({})).lit(on("italic")),
-                    does("word-underline", "icons/underline.svg", phrase("Underline (⌘U)"), "format.underline", json!({})).lit(on("underline")),
+                    does("word-underline", "icons/underline.svg", phrase("Underline (⌘U)"), "format.underline", json!({})).lit(on("underline")).kinds("word-underline-kinds", phrase("Kinds of Underline"), more::library(|this, w, cx| this.drop_lines("word-underline-kinds", w, cx))),
                     call("word-ink", "icons/text-color.svg", phrase("Text Color"), |this: &mut Self, w, cx| this.drop_colors(false, w, cx)).face(Face::Color(color("color").or(Some(gpui::black())))),
                     call("word-marker", "icons/highlight.svg", phrase("Highlight"), |this: &mut Self, w, cx| this.drop_colors(true, w, cx)).face(Face::Color(color("highlight"))),
                     does("word-strike", "icons/strikethrough.svg", phrase("Strikethrough"), "format.strikethrough", json!({})).lit(on("strike")),
@@ -224,9 +255,9 @@ impl WordPane {
                 0,
                 ("word-lists", if list == Some(false) { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" }, phrase("Lists")),
                 vec![
-                    does("word-bullets", "icons/list-bullets.svg", phrase("Bullets"), "para.bullets", json!({})).lit(list == Some(true)),
-                    does("word-numbers", "icons/list-numbers.svg", phrase("Numbering"), "para.numbering", json!({})).lit(list == Some(false)),
-                    does("word-multilevel", "icons/list-tree.svg", phrase("Multilevel List"), "para.multilevel", json!({"kind": "legal"})),
+                    does("word-bullets", "icons/list-bullets.svg", phrase("Bullets"), "para.bullets", json!({})).lit(list == Some(true)).kinds("word-bullet-kinds", phrase("Kinds of Bullet"), more::library(Self::drop_bullets)),
+                    does("word-numbers", "icons/list-numbers.svg", phrase("Numbering"), "para.numbering", json!({})).lit(list == Some(false)).kinds("word-number-kinds", phrase("Kinds of Number"), more::library(Self::drop_numbers)),
+                    call("word-multilevel", "icons/list-tree.svg", phrase("Multilevel List"), Self::drop_levels),
                     does("word-outdent", "icons/indent-decrease.svg", phrase("Decrease indent"), "para.outdent", json!({})),
                     does("word-indent", "icons/indent-increase.svg", phrase("Increase indent"), "para.indent", json!({})),
                 ],
@@ -238,17 +269,21 @@ impl WordPane {
         let shape = |kind: &str, icon: &'static str, words: &'static str| row("insert.shape", json!({"kind": kind}), icon, t(words));
         vec![
             set(vec![
-                call("word-table", "icons/insert-table.svg", phrase("Insert Table"), |this: &mut Self, w, cx| this.drop("word-table", Card::Table(8, 10), w, cx)),
-                call("word-picture", "icons/photo.svg", phrase("Insert Picture"), Self::ask_picture),
+                call("word-table", "icons/insert-table.svg", phrase("Insert Table"), |this: &mut Self, w, cx| this.drop("word-table", Card::Table(8, 10), w, cx)).short(phrase("Table")),
+                call("word-picture", "icons/photo.svg", phrase("Insert Picture"), Self::ask_picture).short(phrase("Picture")),
                 does("word-box", "icons/text-box.svg", phrase("Text Box"), "insert.textBox", json!({"text": "", "width": 160, "height": 60})),
                 menu(
                     "word-shape",
                     "icons/shapes.svg",
                     phrase("Shape"),
                     vec![
-                        shape("rectangle", "icons/shapes.svg", phrase("Rectangle")),
-                        shape("roundedRectangle", "icons/shapes.svg", phrase("Rounded Rectangle")),
-                        shape("ellipse", "icons/shapes.svg", phrase("Ellipse")),
+                        shape("rectangle", "icons/square.svg", phrase("Rectangle")),
+                        shape("roundedRectangle", "icons/border-radius.svg", phrase("Rounded Rectangle")),
+                        shape("ellipse", "icons/circle.svg", phrase("Ellipse")),
+                        shape("triangle", "icons/triangle.svg", phrase("Triangle")),
+                        shape("diamond", "icons/square-rotated.svg", phrase("Diamond")),
+                        shape("star", "icons/star.svg", phrase("Star")),
+                        shape("heart", "icons/heart.svg", phrase("Heart")),
                         shape("line", "icons/minus.svg", phrase("Line")),
                         shape("arrow", "icons/arrow-right.svg", phrase("Arrow")),
                     ],
@@ -293,7 +328,6 @@ impl WordPane {
         let wide = s.is_some_and(|s| s.page_w > s.page_h);
         let is = |w: f32, h: f32| s.is_some_and(|s| near(s.page_w.min(s.page_h), w) && near(s.page_w.max(s.page_h), h));
         let columns = s.map_or(1, |s| s.columns.count);
-        let set_of = &self.session.doc.settings;
         vec![
             set(vec![
                 menu(
@@ -327,6 +361,10 @@ impl WordPane {
                         row_on("layout.columns", json!({"count": 1}), "icons/file-text.svg", t("One Column"), columns == 1),
                         row_on("layout.columns", json!({"count": 2}), "icons/columns-2.svg", t("Two Columns"), columns == 2),
                         row_on("layout.columns", json!({"count": 3}), "icons/columns-3.svg", t("Three Columns"), columns == 3),
+                        Entry::Rule,
+                        row("layout.columns", json!({"count": 2, "preset": "left"}), "icons/layout-sidebar.svg", t("Narrow Left")),
+                        row("layout.columns", json!({"count": 2, "preset": "right"}), "icons/layout-sidebar-right.svg", t("Narrow Right")),
+                        row_on("layout.columns", json!({"count": columns.max(2), "separator": !s.is_some_and(|s| s.columns.separator)}), "icons/separator-vertical.svg", t("Line Between"), s.is_some_and(|s| s.columns.separator)),
                     ],
                 ),
             ]),
@@ -341,6 +379,8 @@ impl WordPane {
                         Entry::Rule,
                         row("layout.break", json!({"kind": "nextPage"}), "icons/section.svg", t("Section, Next Page")),
                         row("layout.break", json!({"kind": "continuous"}), "icons/section.svg", t("Section, Same Page")),
+                        row("layout.break", json!({"kind": "evenPage"}), "icons/section.svg", t("Section, Next Even Page")),
+                        row("layout.break", json!({"kind": "oddPage"}), "icons/section.svg", t("Section, Next Odd Page")),
                     ],
                 ),
                 call("word-para", "icons/line-height.svg", phrase("Paragraph…"), |this: &mut Self, w, cx| this.ask(ask::Asked::Paragraph, Some("word-para"), w, cx)),
@@ -353,15 +393,6 @@ impl WordPane {
                         row("layout.lineNumbers", json!({"value": "continuous"}), "icons/list-numbers.svg", t("Continuous")),
                         row("layout.lineNumbers", json!({"value": "restartPage"}), "icons/list-numbers.svg", t("Restart Each Page")),
                     ],
-                ),
-            ]),
-            set(vec![
-                call("word-paper-ink", "icons/paint-bucket.svg", phrase("Page Color"), Self::drop_paper_color).face(Face::Color(set_of.page_color.map(|c| rgb(u32::from(c.0) << 16 | u32::from(c.1) << 8 | u32::from(c.2)).into()))),
-                menu(
-                    "word-frame",
-                    "icons/border-outer.svg",
-                    phrase("Page Border"),
-                    vec![row("design.pageBorders", json!({"kind": "none"}), "icons/border-none.svg", t("None")), row("design.pageBorders", json!({"kind": "box", "width": 0.75}), "icons/border-outer.svg", t("Box"))],
                 ),
             ]),
         ]
@@ -385,7 +416,7 @@ impl WordPane {
         let caption = |label: &'static str, words: &'static str, icon: &'static str| Entry::choice(format!("ask:caption:{label}"), icon, t(words));
         let figures = |label: &'static str, words: &'static str, icon: &'static str| row("references.tableOfFigures", json!({"label": label}), icon, t(words));
         vec![
-            set(vec![menu("word-toc", "icons/list-tree.svg", phrase("Table of Contents"), contents)]),
+            set(vec![menu("word-toc", "icons/list-tree.svg", phrase("Table of Contents"), contents).short(phrase("Contents"))]),
             set(vec![
                 does("word-footnote", "icons/asterisk.svg", phrase("Footnote"), "references.footnote", json!({})),
                 does("word-endnote", "icons/notes.svg", phrase("Endnote"), "references.endnote", json!({})),
@@ -447,10 +478,10 @@ impl WordPane {
                 0,
                 ("word-rows", "icons/row-insert-bottom.svg", phrase("Rows and Columns")),
                 vec![
-                    does("word-row-above", "icons/row-insert-top.svg", phrase("Insert Row Above"), "table.insertRowAbove", json!({})),
-                    does("word-row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below"), "table.insertRowBelow", json!({})),
-                    does("word-col-left", "icons/column-insert-left.svg", phrase("Insert Column Left"), "table.insertColumnLeft", json!({})),
-                    does("word-col-right", "icons/column-insert-right.svg", phrase("Insert Column Right"), "table.insertColumnRight", json!({})),
+                    does("word-row-above", "icons/row-insert-top.svg", phrase("Insert Row Above"), "table.insertRowAbove", json!({})).short(phrase("Row Above")),
+                    does("word-row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below"), "table.insertRowBelow", json!({})).short(phrase("Row Below")),
+                    does("word-col-left", "icons/column-insert-left.svg", phrase("Insert Column Left"), "table.insertColumnLeft", json!({})).short(phrase("Column Left")),
+                    does("word-col-right", "icons/column-insert-right.svg", phrase("Insert Column Right"), "table.insertColumnRight", json!({})).short(phrase("Column Right")),
                     does("word-row-gone", "icons/row-remove.svg", phrase("Delete Row"), "table.deleteRow", json!({})),
                     does("word-col-gone", "icons/column-remove.svg", phrase("Delete Column"), "table.deleteColumn", json!({})),
                 ],
@@ -615,7 +646,7 @@ impl WordPane {
                     ],
                 ),
                 menu("word-hf-date", "icons/calendar.svg", phrase("Date"), dates()),
-                call("word-hf-picture", "icons/photo.svg", phrase("Insert Picture"), Self::ask_picture),
+                call("word-hf-picture", "icons/photo.svg", phrase("Insert Picture"), Self::ask_picture).short(phrase("Picture")),
             ]),
             set(vec![menu(
                 "word-hf-pages",
@@ -698,9 +729,39 @@ fn page_numbers() -> Vec<Entry> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::more;
     use serde_json::json;
     use wordcraft_doc::StoryRef;
     use wordcraft_engine::Session;
+
+    /// What a file holds that nothing here shows goes back into it: a macro project whole, each kind of border and underline by its name, and Word's switches for older documents.
+    #[test]
+    fn a_file_keeps_what_is_not_shown() {
+        use wordcraft_doc::props::{Border, BorderStyle, Borders, Underline};
+        let mut s = Session::new(wordcraft_doc::Document::from_text("kept"));
+        let macros = std::sync::Arc::new(b"a project of macros".to_vec());
+        s.doc.passthrough.insert("word/vbaProject.bin".into(), macros.clone());
+        let bytes = wordcraft_engine::io::save_bytes("a.docm", &s.doc).unwrap();
+        let mut doc = wordcraft_engine::io::open_bytes("a.docm", &bytes).unwrap();
+        assert_eq!(doc.passthrough.get("word/vbaProject.bin"), Some(&macros));
+
+        doc.settings.compat_on = vec!["w:balanceSingleByteDoubleByteWidth".into(), "w:useFELayout".into()];
+        doc.settings.compat_set = vec![("enableOpenTypeFeatures".into(), "http://schemas.microsoft.com/office/word".into(), "1".into())];
+        let at = wordcraft_doc::Pos::body(0, 0);
+        for name in ["dashSmallGap", "dotDotDash", "thinThickSmallGap", "thinThickThinLargeGap", "threeDEmboss", "doubleWave", "inset"] {
+            let style = BorderStyle::from_ooxml(name);
+            assert_eq!(style.ooxml(), name);
+            doc.format_paragraphs(&at, &at, &|p| p.borders = Some(Borders::box_(Border { style, width: 1.5, color: None, space: 4.0 }))).unwrap();
+            let read = wordcraft_docx::read(&wordcraft_docx::write(&doc).unwrap()).unwrap();
+            assert_eq!(read.para_at(&at).unwrap().props.borders.unwrap().top.unwrap().style, style, "{name}");
+            assert_eq!((&read.settings.compat_on, &read.settings.compat_set), (&doc.settings.compat_on, &doc.settings.compat_set));
+        }
+        for line in [Underline::DottedHeavy, Underline::DashLong, Underline::DotDotDashHeavy, Underline::WaveHeavy] {
+            doc.format_range(&at, &wordcraft_doc::Pos::body(0, 4), &|c| c.underline = Some(line)).unwrap();
+            let read = wordcraft_docx::read(&wordcraft_docx::write(&doc).unwrap()).unwrap();
+            assert_eq!(read.para_at(&at).unwrap().props_at(1).underline, Some(line));
+        }
+    }
 
     /// A command misspelled does nothing when its tool is pressed, and says
     /// nothing either.
@@ -708,7 +769,7 @@ mod tests {
     fn every_command_named_is_one_of_the_engines() {
         let session = Session::new(wordcraft_doc::Document::new());
         let mut seen = 0;
-        for src in [include_str!("tools.rs"), include_str!("menus.rs"), include_str!("ask.rs"), include_str!("strip.rs"), include_str!("parts.rs"), include_str!("comments.rs")] {
+        for src in [include_str!("tools.rs"), include_str!("menus.rs"), include_str!("ask.rs"), include_str!("strip.rs"), include_str!("parts.rs"), include_str!("comments.rs"), include_str!("more.rs"), include_str!("ruler.rs")] {
             let src = src.split("#[cfg(test)]").next().unwrap();
             for word in src.split('"').skip(1).step_by(2) {
                 let Some((of, name)) = word.split_once('.') else { continue };
@@ -779,6 +840,16 @@ mod tests {
         let picture: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.picture", json!({"data": DOT, "width": 90, "alt": "a"}))];
         let floating: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.picture", json!({"data": DOT, "width": 90, "alt": "a"})), ("arrange.wrap", json!({"wrap": "square"}))];
         let equation: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.equation", json!({"linear": "a/b"}))];
+        let shape: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.shape", json!({"kind": "rectangle"}))];
+        let chart: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.chart", json!({"type": "column"})), ("caret.left", json!({}))];
+        let diagram: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.smartArt", json!({"layout": "process"})), ("caret.left", json!({}))];
+        let whole: &[(&str, serde_json::Value)] = &[("select.all", json!({}))];
+        let two: &[(&str, serde_json::Value)] = &[("select.text", json!({"text": "ho"}))];
+        let numbered: &[(&str, serde_json::Value)] = &[("select.text", json!({"text": "hot"})), ("para.numbering", json!({}))];
+        let noted: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("references.footnote", json!({"text": "n"})), ("caret.docEnd", json!({}))];
+        let sorting: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("text.insert", json!({"text": "\na\nb\nc"})), ("select.all", json!({}))];
+        let second: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.table", json!({"rows": 3, "cols": 3})), ("caret.down", json!({}))];
+        let bright: &[(&str, serde_json::Value)] = &[("caret.docEnd", json!({})), ("insert.picture", json!({"data": DOT, "width": 90, "alt": "a"})), ("picture.corrections", json!({"brightness": 20}))];
         let comment: &[(&str, serde_json::Value)] = &[("select.text", json!({"text": "hot"})), ("review.newComment", json!({"text": "How?"}))];
         let cases: Vec<(&[(&str, serde_json::Value)], &str, serde_json::Value)> = vec![
             (words, "format.bold", json!({})),
@@ -857,6 +928,144 @@ mod tests {
             (equation, "equation.insertSymbol", json!({"char": "π"})),
             (comment, "review.reply", json!({"text": "Very."})),
             (comment, "review.resolveComment", json!({})),
+
+            // The rows under the first.
+            (words, "format.doubleUnderline", json!({})),
+            (words, "format.underline", json!({"style": "wave"})),
+            (words, "format.doubleStrikethrough", json!({})),
+            (words, "format.allCaps", json!({})),
+            (words, "format.smallCaps", json!({})),
+            (words, "format.hidden", json!({})),
+            (words, "format.growFont", json!({})),
+            (words, "format.shrinkFont", json!({})),
+            (words, "format.changeCase", json!({"mode": "upper"})),
+            (words, "format.spacing", json!({"points": 1})),
+            (words, "format.scale", json!({"percent": 150})),
+            (words, "format.position", json!({"points": 3})),
+            (words, "format.shading", json!({"color": "DDEEFF"})),
+            (words, "format.border", json!({})),
+            (words, "format.outline", json!({})),
+            (words, "format.shadow", json!({})),
+            (words, "format.emboss", json!({})),
+            (words, "format.engrave", json!({})),
+            (two, "format.enclose", json!({"shape": "circle"})),
+            (words, "format.phonetic", json!({"ruby": "ho"})),
+            (words, "format.textEffects", json!({"style": "outlined"})),
+            (words, "format.textEffects", json!({"style": "gradient"})),
+            (words, "format.textEffects", json!({"style": "shadowed"})),
+            (words, "format.textEffects", json!({"style": "glowing"})),
+            (words, "format.textEffects", json!({"style": "reflected"})),
+            (words, "para.bullets", json!({"kind": "➢"})),
+            (words, "para.numbering", json!({"kind": "upperLetter"})),
+            (words, "para.numbering", json!({"kind": "numberedParen"})),
+            (words, "para.numbering", json!({"kind": "lowerRoman"})),
+            (words, "list.define", json!({"levels": [{"format": "upperRoman", "text": "%1."}]})),
+            (words, "list.define", json!({"levels": [{"format": "chineseCounting", "text": "%1、"}]})),
+            (words, "para.defineBullet", json!({"char": "✓"})),
+            (words, "para.multilevel", json!({"kind": "outline"})),
+            (words, "para.distribute", json!({})),
+            (words, "para.hangingIndent", json!({})),
+            (words, "para.rtl", json!({})),
+            (words, "para.shading", json!({"color": "DDEEFF"})),
+            (words, "para.borders", json!({"kind": "all"})),
+            (words, "para.borders", json!({"kind": "bottom", "width": 1, "style": "double"})),
+            (words, "para.borders", json!({"kind": "horizontalLine"})),
+            (sorting, "para.sort", json!({"descending": true})),
+            (whole, "list.define", more::levels_json("headings").unwrap()),
+            (words, "para.keepNext", json!({})),
+            (words, "para.keepLines", json!({})),
+            (words, "para.pageBreakBefore", json!({})),
+            (words, "para.widowControl", json!({})),
+            (words, "para.tabs", json!({"set": [{"pos": 100, "align": "right", "leader": "dot"}]})),
+            (words, "para.outlineLevel", json!({"level": 2})),
+            (words, "para.moveUp", json!({})),
+            (words, "styles.create", json!({"name": "Mine", "fromSelection": true})),
+            (words, "styles.updateToMatch", json!({})),
+            (end, "insert.blankPage", json!({})),
+            (end, "insert.coverPage", json!({})),
+            (end, "insert.bookmark", json!({"name": "here"})),
+            (end, "insert.field", json!({"instr": "NUMPAGES"})),
+            (end, "insert.field", json!({"instr": "AUTHOR"})),
+            (end, "insert.dropCap", json!({})),
+            (end, "insert.dropCap", json!({"kind": "margin"})),
+            (end, "insert.wordArt", json!({"text": "Kilns", "style": "gradient"})),
+            (end, "insert.chart", json!({"type": "bar"})),
+            (end, "insert.smartArt", json!({"layout": "process"})),
+            (end, "insert.smartArt", json!({"layout": "hierarchy"})),
+            (end, "insert.docProperty", json!({"name": "title"})),
+            (end, "insert.signatureLine", json!({})),
+            (end, "table.quick", json!({"name": "calendar"})),
+            (end, "text.nbsp", json!({})),
+            (end, "text.nbHyphen", json!({})),
+            (end, "text.optionalHyphen", json!({})),
+            (end, "text.emDash", json!({})),
+            (end, "design.theme", json!({"name": "Atelier"})),
+            (end, "design.themeFonts", json!({"heading": "Georgia", "body": "Georgia"})),
+            (end, "design.themeColors", json!({"name": "Atelier"})),
+            (end, "design.styleSet", json!({"name": "lines"})),
+            (end, "design.paragraphSpacing", json!({"value": "open"})),
+            (end, "layout.hyphenation", json!({"value": true})),
+            (end, "layout.verticalAlign", json!({"value": "center"})),
+            (end, "layout.textDirection", json!({"value": "down"})),
+            (end, "layout.documentGrid", json!({"type": "lines"})),
+            (end, "layout.columns", json!({"preset": "left", "count": 2})),
+            (end, "layout.columns", json!({"count": 2, "separator": true})),
+            (end, "layout.break", json!({"kind": "evenPage"})),
+            (end, "layout.break", json!({"kind": "oddPage"})),
+            (words, "references.addText", json!({"level": 1})),
+            (words, "references.markEntry", json!({"entry": "hot"})),
+            (end, "references.index", json!({})),
+            (end, "references.noteOptions", json!({"kind": "footnote", "numFmt": "lowerRoman"})),
+            (end, "references.noteOptions", json!({"kind": "footnote", "pos": "beneathText"})),
+            (words, "review.language", json!({"lang": "fr-FR"})),
+            (words, "review.language", json!({"noProof": true})),
+            (end, "review.restrict", json!({"mode": "readOnly"})),
+            (table, "table.toText", json!({"separator": "tab"})),
+            (words, "table.fromText", json!({"separator": "comma"})),
+            (table, "table.formula", json!({"formula": "=SUM(ABOVE)"})),
+            (table, "table.deleteCells", json!({})),
+            (second, "table.splitTable", json!({})),
+            (table, "table.textDirection", json!({})),
+            (table, "table.columnWidth", json!({"width": 50})),
+            (table, "table.rowHeight", json!({"height": 50})),
+            (table, "table.cellMargins", json!({"top": 5, "left": 9, "bottom": 5, "right": 9})),
+            (table, "table.properties", json!({"align": "center"})),
+            (table, "table.properties", json!({"align": "right"})),
+            (table, "table.properties", json!({"allowBreak": false})),
+            (table, "table.altText", json!({"text": "a table"})),
+            (picture, "picture.crop", json!({"left": 10, "top": 10})),
+            (picture, "picture.corrections", json!({"brightness": 20})),
+            (picture, "picture.color", json!({"mode": "grayscale"})),
+            (picture, "picture.effects", json!({"effect": "blur"})),
+            (picture, "picture.border", json!({"color": "AA2200", "width": 2})),
+            (picture, "picture.style", json!({"style": "rounded"})),
+            (picture, "picture.style", json!({"style": "shadow"})),
+            (picture, "picture.style", json!({"style": "thickFrame"})),
+            (bright, "picture.reset", json!({})),
+            (floating, "arrange.position", json!({"preset": "topRight"})),
+            (floating, "arrange.wrapText", json!({"side": "left"})),
+            (shape, "shape.fill", json!({"color": "AA2200"})),
+            (shape, "shape.outline", json!({"color": "AA2200", "width": 2})),
+            (shape, "shape.effects", json!({"shadow": "offsetBottom"})),
+            (shape, "shape.effects", json!({"glow": 8})),
+            (shape, "shape.change", json!({"kind": "ellipse"})),
+            (chart, "chart.type", json!({"type": "line"})),
+            (chart, "chart.title", json!({"text": "Kilns"})),
+            (chart, "chart.legend", json!({})),
+            (chart, "chart.dataLabels", json!({})),
+            (chart, "chart.editData", json!({"data": {"categories": ["a"], "series": [{"name": "s", "values": [1.]}]}})),
+            (diagram, "smartArt.addShape", json!({"text": "n"})),
+            (diagram, "smartArt.items", json!({"items": ["a", "b"]})),
+            (diagram, "smartArt.layout", json!({"layout": "cycle"})),
+            (diagram, "smartArt.colors", json!({"variant": "accent2"})),
+            (end, "insert.shape", json!({"kind": "heart"})),
+            (end, "insert.shape", json!({"kind": "star"})),
+            (comment, "review.deleteComment", json!({"all": true})),
+            (picture, "picture.transparency", json!({"percent": 40})),
+            (picture, "picture.style", json!({"style": "softEdge"})),
+            (picture, "arrange.rotation", json!({"degrees": 20})),
+            (numbered, "para.setNumberingValue", json!({"value": 4})),
+            (noted, "references.convertNotes", json!({"to": "endnote"})),
         ];
         let read = |s: &Session| serde_json::to_value(wordcraft_docx::read(&wordcraft_docx::write(&s.doc).expect("written")).expect("read")).expect("a value");
         let mut lost = Vec::new();

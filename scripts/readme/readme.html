@@ -26,7 +26,7 @@
 const FPS = 30, LENGTH = 12;   // seconds, looped
 const W = 1920, H = 1008;
 const PAPER = '#F3F1EA', SHEET = '#F8F6F0', INK = '#1F1E1D', MUTED = '#77746B', LINE = '#8E8A80';
-const PERIWINKLE = '#5061B3', MOSS = '#5A723A';     // look::ACCENTS, the light shades
+const LAPIS = '#2D6CA8', MOSS = '#5A723A';     // look::ACCENTS, the light shades
 const SERIF = '"Source Serif 4", "Source Serif Pro", Georgia, serif';
 const MONO = '"JetBrains Mono", Menlo, monospace';
 const KEYS = 'system-ui, -apple-system, sans-serif';
@@ -82,11 +82,11 @@ const settings = t => t < T.settings ? 0 : t < T.close ? QUINT(span(t, T.setting
 const chosen = t => t < T.choose ? 0 : t < T.reset ? QUINT(span(t, T.choose, 0.22)) : 1;
 // For the loop the window's insides fade out as they ended and in as they began.
 const inside = t => t < T.reset ? 1 : t < T.reset + DIP ? 1 - span(t, T.reset, DIP) : span(t, T.reset + DIP, BACK);
-const accent = t => mixHex(PERIWINKLE, MOSS, t < T.reset + DIP ? chosen(t) : 0);
+const accent = t => mixHex(LAPIS, MOSS, t < T.reset + DIP ? chosen(t) : 0);
 
 const P = (x, y) => ({ x, y });
-// The pointer's tip on moss, the fifth swatch.
-const REST = P(1296, 948), SWATCH = P(SET.x + 212 + 4 * 46 + 2, SET.y + 198);
+// The pointer's tip on moss, the sixth swatch.
+const REST = P(1296, 948), SWATCH = P(SET.x + 212 + 5 * 46 + 2, SET.y + 198);
 const STOPS = [[0, REST], [5.4, REST], [6.2, SWATCH], [7.2, SWATCH], [8.0, REST], [LENGTH, REST]];
 function pointer(t) {
   for (let i = 1; i < STOPS.length; i++) {
@@ -126,7 +126,7 @@ function words(text, x, y, font, color, align = 'left') {
 function header() {
   if (icon.complete && icon.naturalWidth) ctx.drawImage(icon, 78, 66, 84, 84);
   words('Sekai', 182, 128, `400 54px ${SERIF}`, INK);
-  words('for macOS, Windows and Linux', W - 86, 120, `400 30px ${MONO}`, PERIWINKLE, 'right');
+  words('for macOS, Windows and Linux', W - 86, 120, `400 30px ${MONO}`, LAPIS, 'right');
   words('Where every app begins', 82, 262, `600 84px ${SERIF}`, INK);
 }
 
@@ -189,11 +189,11 @@ function settingsWindow(t) {
   });
   words('Appearance', SET.x + 196, y + 34, `600 22px ${SERIF}`, INK);
   words('Accent', SET.x + 196, y + 140, `400 20px ${SERIF}`, MUTED);
-  const swatches = ['#5061B3', '#845293', '#9C4A66', '#A86003', '#5A723A', '#327860'];
+  const swatches = ['#2D6CA8', '#5061B3', '#845293', '#9C4A66', '#A86003', '#5A723A', '#327860', '#277580'];
   swatches.forEach((c, i) => {
     const cx = SET.x + 212 + i * 46, cy = y + 196;
     dot(cx, cy, 15, c);
-    const on = i === 0 ? 1 - chosen(t) : i === 4 ? chosen(t) : 0;
+    const on = i === 0 ? 1 - chosen(t) : i === 5 ? chosen(t) : 0;
     if (on > 0) { ctx.strokeStyle = hex(c, on); ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(cx, cy, 21, 0, Math.PI * 2); ctx.stroke(); }
   });
   ctx.restore();

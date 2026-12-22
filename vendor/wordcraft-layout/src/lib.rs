@@ -9,8 +9,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod balloons;
+mod borders;
 mod contour;
 pub mod display;
+mod strokes;
 pub mod fields;
 pub mod hit;
 pub mod kinsoku;
@@ -452,7 +454,7 @@ struct Key {
     excl: u64,
     eq: u32,
     read_spacing: Option<u32>,
-    grid: (u32, u32, u32, bool, bool),
+    grid: (u32, u32, u32, bool),
     fit: bool,
     hide_deleted: bool,
 }
@@ -885,14 +887,13 @@ fn layout_box(
                 let mut before = if same && ctxl { 0.0 } else { pl.rp.space_before };
                 if same && prev_style.as_ref().is_some_and(|(_, c, _)| *c) {
                     y -= prev_after;
-                    prev_after = 0.0;
                 }
                 if i == 0 && pl.rp.auto_space.0 {
                     before = 0.0;
                 }
                 before = space_between(ctx.doc, before, prev_style.as_ref().map_or(0.0, |(_, _, after)| *after));
                 let mut bx = boxed(ctx.doc, blocks, i);
-                bx.up = if bx.above { prev_after + before } else { 0.0 };
+                bx.up = if bx.above { before } else { 0.0 };
                 y += before + bx.top;
                 // Floating objects anchored here: place them, then wrap the text around them.
                 // One left out of the layout (hidden, or deleted in the final text) takes no room.
@@ -1101,13 +1102,17 @@ struct Boxed {
     foot: f32,
     /// From this paragraph's text up to the one above, in a box they share.
     up: f32,
+    /// The line between two paragraphs of a box: over this one is the room under it, under this one the line and the room over it.
+    over: bool,
+    under: bool,
 }
 
 fn boxed(doc: &Document, blocks: &Blocks, i: usize) -> Boxed {
     let of = |i: Option<usize>| match i.and_then(|i| blocks.get(i)).map(|b| &**b) {
-        Some(Block::Para(p)) if p.props.borders.is_some() || p.props.style.is_some() => {
+        Some(Block::Para(p)) if p.props.borders.is_some() || p.props.shading.is_some() || p.props.style.is_some() => {
             let rp = doc.styles.resolve_para(&p.props);
-            let b = rp.borders.filter(|b| [b.top, b.left, b.bottom, b.right].iter().flatten().any(Border::is_visible))?;
+            // Shaded paragraphs that follow each other have the space between them shaded as well.
+            let b = rp.borders.filter(wordcraft_doc::props::Borders::any_visible).or(rp.shading.map(|_| wordcraft_doc::props::Borders::default()))?;
             Some((b, rp.indent_left.min(rp.indent_left + rp.indent_first), rp.indent_right))
         }
         _ => None,
@@ -1115,8 +1120,11 @@ fn boxed(doc: &Document, blocks: &Blocks, i: usize) -> Boxed {
     let Some(own) = of(Some(i)) else { return Boxed::default() };
     let same = |j: Option<usize>| of(j).is_some_and(|o| o == own);
     let (above, below) = (same(i.checked_sub(1)), same(i.checked_add(1)));
-    let room = |b: Option<Border>, joined: bool| b.filter(|b| !joined && b.is_visible()).map_or(0.0, |b| b.width + b.space);
-    Boxed { above, below, top: room(own.0.top, above), foot: room(own.0.bottom, below), up: 0.0 }
+    let room = |b: Option<Border>| b.filter(Border::is_visible).map_or(0.0, |b| borders::band(Some(b)) + b.space);
+    let mid = own.0.between.filter(Border::is_visible);
+    let (over, under) = (above && mid.is_some(), below && mid.is_some());
+    let top = if above { mid.map_or(0.0, |b| b.space) } else { room(own.0.top) };
+    Boxed { above, below, top, foot: if below { room(mid) } else { room(own.0.bottom) }, up: 0.0, over, under }
 }
 
 /// The space before a paragraph, after one whose own space after is `after`: the larger of the two in all, so what is left of this one. (Studio addition: upstream added them up, which Word does only where the document asks.)
@@ -1137,37 +1145,33 @@ fn push_para(items: &mut Vec<Placed>, story: StoryRef, path: &[u32], pl: &Arc<Pa
     let left = x + li;
     let right = x + width - ri;
     // To the paragraph above, where the two share a box; and the room a border leaves inside it. (Studio addition.)
-    let up = if l0 == 0 { boxed.up } else { 0.0 };
-    let inside = |o: Option<Border>| o.filter(Border::is_visible).map_or(0.0, |b| b.space);
-    let edge = |o: Option<Border>| o.filter(Border::is_visible).map_or(0.0, |b| b.space + b.width / 2.0);
+    let b = pl.rp.borders.unwrap_or_default();
+    let space = |o: Option<Border>| o.filter(Border::is_visible).map_or(0.0, |b| b.space);
+    let (first, last) = (l0 == 0, l1 >= pl.lines.len());
+    let top = match (first, boxed.above) {
+        (false, _) => 0.0,
+        (true, true) => boxed.up + if boxed.over { space(b.between) } else { 0.0 },
+        (true, false) => space(b.top),
+    };
+    let foot = match (last, boxed.below) {
+        (false, _) => 0.0,
+        // The space after it is this one's to shade, what is left of the space before the next is the next one's.
+        (true, true) => pl.rp.space_after + if boxed.under { space(b.between) } else { 0.0 },
+        (true, false) => space(b.bottom),
+    };
+    // The inner edges of the box's sides.
+    let inner = Rect::new(left - space(b.left) - borders::SIDE, y - top, right - left + space(b.left) + space(b.right) + 2.0 * borders::SIDE, h + top + foot);
     if let Some(c) = pl.rp.shading {
-        let b = pl.rp.borders.unwrap_or_default();
-        let (pl_, pr) = (inside(b.left), inside(b.right));
-        let top = if l0 == 0 && !boxed.above { inside(b.top) } else { up };
-        let foot = if l1 >= pl.lines.len() && !boxed.below { inside(b.bottom) } else { 0.0 };
-        items.push(Placed::Fill { rect: Rect::new(left - pl_, y - top, right - left + pl_ + pr, h + top + foot), color: c });
+        // Shading goes out to a border at the right; to one at the left only where there is one at the right too, as Word has it.
+        let (l, r) = (b.left.is_some_and(|b| b.is_visible()), b.right.is_some_and(|b| b.is_visible()));
+        let x0 = if l && r { inner.x } else { left - borders::SIDE };
+        let x1 = if r { inner.right() } else { right + borders::SIDE };
+        items.push(Placed::Fill { rect: Rect::new(x0, inner.y, x1 - x0, inner.h), color: c });
     }
     items.push(Placed::Lines { story, path: Path(path.to_vec()), para: pl.clone(), l0, l1, x, y, turn: TextDirection::Horizontal });
-    if let Some(b) = &pl.rp.borders {
-        let (lx, rx) = (left - edge(b.left), right + edge(b.right));
-        let (first, last) = (l0 == 0 && !boxed.above, l1 >= pl.lines.len() && !boxed.below);
-        let (ty, by) = (y - if first { edge(b.top) } else { up }, y + h + if last { edge(b.bottom) } else { 0.0 });
-        if let Some(t) = b.top.filter(|_| first)
-            && t.is_visible()
-        {
-            items.push(Placed::Rule { x0: lx, y0: ty, x1: rx, y1: ty, border: t });
-        }
-        if let Some(t) = b.bottom.filter(|_| last)
-            && t.is_visible()
-        {
-            items.push(Placed::Rule { x0: lx, y0: by, x1: rx, y1: by, border: t });
-        }
-        if let Some(t) = b.left.filter(Border::is_visible) {
-            items.push(Placed::Rule { x0: lx, y0: ty, x1: lx, y1: by, border: t });
-        }
-        if let Some(t) = b.right.filter(Border::is_visible) {
-            items.push(Placed::Rule { x0: rx, y0: ty, x1: rx, y1: by, border: t });
-        }
+    if pl.rp.borders.is_some() {
+        let foot_line = if boxed.under { b.between } else { b.bottom.filter(|_| !boxed.below) };
+        borders::frame(inner, [b.top.filter(|_| first && !boxed.above), b.left, foot_line.filter(|_| last), b.right], [borders::Side::Own; 4], items);
     }
 }
 
@@ -1288,8 +1292,10 @@ fn separator_rules(blocks: &Blocks, items: &[Placed]) -> Vec<Placed> {
                     continue;
                 }
                 let (Some(a), Some(b)) = (line.cl_left(k), line.cl_right(k)) else { continue };
-                let ry = y + line.top - first.top + line.height / 2.0;
-                rules.push(Placed::Rule { x0: x + a.min(b), y0: ry, x1: x + a.max(b), y1: ry, border: Border::single(0.5) });
+                // Where a line through the text would be. (Studio change: upstream drew it through the middle of the line's height.)
+                let up = para.clusters.get(k).and_then(|c| para.styles.get(c.style as usize)).map(strokes::through).map_or(0.0, |r| r.top + r.thick / 2.0);
+                let ry = y + line.baseline - first.top + up;
+                rules.push(Placed::Rule { x0: x + a.min(b), y0: ry, x1: x + a.max(b), y1: ry, border: Border::single(0.75) });
             }
         }
     }
@@ -1347,8 +1353,13 @@ impl NoteBox {
                 continue;
             }
             let Some(first) = para.lines.get(*l0) else { continue };
-            for l in para.lines.get(*l0..*l1).unwrap_or(&[]) {
+            let n = l1.saturating_sub(*l0);
+            for (k, l) in para.lines.get(*l0..*l1).unwrap_or(&[]).iter().enumerate() {
                 last_top = last_top.max(y + l.top - first.top);
+                // A note's lines part two at a time, as the text's do. (Studio addition: upstream left one line here, or sent one on.)
+                if para.rp.widow_control && k + 1 < n && (k == 0 || k + 2 == n) {
+                    continue;
+                }
                 cuts.push(y + l.top - first.top + l.height);
             }
         }
@@ -1429,11 +1440,9 @@ fn page_border_rules(s: &SectionProps) -> Vec<Placed> {
     if let Some(b) = &s.page_borders {
         let sp = |e: &Option<Border>| e.map(|x| x.space).unwrap_or(24.0);
         let (x0, x1, y0, y1) = (sp(&b.left), s.page_w - sp(&b.right), sp(&b.top), s.page_h - sp(&b.bottom));
-        for (e, a, bb) in [(b.top, (x0, y0), (x1, y0)), (b.bottom, (x0, y1), (x1, y1)), (b.left, (x0, y0), (x0, y1)), (b.right, (x1, y0), (x1, y1))] {
-            if let Some(e) = e.filter(Border::is_visible) {
-                v.push(Placed::Rule { x0: a.0, y0: a.1, x1: bb.0, y1: bb.1, border: e });
-            }
-        }
+        let w = |e: Option<Border>| borders::band(e);
+        let inner = Rect::new(x0 + w(b.left), y0 + w(b.top), x1 - x0 - w(b.left) - w(b.right), y1 - y0 - w(b.top) - w(b.bottom));
+        borders::frame(inner, [b.top, b.left, b.bottom, b.right], [borders::Side::Own; 4], &mut v);
     }
     v
 }
@@ -1518,7 +1527,7 @@ impl PageBuilder<'_> {
                 None => {
                     let len = if cont { self.sect.text_width() } else { NOTE_SEP_W };
                     let sy = top + NOTE_SEP / 2.0;
-                    pg.items.push(Placed::Rule { x0: x, y0: sy, x1: x + len, y1: sy, border: Border::single(0.5) });
+                    pg.items.push(Placed::Rule { x0: x, y0: sy, x1: x + len, y1: sy, border: Border::single(0.75) });
                 }
             }
             for (n, ny) in placed {
@@ -1553,7 +1562,30 @@ impl PageBuilder<'_> {
             }
         }
     }
+    /// The lines between the columns filled on this page, from their top to the end of the longest. (Studio change: upstream drew them down the whole page, used or not, and none where the columns began part way down.)
+    fn column_lines(&mut self) {
+        let s = self.sect;
+        let (top, end) = (self.top, self.content_bottom);
+        if self.web || !s.columns.separator || self.col == 0 || end <= top + 0.01 {
+            return;
+        }
+        let x = s.margin_left + s.gutter;
+        let between: Vec<f32> = self
+            .cols
+            .windows(2)
+            .take(self.col)
+            .filter_map(|w| {
+                let [(ax, aw), (bx, bw)] = w else { return None };
+                // Midway across the space between neighbors (leftwards in an RTL section).
+                Some(x + if bx >= ax { (ax + aw + bx) / 2.0 } else { (bx + bw + ax) / 2.0 })
+            })
+            .collect();
+        if let Some(pg) = self.pages.last_mut() {
+            pg.items.extend(between.into_iter().map(|x| Placed::Rule { x0: x, y0: top, x1: x, y1: end, border: Border::single(0.75) }));
+        }
+    }
     fn new_page(&mut self, first_block: usize, body_top: f32) {
+        self.column_lines();
         self.apply_valign();
         self.flush_notes();
         self.beneath = self.sect_beneath;
@@ -1563,7 +1595,7 @@ impl PageBuilder<'_> {
             self.line_no = 0;
         }
         let s = self.sect;
-        self.number = self.number.saturating_add(1);
+        self.number = self.number.wrapping_add(1);
         let (w, h) = if self.web { (s.page_w, f32::MAX / 4.0) } else { (s.page_w, s.page_h) };
         // A footer taller than the bottom margin pushes the body up (Word: no gap), leaving it at
         // least a little room.
@@ -1572,18 +1604,6 @@ impl PageBuilder<'_> {
         let mut decor = Vec::new();
         if !self.web {
             decor = page_border_rules(s);
-            // Lines between columns.
-            if s.columns.separator && s.columns.count > 1 {
-                let cols = s.column_boxes();
-                for w in cols.windows(2) {
-                    if let [(ax, aw), (bx, bw)] = w {
-                        // Midway across the space between neighbours (leftwards in an RTL section).
-                        let mid = if bx >= ax { (ax + aw + bx) / 2.0 } else { (bx + bw + ax) / 2.0 };
-                        let x = s.margin_left + s.gutter + mid;
-                        decor.push(Placed::Rule { x0: x, y0: body_top, x1: x, y1: bottom, border: Border::single(0.5) });
-                    }
-                }
-            }
         }
         self.page_items_start = decor.len();
         self.pages.push(Page { w, h, section: self.sect_idx, number: self.number, body, first_block, items: decor, ..Default::default() });
@@ -1827,6 +1847,11 @@ fn layout_pass(
             _ if reflow => sect_ref,
             _ => sect,
         };
+        // The columns of the section before end here.
+        if si > 0 && !web {
+            pb.column_lines();
+            pb.col = 0;
+        }
         pb.sect = sect;
         pb.sect_idx = si;
         ctx.grid = para::Grid::default();
@@ -1854,7 +1879,8 @@ fn layout_pass(
         } else if pb.pages.is_empty() || start != SectionStart::Continuous || turn != prev_turn {
             // A page holds text running one way: a section turning the other way starts a page.
             if let Some(n) = restart {
-                pb.number = n.saturating_sub(1);
+                // Numbers may start at 0, whose page before is none. (Studio change: upstream began at 1 there.)
+                pb.number = n.wrapping_sub(1);
             }
             pb.foot_top = first_foot;
             pb.new_page(block, first_top);
@@ -1920,6 +1946,7 @@ fn layout_pass(
     // The rest of the endnotes after the last paragraph.
     let rest: Vec<u32> = endnotes.into_iter().map(|(id, _)| id).collect();
     place_endnotes(&mut ctx, &mut pb, rest, block);
+    pb.column_lines();
     pb.apply_valign();
     pb.flush_notes();
     // Footnotes still continuing after the last page get pages of their own. Each page takes at
@@ -2158,7 +2185,7 @@ fn place_endnotes(ctx: &mut Ctx, pb: &mut PageBuilder, ids: Vec<u32>, block: usi
         pb.y += 12.0;
         let (x, ry) = (pb.col_x(), pb.y);
         if let Some(pg) = pb.page() {
-            pg.items.push(Placed::Rule { x0: x, y0: ry, x1: x + NOTE_SEP_W, y1: ry, border: Border::single(0.5) });
+            pg.items.push(Placed::Rule { x0: x, y0: ry, x1: x + NOTE_SEP_W, y1: ry, border: Border::single(0.75) });
         }
         pb.y += 8.0;
     }
@@ -2224,7 +2251,9 @@ fn body_top_for(ctx: &mut Ctx, sect: &SectionProps, header: Option<u32>) -> f32 
     // Placed as `headers_footers` draws it, so page-relative floats wrap the same way.
     let frame = PageFrame { sect, origin: (sect.margin_left + sect.gutter, sect.header) };
     let track = std::mem::replace(&mut ctx.track_totals, false);
+    ctx.fields.margins = true;
     let h = layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, Some(frame)).height;
+    ctx.fields.margins = false;
     ctx.track_totals = track;
     // Word starts the body right below a header that reaches past the top margin, no gap.
     sect.margin_top.max(sect.header + h)
@@ -2237,7 +2266,9 @@ fn foot_top_for(ctx: &mut Ctx, sect: &SectionProps, footer: Option<u32>) -> f32 
     // A page total in the footer is filled in after pagination, like the header's: it doesn't
     // make the body lay out again.
     let track = std::mem::replace(&mut ctx.track_totals, false);
+    ctx.fields.margins = true;
     let h = layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, None).height;
+    ctx.fields.margins = false;
     ctx.track_totals = track;
     sect.page_h - sect.footer - h
 }
@@ -2602,20 +2633,19 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
     // Contextual spacing: no space between paragraphs of the same style when either asks for it.
     let mut before = pl.rp.space_before;
     let mut bx = boxed(ctx.doc, &ctx.doc.body, block);
-    if let Some((style, ctxl, mut after, set)) = pb.prev.take()
+    if let Some((style, ctxl, after, set)) = pb.prev.take()
         && !pb.at_top()
     {
         if style == pl.rp.style {
             if ctxl {
                 pb.y -= after;
-                after = 0.0;
             }
             if pl.rp.contextual_spacing {
                 before = 0.0;
             }
         }
         before = space_between(ctx.doc, before, set);
-        bx.up = if bx.above { after + before } else { 0.0 };
+        bx.up = if bx.above { before } else { 0.0 };
     }
     pb.y += before + bx.top;
     // Keep lines together: if it doesn't fit but would on an empty column, move it.
@@ -2669,7 +2699,10 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
                 - new_notes.iter().map(|n| n.h).sum::<f32>()
                 - if pb.notes.is_empty() && !new_notes.is_empty() { pb.seps.sep_h(false) } else { 0.0 }
                 - extra;
-            let bottom = pb.y + lead + (l.top + l.height - l.under - first.top) + if l1 + 1 == n { bx.foot } else { 0.0 };
+            // Over a page's notes the whole of the line has to fit, and the space after its paragraph. (Studio addition.)
+            let noted = !(pb.notes.is_empty() && new_notes.is_empty() && line_notes.is_empty());
+            let past = if noted { 0.0 } else { l.under };
+            let bottom = pb.y + lead + (l.top + l.height - past - first.top) + if l1 + 1 == n { bx.foot + if noted { pl.rp.space_after } else { 0.0 } } else { 0.0 };
             // Notes too long for the rest of the page continue on the next one: the line still
             // fits if the notes before its last one, and that one's first line, fit below it.
             // The notes then take the rest of the page.
@@ -2754,7 +2787,9 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
             && let Some(placed_bottom) = item_bottom(y, &pl, l0, l1)
             && placed_bottom > pb.bottom + 0.01
         {
-            pb.bottom = pb.body_floor().max(placed_bottom).min(pb.orig_bottom);
+            // (With the space after the paragraph, where it ends here.)
+            let after = if l1 == n { pl.rp.space_after } else { 0.0 };
+            pb.bottom = pb.body_floor().max(placed_bottom + after).min(pb.orig_bottom);
         }
         let mut items = Vec::new();
         push_para(&mut items, StoryRef::Body, &[block as u32], &pl, l0, l1, x, y, width, &bx);
@@ -3123,6 +3158,7 @@ fn linked(sections: &[(usize, &SectionProps)], si: usize, get: fn(&SectionProps)
 }
 
 fn headers_footers(ctx: &mut Ctx, pages: &mut [Page], sections: &[(usize, &SectionProps)]) {
+    ctx.fields.margins = true;
     let total = pages.len() as u32;
     // Pages per section.
     let mut per_section: HashMap<usize, u32> = HashMap::new();

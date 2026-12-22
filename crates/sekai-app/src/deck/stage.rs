@@ -36,6 +36,8 @@ enum Mark {
     /// A handle: round, white, with an edge; the last is its ground.
     Dot { at: At2, r: f32, ink: u32, ground: u32 },
     Caret { top: At2, bottom: At2 },
+    /// Under what the check marks.
+    Wave { from: At2, to: At2, ink: Hsla },
 }
 
 fn path(points: &[Point<Pixels>], mut b: PathBuilder, closed: bool) -> Option<gpui::Path<Pixels>> {
@@ -72,11 +74,12 @@ impl Mark {
                 let b = Bounds::new(at - point(px(*r), px(*r)), size(px(r * 2.), px(r * 2.)));
                 window.paint_quad(quad(b, px(*r), rgb(*ground), px(1.25), rgb(*ink), BorderStyle::Solid));
             }
+            Mark::Wave { from, to: end, ink } => crate::proof::wave(to(*from), to(*end), *ink, window),
             Mark::Caret { top, bottom } => {
                 let (a, b) = (to(*top), to(*bottom));
                 if (a.x - b.x).abs() < px(0.5) {
-                    window.paint_quad(fill(Bounds::new(point(a.x - px(0.75), a.y), size(px(1.5), b.y - a.y)), black()));
-                } else if let Some(p) = path(&[a, b], PathBuilder::stroke(px(1.5)), false) {
+                    window.paint_quad(fill(Bounds::new(point(a.x - px(0.5), a.y), size(px(1.), b.y - a.y)), black()));
+                } else if let Some(p) = path(&[a, b], PathBuilder::stroke(px(1.)), false) {
                     window.paint_path(p, black());
                 }
             }
@@ -100,7 +103,7 @@ impl DeckPane {
     /// How large the slide is drawn in a room, and how large the room it
     /// scrolls in is.
     pub(super) fn notes_tall(&self) -> f32 {
-        self.notes_h.min((self.room.1 * 0.5).max(NOTES.0))
+        self.notes_h.min((self.room.1 * 0.5).max(NOTES.0)) * more::notes_shown()
     }
 
     /// The slide's room: the sheet's, less the panel's and the notes'.
@@ -474,9 +477,10 @@ impl DeckPane {
         if let Some(id) = on.filter(|id| !st.selection.shapes.contains(id) && writing != Some(*id)) {
             self.run("edit.select", json!({"ids": [id.0]}), cx);
         }
+        let marked = self.mark_under(p);
         let Some(st) = self.state() else { return };
         let chosen = st.selected_shapes();
-        let items = if self.writing().is_some() && on.is_some() {
+        let mut items = if self.writing().is_some() && on.is_some() {
             if cell {
                 menu_of(&["cut", "copy", "paste", "", "table.insertRowAbove", "table.insertRowBelow", "table.insertColumnLeft", "table.insertColumnRight", "", "table.deleteRow", "table.deleteColumn"])
             } else {
@@ -497,6 +501,10 @@ impl DeckPane {
         } else {
             menu_of(&["paste", "", "slide.new", "slide.reset", "", "present"])
         };
+        // A mark's corrections stand before what else there is to do there.
+        if !marked.is_empty() {
+            items = marked.into_iter().chain([("", MenuDo::Rule)]).chain(items).collect();
+        }
         cx.emit(DeckEvent::Menu(e.position, items));
         cx.notify();
     }
@@ -562,7 +570,7 @@ impl DeckPane {
                 for r in layout.selection_rects(place::pos(a), place::pos(b)) {
                     out.push(Mark::Fill { points: [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)].map(|(x, y)| by * At2::new(x, y)).to_vec(), ink: 0x2F7CF650 });
                 }
-            } else if let Some((x, top, bottom)) = layout.caret(place::pos(t.caret)).filter(|_| lit) {
+            } else if let Some((x, top, bottom)) = place::caret(&layout, t.caret).filter(|_| lit) {
                 out.push(Mark::Caret { top: by * At2::new(x, top), bottom: by * At2::new(x, bottom) });
             }
         }
@@ -597,6 +605,41 @@ impl DeckPane {
             out.push(Mark::Dot { at, r: 5., ink: INK, ground: INK });
         }
         out
+    }
+
+    /// Where something is said about the slide: what it says is under it.
+    fn said_mark(&self, i: usize, x: f32, y: f32, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> AnyElement {
+        let spot: Rc<Cell<Option<Bounds<Pixels>>>> = Default::default();
+        let at = spot.clone();
+        div()
+            .id(("deck-said", i))
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .size(px(24.))
+            .rounded(px(7.))
+            .bg(theme.popover)
+            .border_1()
+            .border_color(theme.border)
+            .shadow_sm()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .lights(format!("deck-said-{i}"), theme.foreground.opacity(0.08))
+            .child(canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| ()).absolute().inset_0())
+            .child(Icon::default().path("icons/message.svg").with_size(px(14.)).text_color(theme.primary))
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+                if let Some(b) = spot.get() {
+                    this.take_side(Side::Stage, window, cx);
+                    let rows = this.comment_rows(Some(i));
+                    this.menus.show_under("deck-said", b, rows);
+                    cx.notify();
+                }
+            }))
+            .into_any_element()
     }
 
     pub(super) fn render_stage(&mut self, (w, h): (f32, f32), window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -641,13 +684,14 @@ impl DeckPane {
         });
 
         let lit = focused && (self.blink_at.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2);
-        let marks = self.marks(lit);
+        let mut marks: Vec<Mark> = self.waves().into_iter().map(|(kind, w)| Mark::Wave { from: w.from, to: w.to, ink: crate::proof::ink(kind, cx) }).collect();
+        marks.extend(self.marks(lit));
         // Where an input method's list goes: the caret, or the shape that
         // typing would write in.
         let spot = self.state().and_then(|st| {
             if let Some(t) = self.writing() {
                 let (layout, by) = place::words(st, t)?;
-                let (x, top, bottom) = layout.caret(place::pos(t.caret))?;
+                let (x, top, bottom) = place::caret(&layout, t.caret)?;
                 return Some((by * At2::new(x, top), by * At2::new(x, bottom)));
             }
             let [id] = st.selection.shapes[..] else { return None };
@@ -680,7 +724,8 @@ impl DeckPane {
             },
         );
         let stage_at = self.stage_at.clone();
-        let paper = div().absolute().left(px(left)).top(px(top)).w(px(sw)).h(px(sh)).bg(white()).shadow_sm().children(picture.map(|p| img(ImageSource::Render(p)).absolute().inset_0().size_full())).children(near).child(div().absolute().inset_0().border_1().border_color(theme.border)).child(over.absolute().inset_0().size_full());
+        let said: Vec<AnyElement> = slide.map(|s| &s.comments[..]).unwrap_or_default().iter().enumerate().map(|(i, c)| self.said_mark(i, (c.x as f32 * scale).clamp(0., sw - 24.), (c.y as f32 * scale).clamp(0., sh - 24.), &theme, cx)).collect();
+        let paper = div().absolute().left(px(left)).top(px(top)).w(px(sw)).h(px(sh)).bg(white()).shadow_sm().children(picture.map(|p| img(ImageSource::Render(p)).absolute().inset_0().size_full())).children(near).child(div().absolute().inset_0().border_1().border_color(theme.border)).child(over.absolute().inset_0().size_full()).children(said);
         div()
             .id("deck-stage")
             .key_context(STAGE_CONTEXT)

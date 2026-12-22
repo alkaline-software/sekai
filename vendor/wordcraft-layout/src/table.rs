@@ -8,6 +8,7 @@ use wordcraft_doc::styles::{TableStyleParts, TableStyleProps};
 use wordcraft_doc::{Block, Blocks, Paragraph, StoryRef, Table};
 use wordcraft_geom::Rect;
 
+use crate::borders::{self, Side, frame, wider};
 use crate::para::{CellText, ClKind, ParaLayout};
 use crate::{BoxLayout, Ctx, Placed, layout_box};
 
@@ -373,7 +374,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         // The border is centred on the edge, so half of it sits outside: Word moves the table in
         // by that half.
         let border = first_cell.and_then(|c| c.props.borders.and_then(|b| b.left)).or(tborders.left);
-        indent + border.filter(Border::is_visible).map_or(0.0, |b| b.width.clamp(0.0, 12.0) / 2.0)
+        indent + border.filter(Border::is_visible).map_or(0.0, |b| crate::borders::band(Some(b)) / 2.0)
     } else {
         indent - first_cell_left_margin_in(t, margins_def)
     };
@@ -403,6 +404,24 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         /// Turned text: `items` are still in the turned frame (placed in the second pass).
         turned: Option<Turned>,
     }
+    // Grid columns holding a vertical-merge continuation, per row.
+    let cont: Vec<Vec<usize>> = t
+        .rows
+        .iter()
+        .map(|r| {
+            let mut gx = 0;
+            r.cells
+                .iter()
+                .filter_map(|x| {
+                    let g = gx;
+                    gx += x.span();
+                    (x.props.vmerge == VMerge::Continue).then_some(g)
+                })
+                .collect()
+        })
+        .collect();
+    // The bottom borders of the row before, by grid column. (Studio addition.)
+    let mut over: Vec<Option<Border>> = vec![None; ncols];
     let mut rows: Vec<Vec<CellBox>> = Vec::with_capacity(nrows);
     let mut heights: Vec<f32> = Vec::with_capacity(nrows);
     for (ri, row) in t.rows.iter().enumerate() {
@@ -487,10 +506,15 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             if rtl {
                 std::mem::swap(&mut borders.left, &mut borders.right);
             }
+            // Between two rows the wider of the two borders shows, and its room is the lower row's. (Studio addition: upstream drew both and gave the upper row's none.)
+            if cell.props.vmerge == VMerge::Continue {
+                borders.top = None;
+            } else {
+                borders.top = over.iter().skip(g).take(span).fold(borders.top, |b, o| wider(b, *o));
+            }
             // Word keeps the cell's text clear of its top border (and the last row's of its bottom
             // border): the border's width sits on top of the cell margin.
-            let band = |b: Option<Border>| b.filter(Border::is_visible).map_or(0.0, |b| b.width.clamp(0.0, 12.0));
-            let (band_t, band_b) = (band(borders.top), if ri + 1 == nrows { band(borders.bottom) } else { 0.0 });
+            let (band_t, band_b) = (borders::band(borders.top), if ri + 1 == nrows { borders::band(borders.bottom) } else { 0.0 });
             let insets = margins[0] + margins[2] + band_t + band_b;
             let turn = cell.props.text_direction;
             let mut turned = None;
@@ -542,6 +566,24 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             });
             g += span;
         }
+        over.fill(None);
+        for c in &cells {
+            let goes_on = cont.get(ri + 1).is_some_and(|v| v.contains(&c.g)) && c.vmerge != VMerge::None;
+            for o in over.iter_mut().skip(c.g).take(c.span) {
+                *o = c.borders.bottom.filter(|b| b.is_visible() && !goes_on);
+            }
+        }
+        // Between two cells of a row, too, the wider shows.
+        for k in 1..cells.len() {
+            let (Some(a), Some(b)) = (cells.get(k - 1), cells.get(k)) else { continue };
+            // (Right to left, the next cell is at the left.)
+            let side = if rtl { wider(a.borders.left, b.borders.right) } else { wider(a.borders.right, b.borders.left) };
+            for (i, right) in [(k - 1, !rtl), (k, rtl)] {
+                if let Some(c) = cells.get_mut(i) {
+                    if right { c.borders.right = side } else { c.borders.left = side }
+                }
+            }
+        }
         // Word adds the cells' top and bottom margins and border bands to an at-least row height:
         // a 30pt row with 5pt margins and 0.5pt borders is 40.5pt tall even when its text needs less.
         let rh = match (row.props.height, row.props.height_rule) {
@@ -551,6 +593,18 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         };
         heights.push(rh.max(4.0));
         rows.push(cells);
+    }
+    // A row's bottom border is the top one of the row under it, where that is one.
+    for ri in 1..rows.len() {
+        let under: Vec<(usize, usize, Option<Border>)> = rows.get(ri).map(|r| r.iter().filter(|c| c.vmerge != VMerge::Continue).map(|c| (c.g, c.span, c.borders.top)).collect()).unwrap_or_default();
+        for c in rows.get_mut(ri - 1).into_iter().flatten() {
+            let mut met = under.iter().filter(|u| u.0 < c.g + c.span && c.g < u.0 + u.1).map(|u| u.2);
+            if let Some(b) = met.next()
+                && met.all(|o| o == b)
+            {
+                c.borders.bottom = b;
+            }
+        }
     }
     // Vertically merged cells: grow the last row of the merge if the content is taller.
     for ri in 0..rows.len() {
@@ -569,27 +623,12 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             }
         }
     }
-    // Grid columns holding a vertical-merge continuation, per row.
-    let cont: Vec<Vec<usize>> = t
-        .rows
-        .iter()
-        .map(|r| {
-            let mut gx = 0;
-            r.cells
-                .iter()
-                .filter_map(|x| {
-                    let g = gx;
-                    gx += x.span();
-                    (x.props.vmerge == VMerge::Continue).then_some(g)
-                })
-                .collect()
-        })
-        .collect();
     // Second pass: place cells with their row height, fills and borders.
     let mut out = Vec::with_capacity(rows.len());
     for (ri, cells) in rows.into_iter().enumerate() {
         let rh = heights.get(ri).copied().unwrap_or(0.0);
         let mut items = Vec::new();
+        let ncells = cells.len();
         for (ci, c) in cells.into_iter().enumerate() {
             // A restart cell spans several rows: its height is their sum.
             let mut span_h = rh;
@@ -664,22 +703,21 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 }
                 items.push(it);
             }
+            // The borders: one between rows is over the lower row's text, the last row's is inside it, and one at a side is about the cell's edge.
             let b = c.borders;
-            let (x0, x1, y0, y1) = (c.x, c.x + c.w, 0.0, rh);
-            let top_vis = c.vmerge != VMerge::Continue;
-            if top_vis && let Some(e) = b.top.filter(Border::is_visible) {
-                items.push(Placed::Rule { x0, y0, x1, y1: y0, border: e });
-            }
+            let last_row = ri + 1 == nrows;
             let last_of_merge = c.vmerge == VMerge::None || !cont.get(ri + 1).is_some_and(|v| v.contains(&c.g));
-            if last_of_merge && let Some(e) = b.bottom.filter(Border::is_visible) {
-                items.push(Placed::Rule { x0, y0: y1, x1, y1, border: e });
-            }
-            if let Some(e) = b.left.filter(Border::is_visible) {
-                items.push(Placed::Rule { x0, y0, x1: x0, y1, border: e });
-            }
-            if let Some(e) = b.right.filter(Border::is_visible) {
-                items.push(Placed::Rule { x0: x1, y0, x1, y1, border: e });
-            }
+            let (top, bottom) = (b.top.filter(|_| c.vmerge != VMerge::Continue), b.bottom.filter(|_| last_of_merge));
+            let (x0, x1) = (c.x + borders::band(b.left) / 2.0, c.x + c.w - borders::band(b.right) / 2.0);
+            let (y0, y1) = (borders::band(top), rh - if last_row { borders::band(bottom) } else { 0.0 });
+            let (first_c, last_c) = if rtl { (ci + 1 == ncells, ci == 0) } else { (ci == 0, ci + 1 == ncells) };
+            let whose = [
+                if ri == 0 { Side::Own } else { Side::Shared },
+                if first_c { Side::Own } else { Side::Shared },
+                if last_row { Side::Own } else { Side::Shared },
+                if last_c { Side::Own } else { Side::Theirs },
+            ];
+            frame(Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)), [top, b.left, bottom, b.right], whose, &mut items);
             items.push(Placed::Cell {
                 rect: Rect::new(c.x, 0.0, c.w, if c.vmerge == VMerge::Continue { rh } else { span_h }),
                 covered: c.vmerge == VMerge::Continue,
@@ -704,6 +742,8 @@ pub fn split_row(row: &RowLayout, cut: f32) -> Option<(RowLayout, RowLayout)> {
     // Where each paragraph splits, and how far up the continuation moves.
     let mut first_moved = f32::MAX;
     let mut kept_any = false;
+    // Where what stays ends: the row is closed there. (Studio addition: upstream closed it at the page's end.)
+    let mut kept_end = 0.0f32;
     for it in &row.items {
         // Turned text moves as a whole, like a picture.
         if let Some(r) = it.turned_bounds() {
@@ -722,6 +762,7 @@ pub fn split_row(row: &RowLayout, cut: f32) -> Option<(RowLayout, RowLayout)> {
                     let (top, bottom) = (y + l.top - base, y + l.top - base + l.height);
                     if bottom <= cut + 0.01 {
                         kept_any = true;
+                        kept_end = kept_end.max(bottom);
                     } else {
                         first_moved = first_moved.min(top);
                         break;
@@ -731,6 +772,7 @@ pub fn split_row(row: &RowLayout, cut: f32) -> Option<(RowLayout, RowLayout)> {
             Placed::Image { rect, .. } | Placed::Shape { rect, .. } | Placed::Graphic { rect, .. } | Placed::Clip { rect, .. } => {
                 if rect.bottom() <= cut + 0.01 {
                     kept_any = true;
+                    kept_end = kept_end.max(rect.bottom());
                 } else {
                     first_moved = first_moved.min(rect.y);
                 }
@@ -753,9 +795,14 @@ pub fn split_row(row: &RowLayout, cut: f32) -> Option<(RowLayout, RowLayout)> {
     if first_moved == f32::MAX {
         return None;
     }
+    let turned = row.items.iter().any(|it| it.turned_bounds().is_some());
+    let cut = if turned || kept_end <= 0.0 || first_moved < kept_end { cut } else { kept_end.min(cut) };
     // The continuation starts as far under its border as the row's text did. (Studio addition: upstream left 2pt.)
     let inset = row.items.iter().filter_map(|it| if let Placed::Lines { y, .. } = it { Some(*y) } else { None }).fold(f32::MAX, f32::min);
     let shift = (first_moved - if inset < first_moved { inset.max(0.0) } else { 2.0 }).max(0.0);
+    // A border across the row is its top one over the text, its bottom one under it.
+    let text_end = row.items.iter().filter_map(|it| if let Placed::Lines { para, l0, l1, y, .. } = it { Some(y + para.lines.get(*l0..*l1).map_or(0.0, |v| v.iter().map(|l| l.height).sum::<f32>())) } else { None }).fold(0.0, f32::max);
+    let (top_edge, foot_edge) = (if inset == f32::MAX { 0.01 } else { inset.min(12.0) + 0.01 }, (row.height - 12.0).max(text_end).min(row.height) - 0.01);
     let (mut a, mut b) = (Vec::new(), Vec::new());
     for it in &row.items {
         if let Some(r) = it.turned_bounds() {
@@ -825,11 +872,12 @@ pub fn split_row(row: &RowLayout, cut: f32) -> Option<(RowLayout, RowLayout)> {
             Placed::Rule { x0, y0, x1, y1, border } => {
                 if (y0 - y1).abs() < 0.01 {
                     // Horizontal: the top edge stays, the bottom edge moves; both fragments close.
-                    if *y0 <= 0.01 {
+                    if *y0 <= top_edge {
                         a.push(it.clone());
-                        b.push(Placed::Rule { x0: *x0, y0: 0.0, x1: *x1, y1: 0.0, border: *border });
-                    } else if *y0 >= row.height - 0.01 {
-                        a.push(Placed::Rule { x0: *x0, y0: cut, x1: *x1, y1: cut, border: *border });
+                        b.push(it.clone());
+                    } else if *y0 >= foot_edge {
+                        let y = cut + (y0 - row.height);
+                        a.push(Placed::Rule { x0: *x0, y0: y, x1: *x1, y1: y, border: *border });
                         b.push(Placed::Rule { x0: *x0, y0: y0 - shift, x1: *x1, y1: y1 - shift, border: *border });
                     } else if *y0 <= cut {
                         a.push(it.clone());

@@ -6,32 +6,9 @@ use crate::i18n::phrase;
 use crate::menu::EditDo;
 
 impl Pane {
-    /// A mark's menu: its corrections, Learn Spelling for a spelling, and
-    /// Ignore. `text` is what the mark's bytes are of. A word the system's
-    /// checker marked (a language Harper does not know, `language`) is
-    /// given its corrections now, as its menu opens
-    /// (`sys::spelling_fixes`).
-    pub(crate) fn issue_items(issue: &sekai_core::check::Issue, text: &str, language: &str) -> Vec<(&'static str, MenuDo)> {
-        use sekai_core::check::Kind;
-        let words = text[issue.range.clone()].to_string();
-        let asked = (issue.kind == Kind::Spelling && issue.fixes.is_empty() && !sekai_core::check::is_english(language)).then(|| crate::sys::spelling_fixes(&words, language));
-        let fixes = asked.as_ref().unwrap_or(&issue.fixes);
-        let mut items: Vec<(&'static str, MenuDo)> = fixes.iter().take(5).map(|with| ("", MenuDo::Fix(issue.range.clone(), with.clone()))).collect();
-        if issue.kind == Kind::Spelling && fixes.is_empty() {
-            items.push(("", MenuDo::Note(t("No spelling found").to_string())));
-        }
-        items.push(("", MenuDo::Rule));
-        if issue.kind == Kind::Spelling {
-            items.push((phrase("Learn Spelling"), MenuDo::Learn(words.clone())));
-        }
-        items.push((phrase("Ignore"), MenuDo::Ignore(issue.rule.clone(), words)));
-        items
-    }
-
     /// A choice of one of the pane's menus; what any pane would do alike is
     /// the window's (`Shell::do_it`).
     pub(crate) fn do_it(&mut self, what: MenuDo, window: &mut Window, cx: &mut Context<Self>) {
-        use sekai_core::check::{self, Kind};
         match what {
             MenuDo::Fix(range, with) => self.fix(range, with, window, cx),
             MenuDo::Page(what) => self.page_edit(what, cx),
@@ -41,29 +18,12 @@ impl Pane {
                 }
             }
             MenuDo::Learn(word) => {
-                if let Err(e) = check::learn(&word) {
-                    cx.emit(PaneEvent::Bad(tf("The word could not be kept: {e}", &[("e", &e)])));
-                }
-                self.learned.insert(word.to_lowercase());
-                self.keep_issues(cx);
-                cx.emit(PaneEvent::Settled);
+                let kept = crate::proof::learn(&word, cx);
+                self.word_kept(kept, cx);
             }
-            // A spelling is left alone until the app is quit, as the
-            // system's own Ignore Spelling does; Learn Spelling is the one
-            // that keeps it. A grammar mark has no other way out, so it is
-            // kept: those words are not marked by that rule again.
-            MenuDo::Ignore(rule, words) => {
-                let spelling = rule.is_empty() || self.editor.as_ref().is_some_and(|ed| ed.issues.iter().any(|i| i.kind == Kind::Spelling && i.rule == rule && ed.issues_for[i.range.clone()] == words));
-                if spelling {
-                    self.learned.insert(words.to_lowercase());
-                } else {
-                    if let Err(e) = check::ignore(&rule, &words) {
-                        cx.emit(PaneEvent::Bad(tf("That could not be kept: {e}", &[("e", &e)])));
-                    }
-                    self.ignored.insert(check::ignore_key(&rule, &words));
-                }
-                self.keep_issues(cx);
-                cx.emit(PaneEvent::Settled);
+            MenuDo::Ignore(kind, rule, words) => {
+                let kept = crate::proof::ignore(kind, &rule, &words, cx);
+                self.word_kept(kept, cx);
             }
             MenuDo::Read(what, _) => {
                 if let Some(reader) = self.reader.clone() {

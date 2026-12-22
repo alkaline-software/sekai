@@ -8,7 +8,8 @@ Each is marked `(Studio addition.)` where it is made.
 
 1. **A patterned ground is the shade it looks.** `shd_fill` (`read/props.rs`) read a paragraph's, a cell's or a word's shading by its fill alone, and a pattern (`pct15` in black on white) came out as plain white. `inked` says how much of each pattern is its own color, and the ground is the two mixed by it.
 2. **`w14:ligatures`, `w:beforeAutospacing`, `w:afterAutospacing` and `w:doNotUseHTMLParagraphAutoSpacing`** are read and written: what they are for is in `wordcraft-doc`'s `UPSTREAM.md`.
-3. `Cargo.toml` names the other crates by the repository and its revision, where upstream's names them by their place in the workspace. Its `tests/` are not here.
+3. **The new underlines and borders, and every switch and setting under `w:compat`**, are read and written: upstream wrote its own `w:compat` over the file's.
+4. `Cargo.toml` names the other crates by the repository and its revision, where upstream's names them by their place in the workspace. Its `tests/` are not here.
 
 ## Taking a newer one
 
