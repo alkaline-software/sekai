@@ -20,7 +20,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read as _, Write as _};
 use std::sync::Arc;
 
+use deckcraft_model::resolve::{self, Ctx};
+use deckcraft_model::text::AutoFit;
 use deckcraft_model::{Layout, LayoutId, Master, MediaId, MediaItem, Presentation, Section, Shape, ShapeId, ShapeKind, Slide, SlideId};
+use deckcraft_engine::geom::Size;
 
 use super::xml::{self, local, Doc, El, Node};
 use crate::i18n::t;
@@ -188,6 +191,8 @@ pub struct SlideBase {
     part: String,
     /// The slide as the engine read it from that part.
     model: Arc<Slide>,
+    /// The same slide with its fitted texts at the sizes the part says (`fitted`), which is what a change is told from.
+    written: Arc<Slide>,
     /// Shapes whose id in the file is another than in the deck: a slide
     /// made a copy of another has its shapes under ids of their own, and
     /// its part is the other's.
@@ -199,8 +204,10 @@ pub struct SlideBase {
 pub struct Base {
     package: Package,
     presentation: String,
-    /// The masters as the deck has them, which nothing here changes.
+    /// The masters as the deck has them, and their parts.
     pub masters: Vec<Arc<Master>>,
+    master_parts: Vec<String>,
+    size: Size,
     layouts: HashMap<LayoutId, String>,
     media: HashMap<MediaId, String>,
     slides: HashMap<SlideId, SlideBase>,
@@ -265,7 +272,7 @@ impl Base {
                     }
                 }
             }
-            slides.insert(slide.id, SlideBase { part, model: slide.clone(), ids: HashMap::new() });
+            slides.insert(slide.id, SlideBase { part, model: slide.clone(), written: slide.clone(), ids: HashMap::new() });
         }
 
         // A picture is known by its file's name, and by its bytes where two
@@ -279,7 +286,7 @@ impl Base {
                 media.insert(item.id, name.trim_start_matches('/').to_string());
             }
         }
-        Some(Base { presentation, masters: deck.masters.clone(), layouts, media, slides, order: deck.slides.iter().map(|s| s.id).collect(), sections: deck.sections.clone(), smart, package })
+        Some(Base { presentation, masters: deck.masters.clone(), master_parts: masters, size: deck.slide_size, layouts, media, slides, order: deck.slides.iter().map(|s| s.id).collect(), sections: deck.sections.clone(), smart, package })
     }
 
     /// What a slide just made from another is to be written from. `old`
@@ -297,9 +304,6 @@ impl Base {
 
     /// The file with the deck as it is now in it.
     pub fn write(&self, deck: &Presentation, born: &Born, ext: &str) -> Result<(Vec<u8>, Base), String> {
-        if deck.masters != self.masters {
-            return Err(unread());
-        }
         let mut plain = HashSet::new();
         for _ in 0..2 {
             let (bytes, base) = Writer::new(self, deck, born)?.write(&plain, ext)?;
@@ -430,16 +434,17 @@ impl<'a> Writer<'a> {
                 self.copy_part(&was.part, &part, &mut HashMap::new());
             }
             self.slide(&engine, k, slide, was.as_ref(), &part, plain.contains(&slide.id))?;
-            slides.insert(slide.id, SlideBase { part, model: slide.clone(), ids: was.as_ref().map(|w| w.ids.clone()).unwrap_or_default() });
+            slides.insert(slide.id, SlideBase { part, model: slide.clone(), written: Arc::new(fitted(self.deck, slide, was.as_ref())), ids: was.as_ref().map(|w| w.ids.clone()).unwrap_or_default() });
         }
         slides.retain(|id, _| self.deck.slide_index(*id).is_some());
+        self.masters()?;
         self.presentation()?;
         self.kind(ext)?;
 
         let bytes = self.zip()?;
         let package = Package::open(Arc::new(bytes.clone())).ok_or_else(unread)?;
         let smart = base.smart.iter().filter(|(slide, _)| slides.contains_key(slide)).copied().collect();
-        let next = Base { package, presentation: base.presentation.clone(), masters: base.masters.clone(), layouts: base.layouts.clone(), media: self.media, slides, order: self.deck.slides.iter().map(|s| s.id).collect(), sections: self.deck.sections.clone(), smart };
+        let next = Base { package, presentation: base.presentation.clone(), masters: self.deck.masters.clone(), master_parts: base.master_parts.clone(), size: self.deck.slide_size, layouts: base.layouts.clone(), media: self.media, slides, order: self.deck.slides.iter().map(|s| s.id).collect(), sections: self.deck.sections.clone(), smart };
         Ok((bytes, next))
     }
 
@@ -644,15 +649,58 @@ impl<'a> Writer<'a> {
         Ok(master)
     }
 
-    /// The deck's own part: which slides there are and in what order, the
-    /// sections they are in, and the shows made of some of them.
+    /// The masters that changed, with their layouts and their themes: what
+    /// the engine writes differently of each, put into its own part.
+    fn masters(&mut self) -> Result<(), String> {
+        let (was, now) = (&self.base.masters, &self.deck.masters);
+        if was == now {
+            return Ok(());
+        }
+        let whole = was.len() == now.len() && self.base.master_parts.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.layouts.iter().map(|l| l.id).eq(b.layouts.iter().map(|l| l.id)) && b.layouts.iter().all(|l| self.base.layouts.contains_key(&l.id)));
+        if !whole {
+            return Err(unread());
+        }
+        for (ix, (was, now)) in was.iter().zip(now).enumerate().filter(|(_, (a, b))| a != b) {
+            let before = Engine::master(self.deck, was)?;
+            let after = Engine::master(self.deck, now)?;
+            let part = self.base.master_parts[ix].clone();
+            let theme = self.rels(&part).of("theme").map(|r| r.target);
+            let mut parts = vec![(part, "ppt/slideMasters/slideMaster1.xml".to_string()), (theme.ok_or_else(unread)?, "ppt/theme/theme1.xml".to_string())];
+            parts.extend(now.layouts.iter().enumerate().map(|(n, l)| (self.base.layouts[&l.id].clone(), format!("ppt/slideLayouts/slideLayout{}.xml", n + 1))));
+            for (part, engines) in parts {
+                let (a, b) = (before.read(&engines, &mut self.made).ok_or_else(unread)?, after.read(&engines, &mut self.made).ok_or_else(unread)?);
+                if a.text() == b.text() {
+                    continue;
+                }
+                let own = self.part(&part).and_then(|b| xml::parse(&b)).ok_or_else(unread)?;
+                let mut rels = self.rels(&part);
+                let doc = self.settle(Doc { root: patch(&own.root, &a.root, &b.root), before: own.before }, &mut rels);
+                self.put_rels(&rels);
+                self.parts.insert(part, doc.text().into_bytes());
+            }
+        }
+        Ok(())
+    }
+
+    /// The deck's own part: which slides there are and in what order, how
+    /// large they are, the sections they are in, and the shows made of
+    /// some of them.
     fn presentation(&mut self) -> Result<(), String> {
         let order: Vec<SlideId> = self.deck.slides.iter().map(|s| s.id).collect();
-        if order == self.base.order && self.deck.sections == self.base.sections {
+        let sized = self.deck.slide_size != self.base.size;
+        if order == self.base.order && self.deck.sections == self.base.sections && !sized {
             return Ok(());
         }
         let name = self.base.presentation.clone();
         let mut doc = self.part(&name).and_then(|b| xml::parse(&b)).ok_or_else(unread)?;
+        if sized {
+            let size = self.deck.slide_size;
+            let of = |v: f64| format!("{}", (v * 12700.).round() as i64);
+            let el = doc.root.child_mut("sldSz").ok_or_else(unread)?;
+            el.attrs.retain(|(n, _)| n != "type");
+            el.set("cx", &of(size.width));
+            el.set("cy", &of(size.height));
+        }
         let mut rels = self.rels(&name);
         let (p, r) = (prefix_of(&doc.root), relation_prefix(&doc.root));
         let old: Vec<(El, Option<String>)> = doc.root.child("sldIdLst").map(|l| l.els().map(|e| (e.clone(), e.spaced("id").and_then(|id| rels.by_id(id)).map(|r| r.target))).collect()).unwrap_or_default();
@@ -849,10 +897,10 @@ impl Engine {
         };
         for (slide, was) in changed.iter().zip(bases) {
             small.slides.push(match was {
-                Some(was) => take(&named_as(&was.model, Some(&was.ids))),
+                Some(was) => take(&named_as(&was.written, Some(&was.ids))),
                 None => take(&Slide { layout: slide.layout, ..Default::default() }),
             });
-            small.slides.push(take(&named_as(slide, was.as_ref().map(|w| &w.ids))));
+            small.slides.push(take(&named_as(&fitted(deck, slide, was.as_ref()), was.as_ref().map(|w| &w.ids))));
         }
         let mut stands = HashMap::new();
         for slide in &deck.slides {
@@ -861,6 +909,17 @@ impl Engine {
         }
         let bytes = deckcraft_pptx::export(&small).map_err(|e| e.to_string())?;
         Ok(Engine { package: Package::open(Arc::new(bytes)).ok_or_else(unread)?, stands })
+    }
+
+    /// One master written alone, with its layouts and its theme.
+    fn master(deck: &Presentation, master: &Arc<Master>) -> Result<Engine, String> {
+        let mut small = deckcraft_model::defaults::blank_presentation(deck.slide_size, Default::default(), false);
+        small.masters = vec![master.clone()];
+        small.media = deck.media.iter().map(|m| if m.data.is_empty() { m.clone() } else { MediaItem { data: Arc::new(format!("{TOKEN}{}", m.id.0).into_bytes()), ..m.clone() } }).collect();
+        let layout = master.layouts.first().map(|l| l.id).ok_or_else(unread)?;
+        small.slides = vec![Arc::new(Slide { id: SlideId(u32::MAX / 2), layout, ..Default::default() })];
+        let bytes = deckcraft_pptx::export(&small).map_err(|e| e.to_string())?;
+        Ok(Engine { package: Package::open(Arc::new(bytes)).ok_or_else(unread)?, stands: HashMap::new() })
     }
 
     fn rels(&self, part: &str) -> Rels {
@@ -912,6 +971,36 @@ impl Engine {
         });
         Some(doc)
     }
+}
+
+/// The slide with each text that is made to fit its shape at the size it is drawn in. PowerPoint draws such a text at the size its file says and fits it again only when it is edited there, so one that grew here would run out of its shape. A shape that is as it was keeps what the file says of it.
+pub fn fitted(deck: &Presentation, slide: &Slide, was: Option<&SlideBase>) -> Slide {
+    let mut out = slide.clone();
+    let Some(ctx) = Ctx::for_slide(deck, slide) else { return out };
+    let mut sizes = Vec::new();
+    deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
+        let Some(body) = shape.text.as_ref().filter(|b| !b.is_empty()) else { return };
+        if !matches!(resolve::body(&ctx, shape).autofit, Some(AutoFit::Shrink { .. })) {
+            return;
+        }
+        let as_it_was = was.and_then(|w| deckcraft_model::find_shape(&w.model.shapes, shape.id).filter(|s| *s == shape).and_then(|_| deckcraft_model::find_shape(&w.written.shapes, shape.id)));
+        if let Some(kept) = as_it_was {
+            sizes.push((shape.id, kept.text.as_ref().and_then(|t| t.body.autofit)));
+            return;
+        }
+        let x = resolve::xfrm(&ctx, shape);
+        let rect = deckcraft_render::shape_geometry(shape, x.w, x.h).text_rect;
+        let l = deckcraft_text::layout(&ctx, shape, body, &deckcraft_text::Opts { rect, fields: &deckcraft_text::NoFields, prompt_color: None, no_shrink: false });
+        if l.font_scale < 1. || l.line_reduction > 0. || matches!(body.body.autofit, Some(AutoFit::Shrink { .. })) {
+            sizes.push((shape.id, Some(AutoFit::Shrink { font_scale: l.font_scale, line_reduction: l.line_reduction })));
+        }
+    });
+    for (id, size) in sizes {
+        if let Some(text) = deckcraft_model::find_shape_mut(&mut out.shapes, id).and_then(|s| s.text.as_mut()) {
+            text.body.autofit = size;
+        }
+    }
+    out
 }
 
 /// The slide with its shapes under the ids they have in the file.
@@ -1293,6 +1382,28 @@ mod tests {
         assert!(now.contains("foreign") && now.contains("{tree}") && now.contains("<!-- kept -->"));
     }
 
+    /// PowerPoint draws a fitted text at the size its file says.
+    #[test]
+    fn a_text_made_to_fit_is_saved_at_its_size() {
+        let (mut s, mut base) = opened(&foreign());
+        let id = title(&deck(&s), 0);
+        s.execute("edit.select", &json!({"ids": [id]})).unwrap();
+        s.execute("format.autofit", &json!({"mode": "shrink"})).unwrap();
+        let mut size = |s: &mut Session, words: &str| {
+            s.execute("text.edit", &json!({"id": id})).unwrap();
+            s.execute("text.selectAll", &json!({})).unwrap();
+            s.execute("text.insert", &json!({"text": words})).unwrap();
+            let (out, next) = base.write(&deck(s), &Born::new(), "pptm").unwrap();
+            base = next;
+            let xml = String::from_utf8(parts(&out)["ppt/slides/slide1.xml"].clone()).unwrap();
+            xml.split_once("normAutofit").map(|(_, t)| t.split_once('>').unwrap().0.to_string())
+        };
+        let long = size(&mut s, &"many words ".repeat(120)).unwrap();
+        assert!(long.contains("fontScale=") && long.contains("lnSpcReduction=\"20000\""), "{long}");
+        // And let go of when it fits again.
+        assert_eq!(size(&mut s, "few").as_deref(), Some("/"));
+    }
+
     #[test]
     fn nothing_changed_is_the_same_package() {
         let bytes = foreign();
@@ -1382,6 +1493,200 @@ mod tests {
         assert!(text(patch(&el(own), &made("x", four), &made("x", ""))).contains("AlternateContent"));
         let changed = text(patch(&el(own), &made("x", four), &made("y", four)));
         assert!(!changed.contains("AlternateContent") && changed.contains("name=\"y\"") && changed.contains("xmlns:p14"));
+    }
+
+    /// Every kind of change the tools make to a slide is in the file, and
+    /// is there when it is read again.
+    #[test]
+    fn what_the_tools_do_is_saved_and_read_again() {
+        let bytes = foreign();
+        const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let shape = |s: &Session| s.doc().unwrap().selected_shapes().first().map(|s| s.id.0);
+        let all: &[(&str, &[(&str, serde_json::Value)])] = &[
+            ("superscript", &[("title", json!(null)), ("format.superscript", json!({}))]),
+            ("highlight", &[("title", json!(null)), ("format.highlight", json!({"color": "#FFFF00"}))]),
+            ("spacing", &[("title", json!(null)), ("format.lineSpacing", json!({"lines": 1.5}))]),
+            ("space before", &[("title", json!(null)), ("format.paragraph", json!({"spaceBefore": 12}))]),
+            ("anchor", &[("title", json!(null)), ("format.anchor", json!({"anchor": "middle"}))]),
+            ("columns", &[("title", json!(null)), ("format.columns", json!({"count": 2}))]),
+            ("direction", &[("title", json!(null)), ("format.direction", json!({"dir": "rotate90"}))]),
+            ("autofit", &[("title", json!(null)), ("format.autofit", json!({"mode": "shrink"}))]),
+            ("justify", &[("title", json!(null)), ("format.justify", json!({}))]),
+            ("scheme", &[("title", json!(null)), ("format.numbering", json!({"on": true, "scheme": "romanUcPeriod"}))]),
+            ("bullet", &[("title", json!(null)), ("format.bullets", json!({"on": true, "char": "✓"}))]),
+            ("link", &[("title", json!(null)), ("insert.hyperlink", json!({"url": "https://example.com/"}))]),
+            ("link to a slide", &[("title", json!(null)), ("insert.hyperlink", json!({"slide": 0}))]),
+            ("word art", &[("insert.wordArt", json!({"text": "Art", "style": 3}))]),
+            ("number", &[("insert.slideNumber", json!({}))]),
+            ("date", &[("insert.dateTime", json!({"format": "datetime1"}))]),
+            ("chart", &[("insert.chart", json!({"type": "pie"}))]),
+            ("chart's looks", &[("insert.chart", json!({"type": "bar"})), ("chart.options", json!({"title": "T", "legend": "b", "dataLabels": true})), ("chart.type", json!({"type": "line"}))]),
+            ("chart's data", &[("insert.chart", json!({"type": "bar"})), ("chart.data", json!({"categories": ["a", "b"], "series": [{"name": "s", "values": [1, 2]}]}))]),
+            ("smart art", &[("insert.smartArt", json!({"kind": "process", "items": ["a", "b", "c"]}))]),
+            ("gradient", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.fill", json!({"gradient": {"stops": [[0, "#FF0000"], [1, "#0000FF"]], "angle": 90}}))]),
+            ("line", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.line", json!({"color": "#FF0000", "width": 3, "dash": "dash"}))]),
+            ("arrow", &[("shape.insert", json!({"preset": "line", "rect": [10, 10, 90, 50]})), ("shape.line", json!({"tail": "triangle"}))]),
+            ("effects", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.effects", json!({"shadow": "outer", "softEdges": 3, "reflection": "half"}))]),
+            ("glow", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.effects", json!({"glow": {"color": "#FF0000", "radius": 8}}))]),
+            ("another shape", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.change", json!({"preset": "ellipse"})), ("shape.quickStyle", json!({"index": 9}))]),
+            ("turned", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.rotateRight", json!({})), ("arrange.flipHorizontal", json!({}))]),
+            ("alt text", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.altText", json!({"text": "a box"}))]),
+            ("table's look", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.style", json!({"style": "medium2-accent2"})), ("table.options", json!({"totalRow": true, "firstColumn": true})), ("table.cellFill", json!({"color": "#00FF00", "cells": [[1, 1]]})), ("table.merge", json!({"from": [0, 0], "to": [0, 1]}))]),
+            ("background", &[("design.background", json!({"color": "#112233"}))]),
+            ("no graphics", &[("design.hideBackgroundGraphics", json!({"hide": true}))]),
+            ("transition", &[("transition.set", json!({"kind": "push", "duration": 900})), ("transition.timing", json!({"after": 3000}))]),
+            ("fade", &[("transition.set", json!({"kind": "fade"}))]),
+            ("morph", &[("transition.set", json!({"kind": "morph"}))]),
+            ("reveal", &[("transition.set", json!({"kind": "reveal"}))]),
+            ("animation", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.add", json!({"effect": "fade"})), ("animation.timing", json!({"start": "afterPrevious", "duration": 700}))]),
+            ("fly in", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.add", json!({"effect": "fly"}))]),
+            ("bold", &[("title", json!(null)), ("format.bold", json!({}))]),
+            ("italic", &[("title", json!(null)), ("format.italic", json!({}))]),
+            ("underline", &[("title", json!(null)), ("format.underline", json!({}))]),
+            ("struck", &[("title", json!(null)), ("format.strikethrough", json!({}))]),
+            ("subscript", &[("title", json!(null)), ("format.subscript", json!({}))]),
+            ("color", &[("title", json!(null)), ("format.color", json!({"color": "#AA2200"}))]),
+            ("face", &[("title", json!(null)), ("format.font", json!({"family": "Georgia"}))]),
+            ("size", &[("title", json!(null)), ("format.size", json!({"size": 31}))]),
+            ("left", &[("title", json!(null)), ("format.alignLeft", json!({}))]),
+            ("center", &[("title", json!(null)), ("format.alignCenter", json!({}))]),
+            ("right", &[("title", json!(null)), ("format.alignRight", json!({}))]),
+            ("indent", &[("title", json!(null)), ("format.indent", json!({}))]),
+            ("symbol", &[("title", json!(null)), ("insert.symbol", json!({"text": "€"}))]),
+            ("picture brighter", &[("insert.picture", json!({"data": DOT, "rect": [20, 20, 100, 80]})), ("picture.adjust", json!({"brightness": 0.2}))]),
+            ("picture contrast", &[("insert.picture", json!({"data": DOT, "rect": [20, 20, 100, 80]})), ("picture.adjust", json!({"contrast": 0.4}))]),
+            ("picture gray", &[("insert.picture", json!({"data": DOT, "rect": [20, 20, 100, 80]})), ("picture.adjust", json!({"grayscale": true}))]),
+            ("picture see through", &[("insert.picture", json!({"data": DOT, "rect": [20, 20, 100, 80]})), ("picture.adjust", json!({"transparency": 0.5}))]),
+            ("cropped", &[("insert.picture", json!({"data": DOT, "rect": [20, 20, 100, 80]})), ("picture.crop", json!({"left": 0.1, "top": 0.2, "right": 0.1, "bottom": 0}))]),
+            ("another picture", &[("insert.picture", json!({"data": DOT, "rect": [20, 20, 100, 80]})), ("picture.change", json!({"data": DOT}))]),
+            ("foot date", &[("design.headerFooter", json!({"date": true}))]),
+            ("foot slideNumber", &[("design.headerFooter", json!({"slideNumber": true}))]),
+            ("foot footer", &[("design.headerFooter", json!({"footer": true, "footerText": "Foot"}))]),
+            ("hidden", &[("slide.hide", json!({"hidden": true}))]),
+            ("grouped", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [140, 80, 60, 50]})), ("edit.selectAll", json!({})), ("arrange.group", json!({}))]),
+            ("ungrouped", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [140, 80, 60, 50]})), ("edit.selectAll", json!({})), ("arrange.group", json!({})), ("arrange.ungroup", json!({}))]),
+            ("aligned left", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.align", json!({"edge": "left"}))]),
+            ("aligned center", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.align", json!({"edge": "center"}))]),
+            ("aligned right", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.align", json!({"edge": "right"}))]),
+            ("aligned top", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.align", json!({"edge": "top"}))]),
+            ("aligned middle", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.align", json!({"edge": "middle"}))]),
+            ("aligned bottom", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.align", json!({"edge": "bottom"}))]),
+            ("sent back", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("shape.insert", json!({"preset": "ellipse", "rect": [140, 80, 60, 50]})), ("arrange.sendToBack", json!({}))]),
+            ("turned left", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("arrange.rotateLeft", json!({})), ("arrange.flipVertical", json!({}))]),
+            ("insertRowAbove", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.insertRowAbove", json!({"row": 1}))]),
+            ("insertRowBelow", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.insertRowBelow", json!({"row": 1}))]),
+            ("insertColumnLeft", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.insertColumnLeft", json!({"col": 1}))]),
+            ("insertColumnRight", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.insertColumnRight", json!({"col": 1}))]),
+            ("deleteRow", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.deleteRow", json!({"row": 1}))]),
+            ("deleteColumn", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.deleteColumn", json!({"col": 1}))]),
+            ("distributeRows", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.distributeRows", json!({}))]),
+            ("distributeColumns", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.distributeColumns", json!({}))]),
+            ("split", &[("insert.table", json!({"rows": 3, "cols": 3})), ("table.merge", json!({"from": [0, 0], "to": [0, 1]})), ("table.split", json!({"cell": [0, 0]}))]),
+            ("no gridlines", &[("insert.chart", json!({"type": "column"})), ("chart.options", json!({"gridlines": false, "legend": null}))]),
+            ("two builds", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.set", json!({"effect": "fade"})), ("shape.insert", json!({"preset": "ellipse", "rect": [140, 80, 60, 50]})), ("animation.set", json!({"effect": "wipe"})), ("animation.move", json!({"index": 1, "to": 0}))]),
+            ("a build gone", &[("shape.insert", json!({"preset": "rect", "rect": [10, 10, 90, 50]})), ("animation.set", json!({"effect": "fade"})), ("animation.remove", json!({"index": 0}))]),
+            ("on every slide", &[("transition.set", json!({"kind": "push"})), ("transition.applyAll", json!({}))]),
+        ];
+        let mut lost = Vec::new();
+        for (name, steps) in all {
+            let (mut s, base) = opened(&bytes);
+            s.execute("slide.go", &json!({"index": 1})).unwrap();
+            let mut bad = None;
+            for (id, p) in *steps {
+                let done = if *id == "title" {
+                    let t = title(&deck(&s), 1);
+                    s.execute("text.edit", &json!({"id": t})).and_then(|_| s.execute("text.selectAll", &json!({})))
+                } else {
+                    s.execute(id, p)
+                };
+                if let Err(e) = done {
+                    bad = Some(format!("{name}: {id}: {e}"));
+                }
+            }
+            let _ = shape(&s);
+            if let Some(bad) = bad {
+                lost.push(bad);
+                continue;
+            }
+            let (out, _) = base.write(&deck(&s), &Born::new(), "pptm").unwrap();
+            crate::office_faces::leave(&format!("p {name}"), "pptm", &out);
+            let back = deckcraft_pptx::import(&out).unwrap();
+            // What the engine itself keeps through a file of its own.
+            let own = deckcraft_pptx::import(&deckcraft_pptx::export(&deck(&s)).unwrap()).unwrap();
+            if let Some(what) = unlike(&own, &back, 1) {
+                lost.push(format!("{name}: {what}"));
+            }
+            // And whether the engine keeps it at all.
+            if let Some(what) = unlike(&deck(&s), &back, 1) {
+                eprintln!("{name}, by the engine: {what}");
+            }
+        }
+        assert!(lost.is_empty(), "{lost:#?}");
+    }
+
+    /// Where a slide of two decks differs, the numbers of its shapes and of
+    /// its pictures left out.
+    fn unlike(a: &Presentation, b: &Presentation, n: usize) -> Option<String> {
+        fn plain(v: &mut serde_json::Value) {
+            match v {
+                serde_json::Value::Object(o) => {
+                    o.retain(|k, v| !matches!(k.as_str(), "id" | "shape" | "layout" | "media" | "raw" | "raw_ext" | "raw_xml" | "body_raw" | "smart") && !v.is_null());
+                    o.values_mut().for_each(plain);
+                }
+                serde_json::Value::Array(l) => l.iter_mut().for_each(plain),
+                serde_json::Value::Number(x) => *v = json!((x.as_f64().unwrap_or(0.) * 100.).round() / 100.),
+                _ => {}
+            }
+        }
+        fn first(a: &serde_json::Value, b: &serde_json::Value, at: &str) -> Option<String> {
+            use serde_json::Value::{Array, Null, Object};
+            match (a, b) {
+                (Object(x), Object(y)) => x.keys().chain(y.keys()).find_map(|k| first(x.get(k).unwrap_or(&Null), y.get(k).unwrap_or(&Null), &format!("{at}.{k}"))),
+                (Array(x), Array(y)) if x.len() == y.len() => x.iter().zip(y).enumerate().find_map(|(i, (x, y))| first(x, y, &format!("{at}[{i}]"))),
+                _ if a == b => None,
+                _ => Some(format!("{at}: {} / {}", a.to_string().chars().take(160).collect::<String>(), b.to_string().chars().take(160).collect::<String>())),
+            }
+        }
+        let of = |d: &Presentation| {
+            let mut v = serde_json::to_value(&*d.slides[n]).unwrap();
+            plain(&mut v);
+            v
+        };
+        first(&of(a), &of(b), "")
+    }
+
+    #[test]
+    fn a_design_goes_into_the_masters_own_parts() {
+        let bytes = foreign();
+        let theme = "ppt/theme/theme1.xml";
+        let run = |steps: &[(&str, serde_json::Value)]| {
+            let (mut s, base) = opened(&bytes);
+            for (id, p) in steps {
+                s.execute(id, p).unwrap();
+            }
+            let (out, next) = base.write(&deck(&s), &Born::new(), "pptm").unwrap();
+            let back = deckcraft_pptx::import(&out).unwrap();
+            // Saved again with nothing done, it is the same file.
+            let (again, _) = next.write(&deck(&s), &Born::new(), "pptm").unwrap();
+            assert_eq!(differ(&out, &again), Vec::<String>::new());
+            (deck(&s), back, differ(&bytes, &out))
+        };
+        let (now, back, parts) = run(&[("design.colors", json!({"colors": {"accent1": "#123456"}}))]);
+        assert_eq!(parts, [theme]);
+        assert_eq!(back.masters[0].theme.colors, now.masters[0].theme.colors);
+        let (now, back, parts) = run(&[("design.fonts", json!({"major": "Georgia", "minor": "Verdana"}))]);
+        assert_eq!(parts, [theme]);
+        assert_eq!(back.masters[0].theme.fonts.minor.latin, now.masters[0].theme.fonts.minor.latin);
+        let mut s = Session::with_new();
+        let names = s.execute("design.themes", &json!({})).unwrap();
+        for name in names["themes"].as_array().unwrap() {
+            let (now, back, _) = run(&[("design.theme", json!({"name": name["name"]}))]);
+            assert_eq!(back.masters[0].theme.colors, now.masters[0].theme.colors, "{name}");
+            assert_eq!(back.masters[0].theme.format, now.masters[0].theme.format, "{name}");
+        }
+        let (now, back, _) = run(&[("design.slideSize", json!({"preset": "standard"}))]);
+        assert_eq!(back.slide_size, now.slide_size);
+        assert_eq!(back.masters[0].layouts[1].shapes[0].xfrm.map(|x| x.w.round()), now.masters[0].layouts[1].shapes[0].xfrm.map(|x| x.w.round()));
     }
 
     /// Any deck named in `SEKAI_DECKS` (`:` between), opened, one word put

@@ -95,7 +95,7 @@ impl DeckPane {
         } else {
             self.render_list(h, window, cx)
         };
-        Some(self.beside.draw(true, what, list, |_, _, _| {}, cx))
+        Some(self.beside.draw(true, what, list, cx))
     }
 
     /// How wide the list is: the panel's width, less its line.

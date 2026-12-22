@@ -1,6 +1,8 @@
 //! A Word document's menus, its pictures and its links.
 
 use super::*;
+use super::tools::Here;
+use crate::ribbon::{command, row, Ribbon as _};
 use crate::menu::Entry;
 
 fn choice(id: &'static str, icon: &'static str, label: &'static str) -> Entry {
@@ -16,25 +18,66 @@ impl WordPane {
     pub(super) fn right_press(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         window.focus(&self.focus, cx);
-        // A press on what is selected is about it; elsewhere the caret goes
-        // there first.
+        // A press on what is selected is about it; elsewhere the word there
+        // is selected, or the caret goes there.
         if let Some((page, x, y)) = self.page_at(e.position) {
             let layout = self.session.layout();
             let (a, b) = self.session.sel.ordered();
             let on = !self.session.sel.is_collapsed() && layout.selection_rects(&self.session.doc, &a, &b, self.session.page_hint).iter().any(|(p, r)| *p == page && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
             if !on {
-                self.session.page_hint = page;
-                self.run("caret.set", json!({"page": page, "x": x, "y": y}), cx);
+                self.session.close_typing();
+                if self.place(page, x, y, false, cx) {
+                    self.take_word(page, x, y);
+                }
             }
         }
+        let list = self.menu_here();
+        self.menus.show("word", e.position, list);
+        cx.notify();
+    }
+
+    /// The menu of what the caret is in.
+    fn menu_here(&self) -> Vec<Entry> {
         let some = !self.session.sel.is_collapsed();
+        let here = self.here();
+        let tool = |id: &'static str, icon: &'static str, words: &'static str| Entry::choice(format!("tool:{id}"), icon, t(words));
+        if here == Some(Here::Equation) {
+            let display = self.equation_display();
+            return vec![
+                row("equation.display", json!({"value": !display}), if display { "icons/align-left.svg" } else { "icons/align-center.svg" }, if display { t("In the Text") } else { t("On Its Own Line") }),
+                row("equation.convert", json!({"to": "professional"}), "icons/math-function.svg", t("As It Reads")),
+                row("equation.convert", json!({"to": "linear"}), "icons/code.svg", t("On One Line")),
+                row("equation.number", json!({}), "icons/number-123.svg", t("Equation Number")),
+                Entry::Rule,
+                choice("equation-gone", "icons/trash.svg", phrase("Delete Equation")),
+            ];
+        }
         let mut list = Vec::new();
         if some {
             list.extend([choice("cut", "icons/scissors.svg", phrase("Cut")), choice("copy", "icons/copy.svg", phrase("Copy"))]);
         }
         list.push(choice("paste", "icons/clipboard.svg", phrase("Paste")));
+        if here == Some(Here::Picture) {
+            list.push(Entry::Rule);
+            list.extend([
+                tool("word-wrap", "icons/text-wrap.svg", phrase("Wrap Text")),
+                Entry::choice("ask:size", "icons/dimensions.svg", t("Size…")),
+                Entry::choice("ask:alt", "icons/eye.svg", t("Description…")),
+                Entry::choice("ask:caption:Figure", "icons/text-caption.svg", t("Caption")),
+                Entry::Rule,
+                row("text.delete", json!({}), "icons/trash.svg", t("Delete")),
+            ]);
+            return list;
+        }
         list.push(choice("paste-plain", "icons/clipboard.svg", phrase("Paste as Plain Text")));
-        if self.in_table() {
+        if self.in_toc() {
+            list.push(Entry::Rule);
+            if self.link_here().is_some() {
+                list.push(choice("follow", "icons/arrow-right.svg", phrase("Go to Heading")));
+            }
+            list.extend([row("references.updateToc", json!({}), "icons/refresh.svg", t("Update Contents")), row("references.removeToc", json!({}), "icons/trash.svg", t("Remove Contents"))]);
+        }
+        if here == Some(Here::Table) {
             list.push(Entry::Rule);
             list.extend([
                 choice("table.insertRowAbove", "icons/row-insert-top.svg", phrase("Insert Row Above")),
@@ -48,28 +91,52 @@ impl WordPane {
             ]);
         }
         list.push(Entry::Rule);
-        list.push(choice("link", "icons/link.svg", phrase("Link…")));
+        match self.link_here().filter(|_| !self.in_toc()) {
+            Some(_) => list.extend([
+                choice("follow", "icons/external-link.svg", phrase("Open Link")),
+                choice("link", "icons/pencil.svg", phrase("Edit Link…")),
+                choice("unlink", "icons/unlink.svg", phrase("Remove Link")),
+            ]),
+            None => list.push(choice("link", "icons/link.svg", phrase("Link…"))),
+        }
         if some {
+            if self.session.sel.focus.story == wordcraft_doc::StoryRef::Body {
+                list.push(Entry::choice("ask:comment", "icons/message-plus.svg", t("New Comment")));
+            }
             list.push(choice("format.clear", "icons/eraser.svg", phrase("Clear Formatting")));
         }
         list.push(choice("all", "icons/select-all.svg", phrase("Select All")));
-        self.menus.show("word", e.position, list);
-        cx.notify();
+        list
     }
 
-    pub(super) fn menu_act(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// What a card of fields is asked for by, in a menu's row.
+    fn asked_by(&self, id: &str) -> Option<ask::Asked> {
+        use ask::Asked;
+        let (kind, of) = id.split_once(':').unwrap_or((id, ""));
+        Some(match kind {
+            "source" => Asked::Source(of.parse().ok()),
+            "caption" => Asked::Caption(["Table", "Equation"].into_iter().find(|l| *l == of).unwrap_or("Figure")),
+            "margins" => Asked::Margins,
+            "size" => Asked::Size,
+            "alt" => Asked::Alt,
+            "comment" => Asked::Comment,
+            _ => return None,
+        })
+    }
+
+    /// A row of a menu chosen; `what` is the control it dropped from.
+    pub(super) fn menu_act(&mut self, what: &'static str, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
-        // A tool gone to the More menu drops its card under More.
-        if let Some(tool) = ["word-style", "word-font", "word-size", "word-ink", "word-marker", "word-spacing"].into_iter().find(|t| *t == id) {
-            crate::office_ui::under_more(&self.anchors, tool, "word-more");
-            return match tool {
-                "word-style" => self.drop_styles(window, cx),
-                "word-font" => self.drop_fonts(window, cx),
-                "word-size" => self.drop_sizes(window, cx),
-                "word-ink" => self.drop_colors(false, window, cx),
-                "word-marker" => self.drop_colors(true, window, cx),
-                _ => self.drop_spacing(window, cx),
-            };
+        // One of the engine's commands and what it is given.
+        if let Some((cmd, with)) = command(id) {
+            return self.act(cmd, with, cx);
+        }
+        if let Some(asked) = id.strip_prefix("ask:").and_then(|id| self.asked_by(id)) {
+            return self.ask(asked, Some(what), window, cx);
+        }
+        // A tool of a folded group drops its card from the group's button.
+        if let Some(id) = id.strip_prefix("tool:") {
+            return self.press_folded(what, id, window, cx);
         }
         match id {
             "cut" => self.copy(true, cx),
@@ -79,8 +146,21 @@ impl WordPane {
             "all" => {
                 self.run("select.all", json!({}), cx);
             }
-            "link" => self.ask_link(cx),
-            "picture" => self.ask_picture(window, cx),
+            "link" => self.ask_link(window, cx),
+            "unlink" => {
+                self.take_link();
+                self.run("insert.removeLink", json!({}), cx);
+            }
+            "follow" => {
+                if let Some(link) = self.link_here() {
+                    self.follow_link(&link, cx);
+                }
+            }
+            "equation-gone" => {
+                if self.run("equation.exit", json!({}), cx) {
+                    self.run("text.backspace", json!({}), cx);
+                }
+            }
             "width" => self.zoom_to(Zoom::Width, None, cx),
             "page" => self.zoom_to(Zoom::Page, None, cx),
             id if id.starts_with("zoom-") => {
@@ -88,32 +168,15 @@ impl WordPane {
                     self.zoom_to(Zoom::At(to / 100.), None, cx);
                 }
             }
-            id if id.starts_with("align-") => {
-                self.run("para.align", json!({"value": &id[6..]}), cx);
-            }
-            "insert-table" => {
-                self.run("insert.table", json!({"rows": 3, "cols": 3}), cx);
-            }
-            id if id.starts_with("paper-") => {
-                self.run("layout.size", json!({"name": &id[6..]}), cx);
-            }
-            id if id.starts_with("margins-") => {
-                self.run("layout.margins", json!({"preset": &id[8..]}), cx);
-            }
-            id if id.starts_with("turn-") => {
-                self.run("layout.orientation", json!({"value": &id[5..]}), cx);
-            }
-            id => {
-                self.run(id, json!({}), cx);
-            }
+            id => self.act(id, json!({}), cx),
         }
     }
 
     /// The menu open, or going, and the card a tool dropped.
     pub fn over(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let pick = Rc::new(|this: &mut Self, _: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>| {
+        let pick = Rc::new(|this: &mut Self, what: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>| {
             this.menus.close(cx);
-            this.menu_act(&id, window, cx);
+            this.menu_act(what, &id, window, cx);
         });
         let close = Rc::new(|this: &mut Self, cx: &mut Context<Self>| {
             this.menus.close(cx);
@@ -124,24 +187,23 @@ impl WordPane {
         out
     }
 
+    /// The menu open put away. Whether there was one.
+    pub fn close_menu(&mut self, cx: &mut Context<Self>) -> bool {
+        let open = self.menus.open.is_some();
+        if open {
+            self.menus.close(cx);
+            cx.notify();
+        }
+        open
+    }
+
     pub fn is_over(&self, cx: &App) -> bool {
         self.menus.open.is_some() || self.picker.read(cx).out().is_some()
     }
 
     /// Escape lets go of one thing. Whether there was anything.
-    pub(super) fn escape(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.menus.open.is_some() {
-            self.menus.close(cx);
-            cx.notify();
-            return true;
-        }
-        if !self.session.sel.is_collapsed() {
-            let at = self.session.sel.focus.clone();
-            self.session.sel = wordcraft_engine::Selection::caret(at);
-            cx.notify();
-            return true;
-        }
-        false
+    pub(super) fn escape(&mut self, _: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.let_go(cx)
     }
 
     pub(super) fn paste_plain(&mut self, cx: &mut Context<Self>) {
@@ -182,68 +244,10 @@ impl WordPane {
 
     // -- a link
 
-    /// The address asked for over the words it is for.
-    pub(super) fn ask_link(&mut self, cx: &mut Context<Self>) {
-        self.link_due = true;
-        cx.notify();
-    }
-
-    /// The address asked for over the words it is for.
-    pub(super) fn open_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use gpui_component::input::{InputEvent, InputState};
-        let Some(spot) = self.caret_spot().filter(|_| self.writes) else { return };
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("https://"));
-        field.update(cx, |s, cx| s.focus(window, cx));
-        cx.subscribe_in(&field, window, |this, field, e: &InputEvent, window, cx| match e {
-            InputEvent::PressEnter { .. } => {
-                let typed = field.read(cx).value().trim().to_string();
-                this.link = None;
-                window.focus(&this.focus, cx);
-                if !typed.is_empty() {
-                    // An address with no scheme is a page's.
-                    let url = if typed.contains(':') || typed.starts_with('#') { typed.clone() } else if typed.contains('@') { format!("mailto:{typed}") } else { format!("https://{typed}") };
-                    let with = if this.session.sel.is_collapsed() { json!({"url": url, "text": typed}) } else { json!({ "url": url }) };
-                    this.run("insert.link", with, cx);
-                }
-                cx.notify();
-            }
-            InputEvent::Blur => {
-                this.link = None;
-                cx.notify();
-            }
-            _ => {}
-        })
-        .detach();
-        self.link = Some((field, spot.bottom_left() + point(px(0.), px(6.)), Instant::now()));
-    }
-
-    pub(super) fn render_link(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (field, at, born) = self.link.as_ref()?;
-        let theme = cx.theme().clone();
-        let (amount, moving) = crate::widgets::run(*born, crate::widgets::MENU_IN);
-        if moving {
-            window.request_animation_frame();
-        }
-        let card = h_flex()
-            .w(px(320.))
-            .p(px(6.))
-            .rounded(px(10.))
-            .bg(theme.popover)
-            .border_1()
-            .border_color(theme.border)
-            .shadow(crate::widgets::float_shadow(&theme))
-            .opacity(amount)
-            .occlude()
-            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                if e.keystroke.key == "escape" {
-                    this.link = None;
-                    window.focus(&this.focus, cx);
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
-            .child(gpui_component::input::Input::new(field).small());
-        Some(deferred(anchored().position(*at).snap_to_window_with_margin(px(8.)).child(card)).with_priority(1).into_any_element())
+    /// The address asked for over the words it is for: all of a link's own.
+    pub(super) fn ask_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.take_link();
+        self.ask(ask::Asked::Link, None, window, cx);
     }
 
     /// Where the caret is in the window, for what stands by it.

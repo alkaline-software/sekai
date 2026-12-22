@@ -1,6 +1,6 @@
 # The deck
 
-A PowerPoint file in its pane: the slides at the left in the panel every pane has (`panel.rs`), small or by their titles, the one chosen in the middle, its notes under it, the strip in the tools' row, and the show. `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm` open in it, and it writes each back as what it is.
+A PowerPoint file in its pane: the slides at the left in the panel every pane has (`panel.rs`), small or by their titles, the one chosen in the middle, its notes under it, the pages of tools over it (`ribbon.rs`), and the show. `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm` open in it, and it writes each back as what it is.
 
 ## What does what
 
@@ -11,7 +11,8 @@ DeckCraft (`deckcraft-engine` and the crates under it) holds the deck, the selec
 | `deck.rs` | the pane: reading, saving, typing, the clipboard, the keys, the find, the notes |
 | `deck/stage.rs` | the slide in the middle: what is drawn over it, the pointer, the input method |
 | `deck/slides.rs` | the slides at the left |
-| `deck/strip.rs` | the strip, what it says of the selection (`Look`), and the slide and zoom at the row's right end |
+| `deck/tools.rs` | the pages of tools (Home, Insert, Design, Motion, Slide Show, and one for a shape, a picture, a table or a chart that is chosen), what each tool runs and what it asks |
+| `deck/strip.rs` | what the tools say of the selection (`Look`), the cards they drop, and the slide and zoom at the first row's right end |
 | `deck/draw.rs` | slides as pictures, off the main thread |
 | `deck/place.rs` | where words stand, in a cell and in a group too; the find's places |
 | `deck/faces.rs` | faces for Chinese, Japanese and Korean letters |
@@ -26,9 +27,11 @@ On the slide: arrows move what is chosen by 6 points and with ⌥ by 1, Tab goes
 ## Rules
 
 - **The engine's own file is never saved over one there.** It writes a package from what it knows, and macros, SmartArt, a chart's workbook, threaded comments and every extension would be gone. `keep.rs` has the engine write a changed slide twice, as it was and as it is, and puts the difference into the slide's own XML. Parts nobody changed are copied byte for byte. Only a new deck, and one whose slides could not be told apart in its file, are written by the engine, the second under another name alone.
-- **Masters, themes and layouts are never changed here.** `Base::write` refuses a deck whose masters are others than it was opened with. A command that changes them (`design.*`) needs `keep.rs` to write them first.
+- **A design goes into the masters' own parts** (`Work::masters` in `keep.rs`): of the theme, the master and its layouts, only what the change made different is written. A deck whose masters or layouts are not the ones it was opened with is refused.
+- **The work of every tool is in the file.** The engine draws things it does not write (a picture's saturation), so there is no tool for them. A new tool gets a line in `what_the_tools_do_is_saved_and_read_again` (`keep.rs`); `every_command_named_is_one_of_the_engines` finds an id misspelled.
 - **What a save made is read back before it is written** (`same_words`): a slide that did not come through is written whole by the engine, and if that does not either, nothing is written.
-- **The masters in the window have faces the file does not.** `faces::dress` names a family for each script in the theme as it is held, so bold Chinese is bold. A new deck is written with `DeckPane::masters`, the ones it had before.
+- **The masters in the window have faces the file does not.** `faces::dress` names a family for each script in the theme as it is held, so bold Chinese is bold. Where Office is installed that is Microsoft YaHei, as in PowerPoint, and its Light beside a Light. A theme's own East Asian face is left empty, for the engine to tell that nothing was named. A new deck is written with `DeckPane::masters`, the ones it had before.
+- **A text made to fit is saved at the size it is drawn in** (`fitted` in `keep.rs`). PowerPoint draws it at the size the file says and fits it again only when it is edited there. A shape nobody changed keeps what the file says.
 - **A copy of a slide remembers its slide** (`Born`), so its chart and its extensions are copied in the file too. A slide taken out, saved, and brought back by undo has only what the engine knows of it.
 - **A picture is known by its `Arc<Slide>`.** The engine makes a new one of the slide an edit touches and leaves the rest. Anything that clones every slide draws every slide again.
 - **Escape and Tab are bound, in the deck's own contexts.** The window binds both, and a key that is bound reaches no `on_key_down`.
@@ -38,8 +41,20 @@ On the slide: arrows move what is chosen by 6 points and with ⌥ by 1, Tab goes
 - **Formatting chosen with the caret between words waits** (`pending`) for the next words typed; the engine has no such thing.
 - **An input method's letters are in the deck until they are decided on**, and the deck, the selection and the history from before them are put back first (`take_back_composing`).
 - **`SEKAI_SHOW_WINDOW=1` for a script that begins a show**, or it covers the person's screen. `drag=x,y,x,y` drags (a fifth word, `hold`, keeps the button down), `compose=` gives an input method's letters, `saveas=` saves with no panel. ⌘C in a probe writes over the person's clipboard.
-- **Files of other programs are tested where they are**: `SEKAI_DECKS=<path>:<path> cargo test -p sekai-app decks_of_other -- --nocapture` changes a word in every slide of each and prints the parts that differ.
+- **Files of other programs are tested where they are**: `SEKAI_DECKS=<path>:<path> cargo test -p sekai-app decks_of_other -- --nocapture` changes a word in every slide of each and prints the parts that differ. `SEKAI_DECK=<path> cargo test -p sekai-app a_deck_to_look_at` writes a deck with a shape, a picture, a table and a chart, to look at the tools' own pages.
+
+## As PowerPoint has it
+
+Slides were compared with PowerPoint 16.118's own PDFs and window: every shape, table style, chart, SmartArt, quick style and layout the tools make. The rules are in `vendor/deckcraft-*/UPSTREAM.md` and marked where they are in the code. The ones met most:
+
+- A line is 1.2 times its largest letters, whatever the face. A text made to fit goes down fixed steps, letters first by 7.5 parts of 100 and lines by a tenth and then a fifth.
+- A table's style is a number, and a number PowerPoint does not know is a plain black grid. A side with no line has to say so.
+- A shape's words with no place said are at its top. A chart that says nothing of its look is black at 10 points. So what we make says all of it.
+- Two colors in a gradient lean to the light, three or more do not. A pattern is 8 points by 8. A blur is a third of what the file says.
+- Chinese in a run that names a Latin face alone is in the theme's face, or in the run's own if the theme names none and the face has Chinese in it. A space beside it is Latin.
+
+Apart still: the pictures on action buttons, the size of an arrow's head on a hairline, and a chart's marks in its legend and the step of a scatter's axis.
 
 ## What it does not do
 
-Video and sound are shown as their pictures, and do not play in the show. A transition in perspective (Cube, Flip) is drawn flat. The design, the transitions and the builds of a deck are kept and shown, and are not changed here.
+Video and sound are shown as their pictures, and do not play in the show. A transition in perspective (Cube, Flip) is drawn flat. The slide master itself is not opened for editing.

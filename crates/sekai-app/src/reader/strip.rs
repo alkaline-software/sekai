@@ -98,10 +98,9 @@ impl Reader {
     pub(crate) fn view_strip(&self, full: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let live = self.is_open();
-        let menu = self.field_menu(&self.page_input, cx);
         let focus = self.page_input.read(cx).focus_handle(cx);
         let total = self.doc().map_or(0, |d| d.len());
-        let inside = if live { gpui_component::input::Input::new(&self.page_input).appearance(false).bordered(false).px(px(0.)).on_secondary_click(menu).into_any_element() } else { div().child("–").into_any_element() };
+        let inside = if live { gpui_component::input::Input::new(&self.page_input).appearance(false).bordered(false).px(px(0.)).into_any_element() } else { div().child("–").into_any_element() };
         let page = page_box("pdf-page-field", inside, total, live, keyed(t("Go to Page"), "pdf-go").into(), &theme).track_focus(&focus).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let [out, how, closer] = zoom_parts(["pdf-out", "pdf-percent", "pdf-in"], self.layout.zoom, live, &self.anchors, &theme);
         let anchors = self.anchors.clone();

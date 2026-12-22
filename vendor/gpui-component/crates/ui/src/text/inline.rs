@@ -762,6 +762,10 @@ impl Element for Inline {
                     };
 
                     let selected_text = text[range.clone()].to_string();
+                    // EMAKI: a right click on a space is on no word.
+                    if event.button == MouseButton::Right && selected_text.trim().is_empty() {
+                        return;
+                    }
 
                     // This renderer owns multi-click selection. Prevent the
                     // window selection layer from handling the same press.

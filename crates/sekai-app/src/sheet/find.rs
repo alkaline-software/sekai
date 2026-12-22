@@ -273,7 +273,7 @@ impl SheetPane {
                 .child(button("sheet-replace-all", "icons/replace-all.svg", phrase("Replace All"), false, n > 0).on_click(cx.listener(|this, _, _, cx| this.replace(true, cx))))
         });
         Some(
-            crate::widgets::find_card("sheet-find", HEAD_H + 8., theme)
+            crate::widgets::find_card("sheet-find", if self.data.book().is_some_and(|b| !b.sheet().show_headings) { 8. } else { HEAD_H + 8. }, theme)
                 .child(top)
                 .children(under)
                 .into_any_element(),

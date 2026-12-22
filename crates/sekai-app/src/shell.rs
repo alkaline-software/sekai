@@ -34,6 +34,7 @@ use crate::tree::{Tree, LEVEL, ROW_H};
 use crate::ui_state::{Rect, UiState};
 use crate::widgets::{choice_pill, float_shadow, round_corners, swallow_click, tip, Fig, Glide, Motion, Press, SLIDE};
 
+mod fields;
 mod frame;
 mod home;
 mod probe;
@@ -120,6 +121,7 @@ pub struct Shell {
     pub(crate) motion: Motion,
     scrollers: Rc<Scrollers>,
     pub(crate) menus: Menus,
+    fields: fields::Fields,
     /// What each line of a file's own menu does, by its place, and whose.
     doing: Vec<(&'static str, MenuDo)>,
     doing_for: Option<WeakEntity<Pane>>,
@@ -259,6 +261,7 @@ impl Shell {
             motion: Motion::default(),
             scrollers: Rc::new(Scrollers::default()),
             menus: Menus::default(),
+            fields: Default::default(),
             doing: Vec::new(),
             doing_for: None,
             menu_path: None,
@@ -305,9 +308,10 @@ impl Shell {
         };
         // Keys pressed while a command in Settings, Shortcuts, waits for its
         // new ones are its own, before any binding hears them.
+        Self::serve_fields(cx);
         let me = cx.weak_entity();
         cx.intercept_keystrokes(move |e, window, cx| {
-            if me.update(cx, |s, cx| s.shortcut_key(&e.keystroke, window, cx)).unwrap_or(false) {
+            if me.update(cx, |s, cx| s.shortcut_key(&e.keystroke, window, cx) || s.escape_menu(&e.keystroke, cx)).unwrap_or(false) {
                 cx.stop_propagation();
             }
         })

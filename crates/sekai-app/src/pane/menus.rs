@@ -1,4 +1,4 @@
-//! The pane's own menus, beside the file's: an input's, a marked word's,
+//! The pane's own menus, beside the file's: a marked word's, a web page's,
 //! and what their choices do.
 
 use super::*;
@@ -6,28 +6,6 @@ use crate::i18n::phrase;
 use crate::menu::EditDo;
 
 impl Pane {
-    /// What an input hands its right click to: the window's own menu, in
-    /// place of the system's.
-    pub(crate) fn input_menu<M: gpui_base::input::InputModeKind>(&self, input: &Entity<gpui_base::input::InputBaseState<M>>, cx: &mut Context<Self>) -> impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static + use<M> {
-        let (this, input) = (cx.entity().downgrade(), input.clone());
-        move |at, window, cx| {
-            // The input calls this from inside its own update, where it
-            // cannot be read: reading it there aborts the app. So the
-            // menu is made once that update is over.
-            let (this, input) = (this.clone(), input.clone());
-            window.defer(cx, move |_, cx| {
-                let (selection, focus) = {
-                    let state = input.read(cx);
-                    (!state.selected_range().is_empty(), gpui::Focusable::focus_handle(state, cx))
-                };
-                let _ = this.update(cx, |this, cx| {
-                    let items = edit_items(selection, focus, cx);
-                    this.open_menu(at, items, cx);
-                });
-            });
-        }
-    }
-
     /// A mark's menu: its corrections, Learn Spelling for a spelling, and
     /// Ignore. `text` is what the mark's bytes are of. A word the system's
     /// checker marked (a language Harper does not know, `language`) is
@@ -56,6 +34,7 @@ impl Pane {
         use sekai_core::check::{self, Kind};
         match what {
             MenuDo::Fix(range, with) => self.fix(range, with, window, cx),
+            MenuDo::Page(what) => self.page_edit(what, cx),
             MenuDo::Deck(what) => {
                 if let Some(deck) = self.deck() {
                     deck.update(cx, |d, cx| d.menu_do(what, window, cx));

@@ -4,11 +4,13 @@
 //! its own room.
 
 use gridcraft_core::{CellRef, RangeRef, Value};
-use gridcraft_model::style::{BorderLine, BorderStyle, PatternType, Underline, VAlign};
+use gridcraft_model::style::{BorderLine, BorderStyle, PatternType, Underline, VAlign, VertAlign};
 use gridcraft_model::{Color, HAlign, Theme};
 use sekai_core::table::query::Kind;
 
+use super::letters::Turned;
 use super::*;
+use crate::widgets::mix;
 
 /// A cell as it is drawn.
 struct Look {
@@ -32,18 +34,69 @@ struct Look {
     over: bool,
     /// A number, which shows as `####` where it does not fit.
     figure: bool,
+    /// The number itself, where it has no format of its own.
+    plain: Option<f64>,
+    /// A letter that fills what room is left, and where in the text: an account's `$` at the left of its cell and its figures at the right.
+    spread: Option<(char, usize)>,
     bar: Option<(f32, Hsla)>,
     lines: Option<Box<[BorderLine; 4]>>,
     note: bool,
     link: bool,
+    /// How far it is turned against the clock, in degrees, or `STACKED`.
+    turn: i16,
+    /// Over the line (1) or under it (-1), and small.
+    over_line: i8,
+    double: bool,
+    /// Made small enough for its cell.
+    shrink: bool,
+    /// A box to tick, and whether it is.
+    tick: Option<bool>,
+    icon: Option<(String, usize)>,
 }
 
-fn rgb([r, g, b]: [u8; 3]) -> Hsla {
+/// Letters one under another, as a cell's turn has it.
+const STACKED: i16 = 255;
+
+impl Default for Look {
+    fn default() -> Self {
+        Look {
+            text: String::new(),
+            ink: None,
+            fill: None,
+            size: 9.,
+            family: None,
+            bold: false,
+            italic: false,
+            under: false,
+            strike: false,
+            side: 0,
+            stand: 1,
+            indent: 0.,
+            wrap: false,
+            over: false,
+            figure: false,
+            plain: None,
+            spread: None,
+            bar: None,
+            lines: None,
+            note: false,
+            link: false,
+            turn: 0,
+            over_line: 0,
+            double: false,
+            shrink: false,
+            tick: None,
+            icon: None,
+        }
+    }
+}
+
+pub(super) fn rgb([r, g, b]: [u8; 3]) -> Hsla {
     Rgba { r: r as f32 / 255., g: g as f32 / 255., b: b as f32 / 255., a: 1. }.into()
 }
 
 /// How light a color looks, from 0 to 1.
-fn light(c: Hsla) -> f32 {
+pub(super) fn light(c: Hsla) -> f32 {
     let c = Rgba::from(c);
     0.299 * c.r + 0.587 * c.g + 0.114 * c.b
 }
@@ -51,7 +104,7 @@ fn light(c: Hsla) -> f32 {
 /// A cell's own ink where it can be read on its ground; one that cannot (a
 /// workbook's dark blue on the dark appearance) is made lighter or darker
 /// until it can.
-fn readable(ink: Hsla, ground: Hsla) -> Hsla {
+pub(super) fn readable(ink: Hsla, ground: Hsla) -> Hsla {
     if (light(ink) - light(ground)).abs() >= 0.35 {
         return ink;
     }
@@ -72,46 +125,30 @@ impl SheetPane {
                 }
                 let named = r < d.head;
                 let kind = d.kinds.get(c as usize).copied().unwrap_or(Kind::Text);
-                Look {
-                    text,
-                    ink: None,
-                    fill: None,
-                    size: 9.,
-                    family: None,
-                    bold: named,
-                    italic: false,
-                    under: false,
-                    strike: false,
-                    side: if kind == Kind::Number { 2 } else { 0 },
-                    stand: 1,
-                    indent: 0.,
-                    wrap: false,
-                    over: false,
-                    figure: false,
-                    bar: None,
-                    lines: None,
-                    note: false,
-                    link: false,
-                }
+                Look { text, bold: named, side: if kind == Kind::Number { 2 } else { 0 }, ..Default::default() }
             }
             Data::Book(b) => {
                 let (wb, s, at) = (b.wb(), b.sheet(), CellRef::new(r, c));
-                let id = s.style_id(at);
-                let st = wb.styles.get(id);
+                let st = b.style_of(at);
+                let st = &*st;
                 let value = s.value_ref(at);
                 let cf = b.look_of(at);
+                let mut spread = None;
                 let (text, special) = match value {
                     None | Some(Value::Empty) => (String::new(), None),
+                    Some(Value::Number(n)) if *n == 0. && !s.show_zeros => (String::new(), None),
                     Some(v) => {
                         if s.show_formulas {
                             (gridcraft_engine::display::edit_text(wb, s, at), None)
                         } else {
                             let f = gridcraft_engine::display::format(v, st.num_fmt.as_str(), wb);
-                            (gridcraft_engine::display::cell_text(wb, s, at), f.color)
+                            spread = f.fill.filter(|(_, i)| f.text.is_char_boundary(*i));
+                            (if spread.is_some() { f.text } else { gridcraft_engine::display::cell_text(wb, s, at) }, f.color)
                         }
                     }
                 };
-                let text = if cf.as_ref().is_some_and(|c| c.hide_value) { String::new() } else { text };
+                let tick = b.box_at(at);
+                let text = if tick.is_some() || cf.as_ref().is_some_and(|c| c.hide_value) { String::new() } else { text };
                 let color = |c: &Color| c.resolve(&wb.theme).map(rgb);
                 let part = cf.as_ref().and_then(|c| c.style.as_ref());
                 let solid = |st: &gridcraft_model::Style| match st.fill.pattern {
@@ -119,13 +156,25 @@ impl SheetPane {
                     PatternType::Solid => color(&st.fill.fg).or_else(|| color(&st.fill.bg)),
                     _ => color(&st.fill.bg).or_else(|| color(&st.fill.fg)),
                 };
-                let fill = cf.as_ref().and_then(|c| c.scale_fill.map(rgb)).or_else(|| part.and_then(|p| color(&p.fill.bg).or_else(|| solid(p)))).or_else(|| solid(st));
+                let fill = cf.as_ref().and_then(|c| c.scale_fill.map(rgb)).or_else(|| part.and_then(|p| color(&p.fill.bg).or_else(|| solid(p)))).or_else(|| {
+                    // A table's pale bands are the window's own ground tinted
+                    // on a dark page; a fill of the cell's own is as it is.
+                    let of_table = theme.mode.is_dark() && wb.styles.get(s.style_id(at)).fill.pattern == PatternType::None;
+                    solid(st).map(|f| if of_table && light(f) > 0.5 { theme.background.blend(hsla(f.h, f.s, 0.5, if f.s < 0.05 { 0.12 } else { 0.22 })) } else { f })
+                });
                 let own = part.and_then(|p| color(&p.font.color)).or_else(|| special.and_then(format_ink)).or_else(|| plain_ink(&st.font.color, &wb.theme));
                 let ground = fill.unwrap_or(theme.background);
                 let ink = own.map(|i| readable(i, ground)).or_else(|| fill.map(|f| if light(f) > 0.5 { gpui::black() } else { gpui::white() }));
                 let number = matches!(value, Some(Value::Number(_)));
                 let side = match st.align.h {
                     HAlign::General => match value {
+                        // Words that are turned, and numbers, start at the side they rise from.
+                        Some(Value::Number(_) | Value::Text(_)) if st.align.rotation != 0 => match st.align.rotation {
+                            STACKED => 1,
+                            90 => 2,
+                            -90 => 0,
+                            turn => if turn > 0 { 0 } else { 2 },
+                        },
                         Some(Value::Number(_)) => 2,
                         Some(Value::Bool(_) | Value::Error(_)) => 1,
                         _ => 0,
@@ -158,10 +207,25 @@ impl SheetPane {
                     wrap: st.align.wrap,
                     over: !number,
                     figure: number,
+                    spread,
+                    plain: match value {
+                        Some(Value::Number(n)) if gridcraft_engine::display::number_format(st.num_fmt.as_str()).is_general() => Some(*n),
+                        _ => None,
+                    },
                     bar: cf.as_ref().and_then(|c| c.bar).map(|(w, c, _)| (w, rgb(c))),
                     lines: lined.then(|| Box::new([b4.top, b4.right, b4.bottom, b4.left])),
                     note: s.comments.contains_key(&at),
                     link,
+                    turn: st.align.rotation,
+                    over_line: match st.font.vert {
+                        VertAlign::Superscript => 1,
+                        VertAlign::Subscript => -1,
+                        VertAlign::Baseline => 0,
+                    },
+                    double: matches!(st.font.underline, Underline::Double | Underline::DoubleAccounting),
+                    shrink: st.align.shrink && !st.align.wrap,
+                    tick,
+                    icon: cf.as_ref().and_then(|c| c.icon.clone()),
                 }
             }
         }
@@ -193,7 +257,9 @@ impl SheetPane {
                     (Some(Grab::Size { .. }), _) | (None, Hit::RowEdge(_)) => CursorStyle::ResizeRow,
                     (Some(Grab::Move { to: Some(_), .. }), _) => CursorStyle::ClosedHand,
                     (Some(Grab::Fill(_)), _) | (None, Hit::Fill) => CursorStyle::Crosshair,
-                    (None, Hit::Filter(..)) => CursorStyle::PointingHand,
+                    (None, Hit::Filter(..) | Hit::Tick(..) | Hit::List) => CursorStyle::PointingHand,
+                    (Some(Grab::Object { .. }), Hit::Object(_)) => CursorStyle::ClosedHand,
+                    (_, Hit::Hand(h)) => me.read(cx).hand_style(h),
                     _ => CursorStyle::Arrow,
                 };
                 window.set_cursor_style(style, &hitbox);
@@ -209,7 +275,7 @@ impl SheetPane {
     fn paint(&self, b: Bounds<Pixels>, geo: &Geo, band: (f32, f32), theme: &gpui_component::Theme, window: &mut Window, cx: &mut Context<Self>) {
         let room = self.room(geo);
         let held = geo.held_px();
-        let (x0, y0) = (b.left() + px(geo.num_w), b.top() + px(HEAD_H));
+        let (x0, y0) = (b.left() + px(geo.num_w), b.top() + px(geo.head_h));
         let at = self.at.get();
         // The grid pulled past an edge takes what stays in view with it.
         let (sx, sy) = (at.0 - band.0 as f64, at.1 - band.1 as f64);
@@ -336,7 +402,8 @@ impl SheetPane {
             let g = g.within(n)?;
             (g.r0 < rows.end && g.r1 >= rows.start && g.c0 < cols.end && g.c1 >= cols.start).then(|| Bounds::from_corners(point(x(g.c0.max(cols.start.saturating_sub(1))), y(g.r0.max(rows.start.saturating_sub(1)))), point(x((g.c1 + 1).min(cols.end + 1)), y((g.r1 + 1).min(rows.end + 1)))))
         };
-        if many {
+        let chosen = self.object.is_none();
+        if many && chosen {
             for g in &self.sel.ranges {
                 if let Some(p) = boxed(*g) {
                     window.paint_quad(fill(p, wash));
@@ -355,8 +422,23 @@ impl SheetPane {
             }
             match &mirrored {
                 Some((at, words)) if *at == (*r, *c) => self.paint_words(*r, *c, *place, &Look { text: words.clone(), side: 0, figure: false, ..self.look(*r, *c, theme) }, geo, theme, window, cx),
-                _ if !look.text.is_empty() => self.paint_words(*r, *c, *place, look, geo, theme, window, cx),
+                _ if !look.text.is_empty() => {
+                    let mut place = *place;
+                    if look.icon.is_some() {
+                        let room = px((look.size * 1.25 + 4.) * geo.k as f32).min(place.size.width);
+                        (place.origin.x, place.size.width) = (place.origin.x + room, place.size.width - room);
+                    }
+                    self.paint_words(*r, *c, place, look, geo, theme, window, cx)
+                }
                 _ => {}
+            }
+            if let Some((set, at)) = &look.icon {
+                let s = px(look.size * 1.15 * geo.k as f32);
+                let top = match look.stand { 0 => place.top() + px(2.), 1 => place.center().y - s / 2., _ => place.bottom() - px(3.) - s };
+                paint_icon(set, *at, Bounds::new(point(place.left() + px(3. * geo.k as f32), top), size(s, s)), theme, window);
+            }
+            if let Some(on) = look.tick {
+                self.paint_tick(on, tick_box(*place, geo.k as f32), look.ink, theme, window);
             }
             if look.note {
                 let t = point(place.right() - px(1.), place.top());
@@ -373,6 +455,16 @@ impl SheetPane {
                 }
             }
         }
+        if let Some(b) = book {
+            for spark in b.sheet().sparklines.iter().filter(|s| rows.contains(&s.cell.row) && cols.contains(&s.cell.col)) {
+                let (r, c) = (spark.cell.row, spark.cell.col);
+                let k = geo.k as f32;
+                let p = Bounds::from_corners(point(x(c), y(r)), point(x(c + 1), y(r + 1))).dilate(px(-2. * k));
+                let ink = spark.color.resolve(&b.wb().theme).unwrap_or([0x2B, 0x7C, 0xD3]);
+                let prims = gridcraft_chart::render_sparkline(spark.kind, &b.spark(spark), [ink[0], ink[1], ink[2], 255], spark.markers, f32::from(p.size.width) / k, f32::from(p.size.height) / k);
+                self.paint_prims(&prims, p, k, &theme.font_family, theme, window, cx);
+            }
+        }
         // The buttons that drop a column's filter.
         for r in rows.clone().filter(|r| held || book.is_some() || *r < geo.held.0) {
             for c in cols.clone() {
@@ -385,18 +477,20 @@ impl SheetPane {
                     continue;
                 }
                 let over = matches!(self.hit, Hit::Filter(hr, hc) if (hr, hc) == (r, c));
-                let s = px(16.);
-                let p = Bounds::new(point(x(c + 1) - s - px(3.), y(r) + (y(r + 1) - y(r) - s) / 2.), size(s, s));
-                window.paint_quad(fill(p, if on { theme.primary } else { theme.background }).corner_radii(px(4.)));
+                // As large as the row it is in lets it be.
+                let k = self.zoom.min(1.);
+                let s = px(16. * k);
+                let p = Bounds::new(point(x(c + 1) - s - px(3. * k), y(r) + (y(r + 1) - y(r) - s) / 2.), size(s, s));
+                window.paint_quad(fill(p, if on { theme.primary } else { theme.background }).corner_radii(px(4. * k)));
                 if over && !on {
-                    window.paint_quad(fill(p, theme.foreground.opacity(0.08)).corner_radii(px(4.)));
+                    window.paint_quad(fill(p, theme.foreground.opacity(0.08)).corner_radii(px(4. * k)));
                 }
                 let ink = if on { theme.primary_foreground } else { theme.muted_foreground };
                 let m = p.center();
-                let mut path = PathBuilder::stroke(px(1.5));
-                path.move_to(point(m.x - px(3.5), m.y - px(1.5)));
-                path.line_to(point(m.x, m.y + px(2.)));
-                path.line_to(point(m.x + px(3.5), m.y - px(1.5)));
+                let mut path = PathBuilder::stroke(px(1.5 * k));
+                path.move_to(point(m.x - px(3.5 * k), m.y - px(1.5 * k)));
+                path.line_to(point(m.x, m.y + px(2. * k)));
+                path.line_to(point(m.x + px(3.5 * k), m.y - px(1.5 * k)));
                 if let Ok(path) = path.build() {
                     window.paint_path(path, ink);
                 }
@@ -416,7 +510,7 @@ impl SheetPane {
             }
         }
         // The frame around the last block, and the cell that is written in.
-        if self.edit.is_none() {
+        if self.edit.is_none() && chosen {
             for (i, g) in self.sel.ranges.iter().enumerate() {
                 if let Some(p) = boxed(*g) {
                     let last = i + 1 == self.sel.ranges.len();
@@ -437,6 +531,19 @@ impl SheetPane {
             window.paint_quad(fill(h.dilate(px(1.)), theme.background).corner_radii(px(3.)));
             window.paint_quad(fill(h, theme.primary).corner_radii(px(2.)));
         }
+        if let Some(p) = self.list_box(geo) {
+            let base = self.frame.get().origin;
+            let p = Bounds::new(p.origin + base, p.size);
+            window.paint_quad(fill(p, mix(theme.background, theme.muted, if self.hit == Hit::List { 1. } else { 0. })).corner_radii(px(4.)).border_widths(px(1.)).border_color(theme.border));
+            let m = p.center();
+            let mut path = PathBuilder::stroke(px(1.5));
+            path.move_to(point(m.x - px(3.5), m.y - px(1.5)));
+            path.line_to(point(m.x, m.y + px(2.)));
+            path.line_to(point(m.x + px(3.5), m.y - px(1.5)));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, theme.muted_foreground);
+            }
+        }
         // Where the columns or rows being carried would come to stand.
         if let Some(Grab::Move { col, to: Some(to), .. }) = self.grab {
             let p = if col { Bounds::new(point(x(to) - px(1.5), clip.top()), size(px(3.), clip.size.height)) } else { Bounds::new(point(clip.left(), y(to) - px(1.5)), size(clip.size.width, px(3.))) };
@@ -447,15 +554,16 @@ impl SheetPane {
     #[allow(clippy::too_many_arguments)]
     fn paint_words(&self, r: u32, c: u32, place: Bounds<Pixels>, look: &Look, geo: &Geo, theme: &gpui_component::Theme, window: &mut Window, cx: &mut Context<Self>) {
         let k = geo.k as f32;
-        let words = px(look.size * k);
+        let whole = px(look.size * k);
+        let words = if look.over_line == 0 { whole } else { whole * 0.66 };
         let book_bold = self.data.book().is_some();
         // No more of a long text is set than could ever show.
         let cut = |text: &str, n: usize| -> String { text.char_indices().nth(n).map_or_else(|| text.to_string(), |(i, _)| text[..i].to_string()) };
-        let pad = px(if self.data.text().is_some() { 8. * self.zoom } else { 3. * k });
+        let pad = px(if self.data.text().is_some() { 8. * self.zoom } else { super::fit::SIDES / 2. * k });
         // A face this machine lacks is the window's own: what the system
         // would put in its place has no bold.
         let family = look.family.as_ref().and_then(|f| crate::office_faces::family(f, window));
-        let mut face = font(family.unwrap_or_else(|| theme.font_family.clone()));
+        let mut face = font(family.clone().unwrap_or_else(|| theme.font_family.clone()));
         face.weight = if look.bold { if book_bold { FontWeight::BOLD } else { FontWeight::SEMIBOLD } } else { FontWeight::NORMAL };
         face.style = if look.italic { FontStyle::Italic } else { FontStyle::Normal };
         let ink = if look.link { readable(theme.link, look.fill.unwrap_or(theme.background)) } else { look.ink.unwrap_or(theme.foreground) };
@@ -467,6 +575,11 @@ impl SheetPane {
             underline: (look.under || look.link).then_some(UnderlineStyle { thickness: px(1.), color: Some(ink), wavy: false }),
             strikethrough: look.strike.then_some(StrikethroughStyle { thickness: px(1.), color: Some(ink) }),
         };
+        if look.turn != 0 {
+            return self.paint_turned(place, look, whole, family.as_ref().unwrap_or(&theme.font_family), &face, ink, window, cx);
+        }
+        // What fits, and where a line ends, is by the book's own face.
+        let measure = book_bold.then(|| super::fit::Face::new(look.family.as_deref().unwrap_or_default(), look.size, look.bold, look.italic));
         let tall = words * 1.25;
         let indent = px(look.indent * k);
         let room = place.size.width - pad * 2. - indent;
@@ -476,8 +589,38 @@ impl SheetPane {
             1 => place.top() + (place.size.height - px(1.) - h) / 2.,
             _ => place.bottom() - px(1.) - h,
         };
+        // Small words stand at the top or the foot of the line they would
+        // have had.
+        let lift = match look.over_line {
+            0 => px(0.),
+            up => (whole * 1.25 - tall) / 2. * -(up as f32) - if look.stand == 2 { (whole * 1.25 - tall) / 2. } else if look.stand == 0 { -(whole * 1.25 - tall) / 2. } else { px(0.) },
+        };
         if look.wrap || (book && look.text.contains('\n') && !look.figure) {
             let text = SharedString::from(cut(&look.text, 4000).replace('\r', ""));
+            if let Some(measure) = &measure {
+                let line = px(measure.line() * k);
+                let wide = if look.wrap { (f32::from(place.size.width - indent) / k).round() } else { f32::MAX };
+                let parts = measure.broken(&text, wide);
+                let mut y = top(line * parts.len() as f32).max(place.top());
+                window.with_content_mask(Some(ContentMask { bounds: place }), |window| {
+                    for part in parts {
+                        if y > place.bottom() {
+                            break;
+                        }
+                        let part: SharedString = text[part].trim_end().to_string().into();
+                        let n = part.len();
+                        let set = window.text_system().shape_line(part, words, &[run(n)], None);
+                        let x = match look.side {
+                            0 => place.left() + pad + indent,
+                            1 => place.left() + (place.size.width - set.width()) / 2.,
+                            _ => place.right() - pad - indent - set.width(),
+                        };
+                        let _ = set.paint(point(x, y), line, TextAlign::Left, None, window, cx);
+                        y += line;
+                    }
+                });
+                return;
+            }
             let n = text.len();
             let Ok(lines) = window.text_system().shape_text(text, words, &[run(n)], look.wrap.then_some(room.max(px(8.))), None) else { return };
             let h: Pixels = lines.iter().map(|l| l.size(tall).height).fold(px(0.), |a, b| a + b);
@@ -498,11 +641,23 @@ impl SheetPane {
         let mut line = window.text_system().shape_line(text.clone(), words, &[run(n)], None);
         let mut clip = place;
         clip.size.width -= px(1.);
-        if line.width() > room {
+        let mut words = words;
+        if look.shrink && line.width() > room && room > px(0.) {
+            words = (words * (room / line.width()) * 0.99).max(px(1.));
+            line = window.text_system().shape_line(text.clone(), words, &[run(n)], None);
+        }
+        // The line at its side is part of it.
+        let wide = (f32::from(place.size.width - indent) / k).round();
+        let over = match &measure {
+            Some(m) if look.figure => !m.fits(&text, wide),
+            _ => line.width() > room,
+        };
+        if over {
             if look.figure {
-                // A number is never shown in part.
-                let hashes = (f32::from(room) / (f32::from(words) * 0.6)).max(1.) as usize;
-                let text: SharedString = "#".repeat(hashes).into();
+                // A number is never shown in part: one with no format of its own is rounded to what fits.
+                let less = look.plain.and_then(|n| measure.as_ref()?.number(n, wide));
+                let hashes = measure.as_ref().map_or((f32::from(room) / (f32::from(words) * 0.6)).max(1.) as usize, |m| m.hashes(wide));
+                let text: SharedString = less.unwrap_or_else(|| "#".repeat(hashes)).into();
                 let n = text.len();
                 line = window.text_system().shape_line(text, words, &[run(n)], None);
             } else if look.over {
@@ -523,7 +678,7 @@ impl SheetPane {
                 }
                 clip.origin.x -= left;
                 clip.size.width += left + after;
-            } else {
+            } else if !book {
                 let dots: SharedString = {
                     let at = line.closest_index_for_x((room - words * 0.8).max(px(0.)));
                     let mut at = at.min(text.len());
@@ -541,10 +696,94 @@ impl SheetPane {
             1 => place.left() + (place.size.width - line.width()) / 2.,
             _ => place.right() - pad - indent - line.width(),
         };
-        let at = point(x, top(tall));
+        if let Some((with, i)) = look.spread.filter(|(_, i)| !over && *i <= text.len()) {
+            let (a, z): (SharedString, SharedString) = (text[..i].to_string().into(), text[i..].to_string().into());
+            let set = |t: SharedString, window: &mut Window| {
+                let n = t.len();
+                window.text_system().shape_line(t, words, &[run(n)], None)
+            };
+            let (a, z) = (set(a, window), set(z, window));
+            let y = top(tall) + lift;
+            let (from, to) = (place.left() + pad + indent + a.width(), place.right() - pad - z.width());
+            window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+                let _ = a.paint(point(place.left() + pad + indent, y), tall, TextAlign::Left, None, window, cx);
+                let _ = z.paint(point(to, y), tall, TextAlign::Left, None, window, cx);
+                if with != ' ' {
+                    let one = set(with.to_string().into(), window).width().max(px(1.));
+                    let filled = set(with.to_string().repeat(((to - from) / one).max(0.) as usize).into(), window);
+                    let _ = filled.paint(point(from, y), tall, TextAlign::Left, None, window, cx);
+                }
+            });
+            return;
+        }
+        let at = point(x, top(tall) + lift);
         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
             let _ = line.paint(at, tall, TextAlign::Left, None, window, cx);
+            if look.double {
+                let y = at.y + (tall - line.ascent - line.descent) / 2. + line.ascent + words * 0.1 + px(3.);
+                window.paint_quad(fill(Bounds::new(point(x, y), size(line.width(), px(1.))), ink));
+            }
         });
+    }
+
+    /// Words turned in their cell, or one letter under another.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_turned(&self, place: Bounds<Pixels>, look: &Look, words: Pixels, family: &SharedString, face: &Font, ink: Hsla, window: &mut Window, cx: &mut Context<Self>) {
+        let pad = px(2.);
+        let stand = |h: Pixels| match look.stand {
+            0 => place.top() + pad,
+            1 => place.top() + (place.size.height - h) / 2.,
+            _ => place.bottom() - pad - h,
+        };
+        let aside = |w: Pixels| match look.side {
+            0 => place.left() + pad,
+            1 => place.left() + (place.size.width - w) / 2.,
+            _ => place.right() - pad - w,
+        };
+        if look.turn == STACKED {
+            let tall = words * 1.15;
+            let letters: Vec<char> = look.text.chars().filter(|c| !c.is_control()).take(200).collect();
+            // Letters that do not all fit are cut where the cell does not hold them, as Excel's are.
+            let mut y = stand(tall * letters.len() as f32);
+            window.with_content_mask(Some(ContentMask { bounds: place }), |window| {
+                for c in letters {
+                    let run = TextRun { len: c.len_utf8(), font: face.clone(), color: ink, background_color: None, underline: None, strikethrough: None };
+                    let line = window.text_system().shape_line(c.to_string().into(), words, &[run], None);
+                    let _ = line.paint(point(aside(words) + (words - line.width()) / 2., y), tall, TextAlign::Left, None, window, cx);
+                    y += tall;
+                }
+            });
+            return;
+        }
+        let text = look.text.replace(['\n', '\r'], " ");
+        let turned = Turned { text: &text, family, size: words.into(), bold: look.bold, italic: look.italic, ink, turn: -(look.turn as f32).to_radians() };
+        let room = turned.room();
+        // Words at a slant go on over the cells beside them.
+        let mut clip = place;
+        if look.turn.abs() < 90 {
+            clip = Bounds::new(point(place.left() - room.width, place.top()), size(place.size.width + room.width * 2., place.size.height));
+        }
+        window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+            turned.paint(point(aside(room.width) + room.width / 2., stand(room.height) + room.height / 2.), window);
+        });
+    }
+
+    fn paint_tick(&self, on: bool, p: Bounds<Pixels>, own: Option<Hsla>, theme: &gpui_component::Theme, window: &mut Window) {
+        let ink = own.unwrap_or(theme.primary);
+        let round = p.size.width * 0.22;
+        if !on {
+            window.paint_quad(outline(p, theme.muted_foreground, gpui::BorderStyle::Solid).border_widths(px(1.25)).corner_radii(round));
+            return;
+        }
+        window.paint_quad(fill(p, ink).corner_radii(round));
+        let at = |x: f32, y: f32| point(p.left() + p.size.width * x, p.top() + p.size.height * y);
+        let mut path = PathBuilder::stroke((p.size.width * 0.12).max(px(1.25)));
+        path.move_to(at(0.26, 0.52));
+        path.line_to(at(0.43, 0.69));
+        path.line_to(at(0.75, 0.33));
+        if let Ok(path) = path.build() {
+            window.paint_path(path, if light(ink) > 0.6 { gpui::black() } else { gpui::white() });
+        }
     }
 
     fn paint_lines(&self, p: Bounds<Pixels>, lines: &[BorderLine; 4], book: &Theme, ground: Hsla, theme: &gpui_component::Theme, window: &mut Window) {
@@ -552,7 +791,7 @@ impl SheetPane {
             if l.is_none() {
                 continue;
             }
-            let ink = plain_ink(&l.color, book).map_or(theme.foreground, |c| readable(c, ground));
+            let ink = plain_ink(&l.color, book).map_or(theme.foreground, |c| if theme.mode.is_dark() { readable(c, ground) } else { c });
             let w = px((l.style.width() * self.zoom.max(0.75)).round().max(1.));
             let edge = |off: Pixels, w: Pixels| match i {
                 0 => Bounds::new(point(p.left() - px(1.), p.top() - px(1.) + off), size(p.size.width + px(1.), w)),
@@ -576,9 +815,12 @@ impl SheetPane {
 
     #[allow(clippy::too_many_arguments)]
     fn paint_heads(&self, b: Bounds<Pixels>, geo: &Geo, rows: std::ops::Range<u32>, cols: std::ops::Range<u32>, (sx, sy): (f32, f32), band: (f32, f32), theme: &gpui_component::Theme, window: &mut Window, cx: &mut Context<Self>) {
+        if geo.head_h == 0. {
+            return;
+        }
         let (ground, line, lit) = (theme.sidebar, theme.border, theme.primary.opacity(0.16));
-        let top = Bounds::new(b.origin, size(b.size.width, px(HEAD_H)));
-        let side = Bounds::new(point(b.left(), b.top() + px(HEAD_H)), size(px(geo.num_w), b.size.height - px(HEAD_H)));
+        let top = Bounds::new(b.origin, size(b.size.width, px(geo.head_h)));
+        let side = Bounds::new(point(b.left(), b.top() + px(geo.head_h)), size(px(geo.num_w), b.size.height - px(geo.head_h)));
         window.paint_quad(fill(top, ground));
         window.paint_quad(fill(side, ground));
         let n = geo.n;
@@ -598,21 +840,21 @@ impl SheetPane {
         let types = self.data.text().map(|d| &d.types);
         let x0 = b.left() + px(geo.num_w);
         for (cols, off, from) in [(cols, -sx, x0 + px(held.0 as f32)), (0..geo.held.1, band.0, x0)] {
-            window.with_content_mask(Some(ContentMask { bounds: Bounds::from_corners(point(from, b.top()), point(b.right(), b.top() + px(HEAD_H))) }), |window| {
+            window.with_content_mask(Some(ContentMask { bounds: Bounds::from_corners(point(from, b.top()), point(b.right(), b.top() + px(geo.head_h))) }), |window| {
                 for c in cols {
                     let (l, r) = (x0 + px(geo.x(c) as f32 + off), x0 + px(geo.x(c + 1) as f32 + off));
                     if r <= l {
                         continue;
                     }
-                    let p = Bounds::from_corners(point(l, b.top()), point(r, b.top() + px(HEAD_H)));
+                    let p = Bounds::from_corners(point(l, b.top()), point(r, b.top() + px(geo.head_h)));
                     let here = chosen.iter().any(|g| (g.c0..=g.c1).contains(&c));
                     let words = types.and_then(|t| t.get(c as usize)).filter(|t| !t.is_empty()).cloned().unwrap_or_else(|| gridcraft_core::col_to_letters(c));
                     label(words, p, here, window, cx);
-                    window.paint_quad(fill(Bounds::new(point(r - px(1.), b.top()), size(px(1.), px(HEAD_H))), line));
+                    window.paint_quad(fill(Bounds::new(point(r - px(1.), b.top()), size(px(1.), px(geo.head_h))), line));
                 }
             });
         }
-        let y0 = b.top() + px(HEAD_H);
+        let y0 = b.top() + px(geo.head_h);
         for (rows, off, from) in [(rows, -sy, y0 + px(held.1 as f32)), (0..geo.held.0, band.1, y0)] {
             window.with_content_mask(Some(ContentMask { bounds: Bounds::from_corners(point(b.left(), from), point(b.left() + px(geo.num_w), b.bottom())) }), |window| {
                 for r in rows {
@@ -632,151 +874,113 @@ impl SheetPane {
                 }
             });
         }
-        window.paint_quad(fill(Bounds::new(b.origin, size(px(geo.num_w), px(HEAD_H))), ground));
-        window.paint_quad(fill(Bounds::new(point(b.left(), b.top() + px(HEAD_H - 1.)), size(b.size.width, px(1.))), line));
+        window.paint_quad(fill(Bounds::new(b.origin, size(px(geo.num_w), px(geo.head_h))), ground));
+        window.paint_quad(fill(Bounds::new(point(b.left(), b.top() + px(geo.head_h - 1.)), size(b.size.width, px(1.))), line));
         window.paint_quad(fill(Bounds::new(point(b.left() + px(geo.num_w - 1.), b.top()), size(px(1.), b.size.height)), line));
     }
+}
 
-    /// A workbook's charts and pictures, where they stand over its cells.
-    fn paint_objects(&self, o: Point<Pixels>, geo: &Geo, theme: &gpui_component::Theme, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(b) = self.data.book() else { return };
-        let s = b.sheet();
-        let k = geo.k as f32;
-        let seen = window.content_mask().bounds;
-        let place = |a: &gridcraft_model::Anchor| Bounds::new(point(o.x + px(geo.x(a.cell.col) as f32 + a.dx * k), o.y + px(geo.y(a.cell.row) as f32 + a.dy * k)), size(px(a.width * k), px(a.height * k)));
-        for image in &s.images {
-            let p = place(&image.anchor);
-            if !p.intersects(&seen) {
-                continue;
-            }
-            if let Some(shot) = self.shot(image.id, 0, || decoded(&image.data), window, cx) {
-                let _ = window.paint_image(p, p, Corners::default(), shot, 0, false);
-            }
-        }
-        for chart in &s.charts {
-            let p = place(&chart.anchor);
-            if p.intersects(&seen) {
-                window.paint_quad(fill(p, theme.background).corner_radii(px(6.)).border_widths(px(1.)).border_color(theme.border));
-                self.paint_chart(b, chart, p, k, theme, window, cx);
-            }
-        }
-    }
+/// Where a cell's box to tick stands in it.
+pub(super) fn tick_box(place: Bounds<Pixels>, k: f32) -> Bounds<Pixels> {
+    let s = px(10.5 * k).min(place.size.height - px(4.)).max(px(6.));
+    Bounds::centered_at(place.center(), size(s, s))
+}
 
-    /// A picture kept for as long as what it was made from is the same.
-    fn shot(&self, id: u32, rev: u64, make: impl FnOnce() -> Option<Arc<RenderImage>>, window: &mut Window, cx: &mut Context<Self>) -> Option<Arc<RenderImage>> {
-        if let Some((r, shot)) = self.shots.borrow().get(&id) {
-            if *r == rev {
-                return Some(shot.clone());
-            }
+/// One of a set of small marks: its color goes from the least, red, to the
+/// most, green, and its drawing is the set's.
+fn paint_icon(set: &str, at: usize, p: Bounds<Pixels>, theme: &gpui_component::Theme, window: &mut Window) {
+    let n = gridcraft_engine::cf::icon_count(set).max(2);
+    let at = at.min(n - 1);
+    let part = at as f32 / (n - 1) as f32;
+    let (red, yellow, green) = (rgb([0xD1, 0x3B, 0x2F]), rgb([0xF2, 0xB8, 0x2E]), rgb([0x2E, 0x9E, 0x4F]));
+    let gray = theme.muted_foreground;
+    let color = if set.contains("Gray") {
+        gray
+    } else if part < 0.2 {
+        red
+    } else if part > 0.8 {
+        green
+    } else {
+        yellow
+    };
+    let to = |x: f32, y: f32| point(p.left() + p.size.width * x, p.top() + p.size.height * y);
+    let draw = |pts: &[(f32, f32)], stroke: Option<f32>, ink: Hsla, window: &mut Window| {
+        let mut path = stroke.map_or_else(PathBuilder::fill, |w| PathBuilder::stroke((p.size.width * w).max(px(1.))));
+        path.move_to(to(pts[0].0, pts[0].1));
+        pts[1..].iter().for_each(|(x, y)| path.line_to(to(*x, *y)));
+        if stroke.is_none() {
+            path.close();
         }
-        let made = make()?;
-        if let Some((_, old)) = self.shots.borrow_mut().insert(id, (rev, made.clone())) {
-            cx.drop_image(old, Some(window));
+        if let Ok(path) = path.build() {
+            window.paint_path(path, ink);
         }
-        Some(made)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn paint_chart(&self, b: &data::BookData, chart: &gridcraft_model::Chart, p: Bounds<Pixels>, k: f32, theme: &gpui_component::Theme, window: &mut Window, cx: &mut Context<Self>) {
-        use gridcraft_chart::{HAlign as H, Prim, VAlign as V};
-        struct Set<'a>(&'a Window, SharedString);
-        impl gridcraft_chart::Measure for Set<'_> {
-            fn text_width(&self, text: &str, size: f32, bold: bool) -> f32 {
-                let mut f = font(self.1.clone());
-                f.weight = if bold { FontWeight::SEMIBOLD } else { FontWeight::NORMAL };
-                let run = TextRun { len: text.len(), font: f, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-                self.0.text_system().shape_line(text.to_string().replace('\n', " ").into(), px(size), &[run], None).width().into()
-            }
+    };
+    let disc = |ink: Hsla, window: &mut Window| window.paint_quad(fill(p, ink).corner_radii(p.size.width / 2.));
+    let kind = set.trim_start_matches(|c: char| c.is_ascii_digit());
+    match kind {
+        k if k.starts_with("Arrows") => {
+            // From straight down round to straight up.
+            let turn = std::f32::consts::PI * (1. - part);
+            let (sin, cos) = turn.sin_cos();
+            let pts: Vec<(f32, f32)> = [(0., -0.46), (0.38, -0.04), (0.14, -0.04), (0.14, 0.46), (-0.14, 0.46), (-0.14, -0.04), (-0.38, -0.04)].iter().map(|(x, y)| (0.5 + x * cos - y * sin, 0.5 + x * sin + y * cos)).collect();
+            draw(&pts, None, color, window);
         }
-        let wb = b.wb();
-        let data = gridcraft_chart::resolve(wb, b.ix(), chart);
-        let prims = gridcraft_chart::render(chart, &data, chart.anchor.width, chart.anchor.height, &Set(window, theme.font_family.clone()));
-        let dark = theme.mode.is_dark();
-        // A chart's grays and blacks are the appearance's; its colors are
-        // its own.
-        let ink = |c: gridcraft_chart::Rgba| {
-            let h: Hsla = rgb([c[0], c[1], c[2]]);
-            let h = if dark && h.s < 0.12 { hsla(h.h, h.s, 1. - h.l, 1.) } else { h };
-            h.opacity(c[3] as f32 / 255.)
-        };
-        let at = |x: f32, y: f32| point(p.left() + px(x * k), p.top() + px(y * k));
-        let shape = |pts: &[[f32; 2]], closed: bool, width: Option<f32>, color: Hsla, dash: bool, window: &mut Window| {
-            let Some(first) = pts.first() else { return };
-            let mut path = match width {
-                Some(w) => PathBuilder::stroke(px((w * k).max(1.))),
-                None => PathBuilder::fill(),
+        "Triangles" if at == 1 => draw(&[(0.1, 0.4), (0.9, 0.4), (0.9, 0.6), (0.1, 0.6)], None, yellow, window),
+        "Triangles" if at == 0 => draw(&[(0.08, 0.25), (0.92, 0.25), (0.5, 0.8)], None, red, window),
+        "Triangles" => draw(&[(0.08, 0.75), (0.92, 0.75), (0.5, 0.2)], None, green, window),
+        "Flags" => {
+            draw(&[(0.22, 0.05), (0.22, 0.97)], Some(0.09), gray, window);
+            draw(&[(0.26, 0.06), (0.92, 0.3), (0.26, 0.56)], None, color, window);
+        }
+        "Symbols" | "Symbols2" => {
+            let ink = if kind == "Symbols" {
+                disc(color, window);
+                gpui::white()
+            } else {
+                color
             };
-            if dash {
-                path = path.dash_array(&[px(4.), px(3.)]);
-            }
-            path.move_to(at(first[0], first[1]));
-            for q in &pts[1..] {
-                path.line_to(at(q[0], q[1]));
-            }
-            if closed {
-                path.close();
-            }
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
-        };
-        let round = |cx_: f32, cy: f32, r: f32| -> Vec<[f32; 2]> { (0..32).map(|i| { let a = i as f32 / 32. * std::f32::consts::TAU; [cx_ + r * a.cos(), cy + r * a.sin()] }).collect() };
-        window.with_content_mask(Some(ContentMask { bounds: p }), |window| {
-            for prim in &prims {
-                match prim {
-                    // The ground it stands on is the card's.
-                    Prim::Rect { w, h, .. } if *w >= chart.anchor.width - 1. && *h >= chart.anchor.height - 1. => {}
-                    Prim::Rect { x, y, w, h, fill: f, stroke, radius } => {
-                        let r = Bounds::new(at(*x, *y), size(px(w * k), px(h * k)));
-                        if let Some(f) = f {
-                            window.paint_quad(fill(r, ink(*f)).corner_radii(px(radius * k)));
-                        }
-                        if let Some((c, w)) = stroke {
-                            window.paint_quad(outline(r, ink(*c), gpui::BorderStyle::Solid).border_widths(px((w * k).max(1.))).corner_radii(px(radius * k)));
-                        }
-                    }
-                    Prim::Line { pts, color, width, dash } => shape(pts, false, Some(*width), ink(*color), *dash, window),
-                    Prim::Polygon { pts, fill: f, stroke } => {
-                        shape(pts, true, None, ink(*f), false, window);
-                        if let Some((c, w)) = stroke {
-                            shape(pts, true, Some(*w), ink(*c), false, window);
-                        }
-                    }
-                    Prim::Wedge { cx: wx, cy, r_outer, r_inner, a0, a1, fill: f, stroke } => {
-                        let n = (((a1 - a0).abs() / 0.06).ceil() as usize).clamp(2, 128);
-                        let on = |r: f32, i: usize| { let a = a0 + (a1 - a0) * i as f32 / n as f32; [wx + r * a.sin(), cy - r * a.cos()] };
-                        let mut pts: Vec<[f32; 2]> = (0..=n).map(|i| on(*r_outer, i)).collect();
-                        if *r_inner > 0. { pts.extend((0..=n).rev().map(|i| on(*r_inner, i))) } else { pts.push([*wx, *cy]) }
-                        shape(&pts, true, None, ink(*f), false, window);
-                        if let Some((c, w)) = stroke {
-                            let ground = if dark { theme.background } else { ink(*c) };
-                            shape(&pts, true, Some(*w), ground, false, window);
-                        }
-                    }
-                    Prim::Circle { cx: ox, cy, r, fill: f, stroke } => {
-                        let pts = round(*ox, *cy, *r);
-                        if let Some(f) = f {
-                            shape(&pts, true, None, ink(*f), false, window);
-                        }
-                        if let Some((c, w)) = stroke {
-                            shape(&pts, true, Some(*w), ink(*c), false, window);
-                        }
-                    }
-                    Prim::Text { x, y, text, size: s, color, bold, align: h, valign: v, .. } => {
-                        let mut f = font(theme.font_family.clone());
-                        f.weight = if *bold { FontWeight::SEMIBOLD } else { FontWeight::NORMAL };
-                        let run = TextRun { len: text.len(), font: f, color: ink(*color), background_color: None, underline: None, strikethrough: None };
-                        let words = px(s * k);
-                        let line = window.text_system().shape_line(text.replace('\n', " ").into(), words, &[run], None);
-                        let o = at(*x, *y);
-                        let tall = words * 1.25;
-                        let x = match h { H::Left => o.x, H::Center => o.x - line.width() / 2., H::Right => o.x - line.width() };
-                        let y = match v { V::Top => o.y, V::Middle => o.y - tall / 2., V::Bottom => o.y - tall };
-                        let _ = line.paint(point(x, y), tall, TextAlign::Left, None, window, cx);
-                    }
+            match at {
+                0 => {
+                    draw(&[(0.31, 0.31), (0.69, 0.69)], Some(0.12), ink, window);
+                    draw(&[(0.69, 0.31), (0.31, 0.69)], Some(0.12), ink, window);
                 }
+                1 => {
+                    draw(&[(0.5, 0.2), (0.5, 0.58)], Some(0.13), ink, window);
+                    draw(&[(0.5, 0.7), (0.5, 0.82)], Some(0.13), ink, window);
+                }
+                _ => draw(&[(0.27, 0.52), (0.43, 0.68), (0.74, 0.33)], Some(0.12), ink, window),
             }
-        });
+        }
+        "Signs" if at == 0 => draw(&[(0.5, 0.02), (0.98, 0.5), (0.5, 0.98), (0.02, 0.5)], None, red, window),
+        "Signs" if at == 1 => draw(&[(0.5, 0.06), (0.98, 0.92), (0.02, 0.92)], None, yellow, window),
+        "Stars" => {
+            let star: Vec<(f32, f32)> = (0..10).map(|i| (i as f32 / 10. * std::f32::consts::TAU, if i % 2 == 0 { 0.5 } else { 0.21 })).map(|(a, r)| (0.5 + a.sin() * r, 0.52 - a.cos() * r)).collect();
+            draw(&star, None, yellow.opacity([0.25, 0.6, 1.][at.min(2)]), window);
+        }
+        "Rating" => {
+            for i in 0..4 {
+                let h = 0.25 + 0.25 * i as f32;
+                let x = 0.02 + 0.25 * i as f32;
+                let on = if n == 5 { i < at } else { i <= at };
+                draw(&[(x, 1. - h), (x + 0.19, 1. - h), (x + 0.19, 1.), (x, 1.)], None, if on { rgb([0x2B, 0x7C, 0xD3]) } else { gray.opacity(0.35) }, window);
+            }
+        }
+        "Boxes" => {
+            for i in 0..4 {
+                let (x, y) = ((i % 2) as f32 * 0.52, (1 - i / 2) as f32 * 0.52);
+                draw(&[(x, y), (x + 0.45, y), (x + 0.45, y + 0.45), (x, y + 0.45)], None, if i < at { rgb([0x2B, 0x7C, 0xD3]) } else { gray.opacity(0.35) }, window);
+            }
+        }
+        "Quarters" => {
+            window.paint_quad(outline(p, gray, gpui::BorderStyle::Solid).border_widths(px(1.)).corner_radii(p.size.width / 2.));
+            if at > 0 {
+                let mut pie = vec![(0.5, 0.5)];
+                pie.extend((0..=at * 8).map(|i| i as f32 / 32. * std::f32::consts::TAU).map(|a| (0.5 + a.sin() * 0.5, 0.5 - a.cos() * 0.5)));
+                draw(&pie, None, gray, window);
+            }
+        }
+        "RedToBlack" => disc([gpui::black(), gray, rgb([0xE9, 0x9C, 0x95]), red][at.min(3)], window),
+        _ => disc(if n == 4 && at == 0 { theme.foreground } else if n == 4 { [red, red, yellow, green][at.min(3)] } else { color }, window),
     }
 }
 
@@ -834,13 +1038,4 @@ fn dashed(p: Bounds<Pixels>, ink: Hsla, window: &mut Window) {
     ] {
         dashes(side, px(5.), px(3.), ink, window);
     }
-}
-
-/// A picture of the workbook's, as the window draws one.
-fn decoded(bytes: &[u8]) -> Option<Arc<RenderImage>> {
-    let mut picture = std::panic::catch_unwind(|| image::load_from_memory(bytes).ok()).ok().flatten()?.into_rgba8();
-    for p in picture.chunks_exact_mut(4) {
-        p.swap(0, 2);
-    }
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(picture)])))
 }

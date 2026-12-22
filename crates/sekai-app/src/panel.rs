@@ -391,7 +391,7 @@ impl Panel {
 
     /// The panel as wide as it stands now: which of the two over it where
     /// the file has `both`, the field with the headings, and the list.
-    pub(crate) fn draw<V: Paneled>(&self, both: bool, what: Beside, list: AnyElement, menu: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static, cx: &mut Context<V>) -> AnyElement {
+    pub(crate) fn draw<V: Paneled>(&self, both: bool, what: Beside, list: AnyElement, cx: &mut Context<V>) -> AnyElement {
         let theme = cx.theme().clone();
         let field = self.filter.as_ref().filter(|_| what == Beside::Contents && (both || !self.heads.is_empty())).map(|filter| {
             let focus = filter.read(cx).focus_handle(cx);
@@ -407,7 +407,7 @@ impl Panel {
                 .border_1()
                 .map(|d| if dark { d.bg(theme.muted).border_color(theme.transparent) } else { d.bg(theme.background).border_color(theme.input) })
                 .text_size(px(12.))
-                .child(gpui_component::input::Input::new(filter).appearance(false).bordered(false).px(px(0.)).on_secondary_click(menu))
+                .child(gpui_component::input::Input::new(filter).appearance(false).bordered(false).px(px(0.)))
         });
         let choices = both.then(|| {
             let now = if what == Beside::Contents { "contents" } else { "pages" };

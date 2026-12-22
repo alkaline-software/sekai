@@ -435,6 +435,9 @@ impl Colors {
     }
 }
 
+/// The signs offered where a deck or a workbook takes one.
+pub const SYMBOLS: &str = "•–—…“”‘’«»©®™§¶†‡°′″×÷±≈≠≤≥∞√∑∏∫∂∆πµαβγδεθλσφωΩ←→↑↓↔⇒⇔✓✗★☆●○■□▲△▼▽◆◇♥€£¥¢½¼¾²³";
+
 /// What a cell of a grid is drawn with, in the ink it is given.
 pub type Draw = Rc<dyn Fn(Bounds<Pixels>, Hsla, &mut Window)>;
 
@@ -443,6 +446,10 @@ pub enum Face {
     Draw(Draw),
     /// A picture as wide as its cell, blank until there is one.
     Picture(Option<Arc<RenderImage>>),
+    /// A drawing in the window's ink, on the card's own ground.
+    Plain(Option<Arc<RenderImage>>),
+    /// A letter, a sign.
+    Letter(SharedString),
 }
 
 #[derive(Clone)]
@@ -741,6 +748,8 @@ impl Picker {
                     canvas(|_, _, _| (), move |b, _, window, _| draw(b, ink, window)).size_full().into_any_element()
                 }
                 Face::Picture(picture) => div().size_full().rounded(px(4.)).border_1().border_color(theme.border).bg(gpui::white()).overflow_hidden().children(picture.clone().map(|p| img(ImageSource::Render(p)).size_full())).into_any_element(),
+                Face::Plain(picture) => div().size_full().children(picture.clone().map(|p| img(ImageSource::Render(p)).size_full())).into_any_element(),
+                Face::Letter(letter) => div().size_full().flex().items_center().justify_center().text_size(px(15.)).child(letter.clone()).into_any_element(),
             };
             v_flex()
                 .id(("pick-cell", i))

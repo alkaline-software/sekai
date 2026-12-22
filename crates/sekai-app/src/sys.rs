@@ -82,6 +82,16 @@ pub fn install_dock_icon() {
 #[cfg(not(target_os = "macos"))]
 pub fn install_dock_icon() {}
 
+/// Where Office for the Mac keeps its own faces: inside each of its apps, where no other app finds them. The first of them that is installed. On Windows Office installs them for everyone, and there is no Office elsewhere.
+#[cfg(target_os = "macos")]
+pub fn office_fonts() -> Option<std::path::PathBuf> {
+    ["Word", "Excel", "PowerPoint"].iter().map(|app| std::path::PathBuf::from(format!("/Applications/Microsoft {app}.app/Contents/Resources/DFonts"))).find(|p| p.is_dir())
+}
+#[cfg(not(target_os = "macos"))]
+pub fn office_fonts() -> Option<std::path::PathBuf> {
+    None
+}
+
 /// Whether the system has a font family of this name, asked for that
 /// family alone. On the main thread. Elsewhere it is not asked so, and
 /// the caller lists the families.
@@ -176,6 +186,129 @@ pub fn system_languages() -> Vec<String> {
 #[cfg(not(target_os = "macos"))]
 pub fn system_languages() -> Vec<String> {
     sys_locale::get_locales().collect()
+}
+
+/// How the system's region writes a date and a time of day: a short date, a long one, the time, and the locale's name. Excel shows its own dates so.
+#[cfg(target_os = "macos")]
+fn region() -> Option<(String, String, String, String)> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSString;
+    let pattern = |date: usize, time: usize| -> Option<String> {
+        let f: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![objc2::class!(NSDateFormatter), new] };
+        let f = f?;
+        let said: Option<Retained<NSString>> = unsafe {
+            let _: () = objc2::msg_send![&*f, setDateStyle: date];
+            let _: () = objc2::msg_send![&*f, setTimeStyle: time];
+            objc2::msg_send![&*f, dateFormat]
+        };
+        Some(said?.to_string())
+    };
+    let locale: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![objc2::class!(NSLocale), currentLocale] };
+    let name: Option<Retained<NSString>> = unsafe { objc2::msg_send![&*locale?, localeIdentifier] };
+    const SHORT: usize = 1;
+    const FULL: usize = 4;
+    Some((pattern(SHORT, 0)?, pattern(FULL, 0)?, pattern(0, SHORT)?, name?.to_string()))
+}
+#[cfg(windows)]
+fn region() -> Option<(String, String, String, String)> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLocaleInfoEx(name: *const u16, what: u32, into: *mut u16, room: i32) -> i32;
+    }
+    let ask = |what: u32| {
+        let mut into = [0u16; 128];
+        let n = unsafe { GetLocaleInfoEx(std::ptr::null(), what, into.as_mut_ptr(), into.len() as i32) };
+        (n > 1).then(|| String::from_utf16_lossy(&into[..n as usize - 1]))
+    };
+    // LOCALE_SSHORTDATE, LOCALE_SLONGDATE, LOCALE_SSHORTTIME, LOCALE_SNAME.
+    Some((ask(0x1f)?, ask(0x20)?, ask(0x79)?, ask(0x5c)?))
+}
+#[cfg(not(any(target_os = "macos", windows)))]
+fn region() -> Option<(String, String, String, String)> {
+    let name = std::env::var("LC_ALL").or_else(|_| std::env::var("LC_TIME")).ok().or_else(sys_locale::get_locale)?;
+    let short = match name.get(..2)? {
+        "zh" | "ja" | "ko" => "yyyy/M/d",
+        "en" if name.contains("US") => "M/d/yyyy",
+        _ => "dd/MM/yyyy",
+    };
+    Some((short.into(), short.into(), if name.contains("US") { "h:mm a" } else { "HH:mm" }.into(), name))
+}
+
+/// Whether the system's Excel counts a column's width in points of a letter (`sheet/fit.rs`).
+pub const COLUMNS_IN_POINTS: bool = cfg!(target_os = "macos");
+
+/// The region as the workbook engine asks for it.
+pub fn sheet_region() -> Option<gridcraft_numfmt::Region> {
+    let (short, long, time, name) = region()?;
+    let lang = match name.get(..2)? {
+        "zh" if ["Hant", "TW", "HK", "MO"].iter().any(|w| name.contains(w)) => 0x404,
+        "zh" => 0x804,
+        "ja" => 0x411,
+        "ko" => 0x412,
+        "fr" => 0x40c,
+        "de" => 0x407,
+        "es" => 0xc0a,
+        _ => 0x409,
+    };
+    Some(gridcraft_numfmt::Region { short: date_code(&short), long: date_code(&long), lang, two_digit_hour: time.contains("HH") })
+}
+
+/// A date's pattern, as macOS or Windows writes one, as a format code: `y年M月d日 EEEE` is `yyyy"年"m"月"d"日" dddd`.
+fn date_code(pattern: &str) -> String {
+    let (mut out, mut words) = (String::new(), String::new());
+    let mut quoted = false;
+    let cs: Vec<char> = pattern.chars().collect();
+    let mut i = 0;
+    while i < cs.len() {
+        let c = cs[i];
+        let n = cs[i..].iter().take_while(|d| **d == c).count();
+        let part = match c {
+            _ if quoted => None,
+            'y' => Some("yyyy".to_string()),
+            'M' | 'L' => Some("m".repeat(n)),
+            'd' => Some("d".repeat(n)),
+            'E' | 'c' => Some(if n < 4 { "ddd" } else { "dddd" }.into()),
+            // The era, which Excel leaves out.
+            'G' | 'g' => Some(String::new()),
+            _ => None,
+        };
+        match part {
+            Some(part) => {
+                if !words.is_empty() {
+                    out.push_str(&format!("\"{}\"", std::mem::take(&mut words)));
+                }
+                out.push_str(&part);
+                i += n;
+                continue;
+            }
+            None if c == '\'' => quoted = !quoted,
+            None if c.is_alphabetic() => words.push(c),
+            None => {
+                if !words.is_empty() {
+                    out.push_str(&format!("\"{}\"", std::mem::take(&mut words)));
+                }
+                out.push(c);
+            }
+        }
+        i += 1;
+    }
+    if !words.is_empty() {
+        out.push_str(&format!("\"{words}\""));
+    }
+    out.trim().to_string()
+}
+
+#[cfg(test)]
+mod region_tests {
+    #[test]
+    fn a_pattern_of_the_systems_is_a_format_code() {
+        for (pattern, code) in [("y/M/d", "yyyy/m/d"), ("M/d/yy", "m/d/yyyy"), ("y年M月d日 EEEE", "yyyy\"年\"m\"月\"d\"日\" dddd"), ("EEEE, d 'de' MMMM 'de' y", "dddd, d \"de\" mmmm \"de\" yyyy"), ("dd.MM.yy", "dd.mm.yyyy"), ("dddd, MMMM d, yyyy", "dddd, mmmm d, yyyy")] {
+            assert_eq!(super::date_code(pattern), code);
+        }
+        #[cfg(any(target_os = "macos", windows))]
+        assert!(super::sheet_region().is_some_and(|r| r.short.contains("yyyy") && r.long.contains('d')));
+    }
 }
 
 /// The language the app was given of its own, if any: by its setting or

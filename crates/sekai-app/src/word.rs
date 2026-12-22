@@ -26,6 +26,7 @@ use gpui::*;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
 use serde_json::{json, Value};
+use wordcraft_doc::Pos;
 use wordcraft_engine::{EditSnapshot, Session};
 use wordcraft_layout::DocLayout;
 
@@ -34,12 +35,17 @@ use crate::magnet::{Magnet, To};
 use crate::menu::Menus;
 use crate::office_ui::{Picked, Picker};
 
+mod ask;
+mod comments;
 mod find;
+mod maths;
 mod menus;
+mod parts;
 mod side;
 mod strip;
+mod tools;
 
-actions!(word, [Bold, AlignLeft, AlignCenter, AlignRight]);
+actions!(word, [Bold, AlignLeft, AlignCenter, AlignRight, Leave, NextField, LastField]);
 
 /// The key context of a document being written in. The keys bound in it
 /// are the ones the window binds to something else.
@@ -51,6 +57,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-l", AlignLeft, Some(WORD_CONTEXT)),
         KeyBinding::new("secondary-e", AlignCenter, Some(WORD_CONTEXT)),
         KeyBinding::new("secondary-r", AlignRight, Some(WORD_CONTEXT)),
+        // The window has Escape for itself, and a key that is bound
+        // reaches no `on_key_down`.
+        KeyBinding::new("escape", Leave, Some(WORD_CONTEXT)),
+        // The toolkit has Tab for the next thing with the keyboard.
+        KeyBinding::new("tab", NextField, Some(WORD_CONTEXT)),
+        KeyBinding::new("shift-tab", LastField, Some(WORD_CONTEXT)),
     ]);
 }
 
@@ -70,8 +82,6 @@ pub fn opens(ext: &str) -> Option<bool> {
 pub enum WordEvent {
     Dirty,
     Said(String),
-    /// A menu at a point.
-    Menu(Point<Pixels>, Vec<(&'static str, crate::menu::MenuDo)>),
 }
 
 /// Room around the pages and between them, in points of the window.
@@ -85,14 +95,12 @@ const BLINK: Duration = Duration::from_millis(530);
 /// widened to on its own.
 const FULL: f32 = 4. / 3.;
 const FIT_MOST: f32 = 1.5;
-/// How wide the strip stands with every group folded that folds.
-pub const FOLDED_W: f32 = 784.;
-
 /// The steps the zoom keys take.
 const ZOOMS: [f32; 12] = [0.25, 0.5, 0.67, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 2., 3., 4.];
 
 struct Drawn {
     rev: u64,
+    look: side::Look,
     px_w: u32,
     image: Arc<RenderImage>,
 }
@@ -127,7 +135,7 @@ pub struct WordPane {
     dragging: bool,
     /// What an input method is still composing, and the document as it
     /// was before any of it went in.
-    composing: Option<(EditSnapshot, String)>,
+    composing: Option<(EditSnapshot, Option<wordcraft_engine::MathEdit>, String)>,
     blink_at: Instant,
     was_dirty: bool,
     zoom: Zoom,
@@ -136,15 +144,28 @@ pub struct WordPane {
     picker: Entity<Picker>,
     menus: Menus,
     find: find::FindBar,
-    /// A link is to be asked for, and where one is being typed.
-    link_due: bool,
-    link: Option<(Entity<gpui_component::input::InputState>, Point<Pixels>, Instant)>,
+    /// What is being asked for in a card of fields.
+    asked: Option<crate::asking::Card<ask::Asked>>,
+    /// The comment whose words the caret is in.
+    said: Option<comments::Said>,
+    /// The pages of tools, and what the caret was in when they were last
+    /// turned to it.
+    pages: crate::ribbon::Kept<tools::Tab>,
+    was_here: Option<tools::Here>,
+    /// The strip's right end says how many words there are.
+    counted: Cell<bool>,
+    /// The caret's place in the body while a header is written in.
+    body_at: Option<Pos>,
+    grab: Option<parts::Grab>,
+    /// The layout last drawn, for what is asked while the tools are.
+    laid: RefCell<Option<Arc<DocLayout>>>,
+    marked: RefCell<Option<(u64, Rc<(bool, Vec<(&'static str, String)>)>)>>,
+    /// Equations drawn small, by what they are and in which ink.
+    maths: HashMap<String, Option<Arc<RenderImage>>>,
     /// The page's number being typed.
     page_field: Option<Entity<gpui_component::input::InputState>>,
     /// The page the middle of the view is on, from one, for the strip.
     page_here: Cell<usize>,
-    /// The strip's groups that went to its More menu, short of room.
-    pub(crate) spilled: std::cell::RefCell<Vec<crate::menu::Entry>>,
     pointer: Option<Point<Pixels>>,
     /// Where the controls that drop a card stand in the window.
     anchors: crate::widgets::Anchors,
@@ -162,7 +183,13 @@ impl Focusable for WordPane {
 /// A document read from the disk, off the main thread.
 pub fn read(path: &Path) -> Result<wordcraft_doc::Document, String> {
     let path = path.to_path_buf();
-    std::panic::catch_unwind(move || wordcraft_engine::io::open_path(&path)).unwrap_or_else(|_| Err(t("This document could not be read.").into()))
+    std::panic::catch_unwind(move || {
+        let names = std::fs::read(&path).map(|bytes| crate::office_faces::named_in(&bytes)).unwrap_or_default();
+        // A file that is no zip (an older .doc, an .rtf) is most often in these.
+        let names = if names.is_empty() { ["Calibri", "Cambria", "SimSun"].map(String::from).to_vec() } else { names };
+        crate::office_faces::bring(names, crate::office_faces::For::Word);
+        wordcraft_engine::io::open_path(&path)
+    }).unwrap_or_else(|_| Err(t("This document could not be read.").into()))
 }
 
 impl WordPane {
@@ -186,7 +213,8 @@ impl WordPane {
         subs.push(cx.observe(&filter, |_, _, cx| cx.notify()));
         // The pages' pictures go with the pane.
         subs.push(cx.on_release(|this, cx| {
-            let pictures: Vec<_> = this.side.pictures().chain(this.drawn.drain().map(|(_, d)| d.image)).collect();
+            let maths = this.maths.drain().filter_map(|(_, image)| image).collect::<Vec<_>>();
+            let pictures: Vec<_> = this.side.pictures().chain(this.drawn.drain().map(|(_, d)| d.image)).chain(maths).collect();
             for image in pictures {
                 cx.drop_image(image, None);
             }
@@ -204,11 +232,18 @@ impl WordPane {
             picker,
             menus: Menus::default(),
             find,
-            link_due: false,
-            link: None,
+            asked: None,
+            said: None,
+            pages: crate::ribbon::Kept::new(tools::Tab::Home),
+            was_here: None,
+            counted: Cell::new(false),
+            body_at: None,
+            grab: None,
+            laid: Default::default(),
+            marked: Default::default(),
+            maths: HashMap::new(),
             page_field: None,
             page_here: Cell::new(1),
-            spilled: Default::default(),
             pointer: None,
             anchors: Default::default(),
             _subs: subs,
@@ -293,6 +328,8 @@ impl WordPane {
     fn after(&mut self, cx: &mut Context<Self>) {
         self.blink_at = Instant::now();
         self.caret_in_view();
+        self.follow();
+        self.show_comment();
         if self.session.dirty != self.was_dirty {
             self.was_dirty = self.session.dirty;
             cx.emit(WordEvent::Dirty);
@@ -453,23 +490,92 @@ impl WordPane {
         window.focus(&self.focus, cx);
         let Some((page, x, y)) = self.page_at(e.position) else { return };
         self.session.close_typing();
-        self.session.page_hint = page;
+        if e.modifiers.secondary() {
+            if let Some(link) = self.link_under(page, x, y) {
+                return self.follow_link(&link, cx);
+            }
+        }
         match e.click_count {
+            2 if self.cross(page, x, y, cx) => {}
             2 => {
-                self.run("caret.set", json!({"page": page, "x": x, "y": y}), cx);
-                self.run("select.word", json!({}), cx);
+                if !self.place(page, x, y, false, cx) {
+                    return;
+                }
+                if !self.take_word(page, x, y) {
+                    self.run("select.word", json!({}), cx);
+                    self.trim_word();
+                }
             }
             n if n >= 3 => {
-                self.run("select.paragraph", json!({}), cx);
+                if self.session.math.is_none() && !matches!(self.here(), Some(tools::Here::Picture)) {
+                    self.run("select.paragraph", json!({}), cx);
+                }
             }
             _ => {
-                self.run("caret.set", json!({"page": page, "x": x, "y": y, "extend": e.modifiers.shift}), cx);
-                self.dragging = true;
+                // A corner of what is chosen, before what is under it.
+                if self.take(page, x, y) {
+                    return;
+                }
+                self.grab = None;
+                self.dragging = self.place(page, x, y, e.modifiers.shift, cx);
+                if !self.dragging {
+                    self.take(page, x, y);
+                }
             }
         }
     }
 
+    /// The word whose letter is under a point of a page selected, once the
+    /// caret has been put there; not on a space, nor off the words.
+    /// The engine's own `select.word` takes the spaces after the word too.
+    fn take_word(&mut self, page: usize, x: f32, y: f32) -> bool {
+        let at = self.session.sel.focus.clone();
+        let layout = self.session.layout();
+        let Some(text) = self.session.doc.para_at(&at).map(|p| p.text.clone()) else { return false };
+        let caret = |off: usize| layout.caret_on(&Pos { off, ..at.clone() }, page).filter(|c| c.page == page);
+        // The caret's place is the letter's end past its middle.
+        let on = |from: usize, letter: char| {
+            let (a, b) = (caret(from)?, caret(from + letter.len_utf8()));
+            // A line's last letter ends at the next line's start.
+            let end = b.filter(|b| (b.top - a.top).abs() < a.height / 2.).map_or(a.x + a.height, |b| b.x);
+            let air = a.height * 0.3;
+            (x >= a.x.min(end) && x <= a.x.max(end) && y >= a.top - air && y <= a.top + a.height + air).then_some(from)
+        };
+        let before = text.get(..at.off).and_then(|t| t.chars().next_back()).and_then(|c| on(at.off - c.len_utf8(), c));
+        let letter = before.or_else(|| text.get(at.off..).and_then(|t| t.chars().next()).and_then(|c| on(at.off, c)));
+        let Some(word) = letter.map(|at| crate::words::of_letter(&text, at)).filter(|w| !text[w.clone()].trim().is_empty()) else { return false };
+        self.session.sel = wordcraft_engine::Selection { anchor: Pos { off: word.start, ..at.clone() }, focus: Pos { off: word.end, ..at } };
+        true
+    }
+
+    /// The spaces after a word the engine selected, let go.
+    fn trim_word(&mut self) {
+        let (from, to) = self.session.sel.ordered();
+        let Some(words) = self.session.doc.para_at(&to).filter(|_| from.path == to.path).and_then(|p| p.text.get(from.off..to.off)) else { return };
+        let end = from.off + words.trim_end_matches(' ').len();
+        if end > from.off {
+            self.session.sel = wordcraft_engine::Selection { anchor: from, focus: Pos { off: end, ..to } };
+        }
+    }
+
+    /// The button let go of: what was taken is put down, and a brush that
+    /// was taken paints what was gone over.
+    fn lift(&mut self, cx: &mut Context<Self>) {
+        self.drop_thing(cx);
+        if std::mem::take(&mut self.dragging) && self.session.painter.is_some() {
+            self.run("edit.pasteFormat", json!({}), cx);
+        }
+    }
+
     fn drag(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if self.grab.is_some() {
+            if e.pressed_button == Some(MouseButton::Left) {
+                self.pull(e.position, cx);
+            } else {
+                self.drop_thing(cx);
+            }
+            return;
+        }
         if !self.dragging {
             return;
         }
@@ -483,8 +589,9 @@ impl WordPane {
 
     fn drag_to(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         if let Some((page, x, y)) = self.page_at(at) {
+            let Some(pos) = self.session.layout().hit(page, x, y, self.session.sel.anchor.story) else { return };
             self.session.page_hint = page;
-            self.run("caret.set", json!({"page": page, "x": x, "y": y, "extend": true}), cx);
+            self.run("caret.set", json!({"pos": pos, "extend": true}), cx);
         }
     }
 
@@ -528,7 +635,11 @@ impl WordPane {
         self.run("edit.paste", if ours { json!({}) } else { json!({"text": text}) }, cx);
     }
 
-    fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.equation_key(e, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let (k, m) = (&e.keystroke, e.keystroke.modifiers);
         let cmd = m.secondary();
         let name = match k.key.as_str() {
@@ -551,10 +662,6 @@ impl WordPane {
         // A letter with nothing held, or with what makes another letter
         // of it, is the input method's to type.
         if !named && !cmd && !(m.control && !cfg!(target_os = "macos")) {
-            return;
-        }
-        if name == "Escape" && self.escape(cx) {
-            cx.stop_propagation();
             return;
         }
         if cmd && k.key == "g" {
@@ -596,7 +703,7 @@ impl WordPane {
             (true, "x") => self.copy(true, cx),
             (true, "v") if !m.shift && !m.alt => self.paste(cx),
             (true, "v") if m.shift => self.paste_plain(cx),
-            (true, "k") if !m.shift => self.ask_link(cx),
+            (true, "k") if !m.shift => self.ask_link(window, cx),
             // Saving, finding and the window's own keys are the window's.
             (true, "s" | "f" | "w" | "t" | "n" | "o" | "p" | "q" | "k" | "," | "=" | "-" | "0") => return,
             _ => {
@@ -626,6 +733,20 @@ impl WordPane {
         cx.stop_propagation();
     }
 
+    /// Tab, which no `on_key_down` hears: the next place of an equation or
+    /// the next cell, else a tab typed or a list's line further in.
+    fn tab_key(&mut self, back: bool, cx: &mut Context<Self>) {
+        if self.session.math.is_some() {
+            self.run("equation.move", json!({"dir": if back { "prev" } else { "next" }}), cx);
+            return;
+        }
+        let reg = self.session.registry.clone();
+        let keys = wordcraft_engine::keymap::KeyMap::default();
+        if let Some(id) = keys.resolve(&reg, if back { "Shift+Tab" } else { "Tab" }).map(|spec| spec.id) {
+            self.run(id, json!({}), cx);
+        }
+    }
+
     /// What an input method gives: its composing letters, which stand in
     /// the document until it has decided, or the text it decided on.
     fn typed(&mut self, text: &str, composing: bool, cx: &mut Context<Self>) {
@@ -635,15 +756,17 @@ impl WordPane {
             }
             return;
         }
-        if let Some((before, _)) = self.composing.take() {
+        if let Some((before, math, _)) = self.composing.take() {
             self.session.restore(before);
+            self.session.math = math;
         }
         if !text.is_empty() {
             if composing {
-                self.composing = Some((self.session.edit_snapshot(), text.to_string()));
+                self.composing = Some((self.session.edit_snapshot(), self.session.math.clone(), text.to_string()));
                 self.session.close_typing();
             }
-            let _ = self.session.run("text.insert", &json!({"text": text}));
+            let into = if self.session.math.is_some() { "equation.type" } else { "text.insert" };
+            let _ = self.session.run(into, &json!({"text": text}));
         }
         self.after(cx);
     }
@@ -662,6 +785,7 @@ impl WordPane {
         }
         let still = self.width_at.1.elapsed() >= STILL;
         let rev = self.session.rev();
+        let look = side::Look { body_pale: self.in_header(), changes: self.session.view.show_markup };
         let scale = window.scale_factor();
         let view = f32::from(self.scroll.bounds().size.height).max(600.);
         let at = -f32::from(self.scroll.offset().y);
@@ -674,13 +798,13 @@ impl WordPane {
             let px_w = ((page.w * zoom * scale).round() as u32).clamp(64, 4096);
             let stale = match self.drawn.get(&ix) {
                 None => true,
-                Some(was) => was.rev != rev || (was.px_w != px_w && still),
+                Some(was) => was.rev != rev || was.look != look || (was.px_w != px_w && still),
             };
             if !stale {
                 continue;
             }
-            let Some(image) = side::picture(&self.session.doc, page, px_w) else { continue };
-            if let Some(old) = self.drawn.insert(ix, Drawn { rev, px_w, image }) {
+            let Some(image) = side::picture(&self.session.doc, page, px_w, look) else { continue };
+            if let Some(old) = self.drawn.insert(ix, Drawn { rev, look, px_w, image }) {
                 cx.drop_image(old.image, Some(window));
             }
         }
@@ -710,17 +834,15 @@ impl Render for WordPane {
         // Given, and never measured off the last frame: the pages are as
         // wide as their room in the panel's every step.
         self.room.set((self.sheet.0 - self.side.panel.takes()).max(80.));
-        if std::mem::take(&mut self.link_due) {
-            self.open_link(window, cx);
-        }
         let theme = cx.theme().clone();
         let layout = self.session.layout();
+        *self.laid.borrow_mut() = Some(layout.clone());
         let zoom = self.zoom(&layout);
         self.draw_pages(&layout, zoom, window, cx);
         let focused = self.focus.is_focused(window);
         let lit = focused && (self.blink_at.elapsed().as_millis() / BLINK.as_millis()) % 2 == 0;
         let (a, b) = self.session.sel.ordered();
-        let marks: Rc<Vec<(usize, wordcraft_geom::Rect)>> = Rc::new(if self.session.sel.is_collapsed() { Vec::new() } else { layout.selection_rects(&self.session.doc, &a, &b, self.session.page_hint) });
+        let marks: Rc<Vec<(usize, wordcraft_geom::Rect)>> = Rc::new(if self.session.sel.is_collapsed() || self.here() == Some(tools::Here::Picture) { Vec::new() } else { layout.selection_rects(&self.session.doc, &a, &b, self.session.page_hint) });
         // Every place the find has found, under what is selected.
         let found: Rc<Vec<(usize, wordcraft_geom::Rect)>> = Rc::new(if self.find.open {
             let hits = self.session.find_highlights().to_vec();
@@ -728,13 +850,15 @@ impl Render for WordPane {
         } else {
             Vec::new()
         });
-        let caret = layout.caret_on(&self.session.sel.focus, self.session.page_hint);
+        let (over, caret) = self.over_pages(&layout);
+        let lit = lit && over.frame.is_none();
+        let (over, accent) = (Rc::new(over), theme.primary);
         let (entity, focus) = (cx.entity(), self.focus.clone());
         let view_w = self.room.get();
         let pages = layout.pages.iter().enumerate().map(|(ix, page)| {
             let (w, h) = (page.w * zoom, page.h * zoom);
-            let (places, marks, found, entity, focus) = (self.places.clone(), marks.clone(), found.clone(), entity.clone(), focus.clone());
-            let caret = caret.as_ref().filter(|c| c.page == ix).map(|c| (c.x, c.top, c.height));
+            let (places, marks, found, over, entity, focus) = (self.places.clone(), marks.clone(), found.clone(), over.clone(), entity.clone(), focus.clone());
+            let caret = caret.filter(|c| c.0 == ix).map(|(_, x, top, tall)| (x, top, tall));
             let count = layout.pages.len();
             div()
                 .id(("word-page", ix))
@@ -766,6 +890,7 @@ impl Render for WordPane {
                             for (_, r) in marks.iter().filter(|(page, _)| *page == ix) {
                                 window.paint_quad(fill(at(r), gpui::rgba(0x2f7cf650)));
                             }
+                            parts::paint_over(&over, ix, zoom, bounds, accent, window);
                             if let Some((x, top, tall)) = caret {
                                 let spot = Bounds::new(bounds.origin + point(px(x * zoom - 0.75), px(top * zoom)), size(px(1.5), px(tall * zoom)));
                                 // The input method's list goes where the caret is.
@@ -789,7 +914,7 @@ impl Render for WordPane {
         let wide = layout.pages.iter().map(|p| p.w).fold(1., f32::max) * zoom + 2. * PAD;
         self.note_page(&layout, zoom, cx);
         let find = self.render_find(&theme, cx);
-        let link = self.render_link(window, cx);
+        let (ask, comment) = (crate::asking::render(self, window, cx), self.render_comment(window, cx));
         let side = self.draw_side(&layout, zoom, window, cx);
         // The panel is beside what hears the document's keys and not in it:
         // a key typed in its field is the field's.
@@ -802,6 +927,13 @@ impl Render for WordPane {
             .min_w_0()
             .h_full()
             .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(|this, _: &Leave, window, cx| {
+                if !this.escape(window, cx) {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &NextField, _, cx| this.tab_key(false, cx)))
+            .on_action(cx.listener(|this, _: &LastField, _, cx| this.tab_key(true, cx)))
             .on_action(cx.listener(|this, _: &Bold, _, cx| {
                 this.run("format.bold", json!({}), cx);
             }))
@@ -815,8 +947,8 @@ impl Render for WordPane {
                 this.run("para.align", json!({"value": "right"}), cx);
             }))
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.drag(e, cx)))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.dragging = false))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.dragging = false))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.lift(cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.lift(cx)))
             .child(
                 div().relative().flex_1().min_h_0().child(
                     div()
@@ -838,23 +970,25 @@ impl Render for WordPane {
                 .scrollbar(&self.scroll, gpui_component::scroll::ScrollbarAxis::Both)
                 .children(find),
             )
-            .children(link))
+            .children(comment))
+            // Its fields hear their own keys.
+            .children(ask)
     }
 }
 
 impl EntityInputHandler for WordPane {
     fn text_for_range(&mut self, range: std::ops::Range<usize>, _: &mut Option<std::ops::Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
-        let units: Vec<u16> = self.composing.as_ref().map(|(_, text)| text.encode_utf16().collect()).unwrap_or_default();
+        let units: Vec<u16> = self.composing.as_ref().map(|(_, _, text)| text.encode_utf16().collect()).unwrap_or_default();
         Some(String::from_utf16_lossy(units.get(range.start.min(units.len())..range.end.min(units.len())).unwrap_or(&[])))
     }
 
     fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
-        let at = self.composing.as_ref().map(|(_, text)| text.encode_utf16().count()).unwrap_or(0);
+        let at = self.composing.as_ref().map(|(_, _, text)| text.encode_utf16().count()).unwrap_or(0);
         Some(UTF16Selection { range: at..at, reversed: false })
     }
 
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<std::ops::Range<usize>> {
-        self.composing.as_ref().map(|(_, text)| 0..text.encode_utf16().count())
+        self.composing.as_ref().map(|(_, _, text)| 0..text.encode_utf16().count())
     }
 
     fn unmark_text(&mut self, _: &mut Window, _: &mut Context<Self>) {

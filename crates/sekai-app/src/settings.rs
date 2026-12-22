@@ -456,6 +456,7 @@ impl Shell {
             )
             .children(font_list)
             .children(menu)
+            .children(self.render_field_menu(window, cx))
             .children(crate::csd::chrome(window, TOP_H / 2. - px(12.), |window, _| window.remove_window(), cx))
             .into_any_element()
     }

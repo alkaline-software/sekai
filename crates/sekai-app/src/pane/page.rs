@@ -38,7 +38,18 @@ impl Pane {
         };
         if self.html_web.is_none() && !self.html_web_none {
             let root = self.root();
-            self.html_web = crate::html_web::Web::open(window, &path, page.clone(), mtime, &root);
+            let me = cx.entity().downgrade();
+            let to = window.to_async(cx);
+            // Told from the web view's own callback, which may come while
+            // the app is at something: answered once it is not.
+            let pressed = move |press: crate::html_web::Pressed| {
+                let me = me.clone();
+                to.spawn(async move |cx| {
+                    let _ = me.update(cx, |this, cx| this.page_pressed(press, cx));
+                })
+                .detach();
+            };
+            self.html_web = crate::html_web::Web::open(window, &path, page.clone(), mtime, &root, pressed);
             self.html_web_none = self.html_web.is_none();
         }
         let over = self.covered;
@@ -78,6 +89,58 @@ impl Pane {
         }
         if !shown {
             crate::sys::keys_to_window(window);
+        }
+    }
+
+    /// A right click in the page the web view shows: the app's menu there.
+    /// A video or a sound has nothing to copy, and shows none.
+    fn page_pressed(&mut self, press: crate::html_web::Pressed, cx: &mut Context<Self>) {
+        use crate::i18n::phrase;
+        let Some(web) = self.html_web.as_ref().filter(|w| w.page == crate::html_web::Page::File) else { return };
+        let at = web.spot(press.x, press.y);
+        let mut items: Vec<(&'static str, MenuDo)> = Vec::new();
+        let some = !press.words.trim().is_empty();
+        if press.writes {
+            if some {
+                items.push((phrase("Cut"), MenuDo::Page("cut")));
+                items.push((phrase("Copy"), MenuDo::Copy(press.words.clone())));
+            }
+            if cx.read_from_clipboard().is_some_and(|c| c.text().is_some()) {
+                items.push((phrase("Paste"), MenuDo::Page("paste")));
+            }
+        } else if !press.link.is_empty() {
+            items.extend(crate::links::items(&press.link, &press.name, ""));
+        } else if some {
+            items.push((phrase("Copy"), MenuDo::Copy(press.words.clone())));
+        }
+        if let Some(picture) = press.picture() {
+            items.push((phrase("Copy Image"), MenuDo::CopyImage(picture)));
+        }
+        if !items.is_empty() {
+            items.push(("", MenuDo::Rule));
+        }
+        items.push((phrase("Select All"), MenuDo::Page("all")));
+        self.open_menu(at, items, cx);
+    }
+
+    /// The page's own right click, for a script (`SEKAI_GO`, `pageright`).
+    pub(crate) fn page_right(&self, x: f32, y: f32) {
+        if let Some(web) = &self.html_web {
+            web.press_right(x, y);
+        }
+    }
+
+    /// A choice of that menu that is the page's own to do.
+    pub(crate) fn page_edit(&mut self, what: &str, cx: &mut Context<Self>) {
+        let Some(web) = self.html_web.as_ref() else { return };
+        match what {
+            "cut" => web.edit("cut", None),
+            "paste" => {
+                if let Some(words) = cx.read_from_clipboard().and_then(|c| c.text()) {
+                    web.edit("insertText", Some(&words));
+                }
+            }
+            _ => web.edit("selectAll", None),
         }
     }
 

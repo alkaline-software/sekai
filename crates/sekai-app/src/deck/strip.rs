@@ -1,16 +1,17 @@
-//! The deck's strip in the tools' row: what the words or the shape
-//! chosen are, and what is done to them most. What drops from it is the
-//! strips' own `Picker` (`office_ui.rs`).
+//! What the words or the shape chosen are, for the tools that say so
+//! (`tools.rs`), what those tools drop, and the place and the zoom at the
+//! right end of the pages' names. What drops is the strips' own `Picker`
+//! (`office_ui.rs`).
 
 use deckcraft_color::{ColorTransform, Rgba, SchemeSlot};
 use deckcraft_engine::geom::{self, Point as At2};
 use deckcraft_engine::ToolKind;
 use deckcraft_model::resolve::{self, Ctx};
 use deckcraft_model::style::ColorRef;
-use deckcraft_model::text::{Align, Bullet, Paragraph, RunProps, Strike};
+use deckcraft_model::text::{Align, Anchor, Bullet, Paragraph, RunProps, Spacing, Strike};
 
 use super::*;
-use crate::office_ui::{color_button, divider, drop_button, fold_button, fold_row, page_box, strip_button, view_row, zoom_parts, zoom_w, Card, Cell as Cell2, Cells, Colors, Entry, Face, Folded, Group, List as Rows, Lit, Row, Swatch, HAIRLINE, PAGE_W, STEP};
+use crate::office_ui::{divider, page_box, view_row, zoom_parts, zoom_w, Card, Cell as Cell2, Cells, Colors, Entry, Face, List as Rows, Lit, Row, Swatch, HAIRLINE, PAGE_W};
 use crate::widgets::swallow_click;
 use gpui_component::Sizable as _;
 
@@ -31,6 +32,18 @@ pub struct Look {
     pub align: Option<Align>,
     pub bullets: Lit,
     pub numbers: Lit,
+    /// Over the line, and under it.
+    pub over: Lit,
+    pub under: Lit,
+    pub marker: Option<Rgba>,
+    /// Where the words stand in their box, in how many columns, and their
+    /// lines' spacing where it is so many lines.
+    pub anchor: Option<Anchor>,
+    pub columns: u32,
+    pub lines: Option<f64>,
+    /// The first paragraph's left indent, its first line's, and the space
+    /// over and under it, in points.
+    pub measures: [f64; 4],
     /// There are words, or a place for them.
     pub words: bool,
 }
@@ -118,8 +131,41 @@ impl Look {
             align: same(&paras.iter().map(|p| p.align.unwrap_or(Align::Left)).collect::<Vec<_>>()),
             bullets: Lit::of(paras.iter().map(|p| matches!(p.bullet, Some(Bullet::Char { .. } | Bullet::Picture { .. })))),
             numbers: Lit::of(paras.iter().map(|p| matches!(p.bullet, Some(Bullet::AutoNum { .. })))),
+            over: lit(&|r| r.baseline.is_some_and(|b| b > 0.)),
+            under: lit(&|r| r.baseline.is_some_and(|b| b < 0.)),
+            marker: same(&runs.iter().map(|r| r.highlight.as_ref().map(|c| ctx.color(c, None))).collect::<Vec<_>>()).flatten(),
+            anchor: None,
+            columns: 1,
+            lines: same(&paras.iter().map(|p| match p.line_spacing {
+                None => Some(1.),
+                Some(Spacing::Pct(v)) => Some((v * 100.).round() / 100.),
+                Some(Spacing::Pts(_)) => None,
+            }).collect::<Vec<_>>()).flatten(),
+            measures: paras.first().map_or([0.; 4], |p| {
+                let size = runs.first().and_then(|r| r.size).unwrap_or(18.);
+                let room = |s: Option<Spacing>| match s {
+                    Some(Spacing::Pts(v)) => v,
+                    Some(Spacing::Pct(v)) => v * size,
+                    None => 0.,
+                };
+                [p.margin_left.unwrap_or(0.), p.indent.unwrap_or(0.), room(p.space_before), room(p.space_after)]
+            }),
             words,
         };
+        // The box they stand in; a cell has its own.
+        let writing = st.selection.text.as_ref().filter(|t| !t.notes);
+        let shape = writing.map(|t| t.shape).or(st.selection.shapes.first().copied()).and_then(|id| st.shape(id));
+        match (shape.map(|s| (&s.kind, s)), writing.and_then(|t| t.cell)) {
+            (Some((ShapeKind::Table(t), _)), cell) => {
+                let (r, c) = cell.or(st.selection.cells.map(|c| c.1)).unwrap_or((0, 0));
+                look.anchor = Some(t.cell(r, c).and_then(|c| c.anchor).unwrap_or(Anchor::Top));
+            }
+            (Some((ShapeKind::Shape, shape)), _) => {
+                let body = resolve::body(&ctx, shape);
+                (look.anchor, look.columns) = (Some(body.anchor.unwrap_or(Anchor::Top)), body.columns.unwrap_or(1).max(1));
+            }
+            _ => {}
+        }
         // What the next words typed will have.
         for (id, p) in pending {
             let on = if p["on"] == json!(true) { Lit::On } else { Lit::Off };
@@ -152,7 +198,7 @@ fn color_of(v: &Value) -> Option<ColorRef> {
     }
 }
 
-fn hsla(c: Rgba) -> Hsla {
+pub(super) fn hsla(c: Rgba) -> Hsla {
     gpui::Rgba { r: c.r as f32 / 255., g: c.g as f32 / 255., b: c.b as f32 / 255., a: c.a as f32 / 255. }.into()
 }
 
@@ -238,198 +284,6 @@ const SHAPES: &[(&str, &str)] = &[
 const WIDTHS: [f64; 6] = [0.5, 1., 1.5, 2.25, 3., 6.];
 
 impl DeckPane {
-    /// The strip, its parts in the order they are reached for.
-    /// The tools, folded as far as `room` asks.
-    pub fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let look = Look::of(self);
-        let st = self.state();
-        let chosen = st.is_some_and(|d| !d.selection.shapes.is_empty());
-        let (undo, redo) = st.map_or((false, false), |d| (!d.history.undo.is_empty(), !d.history.redo.is_empty()));
-        let any = st.is_some_and(|d| !d.doc.slides.is_empty());
-        let button = |id: &'static str, icon: &'static str, words: &'static str, lit: Lit, live: bool, cx: &mut Context<Self>, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
-            strip_button(id, icon, t(words), lit, live, &theme).when(live, |d| {
-                d.on_click(cx.listener(move |this, _, window, cx| {
-                    swallow_click(window, cx);
-                    this.close_picker(window, cx);
-                    run(this, window, cx);
-                }))
-            })
-        };
-        let size = match look.size {
-            Some(s) if look.words => format!("{}", (s * 10.).round() / 10.),
-            _ => "–".into(),
-        };
-        // With no words chosen the boxes say so, pale.
-        let font = look.font.clone().filter(|_| look.words).unwrap_or_else(|| "–".into());
-        let (fill, line) = self.shape_colors();
-        let tool = match &self.session.tool.kind {
-            ToolKind::TextBox => 1,
-            ToolKind::Shape { .. } => 2,
-            _ => 0,
-        };
-        let on = |yes: bool| if yes { Lit::On } else { Lit::Off };
-        let align = look.align.filter(|_| look.words);
-        // A folded group drops its tools as a menu, each answered by
-        // `menu_do`.
-        let fold = |id: &'static str, icon: &'static str, words: &'static str, lit: Lit, live: bool, items: Vec<(&'static str, MenuDo)>, cx: &mut Context<Self>| {
-            fold_button(id, icon, t(words), lit, live, &self.anchors, &theme)
-                .when(live, |d| {
-                    d.on_click(cx.listener(move |this, _, window, cx| {
-                        swallow_click(window, cx);
-                        this.close_picker(window, cx);
-                        if let Some(under) = this.anchors.borrow().get(id).copied() {
-                            cx.emit(DeckEvent::Menu(point(under.left(), under.bottom() + px(4.)), items.clone()));
-                        }
-                    }))
-                })
-                .into_any_element()
-        };
-        let item = |id: &'static str, words: &'static str| (t(words), MenuDo::Deck(id));
-        let aligns = vec![item("format.alignLeft", phrase("Align Left")), item("format.alignCenter", phrase("Center")), item("format.alignRight", phrase("Align Right"))];
-        let lists = vec![item("format.bullets", phrase("Bullets")), item("format.numbering", phrase("Numbering"))];
-        let align_icon = match align {
-            Some(Align::Center) => "icons/align-center.svg",
-            Some(Align::Right) => "icons/align-right.svg",
-            _ => "icons/align-left.svg",
-        };
-        let words_on = |id: &'static str, words: &'static str, live: bool| if live { vec![item(id, words)] } else { Vec::new() };
-        let groups = vec![
-            Group::whole(
-                vec![
-                    button("deck-undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), Lit::Off, undo, cx, |this, _, cx| {
-                        this.run("edit.undo", json!({}), cx);
-                    })
-                    .into_any_element(),
-                    button("deck-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), Lit::Off, redo, cx, |this, _, cx| {
-                        this.run("edit.redo", json!({}), cx);
-                    })
-                    .into_any_element(),
-                ],
-                2. * STEP,
-            )
-            .spills([words_on("edit.undo", phrase("Undo"), undo), words_on("edit.redo", phrase("Redo"), redo)].concat()),
-            Group::whole(
-                vec![
-                    button("deck-new", "icons/slide-plus.svg", phrase("New Slide"), Lit::Off, true, cx, |this, _, cx| {
-                        this.run("slide.new", json!({}), cx);
-                        this.list_in_view();
-                    })
-                    .into_any_element(),
-                    strip_button("deck-layout", "icons/layout-dashboard.svg", t("Layout"), Lit::Off, any, &theme)
-                        .child(crate::widgets::anchor(&self.anchors, "deck-layout"))
-                        .when(any, |d| {
-                            d.on_click(cx.listener(|this, _, window, cx| {
-                                swallow_click(window, cx);
-                                this.drop_layouts(window, cx);
-                            }))
-                        })
-                        .into_any_element(),
-                ],
-                2. * STEP,
-            )
-            .spills([vec![item("slide.new", phrase("New Slide"))], words_on("deck-layout", phrase("Layout"), any)].concat()),
-            Group::whole(
-                vec![
-                    drop_button("deck-font", font, t("Font"), 112., look.words, &self.anchors, &theme)
-                        .when(look.words, |d| {
-                            d.on_click(cx.listener(|this, _, window, cx| {
-                                swallow_click(window, cx);
-                                this.drop_fonts(window, cx);
-                            }))
-                        })
-                        .into_any_element(),
-                    div().w(px(3.)).into_any_element(),
-                    drop_button("deck-size", size, t("Font Size"), 58., look.words, &self.anchors, &theme)
-                        .when(look.words, |d| {
-                            d.on_click(cx.listener(|this, _, window, cx| {
-                                swallow_click(window, cx);
-                                this.drop_sizes(window, cx);
-                            }))
-                        })
-                        .into_any_element(),
-                    div().w(px(3.)).into_any_element(),
-                    button("deck-bold", "icons/bold.svg", phrase("Bold (⌘B)"), look.bold, look.words, cx, |this, _, cx| this.toggle("format.bold", cx)).into_any_element(),
-                    button("deck-italic", "icons/italic.svg", phrase("Italic (⌘I)"), look.italic, look.words, cx, |this, _, cx| this.toggle("format.italic", cx)).into_any_element(),
-                    button("deck-underline", "icons/underline.svg", phrase("Underline (⌘U)"), look.underline, look.words, cx, |this, _, cx| this.toggle("format.underline", cx)).into_any_element(),
-                    button("deck-strike", "icons/strikethrough.svg", phrase("Strikethrough (⌘⇧X)"), look.strike, look.words, cx, |this, _, cx| this.toggle("format.strikethrough", cx)).into_any_element(),
-                    self.color_drop("deck-color", "icons/text-color.svg", t("Text Color"), look.color.filter(|_| look.words).map(hsla), look.words, &theme, cx).into_any_element(),
-                ],
-                112. + 58. + 6. + 10. + 5. * STEP,
-            )
-            .spills(if look.words {
-                vec![item("deck-font", phrase("Font")), item("deck-size", phrase("Font Size")), item("format.bold", phrase("Bold")), item("format.italic", phrase("Italic")), item("format.underline", phrase("Underline")), item("format.strikethrough", phrase("Strikethrough")), item("deck-color", phrase("Text Color"))]
-            } else {
-                Vec::new()
-            }),
-            Group {
-                gives: 2,
-                full: vec![
-                    button("deck-left", "icons/align-left.svg", phrase("Align left (⌘L)"), on(align == Some(Align::Left)), look.words, cx, |this, _, cx| this.format("format.alignLeft", json!({}), cx)).into_any_element(),
-                    button("deck-center", "icons/align-center.svg", phrase("Center (⌘E)"), on(align == Some(Align::Center)), look.words, cx, |this, _, cx| this.format("format.alignCenter", json!({}), cx)).into_any_element(),
-                    button("deck-right", "icons/align-right.svg", phrase("Align right (⌘R)"), on(align == Some(Align::Right)), look.words, cx, |this, _, cx| this.format("format.alignRight", json!({}), cx)).into_any_element(),
-                ],
-                folded: vec![fold("deck-align", align_icon, phrase("Alignment"), Lit::Off, look.words, aligns.clone(), cx)],
-                wide: (3. * STEP, STEP),
-                spill: Some(if look.words { aligns } else { Vec::new() }),
-            },
-            Group {
-                gives: 1,
-                full: vec![
-                    button("deck-bullets", "icons/list-bullets.svg", phrase("Bullets"), look.bullets, look.words, cx, |this, _, cx| {
-                        let on = Look::of(this).bullets != Lit::On;
-                        this.format("format.bullets", json!({"on": on}), cx)
-                    })
-                    .into_any_element(),
-                    button("deck-numbers", "icons/list-numbers.svg", phrase("Numbering"), look.numbers, look.words, cx, |this, _, cx| {
-                        let on = Look::of(this).numbers != Lit::On;
-                        this.format("format.numbering", json!({"on": on}), cx)
-                    })
-                    .into_any_element(),
-                ],
-                folded: vec![fold("deck-lists", if look.numbers == Lit::On { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" }, phrase("Lists"), if look.bullets == Lit::On || look.numbers == Lit::On { Lit::On } else { Lit::Off }, look.words, lists.clone(), cx)],
-                wide: (2. * STEP, STEP),
-                spill: Some(if look.words { lists } else { Vec::new() }),
-            },
-            Group {
-                gives: 3,
-                full: vec![
-                    button("deck-text", "icons/text-box.svg", phrase("Text Box"), on(tool == 1), any, cx, |this, window, cx| {
-                        let next = if this.session.tool.kind == ToolKind::TextBox { ToolKind::Select } else { ToolKind::TextBox };
-                        this.hold(next, window, cx);
-                    })
-                    .into_any_element(),
-                    self.drop_tool("deck-shape", "icons/shapes.svg", t("Shape"), on(tool == 2), any, &theme, cx, Self::drop_shapes).into_any_element(),
-                    button("deck-picture", "icons/insert-photo.svg", phrase("Insert Picture…"), Lit::Off, any, cx, |this, _, cx| this.ask_picture(cx)).into_any_element(),
-                    self.drop_tool("deck-table", "icons/insert-table.svg", t("Insert Table"), Lit::Off, any, &theme, cx, |this, window, cx| this.drop("deck-table", Card::Table(7, 9), window, cx)).into_any_element(),
-                ],
-                folded: vec![
-                    self.drop_tool("deck-shape", "icons/shapes.svg", t("Shape"), on(tool == 2), any, &theme, cx, Self::drop_shapes).into_any_element(),
-                    fold("deck-insert", "icons/insert.svg", phrase("Insert"), on(tool == 1), any, vec![item("text-box", phrase("Text Box")), item("insert-picture", phrase("Picture…")), item("insert-table", phrase("Table"))], cx),
-                ],
-                wide: (4. * STEP, 2. * STEP),
-                spill: Some(if any { vec![item("text-box", phrase("Text Box")), item("deck-shape", phrase("Shape")), item("insert-picture", phrase("Picture…")), item("insert-table", phrase("Table"))] } else { Vec::new() }),
-            },
-            Group::whole(vec![self.color_drop("deck-fill", "icons/paint-bucket.svg", t("Fill"), fill, chosen, &theme, cx).into_any_element(), self.color_drop("deck-line", "icons/pencil-simple.svg", t("Outline"), line, chosen, &theme, cx).into_any_element()], 2. * STEP)
-                .spills(if chosen { vec![item("deck-fill", phrase("Fill")), item("deck-line", phrase("Outline"))] } else { Vec::new() }),
-            Group::whole(vec![button("deck-present", "icons/play.svg", phrase("Present (F5)"), Lit::Off, any, cx, |this, window, cx| this.present(false, false, window, cx)).into_any_element()], STEP),
-        ];
-        let more = strip_button("deck-more", "icons/ellipsis.svg", t("More"), Lit::Off, true, &theme)
-            .child(crate::widgets::anchor(&self.anchors, "deck-more"))
-            .on_click(cx.listener(|this, _, window, cx| {
-                swallow_click(window, cx);
-                this.close_picker(window, cx);
-                if let Some(under) = this.anchors.borrow().get("deck-more").copied() {
-                    let items = this.spilled.borrow().clone();
-                    cx.emit(DeckEvent::Menu(point(under.left(), under.bottom() + px(4.)), items));
-                }
-            }))
-            .into_any_element();
-        let Folded { row, spilled } = fold_row(groups, room, Some(more), &theme);
-        *self.spilled.borrow_mut() = Folded::menu(spilled, || ("", MenuDo::Rule), false);
-        row.into_any_element()
-    }
-
     /// Which slide of how many, and how large: at the strip's right end, as
     /// every pane has its place and its zoom.
     pub fn view_strip(&self, full: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -530,29 +384,9 @@ impl DeckPane {
         cx.notify();
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn drop_tool(&self, id: &'static str, icon: &'static str, words: &'static str, lit: Lit, live: bool, theme: &gpui_component::Theme, cx: &mut Context<Self>, run: fn(&mut Self, &mut Window, &mut Context<Self>)) -> Stateful<Div> {
-        strip_button(id, icon, words, lit, live, theme).child(crate::widgets::anchor(&self.anchors, id)).when(live, |d| {
-            d.on_click(cx.listener(move |this, _, window, cx| {
-                swallow_click(window, cx);
-                run(this, window, cx);
-            }))
-        })
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn color_drop(&self, id: &'static str, icon: &'static str, words: &'static str, color: Option<Hsla>, live: bool, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        color_button(id, icon, words, color, live, &self.anchors, theme).when(live, |d| {
-            d.on_click(cx.listener(move |this, _, window, cx| {
-                swallow_click(window, cx);
-                this.drop_colors(id, window, cx);
-            }))
-        })
-    }
-
     /// The fill and the outline of the first shape chosen, where each is
     /// one color.
-    fn shape_colors(&self) -> (Option<Hsla>, Option<Hsla>) {
+    pub(super) fn shape_colors(&self) -> (Option<Hsla>, Option<Hsla>) {
         let Some(st) = self.state() else { return (None, None) };
         let (Some(shape), Some(ctx)) = (st.selected_shapes().first().copied(), st.current_slide().and_then(|s| Ctx::for_slide(&st.doc, s))) else { return (None, None) };
         let one = |f: &Option<Fill>, ph: Option<Rgba>| match f {
@@ -573,7 +407,7 @@ impl DeckPane {
         cx.notify();
     }
 
-    fn drop(&mut self, what: &'static str, card: Card, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn drop(&mut self, what: &'static str, card: Card, window: &mut Window, cx: &mut Context<Self>) {
         let Some(under) = self.anchors.borrow().get(what).copied() else { return };
         self.picker.update(cx, |p, cx| p.open(what, under, card, window, cx));
     }
@@ -600,7 +434,9 @@ impl DeckPane {
     pub(super) fn drop_colors(&mut self, what: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(theme) = self.state().and_then(|st| Some(theme_colors(&Ctx::for_slide(&st.doc, st.current_slide()?)?))) else { return };
         let none = match what {
-            "deck-fill" => Some(Row::new("none", t("No Fill"))),
+            "deck-fill" | "deck-cell" => Some(Row::new("none", t("No Fill"))),
+            "deck-marker" => Some(Row::new("none", t("No Highlight"))),
+            "deck-ground" => Some(Row::new("none", t("As the Theme Has It"))),
             "deck-line" => Some(Row::new("none", t("No Outline"))),
             _ => None,
         };
@@ -613,12 +449,22 @@ impl DeckPane {
     }
 
     pub(super) fn drop_shapes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_outlines("deck-shape", window, cx);
+    }
+
+    /// The shapes again, for the one chosen to be turned into.
+    pub(super) fn drop_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_outlines("deck-change", window, cx);
+    }
+
+    fn drop_outlines(&mut self, what: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         let now = match &self.session.tool.kind {
             ToolKind::Shape { preset } => Some(preset.clone().into()),
             _ => None,
         };
         let cells = SHAPES
             .iter()
+            .filter(|(name, _)| what == "deck-shape" || !geom::preset::is_line_like(name))
             .map(|(name, words)| {
                 let name = *name;
                 let line = geom::preset::is_line_like(name);
@@ -641,7 +487,7 @@ impl DeckPane {
                 Cell2 { key: name.into(), words: t(words).into(), face }
             })
             .collect();
-        self.drop("deck-shape", Card::Cells(Cells { cells, across: 8, size: (32., 30.), named: false, chosen: now }), window, cx);
+        self.drop(what, Card::Cells(Cells { cells, across: 8, size: (32., 30.), named: false, chosen: now }), window, cx);
     }
 
     /// The layouts as they look, drawn once off the main thread; the list
@@ -688,7 +534,10 @@ impl DeckPane {
     pub(super) fn picked(&mut self, what: &'static str, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let color = |key: &str| if key.starts_with(['{', '"']) { serde_json::from_str(key).unwrap_or(Value::Null) } else { json!(key) };
         match what {
-            "deck-font" => self.format("format.font", json!({"family": key}), cx),
+            "deck-font" => {
+                crate::office_faces::bring([key], crate::office_faces::For::Deck);
+                self.format("format.font", json!({"family": key}), cx)
+            }
             "deck-size" => {
                 if let Some(size) = key.trim().trim_end_matches("pt").trim().replace(',', ".").parse::<f64>().ok().filter(|s| (1. ..=4000.).contains(s)) {
                     self.format("format.size", json!({"size": size}), cx);
@@ -703,6 +552,20 @@ impl DeckPane {
                     None => json!({"color": color(key)}),
                 };
                 self.run(id, params, cx);
+            }
+            "deck-marker" => self.format("format.highlight", if key == "none" { json!({}) } else { json!({"color": color(key)}) }, cx),
+            "deck-ground" => {
+                self.run("design.background", if key == "none" { json!({"reset": true}) } else { json!({"color": color(key)}) }, cx);
+            }
+            "deck-cell" => {
+                self.run("table.cellFill", if key == "none" { json!({"none": true}) } else { json!({"color": color(key)}) }, cx);
+            }
+            "deck-scheme" => self.take_scheme(key, cx),
+            "deck-symbol" => {
+                self.run("insert.symbol", json!({"text": key}), cx);
+            }
+            "deck-change" => {
+                self.run("shape.change", json!({"preset": key}), cx);
             }
             "deck-shape" => self.hold(ToolKind::Shape { preset: key.into() }, window, cx),
             "deck-table" => {

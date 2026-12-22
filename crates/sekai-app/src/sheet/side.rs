@@ -28,6 +28,48 @@ pub(super) struct Side {
 const WIDE: f32 = 248.;
 
 impl SheetPane {
+    /// A cell's note while the pointer is on it: who wrote it, its words
+    /// and what was answered.
+    pub(super) fn render_note(&self, geo: &Geo, theme: &gpui_component::Theme) -> Option<AnyElement> {
+        let b = self.data.book()?;
+        let at = |(r, c): (u32, u32)| gridcraft_core::CellRef::new(r, c);
+        let on = match self.hit {
+            Hit::Cell(r, c) if self.grab.is_none() && self.edit.is_none() => Some((r, c)).filter(|p| b.sheet().comments.contains_key(&at(*p))),
+            _ => None,
+        };
+        if on.is_some() {
+            self.noted.set(on);
+        }
+        let shown = crate::widgets::chosen("sheet-note-card", on.is_some());
+        let cell = self.noted.get()?;
+        let moving = shown != on.is_some() as u8 as f32;
+        let note = b.sheet().comments.get(&at(cell)).filter(|_| shown > 0. || moving)?;
+        let place = self.cell_box(geo, cell.0, cell.1);
+        let said = |who: &str, words: &str| {
+            v_flex().gap(px(2.)).when(!who.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(theme.muted_foreground).child(who.to_string()))).child(div().text_size(px(12.5)).child(words.to_string()))
+        };
+        Some(
+            v_flex()
+                .absolute()
+                .left(place.right() + px(6.))
+                .top(place.top())
+                .max_w(px(280.))
+                .p(px(10.))
+                .gap(px(8.))
+                .rounded(px(10.))
+                .bg(theme.popover)
+                .border_1()
+                .border_color(theme.border)
+                .shadow(crate::widgets::float_shadow(theme))
+                .text_color(theme.foreground)
+                .opacity(shown)
+                .when(moving, |d| d.child(crate::widgets::next_frame()))
+                .child(said(&note.author, &note.text))
+                .children(note.replies.iter().map(|(who, words)| said(who, words)))
+                .into_any_element(),
+        )
+    }
+
     pub(super) fn side_turn(&mut self, which: Which, cx: &mut Context<Self>) {
         self.side.open = if self.side.open == Some(which) { None } else { Some(which) };
         self.side_again();
@@ -36,6 +78,7 @@ impl SheetPane {
 
     /// Another cell is chosen: the list is read from its top again.
     pub(super) fn side_again(&mut self) {
+        self.follow();
         if self.side.open == Some(Which::Column) && self.side.figures.as_ref().is_some_and(|f| f.0 != self.sel.active.1) {
             self.side.scroll.set_offset(point(px(0.), px(0.)));
         }

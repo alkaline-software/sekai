@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ambient;
+mod asking;
 mod assets;
 mod csd;
 mod deck;
@@ -27,6 +28,7 @@ mod panel;
 mod pictures;
 mod prose;
 mod reader;
+mod ribbon;
 mod scroll;
 mod settings;
 mod shell;
@@ -40,6 +42,7 @@ mod ui_state;
 mod widgets;
 mod sheet;
 mod word;
+mod words;
 
 use std::path::PathBuf;
 
@@ -402,6 +405,7 @@ fn main() {
         cx.bind_keys(key_bindings());
         word::bind_keys(cx);
         deck::bind_keys(cx);
+        asking::bind_keys(cx);
         office_ui::bind_keys(cx);
         reader::bind_keys(cx);
         cx.set_menus(app_menus());

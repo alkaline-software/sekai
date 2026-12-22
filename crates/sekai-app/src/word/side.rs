@@ -19,6 +19,18 @@ const THUMBS: usize = 60;
 /// How long the pages take to a place chosen beside them.
 const GLIDE: Duration = Duration::from_millis(240);
 
+/// How a page is drawn, beside what is in it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Look {
+    /// The body pale, while a header or a footer is written in.
+    pub(super) body_pale: bool,
+    /// What was changed marked as such.
+    pub(super) changes: bool,
+}
+
+/// How the small pages are drawn: as the document reads.
+const SMALL: Look = Look { body_pale: false, changes: true };
+
 pub(super) struct Side {
     pub(super) panel: Panel,
     /// Where each heading is, and the document they are of.
@@ -244,13 +256,13 @@ impl WordPane {
                     });
                     return;
                 }
-                let made = cx.background_executor().spawn(async move { picture(&doc, &unmarked(layout.pages.get(page)?), px_w) }).await;
+                let made = cx.background_executor().spawn(async move { picture(&doc, &unmarked(layout.pages.get(page)?), px_w, SMALL) }).await;
                 let _ = this.update(cx, |this, cx| {
                     this.side.drawing = false;
                     // One that would not be drawn is not asked for again
                     // until the document is another.
                     let image = made.unwrap_or_else(|| Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::from_pixel(1, 1, image::Rgba([255; 4])))])));
-                    if let Some(old) = this.side.thumbs.insert(page, Drawn { rev, px_w, image }) {
+                    if let Some(old) = this.side.thumbs.insert(page, Drawn { rev, look: SMALL, px_w, image }) {
                         cx.drop_image(old.image, None);
                     }
                     let here = this.page_here.get();
@@ -288,18 +300,8 @@ impl WordPane {
         } else {
             self.draw_thumbs(layout, window, cx)
         };
-        let filter = self.side.panel.filter.clone()?;
-        let this = cx.entity().downgrade();
-        let menu = move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
-            let (this, filter) = (this.clone(), filter.clone());
-            // Asked from inside the field's own update.
-            window.defer(cx, move |_, cx| {
-                let state = filter.read(cx);
-                let items = crate::pane::edit_items(!state.selected_range().is_empty(), state.focus_handle(cx), cx);
-                let _ = this.update(cx, |_, cx| cx.emit(WordEvent::Menu(at, items)));
-            });
-        };
-        Some(self.side.panel.draw(has, what, list, menu, cx))
+        self.side.panel.filter.as_ref()?;
+        Some(self.side.panel.draw(has, what, list, cx))
     }
 }
 
@@ -319,9 +321,12 @@ fn unmarked(page: &wordcraft_layout::Page) -> wordcraft_layout::Page {
 }
 
 /// A page's picture, `px_w` pixels wide.
-pub(super) fn picture(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page, px_w: u32) -> Option<Arc<RenderImage>> {
+pub(super) fn picture(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page, px_w: u32, look: Look) -> Option<Arc<RenderImage>> {
     let mut how = wordcraft_render::RenderOptions::default();
     how.display.dim_header = false;
+    how.display.dim_body = look.body_pale;
+    how.display.markup = look.changes;
+    how.display.placeholders = true;
     // A page the renderer panics on is left undrawn, not the app.
     let shot = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wordcraft_render::render_page(doc, page, px_w as f32 / page.w.max(1.), &how))).ok()?;
     let mut pixels = shot.pixels;

@@ -42,6 +42,7 @@ mod show;
 mod slides;
 mod stage;
 mod strip;
+mod tools;
 mod xml;
 
 use place::At;
@@ -117,6 +118,7 @@ pub fn read(path: &Path) -> Result<Opened, String> {
     let path = path.to_path_buf();
     std::panic::catch_unwind(move || {
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        crate::office_faces::bring(crate::office_faces::named_in(&bytes), crate::office_faces::For::Deck);
         let deck = deckcraft_engine::cmd::file::open_presentation(&path.to_string_lossy(), &bytes).map_err(|e| e.to_string())?;
         let base = keep::Base::of(Arc::new(bytes), &deck);
         Ok(Opened::new(deck, base))
@@ -169,8 +171,12 @@ pub struct DeckPane {
     kept: Kept,
     /// The field a slide's number is typed in, while it is.
     slide_field: Option<Entity<gpui_component::input::InputState>>,
-    /// The strip's groups that went to its More menu, short of room.
-    spilled: std::cell::RefCell<Vec<(&'static str, MenuDo)>>,
+    /// The pages of tools (`tools.rs`), what was chosen when they were last
+    /// turned, and the menu and the card of fields a tool dropped.
+    pages: crate::ribbon::Kept<tools::Tab>,
+    was_here: Option<tools::Here>,
+    menus: crate::menu::Menus,
+    asked: Option<crate::asking::Card<tools::Asked>>,
     /// The masters as the file has them (`faces.rs`).
     masters: Vec<Arc<Master>>,
     born: keep::Born,
@@ -220,6 +226,7 @@ pub struct DeckPane {
     fonts: Arc<Vec<String>>,
     /// The layouts' pictures in the list of them.
     layouts: Vec<(deckcraft_model::LayoutId, Arc<RenderImage>)>,
+    layouts_of: Vec<Arc<Master>>,
     find: Option<Finding>,
     find_open: bool,
     find_input: Entity<InputState>,
@@ -267,6 +274,9 @@ impl DeckPane {
     /// `opened` is none for a new deck: a title slide with nothing on it.
     pub fn new(path: &Path, opened: Option<Opened>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         crate::office_faces::read_in(cx);
+        if opened.is_none() {
+            crate::office_faces::bring(["Calibri", "Calibri Light", "Aptos", "Aptos Display"], crate::office_faces::For::Deck);
+        }
         // The caret blinks while the slide has the keys.
         cx.spawn_in(window, async move |this, cx| loop {
             cx.background_executor().timer(BLINK).await;
@@ -281,7 +291,13 @@ impl DeckPane {
         })
         .detach();
         cx.spawn(async move |this, cx| {
-            let fonts = cx.background_executor().spawn(async { deckcraft_fonts::FontDb::global().families() }).await;
+            let fonts = cx.background_executor().spawn(async {
+                let mut all = deckcraft_fonts::FontDb::global().families();
+                all.extend(crate::office_faces::families());
+                all.sort_by_key(|f| f.to_lowercase());
+                all.dedup_by_key(|f| f.to_lowercase());
+                all
+            }).await;
             let _ = this.update(cx, |this, _| this.fonts = Arc::new(fonts));
         })
         .detach();
@@ -316,7 +332,10 @@ impl DeckPane {
             session,
             kept: Kept::New,
             slide_field: None,
-            spilled: Default::default(),
+            pages: crate::ribbon::Kept::new(tools::Tab::Home),
+            was_here: None,
+            menus: Default::default(),
+            asked: None,
             masters: Vec::new(),
             born: Default::default(),
             focus: cx.focus_handle(),
@@ -348,6 +367,7 @@ impl DeckPane {
             picker,
             fonts: Default::default(),
             layouts: Vec::new(),
+            layouts_of: Vec::new(),
             find: None,
             find_open: false,
             find_input,
@@ -449,7 +469,10 @@ impl DeckPane {
                 let (bytes, base) = match base {
                     Some(base) => base.write(&what, &born, &ext(&path)).map(|(bytes, base)| (bytes, Some(base)))?,
                     None => {
-                        let what = Presentation { masters, ..(*what).clone() };
+                        let mut what = what;
+                        let slides = what.slides.iter().map(|s| Arc::new(keep::fitted(&what, s, None))).collect();
+                        Arc::make_mut(&mut what).slides = slides;
+                        let what = undressed(&what, &masters);
                         let bytes = deckcraft_pptx::export(&what).map_err(|e| e.to_string())?;
                         let base = keep::Base::of(Arc::new(bytes.clone()), &what);
                         (bytes, base)
@@ -561,7 +584,13 @@ impl DeckPane {
         }
         if let Some(deck) = self.deck().cloned() {
             self.shots.sweep(&deck, cx);
+            // The layouts' pictures are of the masters they were drawn from.
+            if !self.layouts_of.iter().map(Arc::as_ptr).eq(deck.masters.iter().map(Arc::as_ptr)) {
+                self.layouts_of = deck.masters.clone();
+                self.layouts.clear();
+            }
         }
+        self.follow();
         cx.notify();
     }
 
@@ -1206,38 +1235,13 @@ impl DeckPane {
 
     /// A choice of one of the deck's own menus.
     pub fn menu_do(&mut self, what: &'static str, window: &mut Window, cx: &mut Context<Self>) {
-        // A tool gone to the More menu drops its card under More.
-        if what.starts_with("deck-") && !what.starts_with("deck-zoom") {
-            crate::office_ui::under_more(&self.anchors, what, "deck-more");
-        }
         match what {
-            "deck-layout" => self.drop_layouts(window, cx),
-            "deck-font" => self.drop_fonts(window, cx),
-            "deck-size" => self.drop_sizes(window, cx),
-            "deck-shape" => self.drop_shapes(window, cx),
-            "deck-color" | "deck-fill" | "deck-line" => self.drop_colors(what, window, cx),
-            "format.bold" | "format.italic" | "format.underline" | "format.strikethrough" => self.toggle(what, cx),
             "cut" => self.copy(true, cx),
             "copy" => self.copy(false, cx),
             "paste" => self.paste(false, cx),
             "present" => self.present(true, false, window, cx),
             "edit.duplicate" => {
                 self.as_one("Duplicate", duplicate, cx);
-            }
-            "format.alignLeft" | "format.alignCenter" | "format.alignRight" => self.format(what, json!({}), cx),
-            "format.bullets" | "format.numbering" => {
-                let look = strip::Look::of(self);
-                let on = if what == "format.bullets" { look.bullets != crate::office_ui::Lit::On } else { look.numbers != crate::office_ui::Lit::On };
-                self.format(what, json!({"on": on}), cx)
-            }
-            "text-box" => {
-                use deckcraft_engine::ToolKind;
-                let next = if self.session.tool.kind == ToolKind::TextBox { ToolKind::Select } else { ToolKind::TextBox };
-                self.hold(next, window, cx);
-            }
-            "insert-picture" => self.ask_picture(cx),
-            "insert-table" => {
-                self.run("insert.table", json!({"rows": 3, "cols": 3}), cx);
             }
             "zoom-fit" => self.zoom_to(1., None, cx),
             id if id.starts_with("zoom-") => {
@@ -1411,6 +1415,19 @@ fn rewrite(body: &mut deckcraft_model::TextBody, was: &str, now: &str) {
     if !put.is_empty() {
         edit::insert(body, from, &put, None);
     }
+}
+
+/// The deck with the scripts' faces its themes have in the file: the ones
+/// it is drawn in (`faces.rs`) are this machine's.
+fn undressed(deck: &Presentation, own: &[Arc<Master>]) -> Presentation {
+    let mut deck = deck.clone();
+    for (master, own) in deck.masters.iter_mut().zip(own) {
+        let (fonts, own) = (&mut Arc::make_mut(master).theme.fonts, &own.theme.fonts);
+        for (set, own) in [(&mut fonts.major, &own.major), (&mut fonts.minor, &own.minor)] {
+            (set.scripts, set.ea) = (own.scripts.clone(), own.ea.clone());
+        }
+    }
+    deck
 }
 
 /// A file's bytes written beside it and then put in its place, so a write

@@ -9,6 +9,7 @@
 use super::*;
 use crate::widgets::mix;
 use crate::live::{Here, Listed};
+use crate::ribbon::{self, Dress, Ribbon};
 use crate::pane::{shows_two_ways, FileBody, Tool, ToolSet};
 
 const HISTORY: &[Tool] = &[Tool::Save, Tool::Undo, Tool::Redo];
@@ -204,7 +205,13 @@ const WAYS_W: f32 = (EYE_W + EYE_PAD) * 2.;
 /// Between two groups, the hairline in its middle.
 const GROUP_GAP: f32 = 17.;
 /// The row and the room over and under it.
-pub(super) const BAR_H: f32 = TOOL_W + 12.;
+const BAR_H: f32 = TOOL_W + 12.;
+
+/// What gives way in a row of names as the room goes, in order: the count
+/// of words, the zoom's two buttons, the names' place in the middle, the
+/// room round them, and their words.
+const GIVING: [(bool, bool, Dress, bool); 6] =
+    [(true, true, Dress::Roomy, true), (false, true, Dress::Roomy, true), (false, false, Dress::Roomy, true), (false, false, Dress::Roomy, false), (false, false, Dress::Tight, false), (false, false, Dress::Icons, false)];
 
 /// How wide a row is with the groups up to `gives` each one button.
 fn bar_w(groups: &[Group], gives: usize) -> f32 {
@@ -242,15 +249,75 @@ impl Shell {
         }
     }
 
+    /// Whether the file's tools are in pages: a row of their names, and one
+    /// of the tools. One still being read is known by its name.
+    fn paged(&self, cx: &App) -> bool {
+        let Some(pane) = self.shown_pane() else { return false };
+        let p = pane.read(cx);
+        let Some(v) = p.view.as_ref() else { return false };
+        match &v.body {
+            FileBody::Word | FileBody::Deck => true,
+            FileBody::Grid(_) => p.grid().is_some_and(|g| g.read(cx).data.book().is_some()),
+            FileBody::Reading => {
+                let ext = v.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                crate::word::opens(&ext).is_some() || crate::deck::opens(&ext) || crate::sheet::data::is_book(&ext)
+            }
+            _ => false,
+        }
+    }
+
+    /// How tall what stands over the sheet is.
+    pub(super) fn tools_h(&self, cx: &App) -> f32 {
+        match (self.has_row(cx), self.paged(cx)) {
+            (false, _) => 0.,
+            (_, true) => crate::ribbon::NAMES_H + BAR_H,
+            _ => BAR_H,
+        }
+    }
+
+    /// The two rows of a file whose tools are in pages: at the left what
+    /// puts the panel out, saves and undoes, the pages' names in the
+    /// middle, the place and the zoom at the right, and under them the
+    /// tools of the page showing, in the middle too.
+    fn render_pages<V: Ribbon>(&self, of: &Entity<V>, dirty: bool, whole: f32, wide: impl Fn(&V, bool, bool) -> f32, view: impl FnOnce(&mut V, bool, bool, &mut Context<V>) -> AnyElement, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let beside = self.render_beside(cx);
+        let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
+        let step = crate::office_ui::STEP;
+        let left = if beside.is_some() { step + crate::office_ui::HAIRLINE } else { 0. } + step + ribbon::history_w(of.read(cx));
+        let fits = |&(count, full, dress, middle): &(bool, bool, Dress, bool)| ribbon::fits::<V>(whole, (left, wide(of.read(cx), count, full)), dress, middle, cx);
+        let (count, full, dress, _) = GIVING.into_iter().find(fits).unwrap_or(GIVING[5]);
+        let right = wide(of.read(cx), count, full);
+        let (history, names, leaving, tools, view) = of.update(cx, |v, cx| (ribbon::history(v, cx), ribbon::names(v, whole, (left, right), dress, cx), ribbon::leaving(v, whole, cx), ribbon::tools(v, whole, cx), view(v, count, full, cx)));
+        let ends = h_flex().gap(px(TOOL_GAP)).when_some(beside, |d, b| d.child(b).child(crate::office_ui::divider(&theme))).child(save).child(history);
+        v_flex()
+            .w_full()
+            .flex_shrink_0()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(h_flex().relative().w_full().h(px(ribbon::NAMES_H)).px(px(SHEET_MARGIN)).justify_between().items_center().border_b_1().border_color(theme.border).child(ends).child(view).child(div().absolute().top_0().left(px(SHEET_MARGIN)).h_full().child(names)))
+            .child(h_flex().relative().w_full().h(px(BAR_H)).px(px(SHEET_MARGIN)).justify_center().items_center().children(leaving).child(h_flex().id("page-tools").max_w_full().overflow_x_scroll().child(tools)))
+            .into_any_element()
+    }
+
     /// The row, for a file that has one.
     pub(super) fn render_tools(&self, whole: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.has_row(cx) {
             return None;
         }
         let groups = self.tool_groups(cx);
-        let word = self.shown_pane().and_then(|p| p.read(cx).word_here());
+        if let Some(word) = self.shown_pane().and_then(|p| p.read(cx).word_here()) {
+            let dirty = word.read(cx).dirty();
+            return Some(self.render_pages(&word, dirty, whole, |w, count, full| w.view_wide(count, full), |w, count, full, cx| w.view_strip(count, full, cx), cx));
+        }
+        if let Some(deck) = self.shown_pane().and_then(|p| p.read(cx).deck().cloned()) {
+            let dirty = deck.read(cx).dirty();
+            return Some(self.render_pages(&deck, dirty, whole, |d, _, full| d.view_wide(full), |d, _, full, cx| d.view_strip(full, cx), cx));
+        }
         let sheet = self.shown_pane().and_then(|p| p.read(cx).grid().cloned());
-        let deck = self.shown_pane().and_then(|p| p.read(cx).deck().cloned());
+        if let Some(book) = sheet.as_ref().filter(|s| s.read(cx).data.book().is_some()) {
+            let dirty = book.read(cx).dirty();
+            return Some(self.render_pages(book, dirty, whole, |s, _, full| s.view_wide(full), |s, _, full, cx| s.view_strip(full, cx), cx));
+        }
         let reader = self.shown_pane().and_then(|p| p.read(cx).reader.clone());
         // What stands at the two ends, and the room between them. With no
         // place and zoom the ends are one width, so the tools have the
@@ -267,7 +334,7 @@ impl Shell {
         let step = crate::office_ui::STEP;
         // Short of room the zoom is its percent alone.
         let full = whole >= 760.;
-        let (row, view): (AnyElement, Option<AnyElement>) = match (word, groups) {
+        let (row, view): (AnyElement, Option<AnyElement>) = match groups {
             _ if sheet.is_some() => {
                 let sheet = sheet.expect("there is one");
                 let dirty = sheet.read(cx).dirty();
@@ -282,26 +349,8 @@ impl Shell {
                 let view = reader.update(cx, |r, cx| r.view_strip(full, cx));
                 (h_flex().id("pdf-tools").max_w_full().overflow_x_scroll().child(reader.update(cx, |r, cx| r.strip(left, cx))).into_any_element(), Some(view))
             }
-            (Some(word), _) => {
-                let dirty = word.read(cx).dirty();
-                let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
-                // The count of words goes before the tools fold all the way.
-                let words = room - word.read(cx).view_wide(true, full) - VIEW_GAP - step >= crate::word::FOLDED_W;
-                let left = room - word.read(cx).view_wide(words, full) - VIEW_GAP - step;
-                let view = word.update(cx, |w, cx| w.view_strip(words, full, cx));
-                // Wider than a narrow window, it moves sideways.
-                (h_flex().id("word-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(word.update(cx, |w, cx| w.strip(left, cx))).into_any_element(), Some(view))
-            }
-            (None, _) if deck.is_some() => {
-                let deck = deck.expect("there is one");
-                let dirty = self.shown_pane().is_some_and(|p| p.read(cx).dirty(cx));
-                let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
-                let left = room - deck.read(cx).view_wide(full) - VIEW_GAP - step;
-                let view = deck.update(cx, |d, cx| d.view_strip(full, cx));
-                (h_flex().id("deck-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(deck.update(cx, |d, cx| d.strip(left, cx))).into_any_element(), Some(view))
-            }
-            (None, Some(groups)) => (self.render_groups(groups, room, cx), None),
-            (None, None) => (div().into_any_element(), None),
+            Some(groups) => (self.render_groups(groups, room, cx), None),
+            None => (div().into_any_element(), None),
         };
         let bar = h_flex()
             .w_full()

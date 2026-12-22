@@ -55,6 +55,8 @@ pub struct TextData {
 pub struct BookData {
     pub session: Session,
     cf: RefCell<(u64, usize, gridcraft_engine::cf::CfCache)>,
+    /// The numbers each small chart in a cell is drawn from.
+    sparks: RefCell<(u64, usize, std::collections::HashMap<CellRef, Arc<Vec<Option<f64>>>>)>,
     /// How far past the cells with something in them the grid goes.
     pub grown: (u32, u32),
     pub turn: u64,
@@ -94,6 +96,8 @@ pub fn read(path: &Path, password: Option<&str>) -> Result<Read, String> {
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if is_book(&ext) {
+        as_the_region_has_it();
+        crate::office_faces::bring(crate::office_faces::named_in(&bytes), crate::office_faces::For::Sheet);
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let (wb, warnings) = gridcraft_engine::io::open_bytes_with_password(&name, &bytes, password).map_err(|e| e.to_string())?;
         return Ok(Read::Book(Box::new(DocState::new(wb, Some(path.to_string_lossy().to_string()), name)), warnings));
@@ -105,6 +109,16 @@ pub fn read(path: &Path, password: Option<&str>) -> Result<Read, String> {
     Ok(of_text(text.into(), &ext, coding))
 }
 
+/// Tells the engine, once, how this machine writes a date. A test keeps to the engine's own.
+fn as_the_region_has_it() {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| {
+        if let Some(region) = crate::sys::sheet_region().filter(|_| !cfg!(test)) {
+            gridcraft_numfmt::set_region(region);
+        }
+    });
+}
+
 /// A text as a table.
 pub fn of_text(text: Arc<str>, ext: &str, coding: Coding) -> Read {
     let sep = sekai_core::table::sniff(&text, ext);
@@ -113,6 +127,8 @@ pub fn of_text(text: Arc<str>, ext: &str, coding: Coding) -> Read {
 
 /// A workbook with nothing in it.
 pub fn blank(path: &Path) -> Read {
+    as_the_region_has_it();
+    crate::office_faces::bring(["Calibri", "Cambria"], crate::office_faces::For::Sheet);
     Read::Book(Box::new(DocState::new(Workbook::new(), Some(path.to_string_lossy().to_string()), String::new())), Vec::new())
 }
 
@@ -210,7 +226,7 @@ impl TextData {
 }
 
 /// About how many letters wide: a letter of Chinese or Japanese is two.
-fn width_of(text: &str) -> usize {
+pub fn width_of(text: &str) -> usize {
     text.chars().take(200).map(|c| if c as u32 >= 0x1100 { 2 } else { 1 }).sum()
 }
 
@@ -220,7 +236,7 @@ impl BookData {
         let mut session = Session::new();
         session.prefs.user_name = String::new();
         session.add_document(doc);
-        BookData { session, cf: RefCell::new((u64::MAX, 0, Default::default())), grown: (0, 0), turn: 0 }
+        BookData { session, cf: RefCell::new((u64::MAX, 0, Default::default())), sparks: RefCell::new((u64::MAX, 0, Default::default())), grown: (0, 0), turn: 0 }
     }
 
     pub fn doc(&self) -> &DocState {
@@ -246,11 +262,12 @@ impl BookData {
         self.sheet().used_range().map_or((0, 0), |u| (u.end.row + 1, u.end.col + 1))
     }
 
-    /// The same, up to where the last chart or picture ends as well.
+    /// The same, up to where the last chart, picture or shape ends
+    /// as well.
     fn reach(&self) -> (u32, u32) {
         let s = self.sheet();
         let (mut r, mut c) = self.used();
-        for at in s.charts.iter().map(|x| &x.anchor).chain(s.images.iter().map(|x| &x.anchor)) {
+        for at in s.charts.iter().map(|x| &x.anchor).chain(s.images.iter().map(|x| &x.anchor)).chain(s.shapes.iter().map(|x| &x.anchor)) {
             r = r.max(at.cell.row + (at.height / s.default_row_height.max(1.)) as u32 + 2);
             c = c.max(at.cell.col + (at.width / s.default_col_width.max(1.)) as u32 + 2);
         }
@@ -260,11 +277,79 @@ impl BookData {
     /// One of the engine's commands. A panic in it does nothing: it would
     /// take the app with it here, on the main thread.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        let was = self.session.active().map(|d| (d.uid, d.wb.clone()));
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.session.run(id, params))).unwrap_or_else(|_| Err(t("This could not be done.").into()));
+        // Undone or done again, a workbook is as it was.
+        if let Some(d) = self.session.active_mut().filter(|d| !id.ends_with(".undo") && !id.ends_with(".redo") && was.as_ref().is_some_and(|w| w.0 == d.uid && !Arc::ptr_eq(&w.1, &d.wb))) {
+            if let Some((_, was)) = &was {
+                super::fit::settle(&mut d.wb, was);
+            }
+        }
         // What the engine would ask with a dialog of its own is not asked.
         self.session.take_ui_requests();
         self.turn += 1;
         out
+    }
+
+    /// A change the engine has no command for, as one step of undo. Not
+    /// made where `how` says nothing was changed.
+    pub fn change(&mut self, label: &str, how: impl FnOnce(&mut Workbook) -> bool) -> bool {
+        let Some(d) = self.session.active_mut() else { return false };
+        let was = gridcraft_engine::HistoryEntry { label: label.into(), wb: d.wb.clone(), selection: d.selection.clone() };
+        let mut wb = (*d.wb).clone();
+        if !how(&mut wb) {
+            return false;
+        }
+        d.wb = Arc::new(wb);
+        d.undo.push(was);
+        d.redo.clear();
+        d.revision += 1;
+        self.turn += 1;
+        true
+    }
+
+    /// How a cell is dressed: its own style, over its table's.
+    pub fn style_of(&self, at: CellRef) -> Cow<'_, gridcraft_model::Style> {
+        let s = self.sheet();
+        match s.table_at(at) {
+            Some(table) => Cow::Owned(super::table::style(self.wb(), self.ix(), table, at)),
+            None => Cow::Borrowed(self.wb().styles.get(s.style_id(at))),
+        }
+    }
+
+    pub fn spark(&self, of: &gridcraft_model::Sparkline) -> Arc<Vec<Option<f64>>> {
+        let mut kept = self.sparks.borrow_mut();
+        let (rev, ix) = (self.doc().revision, self.ix());
+        if (kept.0, kept.1) != (rev, ix) {
+            *kept = (rev, ix, Default::default());
+        }
+        let read = || {
+            Arc::new(match gridcraft_engine::calc::evaluate(self.wb(), ix, of.cell, &of.source) {
+                gridcraft_core::Value::Array(a) => a.data.iter().map(gridcraft_core::Value::as_f64).collect(),
+                v => vec![v.as_f64()],
+            })
+        };
+        kept.2.entry(of.cell).or_insert_with(read).clone()
+    }
+
+    /// What the cell's list offers, where it takes one of a list.
+    pub fn offers(&self, at: CellRef) -> Vec<String> {
+        let s = self.sheet();
+        let rule = s.validations.iter().find(|v| v.kind == gridcraft_model::ValidationKind::List && v.in_cell_dropdown && v.ranges.iter().any(|r| r.contains(at)));
+        rule.map(|v| gridcraft_engine::cmd::data::list_items(self.wb(), self.ix(), v)).unwrap_or_default()
+    }
+
+    /// Whether a cell is a box to tick, and whether it is ticked.
+    pub fn box_at(&self, at: CellRef) -> Option<bool> {
+        let s = self.sheet();
+        if s.show_formulas || self.wb().styles.get(s.style_id(at)).num_fmt.as_str() != "checkbox" {
+            return None;
+        }
+        match s.value_ref(at) {
+            Some(gridcraft_core::Value::Bool(on)) => Some(*on),
+            None | Some(gridcraft_core::Value::Empty) => Some(false),
+            _ => None,
+        }
     }
 
     pub fn look_of(&self, c: CellRef) -> Option<gridcraft_engine::cf::CfLook> {
@@ -280,43 +365,18 @@ impl BookData {
     }
 }
 
-/// Rows with no height of their own are as tall as their largest words,
-/// which a spreadsheet works out as it opens a file. Nothing the person did:
-/// the workbook is not changed by it.
+/// Rows whose height no person chose are as tall as their words, which Excel works out as it opens a file, whatever height the file gives them. Nothing the person did: the workbook is not changed by it.
 fn stand(doc: &mut DocState) {
-    let wb = Arc::make_mut(&mut doc.wb);
-    for ix in 0..wb.sheets.len() {
-        let mut tall: BTreeMap<u32, f32> = BTreeMap::new();
-        let sheet = wb.sheets[ix].clone();
+    for ix in 0..doc.wb.sheets.len() {
+        let sheet = doc.wb.sheets[ix].clone();
         let Some(used) = sheet.used_range() else { continue };
         if used.count() > 2_000_000 {
             continue;
         }
-        for at in used.iter() {
-            let Some(cell) = sheet.cell(at) else { continue };
-            if sheet.rows.get(&at.row).is_some_and(|r| r.size.is_some()) || matches!(cell.value, gridcraft_core::Value::Empty) {
-                continue;
-            }
-            let st = wb.styles.get(cell.style);
-            let mut lines = 1.;
-            if let gridcraft_core::Value::Text(words) = &cell.value {
-                if st.align.wrap && sheet.merge_at(at).is_none() {
-                    let room = (sheet.col_width(at.col) / (st.font.size * 0.52)).max(1.);
-                    lines = words.lines().map(|l| (width_of(l) as f32 / room).ceil().max(1.)).sum::<f32>().max(1.);
-                }
-            }
-            let h = lines * st.font.size * 1.25 + 2.;
-            if h > sheet.default_row_height + 0.5 {
-                let most = tall.entry(at.row).or_default();
-                *most = most.max(h.min(409.));
-            }
-        }
-        if !tall.is_empty() {
-            let sheet = Arc::make_mut(&mut wb.sheets[ix]);
-            for (row, h) in tall {
-                sheet.rows.entry(row).or_default().size = Some(h);
-            }
-        }
+        let free = |r: &u32| sheet.rows.get(r).is_none_or(|i| !i.custom);
+        let past = sheet.rows.iter().filter(|(r, i)| **r > used.end.row && i.size.is_some()).map(|(r, _)| *r);
+        let tall = (0..=used.end.row).chain(past).filter(free).map(|r| (r, super::fit::row(&doc.wb, &sheet, r))).collect();
+        super::fit::give(&mut doc.wb, ix, tall);
     }
     doc.saved = doc.wb.clone();
 }

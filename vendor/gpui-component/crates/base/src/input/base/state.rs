@@ -602,7 +602,9 @@ impl<M: InputModeKind> InputBaseState<M> {
             .disabled(self.disabled)
             .readonly(self.readonly)
             .code_editor(self.is_code_editor())
-            .selection(!self.selected_range.is_empty())
+            // What a field hides is not offered to be copied. (Emaki
+            // addition.)
+            .selection(!self.selected_range.is_empty() && !self.masked)
             .go_to_definition(go_to_definition)
             .code_actions(code_actions)
     }
@@ -1000,36 +1002,47 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// The letter a point of the window is on, where `offset` is the
-    /// caret's place nearest it. Past the middle of a letter that is the
-    /// letter's end, which with no space after the word is the next
-    /// word's first letter: asked for Chinese and Japanese alone.
+    /// caret's place nearest it; none on the room around the words. Past
+    /// the middle of a letter the caret's place is the letter's end, so a
+    /// word asked for there is the next one's, or the space between.
     /// (Emaki addition.)
-    fn letter_under(&self, position: Point<Pixels>, offset: usize) -> usize {
-        let Some(before) = self.text.chars_at(offset).reversed().next().filter(|c| words::unspaced(*c)) else {
-            return offset;
+    fn letter_on(&self, position: Point<Pixels>, offset: usize) -> Option<usize> {
+        let line = self.last_layout.as_ref()?.line_height;
+        let on = |from: usize, letter: char| {
+            let to = from + letter.len_utf8();
+            let (at, end) = (self.range_to_bounds(&(from..from))?, self.range_to_bounds(&(to..to))?);
+            // The last letter of a wrapped line ends at the next line's
+            // start: it is given a line's height across.
+            let right = if end.top() > at.top() { at.left() + line } else { end.left() };
+            (position.y >= at.top() && position.y < at.bottom() && position.x >= at.left() && position.x < right).then_some(from)
         };
-        let letter = offset - before.len_utf8();
-        let (Some(from), Some(to)) = (self.range_to_bounds(&(letter..letter)), self.range_to_bounds(&(offset..offset))) else {
-            return offset;
-        };
-        let wrapped = to.origin.y > from.origin.y;
-        let on = position.y >= from.top() && position.y < from.bottom() && position.x >= from.left() && (wrapped || position.x < to.left());
-        if on { letter } else { offset }
+        let before = self.text.chars_at(offset).reversed().next().and_then(|c| on(offset - c.len_utf8(), c));
+        before.or_else(|| self.text.char_at(offset).and_then(|c| on(offset, c)))
     }
 
-    /// Select the word under a point of the window, as a double click
-    /// there does, unless something is selected already: a right click
-    /// inside a selection keeps it, and one outside has put the caret at
-    /// the point by now. Answers whether anything is selected after.
-    /// (Emaki addition.)
-    pub fn select_word_at(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.selected_range.is_empty() {
-            let offset = self.letter_under(position, self.index_for_mouse_position(position));
-            self.select_word(offset, window, cx);
+    /// The letter a double click at a point takes the word of: the one
+    /// under it, or on a space the one after the caret's place. (Emaki
+    /// addition.)
+    fn letter_under(&self, position: Point<Pixels>, offset: usize) -> usize {
+        self.letter_on(position, offset).filter(|at| self.text.char_at(*at).is_some_and(|c| !c.is_whitespace())).unwrap_or(offset)
+    }
+
+    /// What a right click selects, in every field there is: the word under
+    /// it, as a double click there does, so its menu has something to copy.
+    /// Inside a selection it changes nothing, and on a space or on no
+    /// words it puts the caret there. A field that hides its letters keeps
+    /// where its words end to itself. (Emaki addition.)
+    fn select_for_menu(&mut self, position: Point<Pixels>, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let letter = self.letter_on(position, offset);
+        if self.selected_range.contains(letter.unwrap_or(offset)) {
+            return;
+        }
+        self.move_to(offset, None, cx);
+        if let Some(letter) = letter.filter(|at| !self.masked && self.text.char_at(*at).is_some_and(|c| !c.is_whitespace())) {
+            self.select_word(letter, window, cx);
             // The word is not one a drag is extending.
             self.selected_word_range = None;
         }
-        !self.selected_range.is_empty()
     }
 
     /// Fold or unfold the section a line of the buffer heads, as a click
@@ -2085,9 +2098,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             return;
         }
 
-        if !self.selected_range.contains(offset) {
-            self.move_to(offset, None, cx);
-        }
+        // (Emaki addition.)
+        self.select_for_menu(position, offset, window, cx);
 
         if self.is_code_editor() {
             M::on_hover_definition(self, offset, window, cx);
@@ -2145,9 +2157,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         // Show Mouse context menu
         if event.button == MouseButton::Right {
             if self.enable_context_menu {
-                if !self.selected_range.contains(offset) {
-                    self.move_to(offset, None, cx);
-                }
+                // (Emaki addition.)
+                self.select_for_menu(event.position, offset, window, cx);
                 self.pending_context_menu = Some((event.position, offset));
             }
             return;

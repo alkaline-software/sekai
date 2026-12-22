@@ -307,24 +307,28 @@ impl Words {
         self.letters.iter().enumerate().position(|(ix, l)| x >= l.at[0] && x <= l.at[2] && y >= l.at[1] && y <= l.at[3] && !self.of(ix).trim().is_empty())
     }
 
-    /// The word a letter is in: letters and figures with nothing between,
-    /// or one mark by itself.
+    /// The word a letter is in, by the rule every pane has (`words.rs`), or
+    /// one mark by itself.
     pub(crate) fn word(&self, at: usize) -> Range<usize> {
         if self.letters.is_empty() {
             return 0..0;
         }
         let at = at.min(self.len() - 1);
-        let solid = |ix: usize| self.of(ix).chars().any(|c| c.is_alphanumeric() || c == '_' || c == '\'' || c == '’');
+        let blank = |ix: usize| self.of(ix).trim().is_empty();
         let (mut a, mut b) = (at, at + 1);
-        if solid(at) {
-            while a > 0 && self.letters[a].gap == Gap::None && solid(a - 1) {
-                a -= 1;
-            }
-            while b < self.len() && self.letters[b].gap == Gap::None && solid(b) {
-                b += 1;
-            }
+        while a > 0 && self.letters[a].gap == Gap::None && !blank(a - 1) {
+            a -= 1;
         }
-        a..b
+        while b < self.len() && self.letters[b].gap == Gap::None && !blank(b) {
+            b += 1;
+        }
+        // Where each letter of the run ends in its words: a ligature is one
+        // letter of the page and several of the word.
+        let run: String = (a..b).map(|ix| self.of(ix)).collect();
+        let ends: Vec<usize> = (a..b).scan(0, |to, ix| { *to += self.of(ix).len(); Some(*to) }).collect();
+        let word = crate::words::of_letter(&run, ends[at - a] - self.of(at).len());
+        let place = |byte: usize| ends.iter().take_while(|end| **end <= byte).count();
+        a + place(word.start)..a + place(word.end - 1) + 1
     }
 
     pub(crate) fn line(&self, at: usize) -> Range<usize> {

@@ -118,8 +118,7 @@ impl Reader {
         let has = self.side.has_heads() || !self.side_known && self.side.what() == Beside::Contents;
         let what = self.side.shows(has, true);
         let list = if what == Beside::Contents { self.draw_heads(&doc, cx) } else { self.draw_thumbs(&doc, cx) };
-        let filter = self.side.filter.clone()?;
-        let menu = self.field_menu(&filter, cx);
-        Some(self.side.draw(has, what, list, menu, cx))
+        self.side.filter.as_ref()?;
+        Some(self.side.draw(has, what, list, cx))
     }
 }

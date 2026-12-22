@@ -249,7 +249,6 @@ impl Reader {
             None => String::new(),
         };
         let none = over && total == 0;
-        let menu = self.field_menu(&self.find_input, cx);
         let any = total > 0;
         let card = h_flex()
             .id("pdf-find")
@@ -277,7 +276,7 @@ impl Reader {
                     .border_1()
                     .map(|d| if dark { d.bg(theme.muted).border_color(theme.transparent) } else { d.bg(theme.background).border_color(theme.input) })
                     .text_size(px(12.5))
-                    .child(gpui_component::input::Input::new(&self.find_input).appearance(false).bordered(false).px(px(0.)).on_secondary_click(menu)),
+                    .child(gpui_component::input::Input::new(&self.find_input).appearance(false).bordered(false).px(px(0.))),
             )
             .when(!count.is_empty(), |d| d.child(div().flex_shrink_0().px(px(2.)).text_size(px(11.5)).text_color(if none { theme.danger } else { theme.muted_foreground }).child(count)))
             .child(self.small_tool("pdf-find-case", "icons/case-sensitive.svg", t("Match Case").into(), self.find.case, true, cx).on_click(cx.listener(|this, _, window, cx| {
@@ -300,19 +299,5 @@ impl Reader {
             Some(k) => shell.max_h(px(self.card)).opacity(k).child(crate::widgets::next_frame()).into_any_element(),
             None => shell.into_any_element(),
         })
-    }
-
-    /// Cut, Copy, Paste and Select All of one of the reader's fields.
-    pub(super) fn field_menu(&self, input: &Entity<InputState>, cx: &mut Context<Self>) -> impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static + use<> {
-        let (this, input) = (cx.entity().downgrade(), input.clone());
-        move |at, window, cx| {
-            // Asked from inside the field's own update.
-            let (this, input) = (this.clone(), input.clone());
-            window.defer(cx, move |_, cx| {
-                let state = input.read(cx);
-                let items = crate::pane::edit_items(!state.selected_range().is_empty(), state.focus_handle(cx), cx);
-                let _ = this.update(cx, |_, cx| cx.emit(ReaderEvent::Menu(at, items)));
-            });
-        }
     }
 }

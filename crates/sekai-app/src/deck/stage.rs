@@ -263,7 +263,7 @@ impl DeckPane {
             }
             2 if !tool => {
                 if self.own_words(p, tol).is_some() {
-                    self.run("text.selectWord", json!({}), cx);
+                    self.take_word(p, cx);
                     return;
                 }
                 // Into a group, and straight to the words pressed on.
@@ -277,16 +277,71 @@ impl DeckPane {
                         return;
                     }
                     self.into_words(TextSel { shape: id, ..Default::default() }, p, false, cx);
-                    self.run("text.selectWord", json!({}), cx);
+                    self.take_word(p, cx);
                     return;
                 }
                 self.pointer(self.event(PointerKind::DoubleClick, e.position, &e.modifiers), cx);
+                self.take_word(p, cx);
             }
             n if n >= 3 && self.writing().is_some() => {
                 self.run("text.selectParagraph", json!({}), cx);
             }
             _ => {}
         }
+    }
+
+    /// The word under a point, among the words being written, selected.
+    /// Whether there was one there.
+    fn take_word(&mut self, p: At2, cx: &mut Context<Self>) -> bool {
+        let word = self.state().zip(self.writing()).and_then(|(st, t)| place::word_under(place::body(st, t)?, &place::words(st, t)?, p));
+        if let Some((from, to)) = word {
+            self.run("text.select", json!({"anchor": [from.0, from.1], "caret": [to.0, to.1]}), cx);
+        }
+        word.is_some()
+    }
+
+    /// The words of a shape, of a cell or of a shape in a group that have a
+    /// letter under a point: what a right click there goes into.
+    fn words_under(&self, p: At2, tol: f64) -> Option<TextSel> {
+        let st = self.state()?;
+        let Some(Hit::Shape { id, .. }) = self.session.hit_test(p, tol) else { return None };
+        let shape = st.shape(id)?;
+        let t = match &shape.kind {
+            // SmartArt's words are PowerPoint's to change.
+            ShapeKind::Group { .. } if matches!(&self.kept, Kept::File(b) if b.smart.contains(&(st.current_slide()?.id, id))) => return None,
+            ShapeKind::Group { .. } => TextSel { shape: place::in_group(st, id, p)?, ..Default::default() },
+            ShapeKind::Table(table) => {
+                let q = deckcraft_engine::cmd::xfrm_of(&st.doc, &st.selection, shape).affine().inverse() * p;
+                TextSel { shape: id, cell: Some(place::cell_at(st, table, q)), ..Default::default() }
+            }
+            _ => TextSel { shape: id, ..Default::default() },
+        };
+        place::word_under(place::body(st, &t)?, &place::words(st, &t)?, p).map(|_| t)
+    }
+
+    /// A right click on words: the word under it is selected, as a double
+    /// click there does, so its menu has something to cut and copy. On what
+    /// is selected, words or shapes, it changes nothing: that is what it is
+    /// about.
+    fn word_for_menu(&mut self, p: At2, tol: f64, cx: &mut Context<Self>) {
+        let Some(st) = self.state() else { return };
+        let Some(t) = self.words_under(p, tol) else { return };
+        match self.writing().cloned() {
+            Some(now) if now.shape == t.shape && now.cell == t.cell => {
+                let (from, to) = now.ordered();
+                let on = place::words(st, &now).zip(place::body(st, &now)).and_then(|(words, body)| place::word_under(body, &words, p).map(|_| place::hit(&words, p)));
+                if from != to && on.is_some_and(|at| from <= at && at <= to) {
+                    return;
+                }
+            }
+            None if st.selection.shapes.contains(&t.shape) || place::group_of(st, t.shape).is_some_and(|(g, _)| st.selection.shapes.contains(&g)) => return,
+            _ => {}
+        }
+        self.typing = None;
+        self.pending.clear();
+        self.into_words(t, p, false, cx);
+        self.words_drag = false;
+        self.take_word(p, cx);
     }
 
     /// A press off the words being written in a group ends them, with the
@@ -407,6 +462,8 @@ impl DeckPane {
         self.close_picker(window, cx);
         self.take_side(Side::Stage, window, cx);
         let (p, tol) = (self.on_slide(e.position), NEAR / self.slide_at.get().1 as f64);
+        self.settle_composing();
+        self.word_for_menu(p, tol, cx);
         let Some(st) = self.state() else { return };
         let writing = self.writing().map(|t| t.shape);
         let on = match self.session.hit_test(p, tol) {
@@ -423,7 +480,9 @@ impl DeckPane {
             if cell {
                 menu_of(&["cut", "copy", "paste", "", "table.insertRowAbove", "table.insertRowBelow", "table.insertColumnLeft", "table.insertColumnRight", "", "table.deleteRow", "table.deleteColumn"])
             } else {
-                menu_of(&["cut", "copy", "paste"])
+                // The words' box is a shape as well, and its place among the
+                // others is asked for here too, as in PowerPoint.
+                menu_of(&["cut", "copy", "paste", "", "arrange.bringToFront", "arrange.bringForward", "arrange.sendBackward", "arrange.sendToBack"])
             }
         } else if on.is_some() {
             let mut ids = vec!["cut", "copy", "paste", "edit.duplicate", "", "arrange.bringToFront", "arrange.bringForward", "arrange.sendBackward", "arrange.sendToBack"];

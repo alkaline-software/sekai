@@ -291,7 +291,7 @@ pub struct RenderSettings {
 }
 
 /// (Studio addition.) The paper of a page drawn with [`RenderSettings::night`].
-pub const NIGHT_PAPER: [u8; 4] = [24, 24, 26, 255];
+pub const NIGHT_PAPER: [u8; 4] = [0x24, 0x29, 0x2E, 255];
 
 /// Settings for the output pixmap.
 #[derive(Clone, Copy)]

@@ -48,12 +48,17 @@ pub(crate) fn shades(on: bool) -> impl FnMut([f32; 4]) -> AlphaColor<Srgb> {
     }
 }
 
-/// Gray from paper to ink: paper is near black, ink a soft white, with a
-/// little more between the middle tones, where rules and small print are.
+/// Gray from paper to ink: paper is the dark window's slate, ink a soft
+/// white, with a little more between the middle tones, where rules and
+/// small print are.
 fn neutral(gray: u8, alpha: u8) -> [u8; 4] {
     let g = u32::from(gray);
-    let y = 216 - ((g * (765 + g) * 192 + 130_050) / 260_100) as u8;
-    [y, y, y + 2, alpha]
+    let ink = [216, 219, 222];
+    let [r, g, b] = std::array::from_fn(|i| {
+        let reach = ink[i] - u32::from(crate::NIGHT_PAPER[i]);
+        (ink[i] - (g * (765 + g) * reach + 130_050) / 260_100) as u8
+    });
+    [r, g, b, alpha]
 }
 
 fn night(color: AlphaColor<Srgb>, text: bool, highlight: bool) -> AlphaColor<Srgb> {

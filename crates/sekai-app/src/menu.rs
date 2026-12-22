@@ -43,6 +43,8 @@ pub enum MenuDo {
     Read(crate::reader::ReadDo, bool),
     /// A change to a table of the rendered editor, by its cell.
     Table(&'static str, crate::live::CellAt, bool),
+    /// An edit in the web page showing: `cut`, `paste` or `all`.
+    Page(&'static str),
     /// A command of the deck showing (`deck::MENU_WORDS`).
     Deck(&'static str),
     /// Not a choice: a word the menu says.
@@ -90,6 +92,9 @@ impl MenuDo {
                 "sort-down" => "icons/sort-descending.svg",
                 _ => "icons/trash.svg",
             },
+            MenuDo::Page("cut") => "icons/scissors.svg",
+            MenuDo::Page("paste") => "icons/clipboard.svg",
+            MenuDo::Page(_) => "icons/select-all.svg",
             MenuDo::Deck(what) => crate::deck::menu_icon(what),
             MenuDo::Read(crate::reader::ReadDo::Copy, _) => "icons/copy.svg",
             MenuDo::Read(crate::reader::ReadDo::SelectAll, _) => "icons/select-all.svg",
@@ -203,7 +208,10 @@ fn row<V: 'static>(what: &'static str, id: SharedString, mark: AnyElement, label
     let (pick, wash) = (pick.clone(), theme.foreground.opacity(0.07));
     h_flex()
         .id(ElementId::Name(format!("menu-{what}-{id}").into()))
+        // More rows than the card has room for are scrolled to, never drawn
+        // lower to fit.
         .h(px(28.))
+        .flex_shrink_0()
         .px(px(10.))
         .gap(px(9.))
         .items_center()
@@ -232,8 +240,8 @@ fn card<V: 'static>(m: &Menu, going: Option<Duration>, pick: std::rc::Rc<dyn Fn(
     let theme = cx.theme().clone();
     let what = m.what;
     let rows = m.entries.iter().map(|e| match e.clone() {
-        Entry::Rule => div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(theme.border).into_any_element(),
-        Entry::Note(words) => div().h(px(28.)).px(px(10.)).flex().items_center().text_size(px(12.5)).text_color(theme.muted_foreground).child(words).into_any_element(),
+        Entry::Rule => div().h(px(1.)).flex_shrink_0().mx(px(8.)).my(px(4.)).bg(theme.border).into_any_element(),
+        Entry::Note(words) => div().h(px(28.)).flex_shrink_0().px(px(10.)).flex().items_center().text_size(px(12.5)).text_color(theme.muted_foreground).child(words).into_any_element(),
         Entry::Choice { id, icon, label, picture, chosen } => {
             let mark = if picture {
                 // A file's icon is square, a flag wide.

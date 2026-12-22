@@ -219,6 +219,7 @@ impl Pane {
         me.untitled = Some(name.to_string());
         let word = path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::word::opens(&e.to_ascii_lowercase()) == Some(true));
         if word {
+            crate::office_faces::bring(["Calibri", "Cambria", "Cambria Math"], crate::office_faces::For::Word);
             me.take_word(&path, wordcraft_doc::Document::new(), window, cx);
         }
         if path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::deck::opens(&e.to_ascii_lowercase())) {
@@ -718,10 +719,9 @@ impl Pane {
         let pane = cx.new(|cx| crate::word::WordPane::new(path, doc, window, cx));
         let checks = self.cfg.app.check_writing;
         pane.update(cx, |w, cx| w.set_checks(checks, cx));
-        cx.subscribe(&pane, |this, _, said: &crate::word::WordEvent, cx| {
+        cx.subscribe(&pane, |_, _, said: &crate::word::WordEvent, cx| {
             match said {
                 crate::word::WordEvent::Said(words) => cx.emit(PaneEvent::Bad(words.clone())),
-                crate::word::WordEvent::Menu(at, items) => this.open_menu(*at, items.clone(), cx),
                 crate::word::WordEvent::Dirty => {}
             }
             cx.notify();
@@ -1426,11 +1426,10 @@ impl Pane {
                 move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
                     let (this, state) = (this.clone(), state.clone());
                     // Asked from inside the editor's own update.
-                    window.defer(cx, move |window, cx| {
-                        // With nothing selected, the word under the
-                        // pointer is, as a conversation's is, so the
-                        // menu has Copy for it.
-                        let selection = state.update(cx, |s, cx| s.select_word_at(at, window, cx));
+                    window.defer(cx, move |_, cx| {
+                        // The press has selected the word under it, as in
+                        // every field (`select_for_menu`, `UPSTREAM.md`).
+                        let selection = !state.read(cx).selected_range().is_empty();
                         let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
                         let _ = this.update(cx, |this, cx| {
                             // A marked word's corrections and nothing
@@ -1540,7 +1539,7 @@ impl Pane {
                         .border_1()
                         .map(|d| if dark { d.bg(theme.muted).border_color(theme.transparent) } else { d.bg(theme.background).border_color(theme.input) })
                         .text_size(px(12.5))
-                        .child(gpui_component::input::Input::new(&self.find_input).appearance(false).bordered(false).on_secondary_click(self.input_menu(&self.find_input, cx))),
+                        .child(gpui_component::input::Input::new(&self.find_input).appearance(false).bordered(false)),
                 )
                 .when(!count.is_empty(), |d| d.child(div().flex_shrink_0().px(px(2.)).text_size(px(11.5)).text_color(if n == 0 { theme.danger } else { theme.muted_foreground }).child(count)))
                 .child(tool("file-find-prev", Icon::new(IconName::ChevronUp), t("Previous (⇧↩)"), n > 0).on_click(cx.listener(move |this, _, _, cx| this.text_find_step(-1, cx))))

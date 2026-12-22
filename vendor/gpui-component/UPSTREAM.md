@@ -410,6 +410,8 @@ upstream revision finds them.
 
 98. `crates/base/src/input/editor/highlighting.rs` (`InputHighlighter::tree_now`), `crates/ui/src/highlighter/highlighter.rs` (`parsed`, `fresh_tree`) and `input_adapter.rs`: the highlighter says whether its tree was parsed from the text as it is or only moved along with an edit while a parse is still to come, and hands the tree on only in the first case. `crates/base/src/input/base/state.rs` (`NewLine`, `NextLine`, `set_next_line_indent`, `enter`): the rule for a new line's indent is handed the whole text, the caret's offset and that tree as well as the line, so an application reads its language's indent query over it, and answers, where the caret was between an open and its close, the indent of the line the close moves down to; Enter puts the close on a line of its own and the caret on the line between. Marked `(Studio addition.)`.
 
+99. `crates/base/src/input/base/state.rs` (`letter_on`, `letter_under`, `select_for_menu`, `context_menu_capabilities`), `crates/ui/src/input/{mod,input,textarea,editor}.rs` (`FieldMenu`) and `crates/ui/src/text/inline.rs`: a right click selects the word under it in every field, by the letter the pointer is on, so the right half of a word's last letter is that word and not the space after it, and a click off the words puts the caret there; a field that hides its letters selects nothing and offers no Copy. The menu itself is the application's: a field with no answer of its own (`on_secondary_click`) hands the click to `FieldMenu`, and the system's menu and the builder for one (`context_menu`) are gone from the fields. In a text view a right click on a space selects nothing.
+
 ## Updating
 
 Check out the new upstream revision, copy the four crates over these, re-apply

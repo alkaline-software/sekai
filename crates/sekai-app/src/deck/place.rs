@@ -110,19 +110,6 @@ pub fn cell_at(st: &DocState, t: &Table, p: Point) -> At {
     (0..=r).rev().flat_map(|y| (0..=c).rev().map(move |x| (y, x))).find(|&(y, x)| t.cell(y, x).is_some_and(|k| !k.is_covered() && y + k.row_span.max(1) as usize > r && x + k.grid_span.max(1) as usize > c)).unwrap_or((r, c))
 }
 
-/// Whether a table's style sets a cell's words bold, which is how wide
-/// they are: the rule of the engine's own `table::look`.
-fn styled_bold(t: &Table, (r, c): At) -> bool {
-    let kind = t.style.split('-').next().unwrap_or("medium2");
-    let (head, total) = (t.first_row && r == 0, t.last_row && r + 1 == t.rows.len());
-    let (first, last) = (t.first_col && c == 0, t.last_col && c + 1 == t.cols.len());
-    match kind {
-        "none" | "grid" => false,
-        "light2" | "dark1" => head || total || first,
-        _ => head || total || first || last,
-    }
-}
-
 /// The words of a selection laid out as they are drawn, and what their
 /// points are by on the slide. None for a slide's notes.
 pub fn words(st: &DocState, t: &TextSel) -> Option<(TextLayout, Affine)> {
@@ -150,7 +137,7 @@ pub fn words(st: &DocState, t: &TextSel) -> Option<(TextLayout, Affine)> {
     if cell.vertical.is_some() {
         body.body.vert = cell.vertical;
     }
-    if styled_bold(table, at) {
+    if deckcraft_render::table_bold(table, at.0, at.1) {
         for run in body.paragraphs.iter_mut().flat_map(|p| &mut p.runs).filter(|r| r.props.bold.is_none()) {
             run.props.bold = Some(true);
         }
@@ -167,6 +154,21 @@ pub fn pos(at: At) -> Pos {
 pub fn hit(words: &(TextLayout, Affine), p: Point) -> At {
     let at = words.0.hit(words.1.inverse() * p);
     (at.para, at.ch)
+}
+
+/// The word whose letter is under a point of the slide, by the rule every
+/// pane has (`words.rs`): the engine's own takes the space after it too.
+/// None on a space or off the words.
+pub fn word_under(body: &TextBody, words: &(TextLayout, Affine), p: Point) -> Option<(At, At)> {
+    let q = words.1.inverse() * p;
+    let (line, ch) = words.0.lines.iter().filter(|l| q.y >= l.top && q.y <= l.bottom).find_map(|l| {
+        let n = l.edges.iter().position(|(from, to)| to > from && q.x >= *from && q.x <= *to)?;
+        Some((l.para, l.start + n))
+    })?;
+    let text = body.paragraphs.get(line)?.text();
+    let word = crate::words::of_char(&text, ch);
+    let blank = text.chars().skip(word.start).take(word.len()).all(char::is_whitespace);
+    (!blank).then_some(((line, word.start), (line, word.end)))
 }
 
 /// What a bare caret formats: the word it is in the middle of, or nothing,
@@ -205,6 +207,53 @@ pub fn format_letters(s: &mut Session, f: &dyn Fn(&mut RunProps)) -> bool {
                         Some((ShapeKind::Table(t), _)) => t.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| edit::format_all(&mut c.text, f)),
                         Some((_, Some(text))) => edit::format_all(text, f),
                         _ => {}
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+    .is_ok()
+        && s.doc().is_ok_and(|st| !Arc::ptr_eq(&st.doc, &deck))
+}
+
+/// The link a place in the words is in: where it begins and ends, over all
+/// the runs it is made of.
+pub fn link_at(body: &TextBody, (line, at): At) -> Option<(At, At, deckcraft_model::text::Hyperlink)> {
+    let mut best: Option<(usize, usize, deckcraft_model::text::Hyperlink)> = None;
+    let mut from = 0;
+    for run in &body.paragraphs.get(line)?.runs {
+        let to = from + run.char_len();
+        match (&mut best, &run.props.link) {
+            (Some((_, end, was)), Some(link)) if *end == from && was == link => *end = to,
+            (Some((a, b, _)), _) if *a <= at && at <= *b => break,
+            (_, Some(link)) => best = Some((from, to, link.clone())),
+            _ => {}
+        }
+        from = to;
+    }
+    best.filter(|(a, b, _)| *a <= at && at <= *b).map(|(a, b, link)| ((line, a), (line, b), link))
+}
+
+/// The link the caret is in, or that the shapes chosen have, taken away.
+pub fn unlink(s: &mut Session) -> bool {
+    let Ok(st) = s.doc() else { return false };
+    let (text, shapes) = (st.selection.text.clone().filter(|t| !t.notes), st.selection.shapes.clone());
+    let own = text.as_ref().and_then(|t| link_at(body(st, t)?, t.ordered().0));
+    let deck = st.doc.clone();
+    s.edit(|doc, sel| {
+        match (&text, own) {
+            (Some(t), Some((a, b, _))) => {
+                if let Some(body) = body_mut(doc, sel, t.shape, t.cell) {
+                    edit::format(body, a, b, &|r| r.link = None);
+                }
+            }
+            (Some(_), None) => {}
+            _ => {
+                let Some(list) = deckcraft_engine::shapes_mut(doc, sel) else { return Ok(()) };
+                for id in &shapes {
+                    if let Some(shape) = find_shape_mut(list, *id) {
+                        shape.click = None;
                     }
                 }
             }

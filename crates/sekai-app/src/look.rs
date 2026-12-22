@@ -43,7 +43,7 @@ pub const ACCENTS: &[Accent] = &[
 /// What is drawn on an accent: white on the light appearance's shade,
 /// the ink on the dark one's, each 4.8 to 1 or more on every accent.
 const ON_LIGHT: &str = "#FFFFFF";
-const ON_DARK: &str = "#1F1E1D";
+const ON_DARK: &str = "#1F2428";
 
 /// The accent by its key; an unknown key is the first.
 pub fn accent(key: &str) -> &'static Accent {
@@ -64,10 +64,12 @@ pub fn on_frame(key: &str) -> &'static str {
 
 /// The inks code is written in, one set an appearance: everything that
 /// colors code or a terminal takes them from here, by the names the theme
-/// file gives them ("@l-blue", "@d-rose"). The hues are Rosé Pine's (pine,
-/// iris, gold, rose, foam, love) with a sage green beside them, each
-/// taken darker or lighter until it reads at 4.5 to 1 or more on the
-/// window's page, the gray for comments a step quieter.
+/// file gives them ("@l-blue", "@d-rose"). The light hues are Rosé Pine's
+/// (pine, iris, gold, rose, foam, love) with a sage green beside them, each
+/// taken darker until it reads at 4.5 to 1 or more on the window's page,
+/// the gray for comments a step quieter. The dark ones are GitHub Dark's,
+/// the VS Code theme's, as its grounds are (`themes/dark.json` in
+/// github/github-vscode-theme, MIT).
 pub struct Inks {
     pub blue: u32,
     pub violet: u32,
@@ -77,16 +79,19 @@ pub struct Inks {
     pub green: u32,
     pub red: u32,
     pub gray: u32,
+    /// Two pale blues, for a string and for a pattern in the dark.
+    pub sky: u32,
+    pub ice: u32,
 }
 
-pub const INKS_LIGHT: Inks = Inks { blue: 0x286983, violet: 0x7A6398, gold: 0x8A6A1E, rose: 0xA3566F, teal: 0x357783, green: 0x4C7B58, red: 0xB0505F, gray: 0x85818F };
-pub const INKS_DARK: Inks = Inks { blue: 0x7FB4D0, violet: 0xC4A7E7, gold: 0xE9C083, rose: 0xE8B0AE, teal: 0x9CCFD8, green: 0xA3CCA4, red: 0xEB8FA6, gray: 0x8F8BA0 };
+pub const INKS_LIGHT: Inks = Inks { blue: 0x286983, violet: 0x7A6398, gold: 0x8A6A1E, rose: 0xA3566F, teal: 0x357783, green: 0x4C7B58, red: 0xB0505F, gray: 0x85818F, sky: 0x286983, ice: 0x357783 };
+pub const INKS_DARK: Inks = Inks { blue: 0x79B8FF, violet: 0xB392F0, gold: 0xFFAB70, rose: 0xFDAEB7, teal: 0x56D4DD, green: 0x85E89D, red: 0xF97583, gray: 0x6A737D, sky: 0x9ECBFF, ice: 0xDBEDFF };
 
 /// The theme file with each ink's name replaced by its color.
 fn inked(json: &str) -> String {
     let mut out = json.to_string();
     for (p, inks) in [("l", &INKS_LIGHT), ("d", &INKS_DARK)] {
-        for (name, c) in [("blue", inks.blue), ("violet", inks.violet), ("gold", inks.gold), ("rose", inks.rose), ("teal", inks.teal), ("green", inks.green), ("red", inks.red), ("gray", inks.gray)] {
+        for (name, c) in [("blue", inks.blue), ("violet", inks.violet), ("gold", inks.gold), ("rose", inks.rose), ("teal", inks.teal), ("green", inks.green), ("red", inks.red), ("gray", inks.gray), ("sky", inks.sky), ("ice", inks.ice)] {
             out = out.replace(&format!("\"@{p}-{name}\""), &format!("\"#{c:06X}\""));
         }
     }
@@ -164,7 +169,7 @@ pub fn apply(appearance: &str, window: Option<&mut Window>, cx: &mut App) {
 /// The sheet a file stands on, light and dark: a step off the card it is
 /// laid on, so the page is a page. The theme file names it too
 /// (`editor.background`), the ground the code editor paints itself.
-const SHEET: (u32, u32) = (0xffffff, 0x151413);
+const SHEET: (u32, u32) = (0xffffff, 0x24292E);
 
 pub fn sheet_ground(theme: &Theme) -> gpui::Hsla {
     gpui::rgb(if theme.mode.is_dark() { SHEET.1 } else { SHEET.0 }).into()

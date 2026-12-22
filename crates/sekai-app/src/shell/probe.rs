@@ -146,6 +146,12 @@ impl Shell {
             }
             "notice" => self.say(with.to_string(), false, cx),
             "bad" => self.say(with.to_string(), true, cx),
+            // A right click in the web page showing, at a place in it.
+            "pageright" => {
+                if let (Some(pane), Some((x, y))) = (self.shown_pane(), with.split_once(',')) {
+                    pane.update(cx, |p, _| p.page_right(x.parse().unwrap_or(0.), y.parse().unwrap_or(0.)));
+                }
+            }
             "menu" => {
                 if let Some(pane) = pane {
                     let path = pane.read(cx).path.clone();

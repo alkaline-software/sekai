@@ -268,6 +268,14 @@ impl SheetPane {
             window.focus(&self.focus_handle(cx), cx);
             return true;
         }
+        if self.inside.is_some() {
+            // They are the shape's words.
+            if k.key == "escape" {
+                self.words_done(true, window, cx);
+                return true;
+            }
+            return false;
+        }
         if self.find_key(k, window, cx) {
             return true;
         }
@@ -277,6 +285,9 @@ impl SheetPane {
                 return true;
             }
             return false;
+        }
+        if self.edit.is_none() && self.object_key(k, window, cx) {
+            return true;
         }
         if self.edit.is_some() { self.key_writing(k, window, cx) } else { self.key_choosing(k, window, cx) }
     }
@@ -393,7 +404,15 @@ impl SheetPane {
                 self.sel.ranges = runs(&cols).into_iter().map(|(a, b)| Rg { r0: 0, r1: ALL, c0: a, c1: b }).collect();
                 cx.notify();
             }
+            "space" if !m.modified() && self.data.book().is_some_and(|b| b.box_at(CellRef::new(self.sel.active.0, self.sel.active.1)).is_some()) => {
+                self.run("cell.toggleCheckbox", json!({}), cx);
+            }
             "escape" => {
+                if let Some(b) = self.data.book_mut().filter(|b| b.session.format_painter.is_some()) {
+                    b.session.format_painter = None;
+                    cx.notify();
+                    return true;
+                }
                 if self.copied.take().is_none() {
                     let at = self.sel.active;
                     if self.sel == Sel::at(at.0, at.1) {
@@ -528,7 +547,17 @@ impl SheetPane {
     /// choice is a whole number of times as large. What was copied here
     /// from a workbook keeps its formulas and its looks, but for `plain`.
     pub(super) fn paste(&mut self, plain: bool, cx: &mut Context<Self>) {
-        let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()).filter(|t| !t.is_empty()) else { return };
+        if self.data.book().is_some() && self.put_copied(cx) {
+            return;
+        }
+        let Some(item) = cx.read_from_clipboard() else { return };
+        let Some(text) = item.text().filter(|t| !t.is_empty()) else {
+            let picture = item.entries().iter().find_map(|e| if let ClipboardEntry::Image(i) = e { Some(i.bytes.clone()) } else { None });
+            if let Some(bytes) = picture.filter(|_| self.data.book().is_some() && self.can_write(cx)) {
+                self.put_picture(&bytes, cx);
+            }
+            return;
+        };
         if !self.can_write(cx) {
             return;
         }
@@ -938,7 +967,7 @@ impl SheetPane {
             Data::Book(b) => {
                 let name = gridcraft_core::col_to_letters;
                 let list = runs(&lines).iter().map(|(a, z)| if col { format!("{}:{}", name(*a), name(*z)) } else { format!("{}:{}", a + 1, z + 1) }).collect::<Vec<_>>().join(",");
-                let out = if col { b.run("home.columnWidth", json!({"cols": list, "width": size})) } else { b.run("home.rowHeight", json!({"rows": list, "height": size})) };
+                let out = if col { b.run("home.columnWidth", json!({"cols": list, "width": super::fit::kept(size)})) } else { b.run("home.rowHeight", json!({"rows": list, "height": size / super::fit::DOT})) };
                 if let Err(why) = out {
                     self.say(why, cx);
                 }
@@ -959,9 +988,25 @@ impl SheetPane {
                 d.turn += 1;
             }
             Data::Book(b) => {
-                let name = gridcraft_core::col_to_letters;
-                for (a, z) in runs(&lines) {
-                    let _ = if col { b.run("home.autofitColumnWidth", json!({"cols": format!("{}:{}", name(a), name(z))})) } else { b.run("home.autofitRowHeight", json!({"rows": format!("{}:{}", a + 1, z + 1)})) };
+                if col {
+                    b.change("AutoFit Column Width", |wb| {
+                        let ix = wb.active_sheet;
+                        let Some(sheet) = wb.sheets.get(ix).cloned() else { return false };
+                        let wide: Vec<(u32, f32)> = lines.iter().filter_map(|c| Some((*c, super::fit::column(wb, &sheet, *c)?))).collect();
+                        if wide.is_empty() {
+                            return false;
+                        }
+                        let sheet = Arc::make_mut(&mut wb.sheets[ix]);
+                        for (c, w) in wide {
+                            let line = sheet.cols.entry(c).or_default();
+                            (line.size, line.hidden) = (Some(w), false);
+                        }
+                        true
+                    });
+                } else {
+                    for (a, z) in runs(&lines) {
+                        let _ = b.run("home.autofitRowHeight", json!({"rows": format!("{}:{}", a + 1, z + 1)}));
+                    }
                 }
             }
         }

@@ -45,36 +45,6 @@ const TRANSFORMS: [(&str, &str, Transform); 14] = [
     (phrase("Compact JSON"), "text-jsonmin", Transform::JsonMinify),
 ];
 
-const FORMATS: [(&str, &str, &str); 9] = [
-    (phrase("General"), "fmt-general", "General"),
-    (phrase("Number"), "fmt-number", "Number"),
-    (phrase("Currency"), "fmt-currency", "Currency"),
-    (phrase("Accounting"), "fmt-accounting", "Accounting"),
-    (phrase("Percentage"), "fmt-percent", "Percentage"),
-    (phrase("Date"), "fmt-date", "Short Date"),
-    (phrase("Time"), "fmt-time", "Time"),
-    (phrase("Scientific"), "fmt-scientific", "Scientific"),
-    (phrase("Text"), "fmt-text", "Text"),
-];
-
-const CHARTS: [(&str, &str, &str, &str); 6] = [
-    (phrase("Column"), "chart-column", "column", "icons/chart-bar.svg"),
-    (phrase("Bar"), "chart-barred", "bar", "icons/chart-bar.svg"),
-    (phrase("Line"), "chart-lined", "line", "icons/chart-line.svg"),
-    (phrase("Area"), "chart-filled", "area", "icons/chart-area.svg"),
-    (phrase("Pie"), "chart-round", "pie", "icons/chart-pie.svg"),
-    (phrase("Scatter"), "chart-scattered", "scatter", "icons/chart-dots.svg"),
-];
-
-const BORDERS: [(&str, &str, &str, &str); 6] = [
-    (phrase("All Borders"), "line-all", "all", "icons/border-all.svg"),
-    (phrase("Outside Borders"), "line-outside", "outside", "icons/border-outer.svg"),
-    (phrase("Top Border"), "line-top", "top", "icons/border-top.svg"),
-    (phrase("Bottom Border"), "line-bottom", "bottom", "icons/border-bottom.svg"),
-    (phrase("Top and Double Bottom"), "line-double", "topDoubleBottom", "icons/border-bottom.svg"),
-    (phrase("No Border"), "line-none", "none", "icons/border-none.svg"),
-];
-
 fn choice(id: &'static str, icon: &'static str, label: &'static str) -> Entry {
     Entry::choice(id, icon, t(label))
 }
@@ -88,7 +58,13 @@ impl SheetPane {
         window.focus(&self.focus_handle(cx), cx);
         let hit = self.hit_at(e.position);
         let entries = match hit {
-            Hit::Cell(r, c) | Hit::Filter(r, c) => {
+            Hit::Object(o) => {
+                self.choose_object(Some(o), cx);
+                self.object_menu()
+            }
+            Hit::Hand(_) => self.object_menu(),
+            Hit::Cell(r, c) | Hit::Filter(r, c) | Hit::Tick(r, c) => {
+                self.choose_object(None, cx);
                 // A press on what is chosen is about all of it; elsewhere
                 // it chooses.
                 if !self.sel.has(r, c) {
@@ -134,6 +110,9 @@ impl SheetPane {
 
     fn cell_menu(&self) -> Vec<Entry> {
         let mut out = self.clip_menu();
+        if self.link_at(self.sel.active).is_some() {
+            out.push(choice("link-open", "icons/external-link.svg", phrase("Open Link")));
+        }
         out.push(Entry::Rule);
         out.extend([
             choice("row-above", "icons/row-insert-top.svg", phrase("Insert Row Above")),
@@ -227,7 +206,9 @@ impl SheetPane {
                 let ix = id.strip_prefix("rule-").and_then(|i| i.parse().ok()).unwrap_or(0);
                 return this.pop_rule_pick(ix, window, cx);
             }
-            this.menu_act(&id, window, cx);
+            if !this.tool_menu(what, &id, window, cx) {
+                this.menu_act(&id, window, cx);
+            }
         });
         let close = Rc::new(|this: &mut Self, cx: &mut Context<Self>| {
             this.menus.close(cx);
@@ -235,20 +216,20 @@ impl SheetPane {
         });
         let mut out: Vec<AnyElement> = self.render_pop(window, cx).into_iter().collect();
         out.extend(self.render_ask(window, cx));
-        out.extend(self.render_colors(window, cx));
+        out.push(self.picker.clone().into_any_element());
         out.extend(self.menus.render(pick, close, cx));
+        out.extend(crate::asking::render(self, window, cx));
         out
     }
 
     /// Whether anything of its own is open over the window.
-    pub fn is_over(&self) -> bool {
-        self.menus.open.is_some() || self.pop.is_some() || self.ask.is_some() || self.colors.is_some()
+    pub fn is_over(&self, cx: &App) -> bool {
+        self.menus.open.is_some() || self.pop.is_some() || self.ask.is_some() || self.asked.is_some() || self.picker.read(cx).out().is_some()
     }
 
     pub(super) fn close_pop(&mut self, cx: &mut Context<Self>) {
         self.pop = None;
         self.ask = None;
-        self.colors = None;
         cx.notify();
     }
 
@@ -264,7 +245,7 @@ impl SheetPane {
     pub(super) fn menu_act(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         // A tool of the strip, from a folded group's menu or from More: one
         // that drops a card drops it under More.
-        if let Some(tool) = ["columns", "record", "find", "ink", "fill", "borders", "sort", "chart", "number", "font", "size"].into_iter().find(|t| *t == id) {
+        if let Some(tool) = ["columns", "record", "find"].into_iter().find(|t| *t == id) {
             crate::office_ui::under_more(&self.anchors, tool, "more");
             return self.tool_act(tool, window, cx);
         }
@@ -279,6 +260,11 @@ impl SheetPane {
         }
         if self.edit.is_some() && !matches!(id, "undo" | "redo") {
             self.commit(None, window, cx);
+        }
+        // A chart, a picture or a shape is what is copied and cleared while
+        // one is chosen.
+        if let (Some(_), Some(act)) = (self.object, match id { "copy" => Some("copy"), "cut" => Some("cut"), "clear" => Some("out"), _ => None }) {
+            return self.object_act(act, window, cx);
         }
         match id {
             "copy" => self.copy(false, false, cx),
@@ -334,7 +320,7 @@ impl SheetPane {
                 }
                 self.second(list, cx);
             }
-            "format" => self.second(self.format_menu(), cx),
+            "format" => self.second(super::tools::FORMATS.iter().map(|(words, icon, name)| crate::ribbon::row("home.numberFormat", json!({ "format": name }), icon, t(words))).collect(), cx),
             "split" | "join" => self.open_ask(if id == "split" { AskFor::Split } else { AskFor::Join }, window, cx),
             "cols-hide" | "cols-show" | "rows-hide" | "rows-show" => self.hide(id.starts_with("cols"), id.ends_with("hide"), cx),
             // -- a workbook's
@@ -370,6 +356,7 @@ impl SheetPane {
             "decimal-less" => {
                 self.run("home.decreaseDecimal", json!({}), cx);
             }
+            "link-open" => self.follow_link(self.sel.active, cx),
             "sum" => self.sum(window, cx),
             "show-formulas" => {
                 self.run("formulas.showFormulas", json!({}), cx);
@@ -402,17 +389,6 @@ impl SheetPane {
         if let Some((.., how)) = TRANSFORMS.iter().find(|x| x.1 == id) {
             return self.transform(*how, cx);
         }
-        if let Some((.., name)) = FORMATS.iter().find(|x| x.1 == id) {
-            return self.number_format(name, cx);
-        }
-        if let Some((_, _, preset, _)) = BORDERS.iter().find(|x| x.1 == id) {
-            self.run("home.borders", json!({ "preset": preset }), cx);
-            return;
-        }
-        if let Some((_, _, kind, _)) = CHARTS.iter().find(|x| x.1 == id) {
-            self.run("insert.chart", json!({ "type": kind }), cx);
-            return;
-        }
         if let Some(ext) = id.strip_prefix("copy-as-") {
             let Some(how) = As::ALL.into_iter().find(|a| a.ext() == ext) else { return };
             let cells = self.chosen(true);
@@ -423,10 +399,6 @@ impl SheetPane {
         } else if let Some(sep) = id.strip_prefix("sep-") {
             let sep = match sep { "tab" => '\t', "semicolon" => ';', "bar" => '|', _ => ',' };
             self.reread(sep, cx);
-        } else if let Some(name) = id.strip_prefix("font-") {
-            self.run("home.fontName", json!({ "name": name }), cx);
-        } else if let Some(size) = id.strip_prefix("size-").and_then(|s| s.parse::<f64>().ok()) {
-            self.run("home.fontSize", json!({ "size": size }), cx);
         } else if let Some(p) = id.strip_prefix("zoom-").and_then(|s| s.parse::<f32>().ok()) {
             self.zoom_to(p / 100., None, cx);
         } else if let Some((what, ix)) = id.strip_prefix("tab-").and_then(|s| s.split_once('-')).and_then(|(w, ix)| Some((w.to_string(), ix.parse::<usize>().ok()?))) {
@@ -458,7 +430,7 @@ impl SheetPane {
     }
 
     /// On a sheet that has just come to be the one that shows.
-    fn landed(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn landed(&mut self, cx: &mut Context<Self>) {
         self.at.set((0., 0.));
         self.take_selection();
         self.reveal(self.sel.active);
@@ -467,18 +439,6 @@ impl SheetPane {
 
     fn number_format(&mut self, name: &str, cx: &mut Context<Self>) {
         self.run("home.numberFormat", json!({ "format": name }), cx);
-    }
-
-    pub(super) fn format_menu(&self) -> Vec<Entry> {
-        FORMATS.iter().map(|(label, id, _)| choice(id, match *id { "fmt-currency" | "fmt-accounting" => "icons/currency-dollar.svg", "fmt-percent" => "icons/percentage.svg", "fmt-date" | "fmt-time" => "icons/calendar.svg", "fmt-text" => "icons/typography.svg", _ => "icons/number-123.svg" }, label)).collect()
-    }
-
-    pub(super) fn border_menu(&self) -> Vec<Entry> {
-        BORDERS.iter().map(|(label, id, _, icon)| choice(id, icon, label)).collect()
-    }
-
-    pub(super) fn chart_menu(&self) -> Vec<Entry> {
-        CHARTS.iter().map(|(label, id, _, icon)| choice(id, icon, label)).collect()
     }
 
     /// What can be done to a sheet, from its tab.
@@ -505,6 +465,21 @@ impl SheetPane {
             out.extend(hidden.into_iter().map(|(i, s)| Entry::choice(format!("tab-show-{i}"), "icons/eye.svg", tf("Show {name}", &[("name", &s.name)]))));
         }
         out
+    }
+
+    pub(super) fn link_at(&self, (r, c): (u32, u32)) -> Option<String> {
+        Some(self.data.book()?.sheet().hyperlinks.get(&gridcraft_core::CellRef::new(r, c))?.target.clone())
+    }
+
+    /// Where a cell's link goes: a place in the workbook, or an address the
+    /// system opens.
+    pub(super) fn follow_link(&mut self, at: (u32, u32), cx: &mut Context<Self>) {
+        let Some(to) = self.link_at(at) else { return };
+        let to = to.trim_start_matches('#');
+        if ["http://", "https://", "mailto:"].iter().any(|s| to.to_ascii_lowercase().starts_with(s)) {
+            return cx.open_url(to);
+        }
+        crate::ribbon::Ribbon::command(self, "edit.goTo", json!({ "reference": to }), cx);
     }
 
     /// A sum of the numbers beside the cell, or of those chosen.

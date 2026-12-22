@@ -3640,7 +3640,6 @@ dependencies = [
 [[package]]
 name = "deckcraft-geom"
 version = "0.6.0"
-source = "git+https://github.com/storytold/deckcraft?rev=0ec0cc5e815caea982a7deec51bc437f3ba187ad#0ec0cc5e815caea982a7deec51bc437f3ba187ad"
 dependencies = [
  "kurbo 0.13.1",
  "serde",
@@ -3740,7 +3739,6 @@ dependencies = [
 [[package]]
 name = "deckcraft-pptx"
 version = "0.6.0"
-source = "git+https://github.com/storytold/deckcraft?rev=0ec0cc5e815caea982a7deec51bc437f3ba187ad#0ec0cc5e815caea982a7deec51bc437f3ba187ad"
 dependencies = [
  "deckcraft-color",
  "deckcraft-geom",
@@ -3754,13 +3752,17 @@ dependencies = [
 [[package]]
 name = "deckcraft-render"
 version = "0.6.0"
-source = "git+https://github.com/storytold/deckcraft?rev=0ec0cc5e815caea982a7deec51bc437f3ba187ad#0ec0cc5e815caea982a7deec51bc437f3ba187ad"
 dependencies = [
  "deckcraft-color",
  "deckcraft-fonts",
  "deckcraft-geom",
  "deckcraft-model",
+ "deckcraft-pptx",
  "deckcraft-text",
+ "gridcraft-chart",
+ "gridcraft-core",
+ "gridcraft-model",
+ "gridcraft-xlsx",
  "image",
  "kurbo 0.13.1",
  "log",
@@ -3771,13 +3773,14 @@ dependencies = [
 [[package]]
 name = "deckcraft-text"
 version = "0.6.0"
-source = "git+https://github.com/storytold/deckcraft?rev=0ec0cc5e815caea982a7deec51bc437f3ba187ad#0ec0cc5e815caea982a7deec51bc437f3ba187ad"
 dependencies = [
  "chrono",
  "deckcraft-color",
  "deckcraft-fonts",
  "deckcraft-geom",
  "deckcraft-model",
+ "harfrust 0.13.3",
+ "skrifa 0.47.0",
  "unicode-bidi",
  "unicode-linebreak",
  "unicode-segmentation",
@@ -6234,7 +6237,6 @@ dependencies = [
 [[package]]
 name = "gridcraft-chart"
 version = "0.6.0"
-source = "git+https://github.com/storytold/gridcraft?rev=b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b#b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b"
 dependencies = [
  "gridcraft-calc",
  "gridcraft-core",
@@ -6308,7 +6310,6 @@ dependencies = [
 [[package]]
 name = "gridcraft-numfmt"
 version = "0.6.0"
-source = "git+https://github.com/storytold/gridcraft?rev=b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b#b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b"
 dependencies = [
  "gridcraft-core",
 ]
@@ -6321,12 +6322,12 @@ source = "git+https://github.com/storytold/gridcraft?rev=b3acae6b7782ea236d0fb87
 [[package]]
 name = "gridcraft-xlsx"
 version = "0.6.0"
-source = "git+https://github.com/storytold/gridcraft?rev=b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b#b3acae6b7782ea236d0fb87a0121fd1ba2e14c2b"
 dependencies = [
  "aes 0.9.3",
  "gridcraft-core",
  "gridcraft-formula",
  "gridcraft-model",
+ "gridcraft-numfmt",
  "quick-xml 0.41.0",
  "sha1",
  "sha2 0.11.0",
@@ -17321,7 +17322,6 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "wordcraft-doc"
 version = "0.6.0"
-source = "git+https://github.com/storytold/wordcraft?rev=325e5a6157930d076816f41425d89fa37022cdf3#325e5a6157930d076816f41425d89fa37022cdf3"
 dependencies = [
  "serde",
  "serde_json",
@@ -17347,7 +17347,6 @@ dependencies = [
 [[package]]
 name = "wordcraft-docx"
 version = "0.6.0"
-source = "git+https://github.com/storytold/wordcraft?rev=325e5a6157930d076816f41425d89fa37022cdf3#325e5a6157930d076816f41425d89fa37022cdf3"
 dependencies = [
  "aes 0.9.3",
  "base64 0.22.1",
@@ -17429,7 +17428,6 @@ dependencies = [
 [[package]]
 name = "wordcraft-layout"
 version = "0.6.0"
-source = "git+https://github.com/storytold/wordcraft?rev=325e5a6157930d076816f41425d89fa37022cdf3#325e5a6157930d076816f41425d89fa37022cdf3"
 dependencies = [
  "image",
  "js-sys",
@@ -17437,6 +17435,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "skrifa 0.47.0",
  "unicode-bidi",
  "unicode-linebreak",
  "unicode-segmentation",
@@ -17449,10 +17448,10 @@ dependencies = [
 [[package]]
 name = "wordcraft-metafile"
 version = "0.6.0"
-source = "git+https://github.com/storytold/wordcraft?rev=325e5a6157930d076816f41425d89fa37022cdf3#325e5a6157930d076816f41425d89fa37022cdf3"
 dependencies = [
  "kurbo 0.13.1",
  "thiserror 2.0.21",
+ "wordcraft-fonts",
 ]
 
 [[package]]

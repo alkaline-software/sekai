@@ -183,6 +183,47 @@ fn range_of(header: Option<&str>, len: u64) -> Option<(u64, u64)> {
     (from <= to && from < len).then_some((from, to))
 }
 
+/// A right click in the page, as `html_menu.js` tells it: where, from the
+/// view's top left, the words selected, the link and the picture under it,
+/// and whether it is in a field.
+#[derive(serde::Deserialize, Debug, PartialEq)]
+pub struct Pressed {
+    pub x: f32,
+    pub y: f32,
+    #[serde(default)]
+    pub words: String,
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub image: String,
+    #[serde(default)]
+    pub writes: bool,
+}
+
+impl Pressed {
+    /// The page's own scripts can say anything here: what is no press is
+    /// nothing.
+    fn read(said: &str) -> Option<Pressed> {
+        let said: serde_json::Value = serde_json::from_str(said).ok()?;
+        said.get("menu")?;
+        serde_json::from_value::<Pressed>(said).ok().filter(|p| p.x.is_finite() && p.y.is_finite())
+    }
+
+    /// The picture's file, where it is one of this machine's.
+    pub fn picture(&self) -> Option<PathBuf> {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            let ours = if cfg!(target_os = "windows") { format!("http://{SCHEME}.localhost") } else { format!("{SCHEME}://localhost") };
+            let path = self.image.strip_prefix(&ours)?;
+            Some(file_of(path.split(['?', '#']).next().unwrap_or(path)))
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        None
+    }
+}
+
 /// The web view with a page in it: which file, how it is shown, and as
 /// of when.
 pub struct Web {
@@ -203,8 +244,9 @@ pub struct Web {
 impl Web {
     /// A web view in `window` showing `file`, which reads files under
     /// `root` and no others. None where the system has none to give.
+    /// `pressed` hears each right click in the page.
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    pub fn open(window: &Window, file: &Path, page: Page, mtime: Option<std::time::SystemTime>, root: &Path) -> Option<Web> {
+    pub fn open(window: &Window, file: &Path, page: Page, mtime: Option<std::time::SystemTime>, root: &Path, pressed: impl Fn(Pressed) + 'static) -> Option<Web> {
         use std::borrow::Cow;
         use std::io::{Read as _, Seek as _};
         use wry::http::Response;
@@ -273,6 +315,12 @@ impl Web {
                 }
                 wry::NewWindowResponse::Deny
             })
+            .with_initialization_script_for_main_only(include_str!("html_menu.js"), false)
+            .with_ipc_handler(move |said| {
+                if let Some(press) = Pressed::read(said.body()) {
+                    pressed(press);
+                }
+            })
             .with_focused(false)
             .with_visible(false)
             .with_url(page_url(file, &page))
@@ -282,7 +330,7 @@ impl Web {
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    pub fn open(_: &Window, _: &Path, _: Page, _: Option<std::time::SystemTime>, _: &Path) -> Option<Web> {
+    pub fn open(_: &Window, _: &Path, _: Page, _: Option<std::time::SystemTime>, _: &Path, _: impl Fn(Pressed) + 'static) -> Option<Web> {
         None
     }
 
@@ -316,6 +364,30 @@ impl Web {
                 });
             }
         }
+    }
+
+    /// Where a place in the page is in the window.
+    pub fn spot(&self, x: f32, y: f32) -> gpui::Point<Pixels> {
+        let at = self.placed.get().unwrap_or_default();
+        at.origin + gpui::point(gpui::px(x), gpui::px(y))
+    }
+
+    /// One of the page's editing commands, on what is selected in it or in
+    /// its field. The words pasted are this machine's clipboard's: a page
+    /// is not let read it.
+    pub fn edit(&self, what: &str, words: Option<&str>) {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let _ = self.view.evaluate_script(&format!("document.execCommand({}, false, {})", serde_json::json!(what), serde_json::json!(words)));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let _ = (what, words);
+    }
+
+    /// A right click at a place in the page, as its scripts see one.
+    pub fn press_right(&self, x: f32, y: f32) {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let _ = self.view.evaluate_script(&format!("document.elementFromPoint({x},{y})?.dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, cancelable: true, composed: true, clientX: {x}, clientY: {y}}}))"));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let _ = (x, y);
     }
 
     /// Whether it has been put anywhere yet.
@@ -475,7 +547,7 @@ fn window_part(window: &Window, at: Bounds<Pixels>) -> Option<(Arc<gpui::RenderI
 
 #[cfg(all(test, any(target_os = "macos", target_os = "windows")))]
 mod tests {
-    use super::page_mime;
+    use super::{page_mime, Pressed};
     use std::path::Path;
 
     #[test]
@@ -486,5 +558,15 @@ mod tests {
         assert_eq!(page_mime(page, old), "text/html");
         assert_eq!(page_mime(page, "<p>café</p>".as_bytes()), "text/html; charset=utf-8");
         assert_eq!(page_mime(Path::new("a.css"), b"p{}"), "text/css; charset=utf-8");
+    }
+
+    #[test]
+    fn a_right_click_is_read_and_nothing_else_a_page_says() {
+        let press = Pressed::read(r#"{"menu":true,"x":10,"y":20.5,"words":"word","link":"","name":"","image":"","writes":false}"#).unwrap();
+        assert_eq!((press.x, press.y, press.words.as_str()), (10., 20.5, "word"));
+        assert_eq!(press.picture(), None);
+        for said in ["", "word", "[1]", r#"{"x":1,"y":2}"#, r#"{"menu":true,"x":"a","y":2}"#, r#"{"menu":true,"x":null,"y":2}"#] {
+            assert_eq!(Pressed::read(said), None, "{said}");
+        }
     }
 }

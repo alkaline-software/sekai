@@ -232,22 +232,8 @@ impl Shell {
         if let Some(list) = self.heads.scroller() {
             self.scrollers.name(&list);
         }
-        let filter = self.heads.filter.clone()?;
-        let this = cx.entity().downgrade();
-        let menu = move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
-            let (this, filter) = (this.clone(), filter.clone());
-            // Asked from inside the field's own update.
-            window.defer(cx, move |_, cx| {
-                let state = filter.read(cx);
-                let items = crate::pane::edit_items(!state.selected_range().is_empty(), state.focus_handle(cx), cx);
-                let _ = this.update(cx, |this, cx| {
-                    this.menus.show("doing", at, MenuDo::entries(&items));
-                    (this.doing, this.doing_for) = (items, None);
-                    cx.notify();
-                });
-            });
-        };
-        Some(self.heads.draw(false, Beside::Contents, list, menu, cx))
+        self.heads.filter.as_ref()?;
+        Some(self.heads.draw(false, Beside::Contents, list, cx))
     }
 
     // -- the page -------------------------------------------------------------------
@@ -262,7 +248,7 @@ impl Shell {
         };
         self.heads.step(w);
         let bar = self.render_tools(w - SHEET_MARGIN * 2., cx);
-        let bar_h = if bar.is_some() { tools::BAR_H } else { 0. };
+        let bar_h = self.tools_h(cx);
         // The sheet fills the card under the strip and the tools, edge to
         // edge: a ring of the card round it was room that held nothing. Its
         // one line is the top, under the tabs or the tools.
@@ -270,7 +256,7 @@ impl Shell {
         let text = matches!(self.beside(cx), Some(BesideOf::Text));
         let heads = text.then(|| self.render_heads(sheet_h - 1., cx)).flatten();
         let sheet_w = (w - if heads.is_some() { self.heads.takes() } else { 0. }).max(80.).round();
-        let covered = self.menus.open.is_some() || self.ask.is_some() || pane.read(cx).peek.is_some();
+        let covered = self.menus.open.is_some() || self.field_menu_open() || self.ask.is_some() || pane.read(cx).peek.is_some();
         let body = pane.update(cx, |p, cx| {
             p.room = (sheet_w, sheet_h - 1.);
             p.covered = covered;
@@ -592,6 +578,7 @@ impl Render for Shell {
         let ours = |m: &crate::menu::Menu| ["doing", "tools", "file"].contains(&m.what);
         let menu = if self.menus.open.as_ref().is_some_and(ours) || (self.menus.open.is_none() && self.menus.gone.as_ref().is_some_and(|(m, _)| ours(m))) { self.menus.render(pick, close, cx) } else { None };
         let ask = self.render_ask(window, cx);
+        let fields = self.render_field_menu(window, cx);
         // What git has where a mark in the margin was pressed.
         let peek = self.shown_pane().filter(|p| p.read(cx).peek.is_some()).map(|p| p.update(cx, |p, cx| p.render_peek(window, cx)));
         // A Word document's menus and cards, over the sheet.
@@ -601,9 +588,10 @@ impl Render for Shell {
         let grid = self.shown_pane().and_then(|p| p.read(cx).grid().cloned());
         let sheet_over = grid.as_ref().map(|s| s.update(cx, |s, cx| s.over(window, cx))).unwrap_or_default();
         // A deck's, over its stage.
-        let deck_over = self.shown_pane().and_then(|p| p.read(cx).deck().map(|d| d.read(cx).picker.clone().into_any_element()));
+        let deck = self.shown_pane().and_then(|p| p.read(cx).deck().cloned());
+        let deck_over = deck.as_ref().map(|d| d.update(cx, |d, cx| d.over(window, cx))).unwrap_or_default();
         // Over the window nothing under it scrolls.
-        if grid.is_some_and(|s| s.read(cx).is_over()) || word.is_some_and(|w| w.read(cx).is_over(cx)) || ask.is_some() || self.menus.open.as_ref().is_some_and(ours) {
+        if grid.is_some_and(|s| s.read(cx).is_over(cx)) || word.is_some_and(|w| w.read(cx).is_over(cx)) || deck.is_some_and(|d| d.read(cx).is_over(cx)) || ask.is_some() || self.menus.open.as_ref().is_some_and(ours) || self.field_menu_open() {
             self.scrollers.over();
         }
         let this = cx.entity().downgrade();
@@ -729,6 +717,7 @@ impl Render for Shell {
             .children(sheet_over)
             .children(menu)
             .children(ask)
+            .children(fields)
             .child(self.ambient.clone())
     }
 }
