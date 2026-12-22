@@ -9,7 +9,8 @@ Each is marked `(Studio addition.)` or `(Studio change.)` where it is made.
 1. **A font's file is mapped** (`open_file` in `fontdb.rs`), and the system pages in what is asked of it: read whole, each Chinese face held ten to seventy megabytes for the life of the app, and a deck held over eight hundred. It is the crate's one use of `unsafe`.
 2. **Bytes are shared** (`FontData`, `FontFace::shared`, `FontDb::add_shared`): the same file serves this engine, the other one and the window, with no copy between them.
 3. **The fonts it ships** are in `fonts/` here, where upstream keeps them in its workspace's `assets/fonts/`.
-4. `Cargo.toml` writes out what upstream's takes from its workspace.
+4. **A line's height as Windows measures it** (`FontFace::windows_metrics`), which the workbook's rows go by there.
+5. `Cargo.toml` writes out what upstream's takes from its workspace.
 
 ## Taking a newer one
 

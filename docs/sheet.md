@@ -58,7 +58,7 @@ A comma- or tab-separated file, a Parquet file and a workbook are all one grid (
 Measured on Excel 16.118 for the Mac. `sheet/fit.rs` has the sizes and `sheet/table.rs` the styles of tables; `vendor/gridcraft-*/UPSTREAM.md` has what is in the engine.
 
 - **At 100% a point is a pixel.** A column is `round(dots * 6 / 7)` points wide for the file's dots; one with no width is 53. A cell keeps 5 points clear, half on each side, and its letters are set at whole points.
-- **A row of one line** is as tall as the face's line less one, at least 15, and one of several lines is that many times as tall. Excel fits every row that has no height of its own as it opens a file, and none when a column's width changes, so the grid does the same.
+- **A row of one line** is as tall as the face's line less one, at least 15, and one of several lines is that many times as tall. Excel fits every row that has no height of its own as it opens a file, and none when a column's width changes, so the grid does the same. On Windows the face's height is the one it gives Windows (`usWinAscent`): the Calibri there and Office's on a Mac differ in the other.
 - **A number too long for its column loses decimals first** (`floor((w - 5 - minus) / 6)` characters), and is a row of `#` only when what is left does not fit.
 - **Turned words stand by how they are turned**: 90 and below 0 at the right, 1 to 89 and -90 at the left, stacked in the middle.
 - **A date in the short or long form of the machine follows its region**, as Excel shows it, whatever the file was made with.

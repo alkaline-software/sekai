@@ -227,6 +227,12 @@ impl FontFace {
     pub fn vertical_metrics(&self) -> (f64, f64) {
         (self.ascent, self.descent)
     }
+    /// (Studio addition.) (ascent, descent) as Windows measures a line, from OS/2, both positive; the face's own where it says none.
+    pub fn windows_metrics(&self) -> (f64, f64) {
+        use skrifa::raw::TableProvider;
+        let said = self.skrifa().and_then(|f| f.os2().ok().map(|o| (o.us_win_ascent() as f64, o.us_win_descent() as f64)));
+        said.filter(|(up, _)| *up > 0.0).unwrap_or_else(|| self.vertical_metrics())
+    }
     /// Every mapped character and its glyph id, sorted by code point (the Glyphs panel).
     pub fn chars(&self) -> Vec<(char, u32)> {
         let Some(f) = self.skrifa() else { return vec![] };

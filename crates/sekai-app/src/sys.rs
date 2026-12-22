@@ -238,6 +238,9 @@ fn region() -> Option<(String, String, String, String)> {
 /// Whether the system's Excel counts a column's width in points of a letter (`sheet/fit.rs`).
 pub const COLUMNS_IN_POINTS: bool = cfg!(target_os = "macos");
 
+/// Whether a line of a cell is as tall as Windows measures its face (`sheet/fit.rs`).
+pub const ROWS_AS_WINDOWS: bool = cfg!(target_os = "windows");
+
 /// The region as the workbook engine asks for it.
 pub fn sheet_region() -> Option<gridcraft_numfmt::Region> {
     let (short, long, time, name) = region()?;

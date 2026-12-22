@@ -59,10 +59,10 @@ impl Face {
         text.chars().map(|c| self.letter(c)).sum()
     }
 
-    /// From one line's foot to the next one's.
+    /// From one line's foot to the next one's. The Calibri that comes with Windows and the one in Office for the Mac differ in the height they give a Mac and agree in the one they give Windows, so each system's own is asked for.
     pub fn line(&self) -> f32 {
         let (up, down) = self.face.as_ref().map_or((0., 0.), |f| {
-            let (a, d) = f.vertical_metrics();
+            let (a, d) = if crate::sys::ROWS_AS_WINDOWS { f.windows_metrics() } else { f.vertical_metrics() };
             let em = f.units_per_em().max(1.);
             ((a / em) as f32, (d.abs() / em) as f32)
         });
@@ -300,6 +300,7 @@ mod tests {
         assert_eq!(lines("one\n\nthree", 77.), ["one", "", "three"]);
         assert_eq!(face.line(), 16.);
         assert_eq!(Face::new("Calibri", 28., false, false).line(), 38.);
+        assert_eq!(face.face.as_ref().unwrap().windows_metrics(), (1950., 550.));
     }
 
     #[test]
