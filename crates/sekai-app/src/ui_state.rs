@@ -1,5 +1,5 @@
-//! What the window remembers between launches: its bounds, whether the
-//! sidebar was open, the page showing. `<home>/state/ui.json`, written
+//! What the window remembers between launches: its bounds, the
+//! files open, the panel beside them. `<home>/state/ui.json`, written
 //! when any of it changes (the bounds at most every two seconds), at
 //! quit, and when the window's close button closes it: on Windows and
 //! Linux closing the last window ends the app without a quit's save. An
@@ -24,7 +24,6 @@ pub struct Rect {
 #[serde(default)]
 pub struct UiState {
     pub window: Option<Rect>,
-    pub sidebar_open: Option<bool>,
     /// The settings' section last shown, where they open again.
     pub settings_section: Option<String>,
     /// The contents beside a file are out.
@@ -34,8 +33,6 @@ pub struct UiState {
     pub ruler: Option<bool>,
     /// A deck's notes show under its slide.
     pub notes: Option<bool>,
-    /// The folder chosen for the sidebar.
-    pub folder: Option<std::path::PathBuf>,
     /// The files open, in the tabs' order.
     pub tabs: Vec<std::path::PathBuf>,
 }

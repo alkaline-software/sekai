@@ -1349,15 +1349,6 @@
   "de": "Code",
   "es": "Código"
  },
- "Collapse All": {
-  "zh-Hans": "全部收起",
-  "zh-Hant": "全部收合",
-  "ja": "すべて閉じる",
-  "ko": "모두 접기",
-  "fr": "Tout replier",
-  "de": "Alle einklappen",
-  "es": "Contraer todo"
- },
  "Color Pulse": {
   "zh-Hans": "彩色脉冲",
   "zh-Hant": "色彩脈衝",
@@ -2249,15 +2240,6 @@
   "de": "Nach unten",
   "es": "Hacia abajo"
  },
- "Drawing the picture…": {
-  "zh-Hans": "正在绘制图片…",
-  "zh-Hant": "正在繪製圖片…",
-  "ja": "画像を描画中…",
-  "ko": "그림을 그리는 중…",
-  "fr": "Rendu de l’image…",
-  "de": "Bild wird gezeichnet …",
-  "es": "Dibujando la imagen…"
- },
  "Drawn in": {
   "zh-Hans": "放在",
   "zh-Hant": "放在",
@@ -2663,15 +2645,6 @@
   "de": "Dateien",
   "es": "Archivos"
  },
- "Files go here…": {
-  "zh-Hans": "文件会显示在这里……",
-  "zh-Hant": "檔案會顯示在這裡……",
-  "ja": "ファイルはここに表示されます…",
-  "ko": "파일이 여기에 표시됩니다…",
-  "fr": "Les fichiers se placent ici…",
-  "de": "Hier stehen die Dateien …",
-  "es": "Los archivos van aquí…"
- },
  "Fill": {
   "zh-Hans": "填充",
   "zh-Hant": "填滿",
@@ -2923,15 +2896,6 @@
   "fr": "Replier",
   "de": "Einklappen",
   "es": "Contraer"
- },
- "Folder": {
-  "zh-Hans": "文件夹",
-  "zh-Hant": "檔案夾",
-  "ja": "フォルダ",
-  "ko": "폴더",
-  "fr": "Dossier",
-  "de": "Ordner",
-  "es": "Carpeta"
  },
  "Font": {
   "zh-Hans": "字体",
@@ -4499,24 +4463,6 @@
   "de": "Mehr Dezimalstellen",
   "es": "Más decimales"
  },
- "More Formatting": {
-  "zh-Hans": "更多格式",
-  "zh-Hant": "更多格式",
-  "ja": "その他の書式",
-  "ko": "추가 서식",
-  "fr": "Autres mises en forme",
-  "de": "Weitere Formatierung",
-  "es": "Más formato"
- },
- "More Structures": {
-  "zh-Hans": "更多结构",
-  "zh-Hant": "更多結構",
-  "ja": "その他の構造",
-  "ko": "추가 구조",
-  "fr": "Autres structures",
-  "de": "Weitere Strukturen",
-  "es": "Más estructuras"
- },
  "Morph": {
   "zh-Hans": "平滑",
   "zh-Hant": "轉化",
@@ -4706,15 +4652,6 @@
   "de": "Neutral",
   "es": "Neutral"
  },
- "New": {
-  "zh-Hans": "新建",
-  "zh-Hant": "新增",
-  "ja": "新規",
-  "ko": "새로 만들기",
-  "fr": "Nouveau",
-  "de": "Neu",
-  "es": "Nuevo"
- },
  "New Comment": {
   "zh-Hans": "新建批注",
   "zh-Hant": "新增註解",
@@ -4759,15 +4696,6 @@
   "fr": "Suivante",
   "de": "Weiter",
   "es": "Siguiente"
- },
- "Next (→)": {
-  "zh-Hans": "下一张 (→)",
-  "zh-Hant": "下一張 (→)",
-  "ja": "次へ (→)",
-  "ko": "다음 (→)",
-  "fr": "Suivante (→)",
-  "de": "Nächstes (→)",
-  "es": "Siguiente (→)"
  },
  "Next (↩)": {
   "zh-Hans": "下一个 (↩)",
@@ -5155,15 +5083,6 @@
   "fr": "Ouvrir un fichier…",
   "de": "Datei öffnen …",
   "es": "Abrir archivo…"
- },
- "Open Folder…": {
-  "zh-Hans": "打开文件夹…",
-  "zh-Hant": "打開檔案夾…",
-  "ja": "フォルダを開く…",
-  "ko": "폴더 열기…",
-  "fr": "Ouvrir un dossier…",
-  "de": "Ordner öffnen …",
-  "es": "Abrir carpeta…"
  },
  "Open Link": {
   "zh-Hans": "打开链接",
@@ -5624,15 +5543,6 @@
   "de": "Zurück",
   "es": "Anterior"
  },
- "Previous (←)": {
-  "zh-Hans": "上一张 (←)",
-  "zh-Hant": "上一張 (←)",
-  "ja": "前へ (←)",
-  "ko": "이전 (←)",
-  "fr": "Précédente (←)",
-  "de": "Vorheriges (←)",
-  "es": "Anterior (←)"
- },
  "Previous (⇧↩)": {
   "zh-Hans": "上一个 (⇧↩)",
   "zh-Hant": "上一個 (⇧↩)",
@@ -5813,15 +5723,6 @@
   "de": "Schriften werden gelesen…",
   "es": "Leyendo fuentes…"
  },
- "Reading the picture…": {
-  "zh-Hans": "正在读取图片…",
-  "zh-Hant": "正在讀取圖片…",
-  "ja": "画像を読み込み中…",
-  "ko": "그림을 읽는 중…",
-  "fr": "Lecture de l'image…",
-  "de": "Bild wird gelesen…",
-  "es": "Leyendo la imagen…"
- },
  "Ready-made Equations": {
   "zh-Hans": "内置公式",
   "zh-Hant": "內建方程式",
@@ -5830,15 +5731,6 @@
   "fr": "Équations prêtes à l’emploi",
   "de": "Fertige Formeln",
   "es": "Ecuaciones prediseñadas"
- },
- "Recent": {
-  "zh-Hans": "最近",
-  "zh-Hant": "最近",
-  "ja": "最近",
-  "ko": "최근",
-  "fr": "Récentes",
-  "de": "Neueste",
-  "es": "Recientes"
  },
  "Rectangle": {
   "zh-Hans": "矩形",
@@ -6749,15 +6641,6 @@
   "de": "Seitenleiste",
   "es": "Panel lateral"
  },
- "Sidebar": {
-  "zh-Hans": "边栏",
-  "zh-Hant": "側邊欄",
-  "ja": "サイドバー",
-  "ko": "사이드바",
-  "fr": "Barre latérale",
-  "de": "Seitenleiste",
-  "es": "Barra lateral"
- },
  "Size": {
   "zh-Hans": "大小",
   "zh-Hant": "大小",
@@ -7171,15 +7054,6 @@
   "fr": "Options de style",
   "de": "Stiloptionen",
   "es": "Opciones de estilo"
- },
- "Styles": {
-  "zh-Hans": "样式",
-  "zh-Hant": "樣式",
-  "ja": "スタイル",
-  "ko": "스타일",
-  "fr": "Styles",
-  "de": "Formatvorlagen",
-  "es": "Estilos"
  },
  "Sublime Text": {
   "zh-Hans": "Sublime Text",
@@ -7612,24 +7486,6 @@
   "fr": "C’est trop à copier en une fois.",
   "de": "Das ist zu viel, um es auf einmal zu kopieren.",
   "es": "Es demasiado para copiarlo de una vez."
- },
- "This kind of file is shown and not written in.": {
-  "zh-Hans": "这种文件只能查看，不能编辑。",
-  "zh-Hant": "這種檔案只能檢視，不能編輯。",
-  "ja": "この種類のファイルは閲覧のみで、編集できません。",
-  "ko": "이 종류의 파일은 볼 수만 있고 편집할 수 없습니다.",
-  "fr": "Ce type de fichier s’affiche sans pouvoir être modifié.",
-  "de": "Diese Art von Datei wird nur angezeigt.",
-  "es": "Este tipo de archivo se muestra pero no se edita."
- },
- "This kind of file is shown and not written in. Save it as .docx to change it.": {
-  "zh-Hans": "这种文件只能查看，不能编辑。存储为 .docx 后即可修改。",
-  "zh-Hant": "這種檔案只能檢視，不能編輯。另存為 .docx 後即可修改。",
-  "ja": "この種類のファイルは閲覧のみです。変更するには .docx で保存してください。",
-  "ko": "이 종류의 파일은 볼 수만 있습니다. 변경하려면 .docx로 저장하세요.",
-  "fr": "Ce type de fichier s’affiche sans pouvoir être modifié. Enregistrez-le en .docx pour le changer.",
-  "de": "Diese Art von Datei wird nur angezeigt. Zum Ändern als .docx sichern.",
-  "es": "Este tipo de archivo se muestra pero no se edita. Guárdalo como .docx para cambiarlo."
  },
  "This picture could not be put in.": {
   "zh-Hans": "无法插入这张图片。",
@@ -12535,5 +12391,122 @@
   "fr": "Lignes répétées",
   "de": "Doppelte Zeilen",
   "es": "Filas repetidas"
+ },
+ "Sekai does not open folders.": {
+  "zh-Hans": "Sekai 不打开文件夹。",
+  "zh-Hant": "Sekai 不開啟資料夾。",
+  "ja": "Sekai はフォルダを開きません。",
+  "ko": "Sekai는 폴더를 열지 않습니다.",
+  "fr": "Sekai n’ouvre pas les dossiers.",
+  "de": "Sekai öffnet keine Ordner.",
+  "es": "Sekai no abre carpetas."
+ },
+ "Sekai does not open pictures, videos or sounds.": {
+  "zh-Hans": "Sekai 不打开图片、视频和音频。",
+  "zh-Hant": "Sekai 不開啟圖片、影片和音訊。",
+  "ja": "Sekai は画像、動画、音声を開きません。",
+  "ko": "Sekai는 그림, 동영상, 소리를 열지 않습니다.",
+  "fr": "Sekai n’ouvre pas les images, les vidéos ni les sons.",
+  "de": "Sekai öffnet keine Bilder, Videos oder Töne.",
+  "es": "Sekai no abre imágenes, vídeos ni sonidos."
+ },
+ "Still up": {
+  "zh-Hans": "还没睡",
+  "zh-Hant": "還沒睡",
+  "ja": "まだ起きていますね",
+  "ko": "아직 깨어 있군요",
+  "fr": "Encore debout",
+  "de": "Noch wach",
+  "es": "Todavía despierto"
+ },
+ "Good morning": {
+  "zh-Hans": "早上好",
+  "zh-Hant": "早安",
+  "ja": "おはようございます",
+  "ko": "좋은 아침입니다",
+  "fr": "Bonjour",
+  "de": "Guten Morgen",
+  "es": "Buenos días"
+ },
+ "Good afternoon": {
+  "zh-Hans": "下午好",
+  "zh-Hant": "午安",
+  "ja": "こんにちは",
+  "ko": "좋은 오후입니다",
+  "fr": "Bon après-midi",
+  "de": "Guten Tag",
+  "es": "Buenas tardes"
+ },
+ "Good evening": {
+  "zh-Hans": "晚上好",
+  "zh-Hant": "晚安",
+  "ja": "こんばんは",
+  "ko": "좋은 저녁입니다",
+  "fr": "Bonsoir",
+  "de": "Guten Abend",
+  "es": "Buenas noches"
+ },
+ "Remove from Recent": {
+  "zh-Hans": "从最近中移除",
+  "zh-Hant": "從最近中移除",
+  "ja": "最近の項目から削除",
+  "ko": "최근 항목에서 제거",
+  "fr": "Retirer des récents",
+  "de": "Aus „Zuletzt“ entfernen",
+  "es": "Quitar de recientes"
+ },
+ "Open File": {
+  "zh-Hans": "打开文件",
+  "zh-Hant": "打開檔案",
+  "ja": "ファイルを開く",
+  "ko": "파일 열기",
+  "fr": "Ouvrir un fichier",
+  "de": "Datei öffnen",
+  "es": "Abrir archivo"
+ },
+ "name.extension": {
+  "zh-Hans": "名字.扩展名",
+  "zh-Hant": "名稱.副檔名",
+  "ja": "名前.拡張子",
+  "ko": "이름.확장자",
+  "fr": "nom.extension",
+  "de": "Name.Endung",
+  "es": "nombre.extensión"
+ },
+ "Save To…": {
+  "zh-Hans": "保存到…",
+  "zh-Hant": "儲存到…",
+  "ja": "保存先…",
+  "ko": "저장 위치…",
+  "fr": "Enregistrer…",
+  "de": "Sichern in…",
+  "es": "Guardar en…"
+ },
+ "Sekai does not write files named {name}.": {
+  "zh-Hans": "Sekai 不能写名为 {name} 的文件。",
+  "zh-Hant": "Sekai 不能寫名為 {name} 的檔案。",
+  "ja": "Sekai では {name} という名前のファイルを書けません。",
+  "ko": "Sekai는 {name} 파일을 쓸 수 없습니다.",
+  "fr": "Sekai n’écrit pas de fichier nommé {name}.",
+  "de": "Sekai schreibt keine Datei namens {name}.",
+  "es": "Sekai no escribe archivos llamados {name}."
+ },
+ "This deck is from before PowerPoint 97 and cannot be read.": {
+  "zh-Hans": "这份演示文稿早于 PowerPoint 97，无法读取。",
+  "zh-Hant": "這份簡報早於 PowerPoint 97，無法讀取。",
+  "ja": "PowerPoint 97 より前のスライドのため、読み込めません。",
+  "ko": "PowerPoint 97 이전의 프레젠테이션이라 읽을 수 없습니다.",
+  "fr": "Cette présentation est antérieure à PowerPoint 97 et ne peut pas être lue.",
+  "de": "Diese Präsentation stammt aus der Zeit vor PowerPoint 97 und kann nicht gelesen werden.",
+  "es": "Esta presentación es anterior a PowerPoint 97 y no se puede leer."
+ },
+ "This document is locked with a password.": {
+  "zh-Hans": "这份文档有密码保护。",
+  "zh-Hant": "這份文件有密碼保護。",
+  "ja": "この文書はパスワードで保護されています。",
+  "ko": "이 문서는 암호로 잠겨 있습니다.",
+  "fr": "Ce document est protégé par un mot de passe.",
+  "de": "Dieses Dokument ist mit einem Kennwort geschützt.",
+  "es": "Este documento está protegido con contraseña."
  }
 }

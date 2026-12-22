@@ -50,7 +50,7 @@ mod strip;
 mod table;
 mod tools;
 
-pub use data::{blank, of_text, opens, read, Data, Read};
+pub use data::{blank, is_book, of_text, opens, read, Data, Read};
 use data::PX;
 
 /// Said to the window.

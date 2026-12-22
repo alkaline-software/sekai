@@ -40,9 +40,9 @@ mod heads;
 mod marks;
 mod menus;
 mod page;
-mod picture;
 mod save;
 mod tools;
+mod zoom;
 
 pub(crate) use body::*;
 pub(crate) use doc::{dialect_of, same_text, DocCanvas};
@@ -132,14 +132,6 @@ pub(crate) struct Pane {
     pub(crate) focus_due: bool,
     conflict: Option<Option<std::time::SystemTime>>,
     pictures: Entity<crate::pictures::Kept>,
-    picture_read: HashMap<PathBuf, (Option<std::time::SystemTime>, u32)>,
-    picture_failed: Rc<std::cell::RefCell<Option<PathBuf>>>,
-    /// How much larger than the room a picture or a page is drawn.
-    pub(crate) zoom: f32,
-    pub(crate) magnet: crate::magnet::Magnet,
-    /// The picture as it was last drawn.
-    pub(crate) laid: std::cell::Cell<Option<picture::Laid>>,
-    pub(crate) album: picture::Album,
     // -- a Word document
     pub(crate) word: Option<Entity<crate::word::WordPane>>,
     word_scroll: Option<ScrollHandle>,
@@ -155,7 +147,7 @@ pub(crate) struct Pane {
     pub(crate) formatting: bool,
     // -- a PDF
     pub(crate) reader: Option<Entity<crate::reader::Reader>>,
-    // -- a page of HTML, a video, a sound
+    // -- a page of HTML
     html_shot: Option<(HtmlKey, Arc<crate::html_shot::Shot>)>,
     html_want: std::cell::Cell<f32>,
     html_fit_at: Option<(HtmlKey, std::time::Instant)>,
@@ -218,7 +210,7 @@ impl Pane {
             crate::office_faces::bring(["Calibri", "Cambria", "Cambria Math"], crate::office_faces::For::Word);
             me.take_word(&path, wordcraft_doc::Document::new(), window, cx);
         }
-        if path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::deck::opens(&e.to_ascii_lowercase())) {
+        if path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::deck::opens(&e.to_ascii_lowercase()).is_some()) {
             me.new_deck(&path);
             me.view = Some(FileView { path: path.clone(), mtime: None, body: FileBody::Deck, source: None, coding: Default::default() });
             return me;
@@ -278,12 +270,6 @@ impl Pane {
             focus_due: true,
             conflict: None,
             pictures: crate::pictures::Kept::new(cx),
-            picture_read: HashMap::new(),
-            picture_failed: Default::default(),
-            zoom: 1.,
-            magnet: Default::default(),
-            laid: Default::default(),
-            album: Default::default(),
             word: None,
             word_scroll: None,
             word_due: None,
@@ -329,13 +315,29 @@ impl Pane {
     /// be written, where its own cannot.
     pub(crate) fn name_to_save(&self, cx: &App) -> String {
         let name = self.name();
-        let Some(grid) = self.grid() else { return name };
-        let path = Path::new(&name);
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        if crate::sheet::opens(&ext) == Some(true) {
-            return name;
+        match self.written_as(cx) {
+            Some(ext) => Path::new(&name).with_extension(ext).to_string_lossy().to_string(),
+            None => name,
         }
-        path.with_extension(if grid.read(cx).data.book().is_some() { "xlsx" } else { "csv" }).to_string_lossy().to_string()
+    }
+
+    /// The kind the file is saved as, where its own is read and not
+    /// written (an older .doc, .xls or .ppt): it is another file then, so
+    /// a save asks for its place.
+    fn written_as(&self, cx: &App) -> Option<&'static str> {
+        let ext = self.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let (written, to) = match self.view.as_ref()?.body {
+            FileBody::Word => (crate::word::opens(&ext), "docx"),
+            FileBody::Deck => (crate::deck::opens(&ext), "pptx"),
+            _ => (crate::sheet::opens(&ext), if self.grid()?.read(cx).data.book().is_some() { "xlsx" } else { "csv" }),
+        };
+        (written != Some(true)).then_some(to)
+    }
+
+    /// Whether a save asks for a place first: the file has none yet, or is
+    /// of a kind that is only read.
+    pub(crate) fn saves_elsewhere(&self, cx: &App) -> bool {
+        self.untitled.is_some() || self.written_as(cx).is_some()
     }
 
     /// The folder the file's own links and pages are read from.
@@ -412,7 +414,6 @@ impl Pane {
             word.update(cx, |w, _| w.sheet = room);
         }
         self.sync_reader(window, cx);
-        self.sync_album(cx);
         self.focus_land(window, cx);
         self.writing_sync(cx);
         self.html_web_sync(window, cx);
@@ -462,7 +463,7 @@ pub(crate) struct FileDoc {
 
 impl Pane {
     /// What the pane shows, fading in once each time it is another thing: a
-    /// file read, a way of showing it, a picture turned to. Off the pane's
+    /// file read, a way of showing it. Off the pane's
     /// own clock, since an animation of gpui's begins again whenever it was
     /// not drawn the frame before, and a tab gone back to blinked.
     pub(crate) fn came_in(&self, what: Div) -> Div {
@@ -562,13 +563,6 @@ pub(crate) const FILE_PAD: (f32, f32) = (18., 16.);
 
 /// The file pane's find: the card's own height and the room around it.
 pub(crate) const FIND_CARD_H: f32 = 6. + 4. + 40.;
-
-/// A panel's head is as tall as the folder's band beside it, so the two
-/// read as one band across the pane.
-
-
-/// How many times a picture that would not read is read again.
-pub(crate) const PICTURE_TRIES: u32 = 12;
 
 /// What `sync_file_editor` makes an editor from.
 pub(crate) struct EditorWant {
@@ -814,8 +808,7 @@ impl Pane {
 
     /// The pane's menu: what the place pressed offers, and nothing of
     /// the file's own. What is asked of the file (Add to Message, Open,
-    /// Reveal, its paths) is on its row in the tree and in the pane's
-    /// head; here it stood under a Copy that was about the words.
+    /// Reveal, its paths) is on its tab; here it stood under a Copy that was about the words.
     pub(crate) fn pane_menu(&mut self, items: Vec<(&'static str, MenuDo)>, at: Point<Pixels>, cx: &mut Context<Self>) {
         if self.view.is_none() || items.is_empty() {
             return;
@@ -824,11 +817,10 @@ impl Pane {
     }
 
     /// A right click on a file that is not a PDF: Copy for the words
-    /// selected, or the picture. The text
-    /// under the pointer selects its word at the same press, so what is
-    /// selected is asked once the press has been handed round.
+    /// selected. The text under the pointer selects its word at the same
+    /// press, so what is selected is asked once the press has been handed
+    /// round.
     pub(crate) fn body_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let picture = self.view.as_ref().filter(|v| matches!(v.body, FileBody::Picture(..))).map(|v| v.path.clone());
         let this = cx.entity();
         window.defer(cx, move |window, cx| {
             let text = gpui_base::TextSelection::selected_text(window, cx);
@@ -839,9 +831,6 @@ impl Pane {
                     Some(link) => items.extend(link),
                     None if !text.trim().is_empty() => items.push((t("Copy"), MenuDo::Copy(text))),
                     None => {}
-                }
-                if let Some(path) = picture {
-                    items.push((t("Copy Image"), MenuDo::CopyImage(path)));
                 }
                 this.pane_menu(items, at, cx);
             });
@@ -999,7 +988,6 @@ impl Pane {
             FileBody::Html(text) if self.raw => (v.source.clone().unwrap_or_else(|| text.as_str().into()), "html"),
             FileBody::Notebook(_) if self.raw => (v.source.clone()?, "json"),
             FileBody::Grid(_) if self.raw => (v.source.clone()?, if v.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("tsv")) { "tsv" } else { "csv" }),
-            FileBody::Picture(..) if self.raw => (v.source.clone()?, "html"),
             _ => return None,
         };
         Some(EditorWant { key: format!("{}|{:?}|{}", v.path.display(), v.mtime, text.len()), path: v.path.clone(), text, lang, saved: v.source.clone(), mtime: v.mtime })
@@ -1053,37 +1041,6 @@ impl Pane {
         }
     }
 
-    /// The picture showing as the pane keeps it (`file_pictures`), which
-    /// holds what it read of a path, a failure too: a picture looked at
-    /// while it was being written stayed blank, with its size read fine
-    /// under it, and one written anew showed as it had been. So what it
-    /// holds goes when the file is another than the one it read, and, a
-    /// few times over, when reading it failed.
-    pub(crate) fn picture_tick(&mut self, cx: &mut Context<Self>) {
-        let shown = self.view.as_ref().filter(|v| matches!(v.body, FileBody::Picture(None, None) | FileBody::Picture(Some(_), None))).map(|v| (v.path.clone(), v.mtime));
-        let failed = self.picture_failed.borrow_mut().take();
-        let Some((path, mtime)) = shown else { return };
-        let kept = self.pictures.clone();
-        let forget = |path: &Path, cx: &mut Context<Self>| {
-            kept.update(cx, |k, cx| k.forget(&gpui::Resource::Path(path.into()), cx));
-            cx.notify();
-        };
-        match self.picture_read.get_mut(&path) {
-            Some((at, tries)) if *at != mtime => {
-                (*at, *tries) = (mtime, 0);
-                forget(&path, cx);
-            }
-            Some((_, tries)) if failed.as_deref() == Some(path.as_path()) && *tries < PICTURE_TRIES => {
-                *tries += 1;
-                forget(&path, cx);
-            }
-            Some(_) => {}
-            None => {
-                self.picture_read.insert(path, (mtime, 0));
-            }
-        }
-    }
-
     /// A picture the pane shows, read through its pictures
     /// (`file_pictures`), which go when another file is shown.
     pub(crate) fn pane_picture(&self, source: ImageSource) -> ImageSource {
@@ -1112,7 +1069,6 @@ impl Pane {
             }
             Err(_) => self.went(path, cx),
         }
-        self.picture_tick(cx);
         self.read_base(path_of(&self.path), cx);
     }
 
@@ -1170,18 +1126,6 @@ impl Pane {
         cx.notify();
     }
 
-    /// The tab shows another file in this one's place: the next picture of
-    /// the folder.
-    pub(crate) fn turn_to(&mut self, to: &Path, cx: &mut Context<Self>) {
-        self.path = to.to_path_buf();
-        (self.editor, self.doc_canvas, self.held, self.conflict) = (None, None, None, None);
-        self.zoom = 1.;
-        self.serial += 1;
-        self.scroll.set_offset(point(px(0.), px(0.)));
-        self.read(to, cx);
-        cx.emit(PaneEvent::Moved { to: to.to_path_buf() });
-        cx.notify();
-    }
 }
 
 /// The toolkit's name for a language, or plain text where it has no
@@ -1285,7 +1229,7 @@ impl Pane {
         let prose = !self.raw && matches!(v.body, FileBody::Markdown(_) | FileBody::Notebook(_));
         let pad_y = if grid { 0. } else { FILE_PAD.1 };
         let pad_x = if grid { 0. } else if prose { FILE_PAD.0.max((f32::from(w) - READ_W) / 2.) } else { FILE_PAD.0.min(f32::from(w) * 0.04) };
-        let room = ((f32::from(w) - 2. * pad_x - 1.).max(120.) * self.zoom).round();
+        let room = (f32::from(w) - 2. * pad_x - 1.).max(120.).round();
         let quiet = |words: String| div().text_size(px(12.)).text_color(theme.muted_foreground).child(words);
         let wide = false;
         let markdown = matches!(v.body, FileBody::Markdown(_));
@@ -1342,8 +1286,6 @@ impl Pane {
             // The web view stands over the pane's room; nothing of the
             // page is drawn under it.
             FileBody::Html(_) if self.html_web.is_some() => div().into_any_element(),
-            // So does a video or a sound, on the pane's whole room.
-            FileBody::Media(_) => div().into_any_element(),
             FileBody::Html(text) => {
                 self.html_want.set(room);
                 match self.html_shot.as_ref().filter(|(key, _)| key.0 == v.path) {
@@ -1378,7 +1320,6 @@ impl Pane {
                 }
                 return div().size_full().children(self.reader.clone()).into_any_element();
             }
-            FileBody::Picture(size, drawn) => return self.draw_picture(v, *size, drawn.as_ref(), w, cx),
             // The document's own pane stands in the body's place.
             FileBody::Word if self.word.is_some() => div().into_any_element(),
             FileBody::Deck if self.deck().is_some() => div().into_any_element(),
@@ -1570,7 +1511,6 @@ impl Pane {
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                this.picture_key(e, window, cx);
                 // ⌘A with the keyboard in the pane: the whole file as it
                 // reads, selected to write over (`pane/doc.rs`).
                 if e.keystroke.key == "a" && e.keystroke.modifiers.secondary() && !e.keystroke.modifiers.shift && this.focus.is_focused(window) && this.doc_select_all(window, cx) {
@@ -1606,7 +1546,7 @@ impl Pane {
                         // The web view is put over this room as the room
                         // is laid out, so it moves in the frame the pane
                         // does.
-                        .when_some(self.html_web.as_ref().filter(|_| (matches!(v.body, FileBody::Html(_)) && !self.raw) || matches!(v.body, FileBody::Media(_))).map(|web| (web.placer(), web.still())), |d, (place, still)| {
+                        .when_some(self.html_web.as_ref().filter(|_| matches!(v.body, FileBody::Html(_)) && !self.raw).map(|web| (web.placer(), web.still())), |d, (place, still)| {
                             d.child(canvas(move |bounds, _, _| place(bounds), |_, _, _, _| {}).absolute().inset_0())
                                 // The page's picture, under it until it goes.
                                 .when_some(still, |d, (still, at)| d.child(img(still).absolute().left(at.origin.x).top(at.origin.y).w(at.size.width).h(at.size.height).object_fit(gpui::ObjectFit::Fill)))

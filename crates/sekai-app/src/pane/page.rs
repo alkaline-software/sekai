@@ -1,5 +1,5 @@
-//! A page of HTML, a video and a sound: the system's web view set over the
-//! pane's room, or where there is none a picture of the page.
+//! A page of HTML: the system's web view set over the pane's room, or where
+//! there is none a picture of the page.
 
 use super::*;
 
@@ -13,17 +13,7 @@ impl Pane {
     /// every draw. Where the system has no web view to give, the page
     /// is `html_fit`'s to draw.
     pub(crate) fn html_web_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A page as it reads, or a video or a sound, which has no other
-        // way to show.
-        let ground = {
-            let c = gpui::Rgba::from(cx.theme().background);
-            format!("{:02x}{:02x}{:02x}", (c.r * 255.).round() as u8, (c.g * 255.).round() as u8, (c.b * 255.).round() as u8)
-        };
-        let shown_as = |v: &FileView, raw: bool| match v.body {
-            FileBody::Html(_) if !raw => Some(crate::html_web::Page::File),
-            FileBody::Media(video) => Some(crate::html_web::Page::Media { video, ground: ground.clone() }),
-            _ => None,
-        };
+        let shown_as = |v: &FileView, raw: bool| (matches!(v.body, FileBody::Html(_)) && !raw).then_some(crate::html_web::Page::File);
         let shows = self.showing();
         let Some((path, page, mtime)) = self.view.as_ref().filter(|_| shows).and_then(|v| shown_as(v, self.raw).map(|page| (v.path.clone(), page, v.mtime))) else {
             // Let go, and the keyboard with it back to the window: a
@@ -93,7 +83,6 @@ impl Pane {
     }
 
     /// A right click in the page the web view shows: the app's menu there.
-    /// A video or a sound has nothing to copy, and shows none.
     fn page_pressed(&mut self, press: crate::html_web::Pressed, cx: &mut Context<Self>) {
         use crate::i18n::phrase;
         let Some(web) = self.html_web.as_ref().filter(|w| w.page == crate::html_web::Page::File) else { return };

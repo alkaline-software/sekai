@@ -91,7 +91,7 @@ gh release download vX.Y.Z --dir dist/try --pattern 'Sekai-windows-*-setup.exe' 
 
 - **Windows**: mark each copied installer as downloaded (``Set-Content <file> -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"``), run it, and see what SmartScreen shows, then the splash and the window. Both architectures (ARM Windows runs x64 emulated).
 - **Linux**: `sudo apt install ./Sekai-linux-arm64.deb`, open it from the app grid; make the AppImage executable and run it. A terminal beside each shows no error.
-- In each: the window opens, the sidebar folds away and comes back, the settings open, and the window closed and opened twice comes back where it was. Start an app the person's way (Explorer, the app grid), not from the VM tool's command runner, whose job ends the app with the command.
+- In each: the window opens, a new file is made and opens, the settings open, and the window closed and opened twice comes back where it was. Start an app the person's way (Explorer, the app grid), not from the VM tool's command runner, whose job ends the app with the command.
 
 A package that does not install or open is a reason to stop and redo from step 3.
 

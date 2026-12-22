@@ -188,15 +188,14 @@ mod plist {
     use sekai_core::kinds::KINDS;
 
     /// What the bundle says it opens: every kind Sekai shows, by its
-    /// extensions, and a folder. Their rank is `None`: ranked `Alternate`,
+    /// extensions. Their rank is `None`: ranked `Alternate`,
     /// the app registered last came before the one a person's `.rs` or
     /// `.toml` opened with, where nobody had chosen one. With `None` a kind
     /// is Sekai's once the person says so, and not before.
     fn document_types() -> String {
         let one = |name: &str, what: String| format!("    <dict>\n      <key>CFBundleTypeName</key><string>{name}</string>\n      <key>CFBundleTypeRole</key><string>Editor</string>\n      <key>LSHandlerRank</key><string>None</string>\n      {what}\n    </dict>\n");
         let kinds = KINDS.iter().filter(|k| k.ours).map(|k| one(k.name, format!("<key>CFBundleTypeExtensions</key><array>{}</array>", k.exts.iter().map(|e| format!("<string>{e}</string>")).collect::<String>())));
-        let folder = one("Folder", "<key>LSItemContentTypes</key><array><string>public.folder</string></array>".into());
-        format!("  <key>CFBundleDocumentTypes</key>\n  <array>\n{}{folder}  </array>\n", kinds.collect::<String>())
+        format!("  <key>CFBundleDocumentTypes</key>\n  <array>\n{}  </array>\n", kinds.collect::<String>())
     }
 
     /// `macos/Info.plist` names the kinds the table has. With

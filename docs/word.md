@@ -5,7 +5,7 @@ A Word document has a pane of its own (`src/word.rs`): its pages as Word lays th
 | File | What is in it |
 |---|---|
 | `src/word.rs` | the pages, the pointer, the keys, the zoom |
-| `src/ribbon.rs` | the rows of tools, shared with Excel and PowerPoint: the pages' names, the first row and those under it, names beside icons, folding, More |
+| `src/ribbon.rs` | the rows of tools, shared with Excel and PowerPoint: the pages' names, the rows, their inks and the menu at a row's end |
 | `src/word/tools.rs` | the pages of tools: what each has, and the command each tool runs |
 | `src/word/more.rs` | the tools in the rows under the first, and the Design and View pages |
 | `src/word/ruler.rs` | the rulers over the pages and at their left: margins, indents, tab stops, by hand |

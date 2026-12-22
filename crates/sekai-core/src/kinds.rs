@@ -67,7 +67,8 @@ pub const KINDS: &[Kind] = &[
     kind(Group::Documents, "ods", "OpenDocument Spreadsheet", &["ods"]),
     kind(Group::Documents, "pdf", "PDF", &["pdf"]),
     kind(Group::Documents, "powerpoint", "PowerPoint", &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"]),
-    kind(Group::Documents, "excel", "Excel", &["xlsx", "xlsm", "xls", "xlsb", "xltx", "xltm"]),
+    kind(Group::Documents, "powerpoint-97", "PowerPoint 97–2003", &["ppt", "pps", "pot"]),
+    kind(Group::Documents, "excel", "Excel", &["xlsx", "xlsm", "xls", "xlt", "xlsb", "xltx", "xltm"]),
     kind(Group::Documents, "html", "HTML", &["html", "htm"]),
     other(Group::Documents, "epub", "EPUB", &["epub"]),
     kind(Group::Code, "r", "R", &["r"]),
@@ -107,22 +108,41 @@ pub const KINDS: &[Kind] = &[
     kind(Group::Data, "xml", "XML", &["xml"]),
     kind(Group::Data, "ini", "INI", &["ini", "cfg", "conf"]),
     kind(Group::Data, "parquet", "Parquet", &["parquet"]),
-    kind(Group::Images, "png", "PNG", &["png"]),
-    kind(Group::Images, "jpeg", "JPEG", &["jpg", "jpeg"]),
-    kind(Group::Images, "gif", "GIF", &["gif"]),
-    kind(Group::Images, "webp", "WebP", &["webp"]),
-    kind(Group::Images, "svg", "SVG", &["svg"]),
-    kind(Group::Images, "heic", "HEIC", &["heic", "heif"]),
-    kind(Group::Images, "tiff", "TIFF", &["tiff", "tif"]),
-    kind(Group::Images, "bmp", "BMP", &["bmp"]),
-    kind(Group::Media, "mp4", "MP4", &["mp4", "m4v"]),
-    kind(Group::Media, "mov", "QuickTime", &["mov"]),
-    kind(Group::Media, "mp3", "MP3", &["mp3"]),
-    kind(Group::Media, "wav", "WAV", &["wav"]),
-    kind(Group::Media, "m4a", "AAC", &["m4a", "aac"]),
+    other(Group::Images, "png", "PNG", &["png"]),
+    other(Group::Images, "jpeg", "JPEG", &["jpg", "jpeg"]),
+    other(Group::Images, "gif", "GIF", &["gif"]),
+    other(Group::Images, "webp", "WebP", &["webp"]),
+    other(Group::Images, "svg", "SVG", &["svg"]),
+    other(Group::Images, "heic", "HEIC", &["heic", "heif"]),
+    other(Group::Images, "tiff", "TIFF", &["tiff", "tif"]),
+    other(Group::Images, "bmp", "BMP", &["bmp"]),
+    other(Group::Media, "mp4", "MP4", &["mp4", "m4v"]),
+    other(Group::Media, "mov", "QuickTime", &["mov"]),
+    other(Group::Media, "mp3", "MP3", &["mp3"]),
+    other(Group::Media, "wav", "WAV", &["wav"]),
+    other(Group::Media, "m4a", "AAC", &["m4a", "aac"]),
     other(Group::Media, "mkv", "Matroska", &["mkv"]),
     other(Group::Media, "flac", "FLAC", &["flac"]),
 ];
+
+/// The pictures, videos and sounds, by extension. Sekai is for what is
+/// written: it shows these where a file holds them and opens none of them
+/// as a file of its own. An SVG is written too, and opens as its text.
+const MEDIA: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "ico", "icns", "pbm", "pgm", "ppm", "pnm", "heic", "heif", "avif", "jxl", "jp2", "psd", "tga", "exr", "hdr", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", //
+    "mp4", "m4v", "mov", "webm", "ogv", "mkv", "avi", "mpg", "mpeg", "wmv", "flv", "3gp", //
+    "mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "wma", "mid", "midi",
+];
+
+/// Whether a file is a picture, a video or a sound, by its name.
+pub fn is_media(path: &std::path::Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| MEDIA.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Whether Sekai opens files of an extension, one not in the table too.
+pub fn opens(ext: &str) -> bool {
+    KINDS.iter().find(|k| k.exts.contains(&ext)).map_or(!MEDIA.contains(&ext), |k| k.ours)
+}
 
 pub fn of(group: Group) -> impl Iterator<Item = &'static Kind> {
     KINDS.iter().filter(move |k| k.group == group)
@@ -135,6 +155,22 @@ pub fn named(key: &str) -> Option<&'static Kind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No picture, video or sound is Sekai's to open, listed or not; what is
+    /// written is.
+    #[test]
+    fn pictures_and_media_are_not_opened() {
+        for k in KINDS {
+            let media = matches!(k.group, Group::Images | Group::Media);
+            assert!(!(media && k.ours), "{}", k.key);
+            for e in k.exts {
+                assert_eq!(is_media(std::path::Path::new(&format!("a.{e}"))), media && *e != "svg", "{e}");
+                assert_eq!(opens(e), k.ours, "{e}");
+            }
+        }
+        assert!(!opens("avif") && !opens("ogg") && opens("zzz"));
+        assert!(is_media(std::path::Path::new("/a/B.JPG")));
+    }
 
     #[test]
     fn an_extension_is_one_kinds() {

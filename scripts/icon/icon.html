@@ -101,18 +101,18 @@ function snap(u, v, w) {
 }
 
 // ---------------------------------------------------------------------------
-// The subject: one ribbon folded twice, its front white, its back in the
-// accent, the amber stroke a line of writing on the fold. It reads as an S
-// and as pages turned over: every kind of file is one strip of text. `small`
-// is the form under 32 px, whose lines are thicker and whose writing is
-// gone.
+// The subject: three cut pieces that make an S, two white triangles and a
+// diamond in the accent between them, the amber stroke a line of writing on
+// it. It is as wide as it is high, with the same room on its four sides.
+// `small` is the form under 32 px, whose lines are thicker and whose writing
+// is gone.
 // ---------------------------------------------------------------------------
 
-// The ribbon's three faces, top to bottom; the middle one lies over the
-// others and is drawn last.
-const TOP = [[72, 20], [72, 37], [28, 50], [28, 33]];
-const FOOT = [[72, 50], [72, 67], [28, 80], [28, 63]];
-const FOLD = [[28, 33], [72, 50], [72, 67], [28, 50]];
+// The pieces, top to bottom. Each triangle's long side runs on along a side
+// of the diamond, which is drawn last.
+const TOP = [[76, 24], [26, 24], [26, 50]];
+const FOOT = [[24, 76], [74, 76], [74, 50]];
+const DIAMOND = [[26, 50], [50, 37.5], [74, 50], [50, 62.5]];
 
 function face(ctx, pts) {
   ctx.beginPath();
@@ -120,12 +120,12 @@ function face(ctx, pts) {
   ctx.closePath();
 }
 
-function drawRibbon(ctx, u, small) {
+function drawPieces(ctx, u, small) {
   ctx.lineJoin = 'round'; ctx.strokeStyle = NAVY; ctx.lineWidth = small ? 4.6 : 3;
-  for (const [pts, fill] of [[TOP, '#ffffff'], [FOOT, '#ffffff'], [FOLD, ACCENT]]) {
+  for (const [pts, fill] of [[TOP, '#ffffff'], [FOOT, '#ffffff'], [DIAMOND, ACCENT]]) {
     face(ctx, pts); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
   }
-  if (!small) stroke(ctx, [[41, 46.5], [59, 53.5]], AMBER, 4.5);
+  if (!small) stroke(ctx, [[42.5, 50], [57.5, 50]], AMBER, 4.5);
 }
 
 // VARIANT 0 draws the subject in use; another number draws that candidate
@@ -136,12 +136,12 @@ const VARIANT = 0;
 
 const CANDIDATES = [
   {
-    name: 'A folded ribbon',
-    desc: 'One ribbon folded twice into an S, white in front and the accent behind, with the amber stroke a line of writing on the fold. Below 32 px the lines are thicker and the writing goes.',
-    subject: drawRibbon,
+    name: 'An S of three pieces',
+    desc: 'Two white triangles and a diamond in the accent, cut as a tangram is, that make an S, with the amber stroke a line of writing on the diamond. Below 32 px the lines are thicker and the writing goes.',
+    subject: drawPieces,
     // The silhouette and the one feature cut out of it, for a menu bar.
-    silhouette(ctx) { for (const pts of [TOP, FOOT, FOLD]) { face(ctx, pts); ctx.fill(); ctx.stroke(); } },
-    cut(ctx) { stroke(ctx, [[28, 33], [72, 50]], '#000', 3); stroke(ctx, [[28, 50], [72, 67]], '#000', 3); },
+    silhouette(ctx) { for (const pts of [TOP, FOOT, DIAMOND]) { face(ctx, pts); ctx.fill(); ctx.stroke(); } },
+    cut(ctx) { face(ctx, DIAMOND); ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.stroke(); },
   },
 ];
 

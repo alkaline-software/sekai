@@ -38,6 +38,7 @@ mod draw;
 mod faces;
 mod keep;
 mod more;
+mod old;
 mod place;
 mod proof;
 mod show;
@@ -83,9 +84,16 @@ pub fn bind_keys(cx: &mut App) {
     show::bind_keys(cx);
 }
 
-/// Whether a file of this extension (lowercase) opens here.
-pub fn opens(ext: &str) -> bool {
-    matches!(ext, "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm")
+/// Whether a file of this extension (lowercase) opens here, and whether what
+/// is changed in it is saved back: the kind before 2007 is read (`old.rs`)
+/// and saved as a `.pptx`. A `.pot` is PowerPoint's when its bytes are, and a
+/// translation's text otherwise (`pane/body.rs`).
+pub fn opens(ext: &str) -> Option<bool> {
+    match ext {
+        "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm" => Some(true),
+        "ppt" | "pps" => Some(false),
+        _ => None,
+    }
 }
 
 /// Said to the window the deck is in.
@@ -120,12 +128,37 @@ pub fn read(path: &Path) -> Result<Opened, String> {
     let path = path.to_path_buf();
     std::panic::catch_unwind(move || {
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let (name, bytes) = if crate::ole::is(&bytes) { ("a.pptx".into(), old::to_pptx(&bytes)?) } else { (path.to_string_lossy(), bytes) };
         crate::office_faces::bring(crate::office_faces::named_in(&bytes), crate::office_faces::For::Deck);
-        let deck = deckcraft_engine::cmd::file::open_presentation(&path.to_string_lossy(), &bytes).map_err(|e| e.to_string())?;
+        let deck = deckcraft_engine::cmd::file::open_presentation(&name, &bytes).map_err(|e| e.to_string())?;
         let base = keep::Base::of(Arc::new(bytes), &deck);
         Ok(Opened::new(deck, base))
     })
     .unwrap_or_else(|_| Err(t("This document could not be read.").into()))
+}
+
+/// A new deck, in a face every machine with an Office has: the engine's own
+/// is one it ships with.
+fn fresh() -> Option<Presentation> {
+    let mut session = Session::new();
+    let _ = session.execute("file.new", &Value::Null);
+    let mut deck = (*session.active()?.doc).clone();
+    for master in &mut deck.masters {
+        let fonts = &mut Arc::make_mut(master).theme.fonts;
+        (fonts.major.latin, fonts.minor.latin) = ("Arial".into(), "Arial".into());
+    }
+    Some(deck)
+}
+
+/// A new deck as a file of this extension has it.
+pub fn blank(ext: &str) -> Result<Vec<u8>, String> {
+    let deck = fresh().ok_or(t("This document could not be read."))?;
+    let bytes = deckcraft_pptx::export(&deck).map_err(|e| e.to_string())?;
+    if ext == "pptx" {
+        return Ok(bytes);
+    }
+    let base = keep::Base::of(Arc::new(bytes), &deck).ok_or(t("This document could not be read."))?;
+    base.write(&deck, &Default::default(), ext).map(|(bytes, _)| bytes)
 }
 
 /// What a save writes over.
@@ -394,14 +427,7 @@ impl DeckPane {
         match opened {
             Some(opened) => me.put(opened),
             None => {
-                let _ = me.session.execute("file.new", &Value::Null);
-                if let Some(mut deck) = me.deck().map(|d| (**d).clone()) {
-                    // A face every machine with an Office has: the engine's
-                    // own is one it ships with.
-                    for master in &mut deck.masters {
-                        let fonts = &mut Arc::make_mut(master).theme.fonts;
-                        (fonts.major.latin, fonts.minor.latin) = ("Arial".into(), "Arial".into());
-                    }
+                if let Some(deck) = fresh() {
                     me.put(Opened::new(deck, None));
                     me.kept = Kept::New;
                 }
@@ -455,7 +481,7 @@ impl DeckPane {
 
     /// Written to another path, which is its file from now on.
     pub fn save_as(&mut self, to: &Path, cx: &mut Context<Self>) -> Result<(), String> {
-        if !opens(&ext(to)) {
+        if opens(&ext(to)) != Some(true) {
             return Err(t("A deck is saved as .pptx, .pptm, .ppsx or .potx.").into());
         }
         if matches!(self.kept, Kept::Apart) && to == self.path {

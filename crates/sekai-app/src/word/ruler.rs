@@ -158,9 +158,6 @@ impl WordPane {
     fn ruler_press(&mut self, down: bool, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         window.focus(&self.focus, cx);
-        if !self.writes {
-            return;
-        }
         let layout = self.session.layout();
         let Some(m) = self.measured(&layout) else { return };
         let zoom = self.zoom(&layout);

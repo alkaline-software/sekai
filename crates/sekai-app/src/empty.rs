@@ -1,9 +1,7 @@
-//! What stands behind the sidebar's list while there is nothing in it: a
+//! What stands in the panel beside a file while there is nothing in it: a
 //! drawing of what the product is about and what goes there, so an empty
-//! sidebar is never a blank card (the standards' `docs/design.md`, A
-//! sidebar with nothing in it). The drawing here is the sample's, three
-//! sheets that fan out under a sun; a product puts its own in its place,
-//! the one on its first page, smaller or only a part of it.
+//! panel is never a blank card (the standards' `docs/design.md`, A sidebar
+//! with nothing in it): three sheets that fan out under a sun.
 
 use std::cell::RefCell;
 use std::rc::Rc;

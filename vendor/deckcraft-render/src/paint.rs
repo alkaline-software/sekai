@@ -81,9 +81,9 @@ pub fn fill_path(
     }
 }
 
-/// PowerPoint's patterns, eight rows of eight bits each, the first bit at the left: read off its own pages. (Studio addition: upstream drew every one as dots or bars.)
+/// PowerPoint's patterns, eight rows of eight bits each, the first bit at the left: read off its own pages. (Studio addition: upstream drew every one as dots or bars. Sekai's reader of a .ppt tells a pattern by them.)
 #[rustfmt::skip]
-fn bits(preset: &str) -> [u8; 8] {
+pub fn bits(preset: &str) -> [u8; 8] {
     match preset {
         "pct5" => [0x80, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00],
         "pct10" => [0x80, 0x00, 0x08, 0x00, 0x80, 0x00, 0x08, 0x00],

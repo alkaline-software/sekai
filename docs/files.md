@@ -12,15 +12,13 @@ A tab is a `Pane` (`src/pane.rs`): one entity a file, kept whole while another t
 | CSV, TSV | a grid, written in (`sheet.rs`, `docs/sheet.md`) | the code editor |
 | HTML | the system's web view | the code editor |
 | Notebook | its cells read | its JSON |
-| SVG | the picture | the code editor |
+| SVG | | the code editor |
 | Code and other text | | the code editor |
 | Word, RTF, ODT | pages, written in (`word.rs`, `docs/word.md`) | |
-| `.doc` | pages, read only | |
+| `.doc`, `.dot` | pages, written in, saved as `.docx` | |
 | Workbook, Parquet | the same grid, calculated and written in | |
-| PowerPoint | its slides, written in and presented (`deck.rs`, `docs/deck.md`) | |
+| PowerPoint | its slides, written in and presented (`deck.rs`, `docs/deck.md`); `.ppt`, `.pps` and `.pot` saved as `.pptx` | |
 | PDF | pages, read in a pane of their own (`reader.rs`, `docs/pdf.md`) | |
-| Picture | the picture, with its folder's to page through | |
-| Video, sound | the system's player in the web view | |
 
 A LaTeX or Typst file's rendered view is drawn from its markup; nothing is compiled.
 
@@ -35,5 +33,7 @@ A LaTeX or Typst file's rendered view is drawn from its markup; nothing is compi
 
 - **Nothing typed is lost.** A tab, the window and the app ask before they close over changes (`Shell::question`), one file after another. What is typed is written to `state/drafts.json` every second and is back in its tab after a crash. A Word document's, a workbook's and a deck's changes are not in the drafts.
 - **A file changed on the disk is not written over at the first asking.** The notice says so, and a second ⌘S does it.
-- **A new file has no path.** Its name is under `state/untitled/`, where nothing is ever written (`untitled_path`); saving asks where.
-- **A picture's neighbors are decoded ahead**, so ← and → turn the page with no blank between.
+- **A new file is on the disk before a word is in it** (`begin.rs`): the system asks for its place, an empty file of its kind is written there, and that is what opens. A page with no file under it is what people wrote in for an hour and lost. A tab with no path is only one that an earlier version left as a draft (`untitled_path`).
+- **A kind that is read and not written is saved as the kind that took its place** (`Pane::written_as`): `.doc` as `.docx`, `.xls` as `.xlsx`, `.ppt` as `.pptx`. It is changed like any other, and a save asks where the new file goes; the old one is never touched.
+- **`.dot` and `.pot` are told by their bytes** (`ole::is_file`): Office's templates before 2007, or a graph's and a translation's text.
+- **Pictures, video and sound are no kind of Sekai's** (`kinds::MEDIA`, `is_media`): none is opened, offered or named in the bundle. What reads them stays, for the ones inside documents, and is marked where only a document uses it.

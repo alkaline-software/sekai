@@ -27,7 +27,7 @@ pub(crate) struct Command {
     /// apart by a space (`cmd-k cmd-u`).
     pub(crate) keys: &'static str,
     /// Other keys it answers to while its own are the ones it began with,
-    /// named nowhere (⌘B for the sidebar, as an editor has it).
+    /// named nowhere.
     aliases: &'static [&'static str],
     /// The file editor's, bound where its text has the keyboard; the
     /// window's otherwise.
@@ -51,7 +51,6 @@ pub(crate) static WINDOW: [Group; 3] = [
         &[
             Command { id: "new", name: phrase("New File"), keys: "secondary-n", aliases: &["secondary-t"], editor: false, action: || Box::new(shell::NewFile) },
             Command { id: "open", name: phrase("Open File…"), keys: "secondary-o", aliases: &[], editor: false, action: || Box::new(shell::OpenFile) },
-            Command { id: "open-folder", name: phrase("Open Folder…"), keys: "secondary-alt-o", aliases: &[], editor: false, action: || Box::new(shell::OpenFolder) },
             Command { id: "save-as", name: phrase("Save As…"), keys: "secondary-shift-s", aliases: &[], editor: false, action: || Box::new(shell::SaveAs) },
             Command { id: "reopen-tab", name: phrase("Reopen Tab"), keys: "secondary-shift-t", aliases: &[], editor: false, action: || Box::new(shell::ReopenTab) },
             Command { id: "next-tab", name: phrase("Next Tab"), keys: "ctrl-tab", aliases: &["secondary-shift-]", "secondary-}"], editor: false, action: || Box::new(shell::NextTab) },
@@ -63,7 +62,6 @@ pub(crate) static WINDOW: [Group; 3] = [
         &[
             Command { id: "raw", name: phrase("Rendered or Raw"), keys: "secondary-shift-v", aliases: &[], editor: false, action: || Box::new(shell::ToggleRaw) },
             Command { id: "contents", name: phrase("Navigation"), keys: "secondary-shift-o", aliases: &[], editor: false, action: || Box::new(shell::ToggleContents) },
-            Command { id: "sidebar", name: phrase("Sidebar"), keys: "secondary-shift-b", aliases: &["secondary-b"], editor: false, action: || Box::new(shell::ToggleSidebar) },
             Command { id: "zoom-in", name: phrase("Zoom In"), keys: "secondary-=", aliases: &["secondary-+"], editor: false, action: || Box::new(shell::ZoomIn) },
             Command { id: "zoom-out", name: phrase("Zoom Out"), keys: "secondary--", aliases: &[], editor: false, action: || Box::new(shell::ZoomOut) },
             Command { id: "zoom-reset", name: phrase("Reset Zoom"), keys: "secondary-0", aliases: &[], editor: false, action: || Box::new(shell::ZoomReset) },

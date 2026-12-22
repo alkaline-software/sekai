@@ -58,12 +58,6 @@ pub fn accent_hex(key: &str, dark: bool) -> &'static str {
     if dark { a.dark[0] } else { a.light[0] }
 }
 
-/// The accent as the frame wears it: the dark appearance's shade in both,
-/// since the light one is 2 to 1 on the frame's graphite.
-pub fn on_frame(key: &str) -> &'static str {
-    accent(key).dark[0]
-}
-
 /// The inks code is written in, one set an appearance: everything that
 /// colors code or a terminal takes them from here, by the names the theme
 /// file gives them ("@l-blue", "@d-rose"). The light hues are Rosé Pine's
@@ -202,8 +196,8 @@ pub(crate) fn fade_strength(room: f32) -> f32 {
 /// another is the two blended.
 ///
 /// The box it comes in is across the scroller at that edge; a caller
-/// moves an edge of it where something else stands there (the tree's
-/// held folders, the editor's ruler).
+/// moves an edge of it where something else stands there (the
+/// editor's ruler).
 pub fn edge_fade(handle: &gpui::ScrollHandle, ground: gpui::Hsla, top: bool) -> gpui::Div {
     let handle = handle.clone();
     edge_fade_by(move |_| (-handle.offset().y, handle.max_offset().y), ground, top)

@@ -1970,7 +1970,7 @@ impl Editor {
     /// markdown's whether or not it is drawn as it reads, so a key pressed
     /// again takes off what it put on, with live markdown off too. With
     /// nothing selected the key is not the editor's (false), and goes on
-    /// to the window: ⌘B is the sidebar's there.
+    /// to the window.
     fn toggle_wrap(&mut self, open: &str, close: &str, kind: SpanKind, cx: &mut Context<Self>) -> bool {
         if self.sel.anchor == self.sel.head {
             return false;

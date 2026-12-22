@@ -13,7 +13,7 @@ use super::tools::Asked;
 use super::*;
 use crate::menu::Entry;
 use crate::office_ui::{Card, Cell as PickCell, Cells, Draw, Face as Drawn, Row};
-use crate::ribbon::{call, does, menu, row, row_on, set, under, Set};
+use crate::ribbon::{call, does, menu, row, row_on, set, under, Hue, Set};
 use crate::ui_state::UiState;
 
 const BULLETS: [&str; 17] = ["•", "○", "■", "□", "◆", "◇", "▪", "➢", "➤", "→", "✓", "✗", "★", "☆", "–", "—", "※"];
@@ -87,7 +87,7 @@ impl DeckPane {
         let edge = |width: f64| row("format.textOutline", json!({"color": {"scheme": "accent1"}, "width": width}), "icons/letter-a.svg", tf("Outline, {n} pt", &[("n", &width)]));
         let fit = |mode: &str, icon: &'static str, words: &'static str| row("format.autofit", json!({ "mode": mode }), icon, t(words));
         vec![
-            under(vec![
+            under(Hue::Text, vec![
                 Self::act("deck-larger", "icons/text-increase.svg", phrase("Larger"), "format.grow").live(words),
                 Self::act("deck-smaller", "icons/text-decrease.svg", phrase("Smaller"), "format.shrink").live(words),
                 menu(
@@ -121,7 +121,7 @@ impl DeckPane {
                 .live(words),
                 menu("deck-apart", "icons/letter-spacing.svg", phrase("Character Spacing"), vec![apart(-3., phrase("Very Tight")), apart(-1.5, phrase("Tight")), apart(0., phrase("Normal")), apart(3., phrase("Loose")), apart(6., phrase("Very Loose"))]).live(words),
             ]),
-            under(vec![
+            under(Hue::Lay, vec![
                 call("deck-bullet-ink", "icons/color-swatch.svg", phrase("Bullet Color"), |this: &mut Self, w, cx| this.drop_colors("deck-bullet-ink", w, cx)).live(words && look.list.as_ref().is_some_and(|l| l.0)),
                 menu("deck-bullet-size", "icons/dimensions.svg", phrase("Bullet Size"), [50, 75, 100, 125, 150, 200].into_iter().map(|n| Entry::choice(format!("bullet-size:{n}"), "icons/dimensions.svg", format!("{n}%"))).collect()).live(words && look.list.as_ref().is_some_and(|l| l.0)),
                 does("deck-distribute", "icons/arrows-horizontal.svg", phrase("Distribute"), "format.paragraph", json!({"align": "distributed"})).live(words),
@@ -148,7 +148,7 @@ impl DeckPane {
                 .live(words),
                 call("deck-text-air", "icons/box-padding.svg", phrase("Text Margins…"), |this: &mut Self, w, cx| this.ask(Asked::Air, "deck-text-air", w, cx)).live(words),
             ]),
-            under(vec![
+            under(Hue::Plain, vec![
                 Self::act("deck-slide-twice", "icons/copy-plus.svg", phrase("Duplicate Slide"), "slide.duplicate").live(any),
                 Self::act("deck-slide-gone", "icons/trash.svg", phrase("Delete Slide"), "slide.delete").live(any),
                 Self::act("deck-take-all", "icons/select-all.svg", phrase("Select All"), "edit.selectAll").live(any),
@@ -159,22 +159,22 @@ impl DeckPane {
     pub(super) fn insert_more(&self) -> Vec<Set<Self>> {
         let any = self.state().is_some_and(|s| s.current_slide().is_some());
         vec![
-            under(vec![
+            under(Hue::Look, vec![
                 does("deck-word-art", "icons/letter-a.svg", phrase("Word Art"), "insert.wordArt", json!({"text": t("Your Words Here"), "style": 1})).live(any),
                 menu("deck-action", "icons/hand-finger.svg", phrase("Action Button"), ACTIONS.iter().map(|(kind, icon, words)| row("insert.actionButton", json!({ "kind": kind }), icon, t(words))).collect()).live(any),
             ]),
-            under(vec![call("deck-outline", "icons/file-import.svg", phrase("Slides from an Outline…"), Self::ask_outline)]),
+            under(Hue::Put, vec![call("deck-outline", "icons/file-import.svg", phrase("Slides from an Outline…"), Self::ask_outline)]),
         ]
     }
 
     pub(super) fn design_more(&self) -> Vec<Set<Self>> {
         let turned = self.deck().map(|d| d.slide_size).unwrap_or_default();
         vec![
-            under(vec![
+            under(Hue::Put, vec![
                 call("deck-ground-mix", "icons/background.svg", phrase("Background Gradient"), |this: &mut Self, w, cx| this.drop_mixes("deck-ground-mix", w, cx)),
                 call("deck-ground-picture", "icons/photo.svg", phrase("Background Picture…"), |this: &mut Self, w, cx| this.ask_fill("design.background", w, cx)),
             ]),
-            under(vec![
+            under(Hue::Lay, vec![
                 does("deck-paper-turn", "icons/rotate.svg", phrase("Turn the Slides"), "design.slideSize", json!({"w": turned.height, "h": turned.width})),
             ]),
         ]
@@ -184,7 +184,7 @@ impl DeckPane {
         let chosen = self.thing_shape().is_some();
         let moves = self.slide_now().is_some_and(|s| !s.animations.is_empty());
         let has = self.moving().map(|(_, a)| a.delay_ms);
-        vec![under(vec![
+        vec![under(Hue::Data, vec![
             menu("deck-anim-also", "icons/plus.svg", phrase("Another Animation"), also).live(chosen),
             menu("deck-anim-wait", "icons/stopwatch.svg", phrase("Delay"), [0, 250, 500, 1000, 2000, 3000, 5000].map(|ms| row_on("animation.timing", json!({ "delay": ms }), "icons/stopwatch.svg", super::tools::secs(ms), has == Some(ms))).into()).live(has.is_some()),
             Self::act("deck-anim-none", "icons/eraser.svg", phrase("Remove All on This Slide"), "animation.clear").live(moves),
@@ -195,12 +195,12 @@ impl DeckPane {
         let slide = self.slide_now();
         let writes = self.kept.takes_comments();
         vec![
-            set(vec![
+            set(Hue::Put, vec![
                 call("deck-comment", "icons/message-plus.svg", phrase("New Comment"), |this: &mut Self, w, cx| this.ask(Asked::Comment, "deck-comment", w, cx)).live(slide.is_some() && writes),
                 menu("deck-comments", "icons/message.svg", phrase("Comments"), self.comment_rows(None)).live(slide.is_some_and(|s| !s.comments.is_empty())),
                 does("deck-comments-gone", "icons/trash.svg", phrase("Delete All Comments"), "comment.delete", json!({"all": true})).live(writes && self.deck().is_some_and(|d| d.slides.iter().any(|s| !s.comments.is_empty()))),
             ]),
-            set(vec![call("deck-find", "icons/search.svg", phrase("Find (⌘F)"), |this: &mut Self, w, cx| this.find_open(w, cx)).short(phrase("Find"))]),
+            set(Hue::Plain, vec![call("deck-find", "icons/search.svg", phrase("Find (⌘F)"), |this: &mut Self, w, cx| this.find_open(w, cx)).short(phrase("Find"))]),
         ]
     }
 
@@ -225,7 +225,7 @@ impl DeckPane {
         let now = self.percent();
         let go = |id: &'static str, icon: &'static str, words: &'static str, cmd: &'static str| Self::act(id, icon, words, cmd);
         vec![
-            set(vec![
+            set(Hue::Lay, vec![
                 call("deck-navigate", "icons/layout-sidebar.svg", phrase("Navigation"), |this: &mut Self, _, cx| this.toggle_side(cx)).lit(self.side_out()),
                 call("deck-notes-out", "icons/notes.svg", phrase("Notes"), |_: &mut Self, _, cx| {
                     let to = !notes_out();
@@ -235,7 +235,7 @@ impl DeckPane {
                 })
                 .lit(notes_out()),
             ]),
-            set(vec![
+            set(Hue::Data, vec![
                 call("deck-view-whole", "icons/zoom-reset.svg", phrase("Actual Size"), |this: &mut Self, _, cx| {
                     let now = this.percent();
                     if now > 0. {
@@ -245,7 +245,7 @@ impl DeckPane {
                 .lit((now - 1.).abs() < 0.005),
                 call("deck-view-fit", "icons/focus-2.svg", phrase("Fit Slide"), |this: &mut Self, _, cx| this.zoom_to(1., None, cx)).lit((self.zoom - 1.).abs() < 0.001),
             ]),
-            set(vec![go("deck-first", "icons/arrow-bar-to-left.svg", phrase("First Slide"), "slide.first"), go("deck-last", "icons/arrow-bar-to-right.svg", phrase("Last Slide"), "slide.last")]),
+            set(Hue::Lay, vec![go("deck-first", "icons/arrow-bar-to-left.svg", phrase("First Slide"), "slide.first"), go("deck-last", "icons/arrow-bar-to-right.svg", phrase("Last Slide"), "slide.last")]),
         ]
     }
 
@@ -255,13 +255,13 @@ impl DeckPane {
         let join = |op: &str, icon: &'static str, words: &'static str| row("shape.merge", json!({ "op": op }), icon, t(words));
         let clear = |n: i32| row("shape.fill", json!({"transparency": n as f64 / 100.}), "icons/droplet-half.svg", format!("{n}%"));
         vec![
-            under(vec![
+            under(Hue::Look, vec![
                 call("deck-quick", "icons/palette.svg", phrase("Shape Style"), Self::drop_looks),
                 call("deck-mix", "icons/background.svg", phrase("Gradient"), |this: &mut Self, w, cx| this.drop_mixes("deck-mix", w, cx)),
                 call("deck-fill-picture", "icons/photo.svg", phrase("Picture Fill…"), |this: &mut Self, w, cx| this.ask_fill("shape.fill", w, cx)),
                 menu("deck-clear-fill", "icons/droplet-half.svg", phrase("Transparency"), [0, 15, 30, 50, 65, 80, 95].into_iter().map(clear).collect()),
             ]),
-            under(vec![
+            under(Hue::Data, vec![
                 menu(
                     "deck-merge",
                     "icons/circles.svg",
@@ -281,14 +281,14 @@ impl DeckPane {
     }
 
     pub(super) fn picture_more(&self) -> Vec<Set<Self>> {
-        vec![under(vec![
+        vec![under(Hue::Put, vec![
             call("deck-change", "icons/transform.svg", phrase("Crop to Shape"), Self::drop_changes),
             call("deck-angle", "icons/angle.svg", phrase("Rotation…"), |this: &mut Self, w, cx| this.ask(Asked::Angle, "deck-angle", w, cx)),
         ])]
     }
 
     pub(super) fn table_more(&self) -> Vec<Set<Self>> {
-        vec![under(vec![
+        vec![under(Hue::Lay, vec![
             call("deck-cell-size", "icons/dimensions.svg", phrase("Cell Size…"), |this: &mut Self, w, cx| this.ask(Asked::Cell, "deck-cell-size", w, cx)).live(self.cell_now().is_some()),
             call("deck-cell-line", "icons/pencil-simple.svg", phrase("Table Without Shading"), |this: &mut Self, _, cx| {
                 this.run("table.cellFill", json!({"none": true}), cx);

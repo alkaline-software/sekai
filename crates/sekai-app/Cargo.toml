@@ -113,6 +113,11 @@ deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "0ec0c
 # A deck's package, written back with only what was changed in it (`deck/keep.rs`): the version and the features `sekai-core` has.
 zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+# The files Office wrote until 2007, made anew where one is broken.
+cfb = "0.15"
+# A .ppt keeps its slides' pictures deflated (`deck/old.rs`).
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+
 # The system's preferred languages, for the window's (`i18n::pick`):
 # off a Mac, and on one when the defaults have none.
 sys-locale = "0.3"

@@ -1,6 +1,6 @@
 # The deck
 
-A PowerPoint file in its pane: the slides at the left in the panel every pane has (`panel.rs`), small or by their titles, the one chosen in the middle, its notes under it, the pages of tools over it (`ribbon.rs`), and the show. `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm` open in it, and it writes each back as what it is.
+A PowerPoint file in its pane: the slides at the left in the panel every pane has (`panel.rs`), small or by their titles, the one chosen in the middle, its notes under it, the pages of tools over it (`ribbon.rs`), and the show. `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm` open in it, and it writes each back as what it is. `.ppt`, `.pps` and `.pot`, PowerPoint's until 2007, are read and saved as `.pptx`.
 
 ## What does what
 
@@ -9,6 +9,7 @@ DeckCraft (`deckcraft-engine` and the crates under it) holds the deck, the selec
 | File | What it is |
 |---|---|
 | `deck.rs` | the pane: reading, saving, typing, the clipboard, the keys, the find, the notes |
+| `deck/old.rs`, `deck/old/` | a `.ppt` read as the `.pptx` it would be: its records, words and their styles, and shapes |
 | `deck/stage.rs` | the slide in the middle: what is drawn over it, the pointer, the input method |
 | `deck/slides.rs` | the slides at the left |
 | `deck/tools.rs` | the pages of tools (Home, Insert, Design, Motion, Slide Show, Review, View, and one for a shape, a picture, a table or a chart that is chosen), what each tool runs and what it asks |

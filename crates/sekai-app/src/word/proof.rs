@@ -85,7 +85,7 @@ impl WordPane {
 
     /// The marks of the pages in view, `first` to `last`, as lines to draw.
     pub(super) fn proof_lines(&mut self, layout: &DocLayout, (first, last): (usize, usize), cx: &mut Context<Self>) -> Vec<Under> {
-        let Some(own) = proof::language(cx).filter(|_| self.writes) else {
+        let Some(own) = proof::language(cx) else {
             self.proofed.marks = Marks::default();
             self.proofed.of = None;
             return Vec::new();

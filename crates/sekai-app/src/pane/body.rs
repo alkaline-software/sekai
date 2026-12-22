@@ -31,11 +31,6 @@ pub(crate) enum FileBody {
     /// Anything else that is text: its lines, the language they are
     /// in, and how many lines were left out.
     Code(String, &'static str, usize),
-    /// A picture, with its size in pixels when its header says. An SVG
-    /// the pane holds whole is drawn from its text and not its path: a
-    /// picture read by path is kept by path, and one saved here would
-    /// go on showing as it was.
-    Picture(Option<(u32, u32)>, Option<std::sync::Arc<gpui::Image>>),
     /// A Jupyter notebook, as markdown made of its cells
     /// (`files::notebook_markdown`); the file itself is JSON.
     Notebook(String),
@@ -53,10 +48,6 @@ pub(crate) enum FileBody {
     Word,
     /// A PowerPoint deck, written in by its own pane (`deck.rs`).
     Deck,
-    /// A video (true) or a sound, played by the system's web view in a
-    /// page of ours (`html_web::Page::Media`). Linux has none, and there
-    /// such a file is one Sekai cannot show.
-    Media(bool),
     /// A workbook that opens with a password; true once a wrong one was
     /// given.
     Locked(bool),
@@ -95,23 +86,17 @@ pub(crate) fn read_file_safe(path: &Path) -> FileView {
 pub(crate) fn read_file(path: &Path) -> FileView {
     use std::io::Read as _;
     let meta = std::fs::metadata(path).ok();
-    let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
     let mtime = meta.as_ref().and_then(|m| m.modified().ok());
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if is_picture(path) {
-        // An SVG is text as well as a picture: it has a source to show
-        // and to edit.
-        let text = (ext == "svg" && size as usize <= PREVIEW_BYTES).then(|| std::fs::read_to_string(path).ok()).flatten();
-        let picture = text.as_ref().map(|t| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, t.as_bytes().to_vec())));
-        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Picture(crate::pictures::dims(path), picture), source: text.map(Into::into), coding: Coding::default() };
+    let mut ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    // Two kinds of text took the older Office's extensions for a template:
+    // a graph's (.dot) and a translation's (.pot). The bytes say which.
+    if matches!(ext.as_str(), "dot" | "pot") && crate::ole::is_file(path) {
+        ext = if ext == "dot" { "doc" } else { "ppt" }.into();
     }
     if crate::word::opens(&ext).is_some() {
         return FileView { path: path.to_path_buf(), mtime, body: FileBody::Word, source: None, coding: Coding::default() };
     }
-    if let Some(video) = crate::html_web::media_kind(path).filter(|_| cfg!(any(target_os = "macos", target_os = "windows"))) {
-        return FileView { path: path.to_path_buf(), mtime, body: FileBody::Media(video), source: None, coding: Coding::default() };
-    }
-    if crate::deck::opens(&ext) {
+    if crate::deck::opens(&ext).is_some() {
         return FileView { path: path.to_path_buf(), mtime, body: FileBody::Deck, source: None, coding: Coding::default() };
     }
     if ext == "pdf" {
@@ -324,17 +309,13 @@ pub(crate) fn reads_as_quarto(path: &Path) -> Option<sekai_core::math::Dialect> 
 /// The file as it would read with `text` in it: what the pane shows as
 /// it reads while its editor holds changes not saved.
 pub(crate) fn edited_body(path: &Path, text: &str) -> FileBody {
-    if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
-        return FileBody::Picture(crate::widgets::file_image_dims(path), Some(std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, text.as_bytes().to_vec()))));
-    }
     body_of(path, text.as_bytes().to_vec()).0
 }
 
 /// Whether a file shows two ways, as it reads and as it is written:
-/// markdown and HTML, a notebook, and a table or an SVG the pane holds
-/// whole.
+/// markdown and HTML, a notebook, and a table the pane holds whole.
 pub(crate) fn shows_two_ways(v: &FileView) -> bool {
-    matches!(v.body, FileBody::Markdown(_) | FileBody::Html(_) | FileBody::Notebook(_)) || (matches!(v.body, FileBody::Grid(_) | FileBody::Picture(..)) && v.source.is_some())
+    matches!(v.body, FileBody::Markdown(_) | FileBody::Html(_) | FileBody::Notebook(_)) || (matches!(v.body, FileBody::Grid(_)) && v.source.is_some())
 }
 
 /// What an HTML file's pictures were drawn for: the file, its words (as

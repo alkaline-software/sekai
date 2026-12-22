@@ -17,8 +17,8 @@ pub(crate) struct FilePeek {
 
 impl Pane {
     /// Ask git for its copy of a file an editor holds, off the main
-    /// thread: at the editor's making, after a save, and on the tree's
-    /// clock, since a commit or a staging elsewhere changes it.
+    /// thread: at the editor's making, after a save, and as the
+    /// file is looked at again, since a commit or a staging elsewhere changes it.
     pub(crate) fn read_base(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let asked = path.clone();

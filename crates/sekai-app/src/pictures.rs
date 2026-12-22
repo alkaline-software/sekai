@@ -1,6 +1,10 @@
 //! Files drawn small: which are pictures, what a picture's thumbnail is
 //! drawn from, and the tile any other file wears, its kind's glyph on its
-//! kind's color (`docs/composer.md`, Attachments).
+//! kind's color.
+//!
+//! Sekai opens no picture as a file of its own (`sekai_core::kinds::is_media`),
+//! and what reads every kind of picture there is stays all the same, for the
+//! files that hold them: the parts nothing calls now say so where they are.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -34,6 +38,7 @@ pub fn is_picture(name: &str) -> bool {
 
 /// Whether gpui draws a picture of this name itself, from the file as
 /// it is, with nothing made from it first.
+#[allow(dead_code)] // Kept for pictures in a file: nothing calls it now.
 pub fn drawn_as_is(name: &str) -> bool {
     DRAWN.contains(&ext_of(name).as_str())
 }
@@ -91,6 +96,7 @@ static MAKING: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::defaul
 static FAILED: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
 
 /// Width and height of a picture gpui draws, from its header.
+#[allow(dead_code)] // Kept for pictures in a file: nothing calls it now.
 pub fn dims(path: &Path) -> Option<(u32, u32)> {
     let (w, h) = crate::widgets::file_image_dims(path).or_else(|| image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_dimensions().ok())?;
     // A photo whose camera was turned is stored on its side and shown
@@ -113,6 +119,7 @@ impl Pane {
     /// made yet starts it, off the main thread, and draws the window again
     /// when it is there; until then, and for a file that is no picture,
     /// `None`.
+    #[allow(dead_code)] // Kept for pictures in a file: nothing calls it now.
     pub(crate) fn picture_source(&self, path: &Path, cx: &mut Context<Self>) -> Option<PathBuf> {
         let ext = ext_of(&path.to_string_lossy());
         if DRAWN.contains(&ext.as_str()) {
@@ -371,6 +378,7 @@ impl Kept {
 
     /// Lets go of the picture read from `resource`, at every size, so the
     /// next draw reads it again: the file changed, or reading it failed.
+    #[allow(dead_code)] // Kept for pictures in a file: nothing calls it now.
     pub fn forget(&mut self, resource: &Resource, cx: &mut App) {
         let id = resource_key(resource);
         let gone: Vec<_> = self.held.keys().filter(|k| k.0 == id).copied().collect();
@@ -1070,6 +1078,20 @@ mod tests {
     fn render(w: u32, h: u32, frames: usize) -> Arc<RenderImage> {
         let frames: Vec<_> = (0..frames).map(|i| image::Frame::from_parts(image::RgbaImage::from_pixel(w, h, image::Rgba([i as u8, 2, 3, 255])), 0, 0, image::Delay::from_numer_denom_ms(70, 1))).collect();
         Arc::new(RenderImage::new(frames))
+    }
+
+    /// Every picture and every video or sound read here is one Sekai does
+    /// not open as a file of its own; an SVG is written, and opens.
+    #[test]
+    fn what_is_read_here_is_not_opened_as_a_file() {
+        use sekai_core::kinds::is_media;
+        for ext in DRAWN.iter().chain(MADE) {
+            assert_eq!(is_media(Path::new(&format!("a.{ext}"))), *ext != "svg", "{ext}");
+        }
+        for ext in ["mp4", "m4v", "mov", "webm", "ogv", "mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff"] {
+            let file = PathBuf::from(format!("a.{ext}"));
+            assert!(crate::html_web::media_kind(&file).is_some() && is_media(&file), "{ext}");
+        }
     }
 
     #[test]

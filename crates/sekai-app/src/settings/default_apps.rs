@@ -149,7 +149,7 @@ impl Shell {
             .gap(px(9.))
             .items_center()
             .when(right, |d| d.border_l_1().border_color(theme.border))
-            .child(img(crate::file_icons::path(&format!("a.{}", kind.exts[0]), false, false, theme.mode.is_dark())).size(px(18.)).flex_shrink_0())
+            .child(img(crate::file_icons::path(&format!("a.{}", kind.exts[0]), theme.mode.is_dark())).size(px(18.)).flex_shrink_0())
             .child(
                 v_flex()
                     .id(SharedString::from(format!("kind-{}", kind.key)))
@@ -197,15 +197,16 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The apps that open such a file, Sekai first among them, and the way
-    /// to any other.
+    /// The apps that open such a file, Sekai first among them where it opens
+    /// such files, and the way to any other.
     fn list_apps(&mut self, id: &'static str, exts: Vec<String>, at: Point<Pixels>, cx: &mut Context<Self>) {
         let now = defaults::of(&exts[0]);
         let mut paths = defaults::candidates(&exts[0]);
-        let ours = kinds::KINDS.iter().find(|k| k.exts.contains(&exts[0].as_str())).is_none_or(|k| k.ours);
-        if let Some(own) = defaults::own().filter(|_| ours) {
+        if let Some(own) = defaults::own() {
             paths.retain(|p| *p != own);
-            paths.insert(0, own);
+            if kinds::opens(&exts[0]) {
+                paths.insert(0, own);
+            }
         }
         // The one it has is there though the system does not list it.
         if let Some(now) = now.clone().filter(|n| !paths.contains(n)) {

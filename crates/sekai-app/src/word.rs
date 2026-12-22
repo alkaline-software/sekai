@@ -21,7 +21,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
@@ -71,7 +70,8 @@ pub fn bind_keys(cx: &mut App) {
 
 /// Whether a file of this extension (lowercase) opens here, and whether
 /// what is written in it can be saved back: WordCraft reads the binary
-/// `.doc` and does not write it.
+/// `.doc` and does not write it, so that is saved as a `.docx`. A `.dot` is
+/// Word's when its bytes are, and a drawing's text otherwise (`pane/body.rs`).
 pub fn opens(ext: &str) -> Option<bool> {
     match ext {
         "docx" | "docm" | "rtf" | "odt" => Some(true),
@@ -121,7 +121,6 @@ pub struct WordPane {
     pub path: PathBuf,
     /// The file's time when it was read or last saved here.
     pub mtime: Option<std::time::SystemTime>,
-    writes: bool,
     session: Session,
     focus: FocusHandle,
     scroll: ScrollHandle,
@@ -193,11 +192,14 @@ impl Focusable for WordPane {
 pub fn read(path: &Path) -> Result<wordcraft_doc::Document, String> {
     let path = path.to_path_buf();
     std::panic::catch_unwind(move || {
-        let names = std::fs::read(&path).map(|bytes| crate::office_faces::for_pages(&bytes)).unwrap_or_default();
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let names = crate::office_faces::for_pages(&bytes);
         // A file that is no zip (an older .doc, an .rtf) is most often in these.
         let names = if names.is_empty() { ["Calibri", "Cambria", "SimSun"].map(String::from).to_vec() } else { names };
         crate::office_faces::bring(names, crate::office_faces::For::Word);
-        wordcraft_engine::io::open_path(&path)
+        // The older kind is told by its bytes, whatever its name says.
+        let name = if crate::ole::is(&bytes) { "a.doc".into() } else { path.to_string_lossy() };
+        wordcraft_engine::io::open_bytes(&name, &crate::ole::mended(&bytes))
     }).unwrap_or_else(|_| Err(t("This document could not be read.").into()))
 }
 
@@ -231,11 +233,9 @@ impl WordPane {
                 cx.drop_image(image, None);
             }
         }));
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let mut me = WordPane {
             path: path.to_path_buf(),
             mtime: std::fs::metadata(path).ok().and_then(|m| m.modified().ok()),
-            writes: opens(&ext).unwrap_or(false),
             session,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -300,11 +300,9 @@ impl WordPane {
         self.after(cx);
     }
 
-    /// Written to its file. What went wrong, when something did.
+    /// Written to its file, which is of a kind that is written. What went
+    /// wrong, when something did.
     pub fn save(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
-        if !self.writes {
-            return Err(t("This kind of file is shown and not written in.").into());
-        }
         self.session.run("file.save", &json!({})).map_err(|e| e.to_string())?;
         self.mtime = std::fs::metadata(&self.path).ok().and_then(|m| m.modified().ok());
         self.after(cx);
@@ -317,21 +315,16 @@ impl WordPane {
         if opens(&ext) != Some(true) {
             return Err(t("A Word document is saved as .docx, .docm, .rtf or .odt.").into());
         }
-        let was = (std::mem::replace(&mut self.path, to.to_path_buf()), self.session.path.replace(to.to_path_buf()), std::mem::replace(&mut self.writes, true));
+        let was = (std::mem::replace(&mut self.path, to.to_path_buf()), self.session.path.replace(to.to_path_buf()));
         let saved = self.save(cx);
         if saved.is_err() {
-            (self.path, self.session.path, self.writes) = was;
+            (self.path, self.session.path) = was;
         }
         saved
     }
 
     /// One of the engine's commands, by its id.
     fn run(&mut self, id: &str, params: Value, cx: &mut Context<Self>) -> bool {
-        let changes = self.session.registry.get(id).is_some_and(|spec| spec.mutates);
-        if changes && !self.writes {
-            cx.emit(WordEvent::Said(t("This kind of file is shown and not written in. Save it as .docx to change it.").into()));
-            return false;
-        }
         // The engine runs here, on the main thread, where a panic aborts
         // the app: a command that panics does nothing.
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.session.run(id, &params).is_ok())).unwrap_or(false);
@@ -632,7 +625,7 @@ impl WordPane {
         if self.session.sel.is_collapsed() {
             return;
         }
-        if self.run(if cut && self.writes { "edit.cut" } else { "edit.copy" }, json!({}), cx) {
+        if self.run(if cut { "edit.cut" } else { "edit.copy" }, json!({}), cx) {
             cx.write_to_clipboard(ClipboardItem::new_string(self.session.clipboard_text.clone()));
         }
     }
@@ -769,12 +762,6 @@ impl WordPane {
     /// What an input method gives: its composing letters, which stand in
     /// the document until it has decided, or the text it decided on.
     fn typed(&mut self, text: &str, composing: bool, cx: &mut Context<Self>) {
-        if !self.writes {
-            if !text.is_empty() {
-                cx.emit(WordEvent::Said(t("This kind of file is shown and not written in. Save it as .docx to change it.").into()));
-            }
-            return;
-        }
         if let Some((before, math, _)) = self.composing.take() {
             self.session.restore(before);
             self.session.math = math;

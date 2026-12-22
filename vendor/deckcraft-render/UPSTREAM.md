@@ -9,8 +9,8 @@ Each is marked `(Studio addition.)` or `(Studio change.)` where it is made.
 1. **A chart is drawn by `gridcraft-chart`** (`chart.rs`), the drawing the sheets have, so there is one for both.
 2. **A table is drawn by `deckcraft_pptx::tables::look`** (`table.rs`), part over part, each with its own lines; `table_bold` tells a cell's weight to who measures it.
 3. **Gradients** (`mixed` in `paint.rs`): two colors alone lean to the light, three or more are mixed by their numbers.
-4. **Patterns** (`bits` in `paint.rs`): PowerPoint's own 8 by 8 marks, a point each.
-5. **Effects** (`lib.rs`): a blur is a third of what the file says; soft edges are drawn in from the shape's outline and leave nothing at it; a shadow is slanted about the point it is aligned by; an inner shadow is on the side the shadow falls to; a reflection has the shape's words and the strength the file says.
+4. **Patterns** (`bits` in `paint.rs`): PowerPoint's own 8 by 8 marks, a point each, open to whoever reads a pattern by them.
+5. **Effects** (`lib.rs`): a blur is a third of what the file says; soft edges are drawn in from the shape's outline and leave nothing at it; a shadow is slanted about the point it is aligned by; an inner shadow is on the side the shadow falls to; a reflection has the shape's words and the strength the file says; the shadow of a shape with no fill is its line's and its words'.
 6. `Cargo.toml` names the other crates by the repository and its revision, where upstream's names them by their place in the workspace.
 
 ## Taking a newer one

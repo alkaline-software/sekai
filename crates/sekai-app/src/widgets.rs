@@ -6,9 +6,7 @@
 //! `fade_in`; something small that is there or is not plays its change by
 //! `Motion::amount`; what lights under the pointer or is on goes by
 //! `hover_layer`, `lit` and `chosen`; any other number on its way is a
-//! `Glide`; a drawing that answers the pointer goes by `Fig`; a
-//! rounded box whose content reaches its corners keeps them round by
-//! `round_corners`.
+//! `Glide`; a drawing that answers the pointer goes by `Fig`.
 //!
 //! The timings are the studio's (the standards' `docs/design.md`,
 //! Motion, Timing), and every motion eases with `ease_out_quint`.
@@ -328,6 +326,30 @@ pub fn small_pill(id: impl Into<ElementId>, icon: &'static str, label: impl Into
     choice_pill(id, icon, label, kind, off, theme).h(px(24.)).px(px(10.)).gap(px(5.)).text_size(px(12.))
 }
 
+/// The first page's button: a round outline with its icon on a disc of the
+/// accent, its word, and its keys. `on` is how far it stands lit by itself,
+/// while what it opened is out.
+pub fn disc_pill(id: &'static str, icon: &'static str, label: impl Into<SharedString>, keys: Option<String>, on: f32, theme: &gpui_component::Theme) -> Stateful<Div> {
+    let key = format!("pill-{id}");
+    h_flex()
+        .id(id)
+        .flex_shrink_0()
+        .h(px(38.))
+        .pl(px(5.))
+        .pr(px(13.))
+        .gap(px(9.))
+        .items_center()
+        .rounded_full()
+        .border_1()
+        .border_color(theme.foreground.opacity(0.16))
+        .bg(theme.foreground.opacity(0.06 * lit(&key).max(on)))
+        .cursor_pointer()
+        .child(hover_layer(key))
+        .child(div().size(px(26.)).flex_shrink_0().rounded_full().bg(theme.primary).flex().items_center().justify_center().child(Icon::default().path(icon).with_size(px(15.)).text_color(theme.primary_foreground)))
+        .child(div().text_size(px(13.)).text_color(theme.foreground).child(label.into()))
+        .children(keys.map(|k| kbd_hint(&k, theme)))
+}
+
 /// The app's name, as a sidebar's wordmark or About's title has it: in
 /// its own face, the regular drawn twice half a pixel apart for a weight
 /// between regular and bold, which Optima does not have.
@@ -539,34 +561,6 @@ pub fn float_shadow(theme: &gpui_component::Theme) -> Vec<BoxShadow> {
         BoxShadow { color: ink.opacity(if dark { 0.45 } else { 0.08 }), offset: point(px(0.), px(12.)), blur_radius: px(32.), spread_radius: px(-8.), inset: false },
         BoxShadow { color: ink.opacity(if dark { 0.3 } else { 0.05 }), offset: point(px(0.), px(1.)), blur_radius: px(3.), spread_radius: px(0.), inset: false },
     ]
-}
-
-/// A rounded box's corners kept round over what is drawn in it. gpui
-/// clips a box's content to its rectangle and never to its rounded corners
-/// (`ContentMask` is a rectangle), so whatever reaches a corner (a strip
-/// along an edge, a row's ground, a fade, a line) is drawn square over the
-/// curve: a sharp corner. Laid as the last child of a box with
-/// `overflow_hidden`, it paints a ring in `ground`, the color around the
-/// box, whose inside edge is the box's own rounded edge; clipped to the
-/// box, only the four corners' outsides show. `ground` is the color as it
-/// is seen there, opaque: a thinned shade paints only a tint, and what
-/// reached the corner shows through. `edge` is the box's 1-point
-/// border, drawn again over what reached it.
-pub fn round_corners(radius: Pixels, ground: Hsla, edge: Option<Hsla>) -> AnyElement {
-    let b = if edge.is_some() { px(1.) } else { px(0.) };
-    let w = radius * 2.;
-    let mut ring = div().absolute().top(-w).left(-w).right(-w).bottom(-w).rounded(radius + w).border_color(ground);
-    let width: AbsoluteLength = w.into();
-    ring.style().border_widths = EdgesRefinement { top: Some(width), right: Some(width), bottom: Some(width), left: Some(width) };
-    div()
-        .absolute()
-        .top(-b)
-        .left(-b)
-        .right(-b)
-        .bottom(-b)
-        .child(ring)
-        .children(edge.map(|c| div().absolute().inset_0().rounded(radius).border_1().border_color(c)))
-        .into_any_element()
 }
 
 /// A click the window takes for itself. The toolkit's text selection

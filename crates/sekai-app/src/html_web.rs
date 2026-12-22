@@ -12,8 +12,9 @@
 //! page reads the session's folder and nothing else on the disk. What it
 //! asks of the network it gets, as in a browser.
 //!
-//! A video or a sound is shown the same way, by a page of ours holding
-//! the system's own player (`Media`), its file read a range at a time.
+//! A video or a sound in a page is read a range at a time, as its player
+//! asks. A page of ours that holds the player alone (`Page::Media`) is kept
+//! for the files that hold a video; no file opens as one.
 //!
 //! Linux has no web view that can be set in a gpui window (WebKitGTK
 //! wants a GTK one), so there `open` gives none and the page is drawn by
@@ -125,6 +126,7 @@ fn mime_of(file: &Path) -> &'static str {
 
 /// Whether a file is a video (`Some(true)`) or a sound (`Some(false)`)
 /// the system's player is given: what WKWebView and WebView2 both play.
+#[allow(dead_code)] // Kept for media in a file: nothing calls it now.
 pub fn media_kind(file: &Path) -> Option<bool> {
     match file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "mp4" | "m4v" | "mov" | "webm" | "ogv" => Some(true),
@@ -138,6 +140,7 @@ pub fn media_kind(file: &Path) -> Option<bool> {
 #[derive(Clone, PartialEq)]
 pub enum Page {
     File,
+    #[allow(dead_code)] // Kept for media in a file: nothing asks for it now.
     Media { video: bool, ground: String },
 }
 

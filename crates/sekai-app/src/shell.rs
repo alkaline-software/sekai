@@ -1,11 +1,9 @@
-//! The main window: one view (`Shell`) that draws the frame, the sidebar
-//! on it, and the content as a card with rounded corners: the strip with
-//! the open files' tabs, the tools' row, and the file showing on its
-//! sheet. With no file showing the card is the first page (`home.rs`).
-//! Each tab's file is a `Pane` of its own, which says what it asks of the
-//! window as an event (`PaneEvent`). The window also holds what the
-//! settings window draws (`settings.rs`), so a change shows in both at
-//! once.
+//! The main window: one view (`Shell`): the strip with the open files'
+//! tabs, the tools' row, and the file showing on its sheet, edge to edge.
+//! With no file showing it is the first page (`home.rs`). Each tab's file
+//! is a `Pane` of its own, which says what it asks of the window as an
+//! event (`PaneEvent`). The window also holds what the settings window
+//! draws (`settings.rs`), so a change shows in both at once.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -20,22 +18,23 @@ use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _};
 
 use sekai_core::config::Config;
-use sekai_core::{recent, update};
+use sekai_core::{kinds, recent, update};
 
 use crate::ambient::{self, Ambient};
-use crate::i18n::{phrase, t, tf};
+use crate::i18n::{t, tf};
 use crate::menu::{EditDo, Entry, MenuDo, Menus};
 use crate::pane::{Draft, Pane, PaneEvent};
 use crate::panel::{Beside, Panel, Paneled};
 use crate::scroll::Scrollers;
 use crate::settings::Said;
 use crate::tabs::{Item, TabHost, Tabs};
-use crate::tree::{Tree, LEVEL, ROW_H};
 use crate::ui_state::{Rect, UiState};
-use crate::widgets::{choice_pill, float_shadow, round_corners, swallow_click, tip, Fig, Glide, Motion, Press, SLIDE};
+use crate::widgets::{choice_pill, float_shadow, swallow_click, tip, Fig, Motion, Press};
 
+mod begin;
 mod fields;
 mod frame;
+mod globe;
 mod home;
 mod probe;
 mod tools;
@@ -43,7 +42,7 @@ mod tools;
 actions!(
     sekai,
     [
-        ToggleSidebar, OpenSettings, Escape, NewFile, OpenFile, OpenFolder, Save, SaveAs, CloseTab, ReopenTab, ToggleRaw, ToggleContents, ZoomIn, ZoomOut, ZoomReset, NextTab, PreviousTab, FindHere, ReplaceHere, Tab1, Tab2, Tab3, Tab4, Tab5,
+        OpenSettings, Escape, NewFile, OpenFile, Save, SaveAs, CloseTab, ReopenTab, ToggleRaw, ToggleContents, ZoomIn, ZoomOut, ZoomReset, NextTab, PreviousTab, FindHere, ReplaceHere, Tab1, Tab2, Tab3, Tab4, Tab5,
         Tab6, Tab7, Tab8, Tab9
     ]
 );
@@ -57,15 +56,6 @@ pub const ASK_CONTEXT: &str = "Ask";
 pub const TITLEBAR_H: Pixels = px(48.);
 /// The room the traffic lights take at the window's left, in their row.
 const TRAFFIC_W: f32 = 78.;
-pub const SIDEBAR_W: Pixels = px(268.);
-/// The sidebar's grid (`docs/design.md`, The sidebar), from the tree's
-/// inner edge: the icon column and how far in it is, the room before a
-/// row's words, and how far in a row's plate is.
-const SIDE_LEAD: f32 = 7.;
-const SIDE_COL: f32 = 22.;
-const SIDE_GAP: f32 = 6.;
-const SIDE_INSET: f32 = 4.;
-const SIDE_BAND: f32 = 36.;
 /// The least the window is dragged to.
 pub const MIN_W: Pixels = px(560.);
 pub const MIN_H: Pixels = px(420.);
@@ -125,7 +115,7 @@ pub struct Shell {
     /// What each line of a file's own menu does, by its place, and whose.
     doing: Vec<(&'static str, MenuDo)>,
     doing_for: Option<WeakEntity<Pane>>,
-    /// The file a tab's, a row's or the tree's menu is about.
+    /// The file a tab's or a row's menu is about.
     menu_path: Option<PathBuf>,
     /// Where each control that drops a menu was last drawn (`widgets::anchor`).
     pub(crate) anchors: crate::widgets::Anchors,
@@ -160,6 +150,8 @@ pub struct Shell {
     card_w: f32,
     home_at: Option<usize>,
     home_scroll: ScrollHandle,
+    home_fig: Rc<RefCell<Fig>>,
+    begin: begin::Begin,
     notice: Option<Notice>,
     ask: Option<Ask>,
     /// A file asked about, saved, whose formatter is still at it, and
@@ -169,18 +161,6 @@ pub struct Shell {
     asks: u64,
     /// The frames drawn so far, while they are timed (`probe.rs`).
     frames: u32,
-    // -- the sidebar
-    sidebar_open: bool,
-    /// The sidebar's coming or going: which, and when it began.
-    side: Glide,
-    /// The sidebar held this far out, for a picture of the fold half way.
-    side_held: Option<f32>,
-    side_scroll: ScrollHandle,
-    side_fig: Rc<RefCell<Fig>>,
-    pub(crate) tree: Tree,
-    /// The folder in the sidebar was chosen (Open Folder), and is not the
-    /// showing file's own.
-    folder_chosen: bool,
     /// When the window's bounds were last written.
     bounds_saved: Option<Instant>,
     // -- the settings
@@ -278,13 +258,15 @@ impl Shell {
             trail: Vec::new(),
             paths: Vec::new(),
             closed: Vec::new(),
-            recent: recent::load(),
+            recent: recent::load().into_iter().filter(|p| !kinds::is_media(p)).collect(),
             drafts_kept: HashMap::new(),
             heads,
             heads_of: None,
             heads_fig: Default::default(),
             card_w: 0.,
             home_at: None,
+            home_fig: Default::default(),
+            begin: begin::Begin::new(window, cx),
             home_scroll: ScrollHandle::new(),
             notice: None,
             ask: None,
@@ -292,13 +274,6 @@ impl Shell {
             ask_focus: cx.focus_handle(),
             asks: 0,
             frames: 0,
-            sidebar_open: ui.sidebar_open.unwrap_or(false),
-            side: Glide::rest(if ui.sidebar_open.unwrap_or(false) { 1. } else { 0. }, SLIDE),
-            side_held: None,
-            side_scroll: ScrollHandle::new(),
-            side_fig: Default::default(),
-            tree: Tree::default(),
-            folder_chosen: false,
             bounds_saved: None,
             settings: None,
             settings_section: crate::settings::section_named(ui.settings_section.as_deref().unwrap_or("appearance")),
@@ -312,7 +287,7 @@ impl Shell {
         Self::serve_fields(cx);
         let me = cx.weak_entity();
         cx.intercept_keystrokes(move |e, window, cx| {
-            if me.update(cx, |s, cx| s.shortcut_key(&e.keystroke, window, cx) || s.escape_menu(&e.keystroke, cx)).unwrap_or(false) {
+            if me.update(cx, |s, cx| s.shortcut_key(&e.keystroke, window, cx) || s.begin_key(&e.keystroke, window, cx) || s.escape_menu(&e.keystroke, cx)).unwrap_or(false) {
                 cx.stop_propagation();
             }
         })
@@ -321,12 +296,8 @@ impl Shell {
         // What was typed and not saved in a run that ended with no moment
         // to ask is back in its tab.
         let mut drafts = crate::pane::load_drafts();
-        if let Some(dir) = ui.folder.filter(|d| d.is_dir() && files.is_empty()) {
-            shell.tree.set_root(Some(dir));
-            shell.folder_chosen = true;
-        }
         if shell.cfg.app.reopen && files.is_empty() {
-            for path in ui.tabs.iter().filter(|p| p.is_file()) {
+            for path in ui.tabs.iter().filter(|p| p.is_file() && !kinds::is_media(p)) {
                 shell.add_tab(path, drafts.remove(path), window, cx);
             }
         }
@@ -363,9 +334,6 @@ impl Shell {
             pane.update(cx, |p, cx| p.tick(cx));
         }
         self.keep_drafts(cx);
-        if self.sidebar_open {
-            self.sync_tree(cx);
-        }
     }
 
     /// A setting changed: written, and every open file told.
@@ -403,10 +371,8 @@ impl Shell {
         if let WindowBounds::Windowed(b) = window.window_bounds() {
             ui.window = Some(Rect { x: f32::from(b.origin.x), y: f32::from(b.origin.y), w: f32::from(b.size.width), h: f32::from(b.size.height) });
         }
-        ui.sidebar_open = Some(self.sidebar_open);
         ui.contents = Some(self.heads.is_out());
         ui.settings_section = Some(self.settings_section.to_string());
-        ui.folder = self.tree.root.clone().filter(|_| self.folder_chosen);
         ui.tabs = self.paths.clone();
         ui.save();
     }
@@ -440,15 +406,21 @@ impl Shell {
         self.tabs.push(Tab { pane, _subs: subs });
     }
 
-    /// A file shown: in its tab where it has one, else in a new one.
+    /// A file shown: in its tab where it has one, else in a new one. Sekai
+    /// is for what is written: a picture, a video or a sound shows where a
+    /// file holds it, and is not opened as a file of its own.
     pub(crate) fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         if path.is_dir() {
-            self.show_folder(path, window, cx);
+            self.say(t("Sekai does not open folders.").into(), true, cx);
             return;
         }
         if !path.is_file() {
             self.say(tf("There is no file at {path}", &[("path", &path.display())]), true, cx);
+            return;
+        }
+        if kinds::is_media(&path) {
+            self.say(t("Sekai does not open pictures, videos or sounds.").into(), true, cx);
             return;
         }
         let pane = self.pane_at(&path, cx).unwrap_or_else(|| self.add_tab(&path, None, window, cx));
@@ -460,14 +432,19 @@ impl Shell {
     /// thread.
     fn remember(&mut self, path: &Path, cx: &mut Context<Self>) {
         self.recent = recent::with(std::mem::take(&mut self.recent), path);
+        self.keep_recent(cx);
+        #[cfg(target_os = "macos")]
+        cx.add_recent_document(path);
+    }
+
+    /// The list of files opened lately written down, off the main thread.
+    fn keep_recent(&self, cx: &mut Context<Self>) {
         let list = self.recent.clone();
         cx.background_executor()
             .spawn(async move {
                 let _ = recent::save(&list);
             })
             .detach();
-        #[cfg(target_os = "macos")]
-        cx.add_recent_document(path);
     }
 
     /// A tab brought forward, or the first page.
@@ -485,6 +462,7 @@ impl Shell {
         }
         self.shown = id;
         self.home_at = None;
+        self.begin_away(cx);
         match self.shown_pane() {
             Some(pane) => {
                 let id = pane.entity_id();
@@ -495,34 +473,15 @@ impl Shell {
                     p.focus_due = true;
                     p.tick(cx);
                 });
-                // The sidebar has the file's folder while none was chosen.
-                let (path, untitled) = (pane.read(cx).path.clone(), pane.read(cx).untitled.is_some());
-                if !self.folder_chosen && !untitled {
-                    self.tree.set_root(path.parent().map(Path::to_path_buf));
-                }
-                self.tree.picked = Some(path);
             }
             None => window.focus(&self.focus, cx),
-        }
-        if self.sidebar_open {
-            self.sync_tree(cx);
         }
         cx.notify();
     }
 
-    /// A new file of a kind, in a tab of its own with no place on the disk
-    /// until it is saved.
-    fn new_file(&mut self, ext: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let word = t("Untitled");
-        let taken: Vec<String> = self.tabs.iter().filter_map(|t| t.pane.read(cx).untitled.clone()).collect();
-        let name = (1..).map(|n| if n == 1 { format!("{word}.{ext}") } else { format!("{word} {n}.{ext}") }).find(|n| !taken.contains(n)).unwrap_or_default();
-        let pane = self.add_tab(&crate::pane::untitled_path(&name), None, window, cx);
-        self.show(Some(pane.entity_id()), window, cx);
-    }
-
-    /// The system's panel for a file, or a folder.
-    pub(super) fn ask_open(&mut self, folder: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: !folder, directories: folder, multiple: !folder, prompt: None });
+    /// The system's panel for a file.
+    pub(super) fn ask_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = ask.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
@@ -532,18 +491,6 @@ impl Shell {
             });
         })
         .detach();
-    }
-
-    /// A folder in the sidebar, which comes out to show it.
-    fn show_folder(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.tree.set_root(Some(dir));
-        self.folder_chosen = true;
-        if !self.sidebar_open {
-            self.toggle_sidebar(window, cx);
-        }
-        self.sync_tree(cx);
-        self.save_ui(window);
-        cx.notify();
     }
 
     /// What a file asks of the window.
@@ -558,11 +505,10 @@ impl Shell {
                 self.doing = items.clone();
                 self.doing_for = Some(pane.downgrade());
             }
+            // A link to a picture or a video goes to the app that has them.
+            PaneEvent::Open(path) if kinds::is_media(path) => crate::sys::open_elsewhere(path),
             PaneEvent::Open(path) => self.open_path(path, window, cx),
-            PaneEvent::Moved { to } => {
-                self.tree.picked = Some(to.clone());
-                self.remember(to, cx);
-            }
+            PaneEvent::Moved { to } => self.remember(to, cx),
             PaneEvent::Gone => self.shut(pane.entity_id(), window, cx),
             PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
             PaneEvent::Changed => {}
@@ -591,7 +537,7 @@ impl Shell {
     fn ask_save_as(&mut self, pane: Entity<Pane>, then: Option<Then>, window: &mut Window, cx: &mut Context<Self>) {
         let (dir, name) = {
             let p = pane.read(cx);
-            let home = self.tree.root.clone().or_else(|| self.recent.first().and_then(|p| p.parent().map(Path::to_path_buf))).unwrap_or_else(|| sekai_core::paths::home().join("Documents"));
+            let home = self.recent.first().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| sekai_core::paths::home().join("Documents"));
             (if p.untitled.is_some() { home } else { p.path.parent().map(Path::to_path_buf).unwrap_or(home) }, p.name_to_save(cx))
         };
         let ask = cx.prompt_for_new_path(&dir, Some(&name));
@@ -678,7 +624,7 @@ impl Shell {
         match answer {
             Answer::Cancel => return,
             Answer::Save => {
-                if ask.pane.read(cx).untitled.is_some() {
+                if ask.pane.read(cx).saves_elsewhere(cx) {
                     self.ask_save_as(ask.pane, Some(ask.then), window, cx);
                     return;
                 }
@@ -730,21 +676,17 @@ impl Shell {
 
     // -- menus ------------------------------------------------------------------
 
-    /// What can be asked of a file: from its tab, its row in the tree, or
-    /// the list of those opened lately.
+    /// What can be asked of a file: from its tab, or the list
+    /// of those opened lately.
     pub(super) fn file_menu(&mut self, path: PathBuf, at: Point<Pixels>, cx: &mut Context<Self>) {
         let tab = self.pane_at(&path, cx);
         let untitled = tab.as_ref().is_some_and(|p| p.read(cx).untitled.is_some());
-        let folder = path.is_dir();
         let mut entries = Vec::new();
-        if tab.is_none() && !folder {
+        if tab.is_none() {
             entries.extend([Entry::choice("open", "icons/file.svg", t("Open")), Entry::Rule]);
         }
         if !untitled {
-            if !folder {
-                entries.push(Entry::choice("elsewhere", "icons/external-link.svg", t("Open with Default App")));
-            }
-            entries.extend([Entry::choice("reveal", "icons/folder.svg", t(crate::sys::REVEAL_LABEL)), Entry::Rule, Entry::choice("copy-path", "icons/copy.svg", t("Copy Path"))]);
+            entries.extend([Entry::choice("elsewhere", "icons/external-link.svg", t("Open with Default App")), Entry::choice("reveal", "icons/folder.svg", t(crate::sys::REVEAL_LABEL)), Entry::Rule, Entry::choice("copy-path", "icons/copy.svg", t("Copy Path"))]);
         }
         if tab.is_some() {
             if !untitled {
@@ -788,8 +730,6 @@ impl Shell {
                                 if let Some(pane) = self.pane_at(&path, cx).filter(|p| !p.read(cx).dirty(cx)) {
                                     self.shut(pane.entity_id(), window, cx);
                                 }
-                                self.tree.read_again();
-                                self.sync_tree(cx);
                             }
                             Err(e) => self.say(tf("{name} could not be moved to the Trash: {e}", &[("name", &name), ("e", &e)]), true, cx),
                         }
@@ -835,61 +775,6 @@ impl Shell {
                 }
             }
         }
-    }
-
-    // -- the sidebar ----------------------------------------------------------
-
-    pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // From as far as the move before had got, so a second press while
-        // it moves turns it back without a jump.
-        self.sidebar_open = !self.sidebar_open;
-        self.side.head(if self.sidebar_open { 1. } else { 0. });
-        self.save_ui(window);
-        cx.notify();
-    }
-
-    /// How much of the sidebar is beside the content, from 0 to 1, on one
-    /// eased clock that every term of the row's layout goes by.
-    fn side_t(&self) -> f32 {
-        if let Some(held) = self.side_held {
-            return held;
-        }
-        self.side.now()
-    }
-
-    fn sidebar_moving(&self) -> bool {
-        !self.side.done()
-    }
-
-    /// The frame's theme: the sidebar stands on the frame, which is a dark
-    /// graphite in both appearances, so it draws with a dark theme's inks
-    /// whatever the page is.
-    fn frame_theme(&self, cx: &App) -> gpui_component::Theme {
-        let mut theme = cx.theme().clone();
-        if !theme.mode.is_dark() {
-            theme.foreground = rgb(0xF3F1EA).into();
-            theme.muted_foreground = rgb(0xA09D94).into();
-            theme.mode = gpui_component::theme::ThemeMode::Dark;
-            theme.primary = Rgba::try_from(crate::look::on_frame(&self.cfg.app.accent)).map(Hsla::from).unwrap_or(theme.primary);
-        }
-        theme
-    }
-
-    // -- the strip --------------------------------------------------------------
-
-    /// The window's top is the app's to drag by, and a button on it takes
-    /// its press first (`on_click` above stops it).
-    fn drag_region(el: Div) -> Div {
-        el.on_mouse_down(MouseButton::Left, |ev, window, _| {
-            if ev.click_count == 2 {
-                window.titlebar_double_click();
-            }
-        })
-        .on_mouse_move(|ev, window, _| {
-            if ev.pressed_button == Some(MouseButton::Left) {
-                window.start_window_move();
-            }
-        })
     }
 
     // -- the settings and updates ------------------------------------------------

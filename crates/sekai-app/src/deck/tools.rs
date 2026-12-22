@@ -12,7 +12,7 @@ use super::*;
 use crate::asking::{self, number, Asks, Dress};
 use crate::menu::Entry;
 use crate::office_ui::{Card, Cell as Cell2, Cells, Face as Drawn, Lit};
-use crate::ribbon::{call, does, folds, menu, row, row_on, set, under, Face, Kept as KeptPages, Ribbon, Set};
+use crate::ribbon::{call, does, menu, row, row_on, set, under, Face, Hue, Kept as KeptPages, Ribbon, Set};
 
 /// A page of the tools. The last is the thing's that is chosen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -264,25 +264,16 @@ impl DeckPane {
         let stand = |key: &str, icon: &'static str, words: &'static str, at: Anchor| row_on("format.anchor", json!({"anchor": key}), icon, t(words), anchored == Some(at));
         let columns = |n: u32, icon: &'static str, words: &'static str| row_on("format.columns", json!({"count": n}), icon, t(words), look.columns == n);
         vec![
-            set(vec![
+            set(Hue::Put, vec![
                 does("deck-new", "icons/slide-plus.svg", phrase("New Slide"), "slide.new", json!({})),
                 call("deck-layout", "icons/layout-dashboard.svg", phrase("Layout"), Self::drop_layouts).live(any),
                 does("deck-reset", "icons/refresh.svg", phrase("Reset Slide"), "slide.reset", json!({})).live(any),
             ]),
-            folds(
-                4,
-                2,
-                ("", "", ""),
-                vec![
-                    call("deck-font", "icons/typography.svg", phrase("Font"), Self::drop_fonts).face(Face::Words(font, 112., 96.)).live(words),
-                    call("deck-size", "icons/a-large-small.svg", phrase("Font Size"), Self::drop_sizes).face(Face::Words(size, 58., 56.)).live(words),
-                ],
-            ),
-            folds(
-                3,
-                4,
-                ("deck-chars", "icons/a-large-small.svg", phrase("More Formatting")),
-                vec![
+            set(Hue::Text, vec![
+                    call("deck-font", "icons/typography.svg", phrase("Font"), Self::drop_fonts).face(Face::Words(font, 112.)).live(words),
+                    call("deck-size", "icons/a-large-small.svg", phrase("Font Size"), Self::drop_sizes).face(Face::Words(size, 58.)).live(words),
+                ]),
+            set(Hue::Text, vec![
                     does("deck-bold", "icons/bold.svg", phrase("Bold (⌘B)"), "format.bold", json!({})).part(look.bold).live(words),
                     does("deck-italic", "icons/italic.svg", phrase("Italic (⌘I)"), "format.italic", json!({})).part(look.italic).live(words),
                     does("deck-underline", "icons/underline.svg", phrase("Underline (⌘U)"), "format.underline", json!({})).part(look.underline).live(words),
@@ -293,22 +284,8 @@ impl DeckPane {
                     does("deck-sub", "icons/subscript.svg", phrase("Subscript"), "format.subscript", json!({"on": look.under != Lit::On})).part(look.under).live(words),
                     does("deck-paint", "icons/brush.svg", phrase("Format Painter"), "format.painter", json!({})).lit(self.session.painter.is_some()).live(self.thing_shape().is_some()),
                     does("deck-clear", "icons/eraser.svg", phrase("Clear Formatting"), "format.clear", json!({})).live(words),
-                ],
-            ),
-            folds(
-                2,
-                0,
-                (
-                    "deck-align",
-                    match align {
-                        Some(Align::Center) => "icons/align-center.svg",
-                        Some(Align::Right) => "icons/align-right.svg",
-                        Some(Align::Justify) => "icons/align-justified.svg",
-                        _ => "icons/align-left.svg",
-                    },
-                    phrase("Alignment"),
-                ),
-                vec![
+                ]),
+            set(Hue::Lay, vec![
                     does("deck-left", "icons/align-left.svg", phrase("Align left (⌘L)"), "format.alignLeft", json!({})).lit(align == Some(Align::Left)).live(words),
                     does("deck-center", "icons/align-center.svg", phrase("Center (⌘E)"), "format.alignCenter", json!({})).lit(align == Some(Align::Center)).live(words),
                     does("deck-right", "icons/align-right.svg", phrase("Align right (⌘R)"), "format.alignRight", json!({})).lit(align == Some(Align::Right)).live(words),
@@ -329,19 +306,13 @@ impl DeckPane {
                         ],
                     )
                     .live(words),
-                ],
-            ),
-            folds(
-                1,
-                0,
-                ("deck-lists", if look.numbers == Lit::On { "icons/list-numbers.svg" } else { "icons/list-bullets.svg" }, phrase("Lists")),
-                vec![
+                ]),
+            set(Hue::Lay, vec![
                     does("deck-bullets", "icons/list-bullets.svg", phrase("Bullets"), "format.bullets", json!({"on": look.bullets != Lit::On})).part(look.bullets).live(words).kinds("deck-bullet-kinds", phrase("Kinds of Bullet"), crate::ribbon::Do::Call(Self::drop_bullets)),
                     does("deck-numbers", "icons/list-numbers.svg", phrase("Numbering"), "format.numbering", json!({"on": look.numbers != Lit::On})).part(look.numbers).live(words).kinds("deck-number-kinds", phrase("Kinds of Number"), crate::ribbon::Do::Call(Self::drop_numbers)),
                     does("deck-outdent", "icons/indent-decrease.svg", phrase("Decrease indent"), "format.outdent", json!({})).live(words),
                     does("deck-indent", "icons/indent-increase.svg", phrase("Increase indent"), "format.indent", json!({})).live(words),
-                ],
-            ),
+                ]),
         ]
     }
 
@@ -351,7 +322,7 @@ impl DeckPane {
         let held = &self.session.tool.kind;
         let smart = |kind: &str, icon: &'static str, words: &'static str| row("insert.smartArt", json!({"kind": kind, "items": [t("One"), t("Two"), t("Three")]}), icon, t(words));
         vec![
-            set(vec![
+            set(Hue::Put, vec![
                 call("deck-text", "icons/text-box.svg", phrase("Text Box"), |this: &mut Self, w, cx| {
                     let next = if this.session.tool.kind == ToolKind::TextBox { ToolKind::Select } else { ToolKind::TextBox };
                     this.hold(next, w, cx);
@@ -377,11 +348,11 @@ impl DeckPane {
                 )
                 .live(any),
             ]),
-            set(vec![
+            set(Hue::Text, vec![
                 call("deck-link", "icons/link.svg", phrase("Link"), |this: &mut Self, w, cx| this.ask(Asked::Link, "deck-link", w, cx)).live(self.thing_shape().is_some()),
                 call("deck-symbol", "icons/omega.svg", phrase("Symbol"), Self::drop_symbols).live(words),
             ]),
-            set(vec![
+            set(Hue::Data, vec![
                 does("deck-number", "icons/number-123.svg", phrase("Slide Number"), "design.headerFooter", json!({"slideNumber": !self.has_foot(deckcraft_model::PhType::SlideNum)})).lit(self.has_foot(deckcraft_model::PhType::SlideNum)).live(any),
                 does("deck-date", "icons/calendar.svg", phrase("Date"), "design.headerFooter", json!({"date": !self.has_foot(deckcraft_model::PhType::Date)})).lit(self.has_foot(deckcraft_model::PhType::Date)).live(any),
                 call("deck-foot", "icons/box-align-bottom.svg", phrase("Footer"), |this: &mut Self, w, cx| this.ask(Asked::Footer, "deck-foot", w, cx)).lit(self.has_foot(deckcraft_model::PhType::Footer)).live(any),
@@ -401,7 +372,7 @@ impl DeckPane {
         let shape = |preset: &str, words: &str, on: bool| row_on("design.slideSize", json!({ "preset": preset }), "icons/artboard.svg", words.to_string(), on);
         let fonts = self.deck().and_then(|d| d.masters.first()).map(|m| (m.theme.fonts.major.latin.clone(), m.theme.fonts.minor.latin.clone())).unwrap_or_default();
         vec![
-            set(vec![
+            set(Hue::Look, vec![
                 call("deck-theme", "icons/palette.svg", phrase("Theme"), Self::drop_themes),
                 call("deck-scheme", "icons/color-swatch.svg", phrase("Theme Colors"), Self::drop_schemes),
                 menu(
@@ -411,12 +382,12 @@ impl DeckPane {
                     FACES.iter().map(|(a, b)| row_on("design.fonts", json!({"major": a, "minor": b}), "icons/typography.svg", if a == b { a.to_string() } else { format!("{a} / {b}") }, fonts == (a.to_string(), b.to_string()))).collect(),
                 ),
             ]),
-            set(vec![
+            set(Hue::Put, vec![
                 call("deck-ground", "icons/paint-bucket.svg", phrase("Background"), |this: &mut Self, w, cx| this.drop_colors("deck-ground", w, cx)),
                 does("deck-ground-all", "icons/copy-plus.svg", phrase("Background on Every Slide"), "ground.all", json!({})),
                 does("deck-plain", "icons/eye-off.svg", phrase("Hide Background Graphics"), "design.hideBackgroundGraphics", json!({"hide": slide.show_master_shapes})).lit(!slide.show_master_shapes),
             ]),
-            set(vec![menu("deck-paper", "icons/dimensions.svg", phrase("Slide Size"), vec![shape("Widescreen (16:9)", "16:9", is(16., 9.)), shape("Standard (4:3)", "4:3", is(4., 3.)), shape("On-screen Show (16:10)", "16:10", is(16., 10.)), shape("A4", "A4", is(780., 540.)), shape("Square", "1:1", is(1., 1.)), Entry::Rule, Entry::choice("ask:paper", "icons/dimensions.svg", t("Custom…"))])]),
+            set(Hue::Lay, vec![menu("deck-paper", "icons/dimensions.svg", phrase("Slide Size"), vec![shape("Widescreen (16:9)", "16:9", is(16., 9.)), shape("Standard (4:3)", "4:3", is(4., 3.)), shape("On-screen Show (16:10)", "16:10", is(16., 10.)), shape("A4", "A4", is(780., 540.)), shape("Square", "1:1", is(1., 1.)), Entry::Rule, Entry::choice("ask:paper", "icons/dimensions.svg", t("Custom…"))])]),
         ]
     }
 
@@ -461,20 +432,20 @@ impl DeckPane {
             also.extend(list.iter().map(|(id, words)| row("animation.add", json!({"effect": id, "class": class.xml()}), "icons/sparkles.svg", t(words))));
         }
         let mut all = vec![
-            set(vec![
-                menu("deck-turn", "icons/movie.svg", phrase("Transition"), kinds).face(Face::Words(name, 112., 100.)),
+            set(Hue::Look, vec![
+                menu("deck-turn", "icons/movie.svg", phrase("Transition"), kinds).face(Face::Words(name, 112.)),
                 menu("deck-turn-way", "icons/arrow-right.svg", phrase("Transition's Way"), ways.clone()).short(phrase("Direction")).live(!ways.is_empty()),
                 menu("deck-turn-time", "icons/stopwatch.svg", phrase("Transition's Length"), [300, 500, 700, 1000, 1500, 2000, 3000].map(|ms| row_on("transition.timing", json!({ "duration": ms }), "icons/stopwatch.svg", secs(ms), lasts == ms)).into()).short(phrase("Length")).live(turn.is_some()),
                 menu("deck-turn-on", "icons/hand-finger.svg", phrase("Next Slide"), goes_on),
                 does("deck-turn-all", "icons/copy-plus.svg", phrase("Transition on Every Slide"), "transition.applyAll", json!({})).short(phrase("Every Slide")),
             ]),
-            set(vec![
+            set(Hue::Text, vec![
                 menu("deck-comes", "icons/sparkles.svg", phrase("Entrance"), effects(&COMES, AnimClass::Entrance)).lit(has.is_some_and(|(_, a)| a.class == AnimClass::Entrance)).live(chosen),
                 menu("deck-stress", "icons/star.svg", phrase("Emphasis"), effects(&STRESSES, AnimClass::Emphasis)).lit(has.is_some_and(|(_, a)| a.class == AnimClass::Emphasis)).live(chosen),
                 menu("deck-goes", "icons/eye-off.svg", phrase("Exit"), effects(&GOES, AnimClass::Exit)).lit(has.is_some_and(|(_, a)| a.class == AnimClass::Exit)).live(chosen),
                 menu("deck-anim-way", "icons/arrow-ramp-right-2.svg", phrase("Animation's Way"), own.iter().cloned().chain((!own.is_empty()).then_some(Entry::Rule)).chain(builds).collect()).short(phrase("Direction")).live(has.is_some()),
             ]),
-            under(vec![
+            under(Hue::Lay, vec![
                 menu(
                     "deck-anim-start",
                     "icons/hand-finger.svg",
@@ -499,12 +470,12 @@ impl DeckPane {
     fn show_page(&self) -> Vec<Set<Self>> {
         let Some(slide) = self.slide_now() else { return Vec::new() };
         vec![
-            set(vec![
+            set(Hue::Put, vec![
                 call("deck-present", "icons/play.svg", phrase("Present (F5)"), |this: &mut Self, w, cx| this.present(false, false, w, cx)).short(phrase("Present")),
                 call("deck-present-here", "icons/player-skip-forward.svg", phrase("Present from This Slide"), |this: &mut Self, w, cx| this.present(true, false, w, cx)).short(phrase("From This Slide")),
                 call("deck-present-both", "icons/device-desktop.svg", phrase("Speaker's View"), |this: &mut Self, w, cx| this.present(true, true, w, cx)),
             ]),
-            set(vec![does("deck-hide", "icons/eye-off.svg", phrase("Hide Slide"), "slide.hide", json!({"hidden": !slide.hidden})).lit(slide.hidden)]),
+            set(Hue::Plain, vec![does("deck-hide", "icons/eye-off.svg", phrase("Hide Slide"), "slide.hide", json!({"hidden": !slide.hidden})).lit(slide.hidden)]),
         ]
     }
 
@@ -556,7 +527,7 @@ impl DeckPane {
         }
         tools.push(call("deck-alt", "icons/eye.svg", phrase("Description"), |this: &mut Self, w, cx| this.ask(Asked::Alt, "deck-alt", w, cx)));
         tools.push(does("deck-thing-gone", "icons/trash.svg", phrase("Delete"), "edit.delete", json!({})).live(many > 0));
-        vec![set(tools)]
+        vec![set(Hue::Lay, tools)]
     }
 
     /// The outline and the shadows of a shape or a picture.
@@ -602,7 +573,7 @@ impl DeckPane {
         let mut first = vec![call("deck-fill", "icons/paint-bucket.svg", phrase("Fill"), |this: &mut Self, w, cx| this.drop_colors("deck-fill", w, cx)).face(Face::Color(fill))];
         first.extend(self.dress_set());
         first.push(call("deck-change", "icons/transform.svg", phrase("Change Shape"), Self::drop_changes).live(self.thing_shape().is_some_and(|s| matches!(s.kind, ShapeKind::Shape))));
-        let mut all = vec![set(first)];
+        let mut all = vec![set(Hue::Look, first)];
         all.extend(self.arrange());
         all.extend(self.shape_more());
         all
@@ -616,12 +587,12 @@ impl DeckPane {
         looks.extend(steps("contrast", "icons/contrast-2.svg", phrase("More Contrast"), phrase("Less Contrast")));
         looks.extend([Entry::Rule, fix(json!({"grayscale": true}), "icons/droplet.svg", t("Grayscale").into()), fix(json!({"transparency": 0.5}), "icons/blend-mode.svg", t("Half Transparent").into()), Entry::Rule, row("picture.reset", json!({}), "icons/refresh.svg", t("Reset Picture"))]);
         let mut all = vec![
-            set(vec![
+            set(Hue::Put, vec![
                 call("deck-crop", "icons/crop.svg", phrase("Crop"), |this: &mut Self, w, cx| this.ask(Asked::Crop, "deck-crop", w, cx)),
                 menu("deck-adjust", "icons/contrast-2.svg", phrase("Adjust"), looks),
                 call("deck-swap", "icons/replace.svg", phrase("Change Picture…"), |this: &mut Self, _, cx| this.ask_swap(cx)),
             ]),
-            set(self.dress_set()),
+            set(Hue::Look, self.dress_set()),
         ];
         all.extend(self.arrange());
         all.extend(self.picture_more());
@@ -645,31 +616,21 @@ impl DeckPane {
         }
         let at = |id: &'static str, icon: &'static str, words: &'static str, cmd: &'static str| does(id, icon, words, cmd, json!({}));
         let mut all = vec![
-            folds(
-                2,
-                0,
-                ("deck-rows", "icons/row-insert-bottom.svg", phrase("Rows and Columns")),
-                vec![
+            set(Hue::Put, vec![
                     at("deck-row-over", "icons/row-insert-top.svg", phrase("Insert Row Above"), "table.insertRowAbove").short(phrase("Row Above")).live(cell.is_some()),
                     at("deck-row-under", "icons/row-insert-bottom.svg", phrase("Insert Row Below"), "table.insertRowBelow").short(phrase("Row Below")).live(cell.is_some()),
                     at("deck-col-left", "icons/column-insert-left.svg", phrase("Insert Column Left"), "table.insertColumnLeft").short(phrase("Column Left")).live(cell.is_some()),
                     at("deck-col-right", "icons/column-insert-right.svg", phrase("Insert Column Right"), "table.insertColumnRight").short(phrase("Column Right")).live(cell.is_some()),
                     at("deck-row-gone", "icons/row-remove.svg", phrase("Delete Row"), "table.deleteRow").live(cell.is_some()),
                     at("deck-col-gone", "icons/column-remove.svg", phrase("Delete Column"), "table.deleteColumn").live(cell.is_some()),
-                ],
-            ),
-            folds(
-                1,
-                0,
-                ("deck-cells", "icons/merge-cells.svg", phrase("Cells")),
-                vec![
+                ]),
+            set(Hue::Lay, vec![
                     at("deck-join", "icons/merge-cells.svg", phrase("Merge Cells"), "table.merge").live(many),
                     at("deck-cut", "icons/arrows-split.svg", phrase("Split Cell"), "table.split").live(joined),
                     at("deck-even-rows", "icons/arrows-vertical.svg", phrase("Even Rows"), "table.distributeRows"),
                     at("deck-even-cols", "icons/arrows-horizontal.svg", phrase("Even Columns"), "table.distributeColumns"),
-                ],
-            ),
-            set(vec![
+                ]),
+            set(Hue::Look, vec![
                 menu("deck-table-style", "icons/palette.svg", phrase("Table Style"), styles),
                 menu(
                     "deck-table-options",
@@ -696,7 +657,7 @@ impl DeckPane {
         let Some(chart) = self.chart_here() else { return Vec::new() };
         let kind = |id: &str| deckcraft_engine::cmd::insert::chart_type(id) == chart.kind;
         let legend = |key: Option<&str>, icon: &'static str, words: &'static str| row_on("chart.options", json!({ "legend": key }), icon, t(words), chart.legend.as_deref() == key);
-        let mut all = vec![set(vec![
+        let mut all = vec![set(Hue::Put, vec![
             menu("deck-chart-kind", "icons/chart-bar.svg", phrase("Chart Type"), CHARTS.iter().map(|(id, icon, words)| row_on("chart.type", json!({ "type": id }), icon, t(words), kind(id))).collect()),
             call("deck-chart-data", "icons/insert-table.svg", phrase("Edit Data"), |this: &mut Self, w, cx| {
                 let rows = this.chart_here().map_or(1, |c| c.series.len());
@@ -1105,7 +1066,7 @@ impl Ribbon for DeckPane {
     }
     fn history(&self) -> Set<Self> {
         let (undo, redo) = self.state().map_or((false, false), |d| (!d.history.undo.is_empty(), !d.history.redo.is_empty()));
-        set(vec![does("deck-undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), "edit.undo", json!({})).live(undo), does("deck-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), "edit.redo", json!({})).live(redo)])
+        set(Hue::Plain, vec![does("deck-undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), "edit.undo", json!({})).live(undo), does("deck-redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), "edit.redo", json!({})).live(redo)])
     }
     fn anchors(&self) -> &crate::widgets::Anchors {
         &self.anchors

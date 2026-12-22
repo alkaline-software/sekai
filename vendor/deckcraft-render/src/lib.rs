@@ -12,6 +12,7 @@ mod images;
 mod morph_path;
 mod morph_text;
 mod paint;
+pub use paint::bits;
 mod placed;
 mod table;
 
@@ -668,11 +669,12 @@ impl Renderer {
         let fill = if let Some(t) = st.tint { Some(Fill::solid(deckcraft_model::ColorRef::rgb(t))) } else { fill };
         // Effects below the shape.
         if let Some(e) = &effects {
-            // A reflection has the shape's words too.
-            let words = s.text.as_ref().filter(|b| e.reflection.is_some() && !b.is_empty()).map(|b| {
+            // A reflection has the shape's words too, and so has the shadow of a shape with nothing in it.
+            let bare = !is_pic && matches!(fill, None | Some(Fill::None));
+            let words = s.text.as_ref().filter(|b| (e.reflection.is_some() || bare && e.outer_shadow.is_some()) && !b.is_empty()).map(|b| {
                 (deckcraft_text::layout(rctx, s, b, &Opts { rect: geo.text_rect, fields: &f.fields, prompt_color: None, no_shrink: false }), geo.text_rect)
             });
-            self.effects_below(ctx, rctx, e, fx_ph, &geo, &fill, m, w, h, words.as_ref());
+            self.effects_below(ctx, rctx, e, fx_ph, &geo, &fill, bare.then_some(&line), m, w, h, words.as_ref());
         }
         let soft = effects.as_ref().and_then(|e| e.soft_edge).filter(|r| *r > 0.0);
         if let Some(r) = soft {
@@ -814,6 +816,8 @@ impl Renderer {
         ph: Option<Rgba>,
         geo: &Geometry,
         fill: &Option<Fill>,
+        // The line of a shape with nothing in it, whose shadow is that line's.
+        bare: Option<&Line>,
         m: Affine,
         w: f64,
         h: f64,
@@ -853,8 +857,30 @@ impl Renderer {
             ctx.set_transform(Affine::IDENTITY);
             ctx.push_layer(None, None, Some((c.a as f32) / 255.0), None, Some(blur(sh.blur / 3.0 * k)));
             ctx.set_transform(sm);
-            ctx.set_paint(color(c.with_alpha(255), 1.0));
-            ctx.fill_path(&silhouette);
+            match bare {
+                None => {
+                    ctx.set_paint(color(c.with_alpha(255), 1.0));
+                    ctx.fill_path(&silhouette);
+                }
+                // (Studio change: upstream filled a shape that has no fill to make its shadow.)
+                Some(line) => {
+                    if !matches!(line.fill, None | Some(Fill::None)) {
+                        let drawn = Line { fill: Some(Fill::solid(deckcraft_model::ColorRef::rgb(c.with_alpha(255)))), ..line.clone() };
+                        stroke(ctx, rctx, &drawn, ph, &geo.outline(), sm, line.width.unwrap_or(0.75), 1.0);
+                    }
+                    if let Some((l, tr)) = words {
+                        ctx.set_transform(Affine::IDENTITY);
+                        ctx.push_layer(None, None, None, None, None);
+                        draw_layout(ctx, l, *tr, sm);
+                        ctx.set_transform(sm);
+                        ctx.push_layer(None, Some(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcIn)), None, None, None);
+                        ctx.set_paint(color(c.with_alpha(255), 1.0));
+                        ctx.fill_rect(&Rect::new(0.0, 0.0, w, h).inflate(w.max(h) + 1_000.0, w.max(h) + 1_000.0));
+                        ctx.pop_layer();
+                        ctx.pop_layer();
+                    }
+                }
+            }
             ctx.pop_layer();
         }
         if let Some(g) = &e.glow {
@@ -1225,5 +1251,35 @@ mod mt_tests {
         assert_eq!(img.width, 480);
         // The shape itself is drawn (not a blank fallback).
         assert_ne!(img.pixel(30, 30), [255, 255, 255, 255]);
+    }
+
+    /// A shape with a line and no fill casts its line's shadow: what is inside it stays as it was. (Studio addition.)
+    #[test]
+    fn a_shape_with_no_fill_casts_its_lines_shadow() {
+        let mut s = deckcraft_model::Presentation::default();
+        let shadow = deckcraft_model::style::Shadow {
+            color: deckcraft_model::ColorRef::rgb(Rgba::BLACK),
+            blur: 0.0,
+            dist: 20.0,
+            dir: 0.0,
+            inner: false,
+            sx: 1.0,
+            sy: 1.0,
+            kx: 0.0,
+            ky: 0.0,
+            align: String::new(),
+            rotate_with_shape: true,
+        };
+        std::sync::Arc::make_mut(&mut s.slides[0]).shapes = vec![deckcraft_model::Shape {
+            id: ShapeId(900),
+            xfrm: Some(deckcraft_geom::Xfrm::new(100.0, 100.0, 200.0, 200.0)),
+            fill: Some(Fill::None),
+            line: Some(Line { width: Some(6.0), fill: Some(Fill::solid(deckcraft_model::ColorRef::rgb(Rgba::rgb(0, 0, 255)))), ..Default::default() }),
+            effects: Some(Effects { outer_shadow: Some(shadow), ..Default::default() }),
+            ..Default::default()
+        }];
+        let img = RENDERER.with(|r| r.borrow_mut().slide(&s, &s.slides[0], 0, &RenderOpts { scale: 1.0, threads: 0, ..Default::default() }));
+        assert_eq!(img.pixel(200, 200), [255, 255, 255, 255]);
+        assert_ne!(img.pixel(320, 200), [255, 255, 255, 255]);
     }
 }

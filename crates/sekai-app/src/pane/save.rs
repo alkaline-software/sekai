@@ -102,8 +102,9 @@ impl Pane {
     }
 
     pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // One with no place yet asks for it.
-        if self.untitled.is_some() {
+        // One with no place yet asks for it, and so does one of a kind that
+        // is only read, once it has changes.
+        if self.untitled.is_some() || (self.written_as(cx).is_some() && self.dirty(cx)) {
             cx.emit(PaneEvent::SaveAs);
             return;
         }

@@ -93,11 +93,10 @@ impl Shell {
     fn step(&mut self, what: &str, with: &str, window: &mut Window, cx: &mut Context<Self>) {
         let pane = self.shown_pane();
         match what {
-            "new" => self.new_file(with, window, cx),
+            "new" => self.begin_at(PathBuf::from(with), window, cx),
+            "begin" => self.begin_here(window, cx),
             "home" => self.show(None, window, cx),
             "open" => self.open_path(Path::new(with), window, cx),
-            "sidebar" if with.is_empty() => self.toggle_sidebar(window, cx),
-            "sidebar" => self.side_held = with.parse().ok(),
             "contents" => self.toggle_contents(window, cx),
             "raw" => self.toggle_raw(cx),
             "type" => {
@@ -114,11 +113,6 @@ impl Shell {
                 if let (Some(pane), Ok(y)) = (pane, with.parse::<f32>()) {
                     let scroll = pane.read(cx).scroller();
                     scroll.set_offset(point(px(0.), px(-y)));
-                }
-            }
-            "next" => {
-                if let Some(pane) = pane {
-                    pane.update(cx, |p, cx| p.picture_step(1, cx));
                 }
             }
             "save" => {

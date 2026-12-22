@@ -209,9 +209,9 @@ const BAR_H: f32 = TOOL_W + 12.;
 
 /// What gives way in a row of names as the room goes, in order: the count
 /// of words, the zoom's two buttons, the names' place in the middle, the
-/// room round them, and their words.
-const GIVING: [(bool, bool, Dress, bool); 6] =
-    [(true, true, Dress::Roomy, true), (false, true, Dress::Roomy, true), (false, false, Dress::Roomy, true), (false, false, Dress::Roomy, false), (false, false, Dress::Tight, false), (false, false, Dress::Icons, false)];
+/// room round them, their words, and all but the one showing.
+const GIVING: [(bool, bool, Dress, bool); 7] =
+    [(true, true, Dress::Roomy, true), (false, true, Dress::Roomy, true), (false, false, Dress::Roomy, true), (false, false, Dress::Roomy, false), (false, false, Dress::Tight, false), (false, false, Dress::Icons, false), (false, false, Dress::One, false)];
 
 /// How wide a row is with the groups up to `gives` each one button.
 fn bar_w(groups: &[Group], gives: usize) -> f32 {
@@ -244,7 +244,7 @@ impl Shell {
         let p = pane.read(cx);
         let Some(v) = p.view.as_ref() else { return false };
         match &v.body {
-            FileBody::Reading => !crate::pane::is_picture(&v.path) && crate::html_web::media_kind(&v.path).is_none(),
+            FileBody::Reading => true,
             _ => p.tool_set() != ToolSet::None || shows_two_ways(v) || self.beside(cx).is_some(),
         }
     }
@@ -260,7 +260,7 @@ impl Shell {
             FileBody::Grid(_) => p.grid().is_some_and(|g| g.read(cx).data.book().is_some()),
             FileBody::Reading => {
                 let ext = v.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                crate::word::opens(&ext).is_some() || crate::deck::opens(&ext) || crate::sheet::data::is_book(&ext)
+                crate::word::opens(&ext).is_some() || crate::deck::opens(&ext).is_some() || crate::sheet::data::is_book(&ext)
             }
             _ => false,
         }
@@ -300,7 +300,7 @@ impl Shell {
         let step = crate::office_ui::STEP;
         let left = if beside.is_some() { step + crate::office_ui::HAIRLINE } else { 0. } + step + ribbon::history_w(of.read(cx));
         let fits = |&(count, full, dress, middle): &(bool, bool, Dress, bool)| ribbon::fits::<V>(whole, (left, wide(of.read(cx), count, full)), dress, middle, cx);
-        let (count, full, dress, _) = GIVING.into_iter().find(fits).unwrap_or(GIVING[5]);
+        let (count, full, dress, _) = GIVING.into_iter().find(fits).unwrap_or(GIVING[6]);
         let right = wide(of.read(cx), count, full);
         let (history, names, tools, view) = of.update(cx, |v, cx| (ribbon::history(v, cx), ribbon::names(v, whole, (left, right), dress, cx), ribbon::tools(v, whole, cx), view(v, count, full, cx)));
         let ends = h_flex().gap(px(TOOL_GAP)).when_some(beside, |d, b| d.child(b).child(crate::office_ui::divider(&theme))).child(save).child(history);

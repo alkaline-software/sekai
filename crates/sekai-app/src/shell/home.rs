@@ -1,116 +1,154 @@
-//! The first page, there when no file is open and at ⌘N: the kinds of
-//! file there are to begin, each a tile with its own icon, the way to a
-//! file or a folder there already, and the files opened lately. The arrows
-//! go among the tiles and ↩ makes the one lit.
+//! The first page, there when no file is open and at ⌘N: a drawing, the
+//! hour's greeting, the files opened lately, and under them the way to a new
+//! file at the left and to one there already at the right. The arrows go
+//! among the files and ↩ opens the one lit.
 
-use crate::widgets::{chosen, hover_layer, mix, Lights as _};
 use super::*;
-
-/// A kind of file to begin: its tile's name, and the extension it is made
-/// with.
-struct New {
-    name: &'static str,
-    ext: &'static str,
-}
-
-/// Six a row: the documents, then what is plainer.
-const NEW: &[New] = &[
-    New { name: "Word", ext: "docx" },
-    New { name: "Excel", ext: "xlsx" },
-    New { name: "PowerPoint", ext: "pptx" },
-    New { name: "Markdown", ext: "md" },
-    New { name: "Quarto", ext: "qmd" },
-    New { name: phrase("Table"), ext: "csv" },
-    New { name: "LaTeX", ext: "tex" },
-    New { name: "Typst", ext: "typ" },
-    New { name: phrase("Plain Text"), ext: "txt" },
-    New { name: "HTML", ext: "html" },
-    New { name: "R", ext: "R" },
-    New { name: "Python", ext: "py" },
-];
-const ACROSS: usize = 6;
+use crate::fonts::Faced as _;
+use crate::widgets::{chosen, disc_pill, Lights as _};
 
 const HOME_W: f32 = 640.;
-const GAP: f32 = 10.;
-const TILE_H: f32 = 84.;
-/// How many of the files opened lately are listed.
+/// How many of the files opened lately are listed, and how many of them the
+/// list has room for: the rest are scrolled to.
 const RECENT: usize = 8;
+const SEEN: f32 = 4.;
+const ROW_H: f32 = 40.;
+const FRAME_PAD: f32 = 8.;
+const TITLE_H: f32 = 44.;
+const GAPS: [f32; 3] = [26., 22., 16.];
+const FOOT_H: f32 = 38.;
+/// The least column whose two buttons show their keys.
+const KEYS_LEAST: f32 = 600.;
+
+/// The hour's greeting.
+fn greeting() -> &'static str {
+    use chrono::Timelike as _;
+    match chrono::Local::now().hour() {
+        0..5 => t("Still up"),
+        5..12 => t("Good morning"),
+        12..18 => t("Good afternoon"),
+        _ => t("Good evening"),
+    }
+}
 
 impl Shell {
+    fn recents(&self) -> Vec<PathBuf> {
+        self.recent.iter().take(RECENT).cloned().collect()
+    }
+
     /// An arrow or ↩ on the first page. Whether it was one of its keys.
     pub(super) fn home_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.shown.is_some() || e.keystroke.modifiers.modified() {
+        if self.shown.is_some() || self.begin.open() || e.keystroke.modifiers.modified() {
             return false;
         }
-        let n = NEW.len() as isize;
+        let recent = self.recents();
         let by = match e.keystroke.key.as_str() {
-            "left" => -1,
-            "right" => 1,
-            "up" => -(ACROSS as isize),
-            "down" => ACROSS as isize,
+            "up" => -1,
+            "down" => 1,
             "enter" => {
-                let Some(new) = self.home_at.and_then(|at| NEW.get(at)) else { return false };
-                self.new_file(new.ext, window, cx);
+                let Some(path) = self.home_at.and_then(|at| recent.get(at)) else { return false };
+                self.open_path(path, window, cx);
                 return true;
             }
             _ => return false,
         };
-        self.home_at = Some(match self.home_at {
-            Some(at) => {
-                let to = at as isize + by;
-                if (0..n).contains(&to) { to as usize } else { at }
-            }
-            None => 0,
-        });
+        if recent.is_empty() {
+            return false;
+        }
+        let at = self.home_at.map_or(0, |at| (at as isize + by).clamp(0, recent.len() as isize - 1) as usize);
+        self.home_at = Some(at);
+        self.home_scroll.scroll_to_item(at);
         cx.notify();
         true
     }
 
-    pub(super) fn render_home(&self, w: f32, cx: &mut Context<Self>) -> AnyElement {
+    /// A file off the list of those opened lately; the next one after the
+    /// last listed comes in at its end.
+    fn forget(&mut self, path: &Path, cx: &mut Context<Self>) {
+        self.recent.retain(|p| p != path);
+        self.home_at = None;
+        self.keep_recent(cx);
+        cx.notify();
+    }
+
+    fn render_recent(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
-        let tile_w = ((HOME_W.min(w - 48.) - GAP * (ACROSS as f32 - 1.)) / ACROSS as f32).floor();
-        let ground = crate::settings::card_ground(&theme);
-        let lit = theme.foreground.opacity(0.05);
-        let name = |words: &'static str| div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.muted_foreground).child(words);
-        let tiles = h_flex().flex_wrap().gap(px(GAP)).children(NEW.iter().enumerate().map(|(ix, new)| {
-            let on = self.home_at == Some(ix);
-            let light = format!("new-{ix}");
-            v_flex()
-                .id(("new", ix))
-                .w(px(tile_w))
-                .h(px(TILE_H))
+        let wash = theme.foreground.opacity(0.05);
+        let rows = self.recents().into_iter().enumerate().map(|(ix, path)| {
+            let file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let folder = path.parent().map(crate::tabs::folder_words).unwrap_or_default();
+            // A light goes with its file, so the row that comes up under the
+            // pointer when one is taken off lights as its own.
+            let light = format!("recent-{}", path.display());
+            let (open, menu, gone) = (path.clone(), path.clone(), path);
+            h_flex()
+                .id(("recent", ix))
+                .h(px(ROW_H))
                 .flex_shrink_0()
+                .pl(px(12.))
+                .pr(px(7.))
+                .gap(px(10.))
                 .items_center()
-                .justify_center()
-                .gap(px(9.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(mix(theme.border, theme.primary, chosen(&light, on)))
-                .bg(ground.blend(lit.opacity(crate::widgets::lit(&light))))
-                .child(hover_layer(light))
+                .rounded(px(8.))
                 .cursor_pointer()
+                .lights_or(light.clone(), self.home_at == Some(ix), wash, theme.foreground.opacity(0.08))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     swallow_click(window, cx);
-                    this.new_file(NEW[ix].ext, window, cx);
+                    this.open_path(&open, window, cx);
                 }))
-                .child(img(crate::file_icons::path(&format!("a.{}", new.ext), false, false, dark)).size(px(26.)))
-                .child(div().text_size(px(12.5)).text_color(theme.foreground).child(t(new.name)))
-        }));
-        let ways = h_flex()
-            .gap(px(8.))
-            .child(
-                div().id("home-open-tip").managed_tooltip(|window, cx| tip(crate::shortcuts::signs("open"), window, cx)).child(choice_pill("home-open", "icons/file.svg", t("Open File…"), Press::Primary, false, &theme).on_click(cx.listener(|this, _, window, cx| {
+                .on_mouse_down(MouseButton::Right, cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     swallow_click(window, cx);
-                    this.ask_open(false, window, cx)
-                }))),
+                    this.file_menu(menu.clone(), e.position, cx);
+                }))
+                .child(img(crate::file_icons::path(&file, dark)).size(px(17.)).flex_shrink_0())
+                .child(div().flex_shrink_0().max_w(relative(0.6)).truncate().text_size(px(13.5)).child(file))
+                .child(div().flex_1().min_w_0().truncate().text_right().text_size(px(12.)).text_color(theme.muted_foreground).child(folder))
+                .child(
+                    div()
+                        .id(("recent-off", ix))
+                        .size(px(26.))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(7.))
+                        .lights(format!("{light}-off"), theme.foreground.opacity(0.08))
+                        .child(Icon::default().path("icons/close.svg").with_size(px(13.)).text_color(theme.muted_foreground))
+                        .managed_tooltip(|window, cx| tip(t("Remove from Recent"), window, cx))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            swallow_click(window, cx);
+                            this.forget(&gone, cx);
+                        })),
+                )
+        });
+        self.scrollers.name(&self.home_scroll);
+        // The list ends inside the frame's round corners, so no row and no
+        // fade reaches them.
+        div()
+            .w(px(width))
+            .flex_shrink_0()
+            .p(px(FRAME_PAD))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .relative()
+                    .h(px(ROW_H * SEEN))
+                    .child(v_flex().id("recent-list").size_full().overflow_y_scroll().track_scroll(&self.home_scroll).children(rows))
+                    .child(crate::look::edge_fade(&self.home_scroll, theme.background, true))
+                    .child(crate::look::edge_fade(&self.home_scroll, theme.background, false))
+                    .vertical_scrollbar(&self.home_scroll),
             )
-            .child(
-                div().id("home-folder-tip").managed_tooltip(|window, cx| tip(crate::shortcuts::signs("open-folder"), window, cx)).child(choice_pill("home-folder", "icons/folder-open.svg", t("Open Folder…"), Press::Quiet, false, &theme).on_click(cx.listener(|this, _, window, cx| {
-                    swallow_click(window, cx);
-                    this.ask_open(true, window, cx)
-                }))),
-            );
+            .into_any_element()
+    }
+
+    pub(super) fn render_home(&mut self, w: f32, h: f32, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let width = HOME_W.min(w - 48.);
+        let keys = width >= KEYS_LEAST;
         // Where the system has no menu bar the settings are reached from here
         // too; a newer version waiting is said here while one does.
         let settings = (!cfg!(target_os = "macos")).then(|| {
@@ -125,56 +163,36 @@ impl Shell {
                 this.open_settings(Some("about"), window, cx)
             }))
         });
-        let ways = ways.children(settings).children(update);
-        let recent: Vec<PathBuf> = self.recent.iter().take(RECENT).cloned().collect();
-        let list = (!recent.is_empty()).then(|| {
-            let rows = recent.iter().enumerate().map(|(ix, path)| {
-                let path = path.clone();
-                let file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                let folder = path.parent().map(crate::tabs::folder_words).unwrap_or_default();
-                let wash = theme.foreground.opacity(0.05);
-                let (open, menu) = (path.clone(), path.clone());
-                h_flex()
-                    .id(("recent", ix))
-                    .h(px(34.))
-                    .px(px(12.))
-                    .gap(px(10.))
-                    .items_center()
-                    .when(ix > 0, |d| d.border_t_1().border_color(theme.border))
-                    .cursor_pointer()
-                    .lights(format!("recent-{ix}"), wash)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        swallow_click(window, cx);
-                        this.open_path(&open, window, cx);
-                    }))
-                    .on_mouse_down(MouseButton::Right, cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                        swallow_click(window, cx);
-                        this.file_menu(menu.clone(), e.position, cx);
-                    }))
-                    .child(img(crate::file_icons::path(&file, false, false, dark)).size(px(16.)).flex_shrink_0())
-                    .child(div().flex_shrink_0().max_w(relative(0.6)).truncate().text_size(px(13.)).child(file))
-                    .child(div().flex_1().min_w_0().truncate().text_right().text_size(px(11.5)).text_color(theme.muted_foreground).child(folder))
-            });
-            let card = v_flex().relative().rounded(px(12.)).border_1().border_color(theme.border).bg(ground).overflow_hidden().children(rows).child(round_corners(px(12.), theme.background, Some(theme.border)));
-            v_flex().gap(px(10.)).child(name(t("Recent"))).child(card)
-        });
-        let body = v_flex()
-            .w(px(HOME_W.min(w - 48.)))
-            .mx_auto()
-            .pt(px(44.))
-            .pb(px(36.))
-            .gap(px(28.))
-            .child(v_flex().gap(px(10.)).child(name(t("New"))).child(tiles))
-            .child(v_flex().gap(px(10.)).child(name(t("Open"))).child(ways))
-            .children(list);
-        self.scrollers.name(&self.home_scroll);
-        div()
-            .relative()
+        let new = disc_pill("home-new", "icons/file-plus.svg", t("New File"), keys.then(|| crate::shortcuts::signs("new")), chosen("pill-home-new", self.begin.open()), &theme).on_click(cx.listener(|this, _, window, cx| {
+            swallow_click(window, cx);
+            this.begin_turn(window, cx);
+        }));
+        let open = disc_pill("home-open", "icons/file.svg", t("Open File"), keys.then(|| crate::shortcuts::signs("open")), 0., &theme).on_click(cx.listener(|this, _, window, cx| {
+            swallow_click(window, cx);
+            this.ask_open(window, cx)
+        }));
+        let foot = h_flex()
+            .w(px(width))
+            .flex_shrink_0()
+            .flex_wrap()
+            .justify_between()
+            .gap(px(10.))
+            .child(div().relative().flex_shrink_0().children(self.render_begin(cx)).child(new))
+            .child(h_flex().flex_1().flex_wrap().justify_end().gap(px(10.)).children(update).children(settings).child(open));
+        // The drawing goes where the window is too low for it.
+        let rest = TITLE_H + GAPS[1] + ROW_H * SEEN + FRAME_PAD * 2. + 2. + GAPS[2] + FOOT_H;
+        let art = h - rest >= globe::H + GAPS[0] + 32.;
+        v_flex()
             .size_full()
-            .child(div().id("home").size_full().overflow_y_scroll().track_scroll(&self.home_scroll).child(body))
-            .child(crate::look::edge_fade(&self.home_scroll, theme.background, true))
-            .child(crate::look::edge_fade(&self.home_scroll, theme.background, false))
-            .vertical_scrollbar(&self.home_scroll)
+            .items_center()
+            .justify_center()
+            .pb(px(if art { 24. } else { 0. }))
+            .when(art, |d| d.child(globe::globe(&self.home_fig, width, &theme, cx.entity_id())).child(div().h(px(GAPS[0])).flex_shrink_0()))
+            .child(div().w(px(width)).h(px(TITLE_H)).flex_shrink_0().text_center().truncate().faced(crate::fonts::words_family(cx), cx).text_size(px(34.)).line_height(px(TITLE_H)).text_color(theme.foreground).child(greeting()))
+            .child(div().h(px(GAPS[1])).flex_shrink_0())
+            .child(self.render_recent(width, cx))
+            .child(div().h(px(GAPS[2])).flex_shrink_0())
+            .child(foot)
             .into_any_element()
     }
 }

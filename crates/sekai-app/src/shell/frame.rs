@@ -1,9 +1,8 @@
-//! What the window is drawn as: the sidebar with its folder, the tabs'
-//! strip, the headings beside a text, the sheet the file stands on, what is
-//! said over it, and the question a file with changes not saved is asked.
+//! What the window is drawn as: the tabs' strip, the headings beside a
+//! text, the sheet the file stands on, what is said over it, and the
+//! question a file with changes not saved is asked.
 
 use super::*;
-use crate::widgets::Lights as _;
 use crate::panel::heads_by_level;
 
 const NOTICE_H: f32 = 30.;
@@ -18,154 +17,7 @@ pub(super) enum BesideOf {
     Text,
 }
 
-/// The rows of a list in view, with a few over on each side: a list of
-/// thousands lays out what is seen. `unseen` is how many to draw before
-/// the list has been laid out once.
-pub(super) fn in_view(scroll: &ScrollHandle, row: f32, n: usize) -> std::ops::Range<usize> {
-    const OVER: usize = 8;
-    let (top, tall) = (-f32::from(scroll.offset().y), f32::from(scroll.bounds().size.height));
-    let tall = if tall <= 0. { 1600. } else { tall };
-    let from = ((top / row).floor().max(0.) as usize).saturating_sub(OVER).min(n);
-    let to = (((top + tall) / row).ceil().max(0.) as usize + OVER).min(n);
-    from..to.max(from)
-}
-
 impl Shell {
-    // -- the sidebar ----------------------------------------------------------
-
-    /// The sidebar, at its own width whatever room it has in the row: the
-    /// title row with the app's icon and name at its right, and a card with
-    /// the folder's name over its tree.
-    pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = self.frame_theme(cx);
-        let frame = cx.theme().title_bar;
-        let edge = theme.foreground.opacity(0.1);
-        let ground = frame.blend(theme.foreground.opacity(0.03));
-        self.scrollers.name(&self.side_scroll);
-        let rows = self.tree.rows();
-        let bare = self.tree.root.is_none() || rows.as_ref().is_some_and(|r| r.is_empty());
-        let coming = self.motion.amount("side-nothing", bare, cx);
-        let shown = coming.unwrap_or(if bare { 1. } else { 0. });
-        let nothing = (shown > 0.).then(|| crate::empty::nothing_in(&self.side_fig, t("Files go here…").into(), shown, ground, &theme, cx.entity_id()));
-        let list = rows.filter(|r| !r.is_empty()).map(|rows| {
-            let range = in_view(&self.side_scroll, ROW_H, rows.len());
-            let first = range.start;
-            let drawn: Vec<AnyElement> = rows[range].iter().enumerate().map(|(ix, (node, depth))| self.tree_row(first + ix, node, *depth, &theme, cx)).collect();
-            div()
-                .id("side-list")
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(&self.side_scroll)
-                .opacity(1. - shown)
-                .child(div().relative().w_full().h(px(ROW_H * rows.len() as f32)).children(drawn))
-        });
-        let name = self.tree.root.as_ref().map(|r| r.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| r.display().to_string())).unwrap_or_else(|| t("Folder").into());
-        let wash = theme.foreground.opacity(0.08);
-        let small = |id: &'static str, icon: &'static str, words: SharedString, live: bool| {
-            div()
-                .id(id)
-                .size(px(24.))
-                .flex_shrink_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .text_color(theme.muted_foreground.opacity(if live { 1. } else { 0.4 }))
-                .when(live, |d| d.cursor_pointer().lights(id, wash).managed_tooltip(move |window, cx| tip(words.clone(), window, cx)))
-                .child(Icon::default().path(icon).with_size(px(14.)))
-        };
-        let full = self.tree.root.as_deref().map(crate::tabs::folder_words);
-        let any_open = self.tree.any_open();
-        let band = h_flex()
-            .h(px(SIDE_BAND))
-            .flex_shrink_0()
-            .pl(px(SIDE_LEAD))
-            .pr(px(6.))
-            .gap(px(SIDE_GAP))
-            .items_center()
-            .border_b_1()
-            .border_color(edge)
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(theme.foreground)
-            .child(div().w(px(SIDE_COL)).flex_shrink_0().flex().justify_center().child(Icon::default().path("icons/folder.svg").with_size(px(15.)).text_color(theme.muted_foreground)))
-            .child(div().id("side-folder").flex_1().min_w_0().truncate().when_some(full, |d, full| d.managed_tooltip(move |window, cx| tip(full.clone(), window, cx))).child(name))
-            .child(small("side-collapse", "icons/fold.svg", t("Collapse All").into(), any_open).when(any_open, |d| {
-                d.on_click(cx.listener(|this, _, window, cx| {
-                    swallow_click(window, cx);
-                    this.tree.collapse();
-                    cx.notify();
-                }))
-            }))
-            .child(small("side-open", "icons/folder-open.svg", crate::shortcuts::keyed(t("Open Folder…"), "open-folder").into(), true).on_click(cx.listener(|this, _, window, cx| {
-                swallow_click(window, cx);
-                this.ask_open(true, window, cx);
-            })));
-        // The tree fills the sidebar under its head, edge to edge, as the sheet
-        // fills the card: a gutter round it held nothing.
-        let card = v_flex().flex_1().min_h_0().border_t_1().border_color(edge).bg(ground).child(band).child(
-            div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .my(px(SIDE_INSET))
-                .children(nothing)
-                .children(list)
-                .when(coming.is_some(), |d| d.child(crate::widgets::next_frame()))
-                .child(crate::look::edge_fade(&self.side_scroll, ground, true))
-                .child(crate::look::edge_fade(&self.side_scroll, ground, false))
-                .vertical_scrollbar(&self.side_scroll),
-        );
-        let brand = h_flex().gap(px(5.)).items_center().child(img("icon/icon-128.png").size(px(31.)).flex_shrink_0()).child(crate::widgets::wordmark("Sekai", 23.5, theme.primary, cx));
-        v_flex().w(SIDEBAR_W).h_full().child(Self::drag_region(h_flex().h(TITLEBAR_H).flex_shrink_0().pt(px(2.)).pr(px(16.)).justify_end().items_center()).child(brand)).child(card).into_any_element()
-    }
-
-    /// A folder's or a file's row: a press opens the folder where it
-    /// stands, or the file in its tab.
-    fn tree_row(&self, ix: usize, node: &crate::tree::Node, depth: usize, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> AnyElement {
-        let lit = self.tree.picked.as_ref() == Some(&node.path) && !node.folder;
-        let open = node.folder && self.tree.is_open(&node.path);
-        let (path, menu, folder) = (node.path.clone(), node.path.clone(), node.folder);
-        let icon = crate::file_icons::path(&node.name, node.folder, open, true);
-        let turn = node.folder.then(|| Icon::default().path(if open { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" }).with_size(px(10.)).text_color(theme.muted_foreground));
-        h_flex()
-            .id(("side-row", ix))
-            .absolute()
-            .top(px(ROW_H * ix as f32))
-            .left(px(SIDE_INSET))
-            .right(px(SIDE_INSET))
-            .h(px(ROW_H))
-            .pl(px(4. + LEVEL * depth as f32))
-            .pr(px(SIDE_LEAD))
-            .gap(px(5.))
-            .items_center()
-            .cursor_pointer()
-            .text_size(px(13.))
-            .text_color(theme.foreground.opacity(if lit { 1. } else { 0.88 }))
-            .child(crate::look::row_plate(6., (false, false)).lights_or(format!("side-row-{}", node.path.display()), lit, theme.foreground.opacity(0.07), theme.primary.opacity(0.2)))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                swallow_click(window, cx);
-                if folder {
-                    this.tree.toggle(&path);
-                    this.sync_tree(cx);
-                    cx.notify();
-                } else {
-                    this.open_path(&path, window, cx);
-                }
-            }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                    swallow_click(window, cx);
-                    this.file_menu(menu.clone(), e.position, cx);
-                }),
-            )
-            .child(div().w(px(10.)).flex_shrink_0().children(turn))
-            .child(img(icon).size(px(16.)).flex_shrink_0())
-            .child(div().flex_1().min_w_0().truncate().child(node.name.clone()))
-            .into_any_element()
-    }
-
     // -- beside the file --------------------------------------------------------
 
     /// What the file showing has beside it, by its kind.
@@ -244,7 +96,7 @@ impl Shell {
         let theme = cx.theme().clone();
         self.card_w = w;
         let Some(pane) = self.shown_pane() else {
-            return self.render_home(w, cx);
+            return self.render_home(w, h, cx);
         };
         self.heads.step(w);
         let bar = self.render_tools(w - SHEET_MARGIN * 2., cx);
@@ -514,18 +366,11 @@ impl Render for Shell {
             self.ground.set(Some(frame));
             crate::sys::set_window_ground(window, frame.to_rgb());
         }
-        if self.sidebar_moving() {
-            window.request_animation_frame();
-        }
-        let t_side = self.side_t();
-        let side_w = (SIDEBAR_W * t_side).round();
-        // The sidebar fades in over the last part of its way.
-        let side_shown = ((t_side - 0.375) / 0.625).clamp(0., 1.);
         let room = window.viewport_size();
         // The card is the window's canvas: it reaches the window's edges,
         // with no frame round it. A band of the window's ground round it
         // was room that held nothing.
-        let card_w = f32::from(room.width - side_w);
+        let card_w = f32::from(room.width);
         let card_h = f32::from(room.height);
         // The tabs, their widths set for this draw; a frame more while any
         // of them moves.
@@ -546,12 +391,10 @@ impl Render for Shell {
         let shown = self.shown_pane().map(|p| p.read(cx).path.clone());
         self.paths = self.tabs.iter().map(|t| t.pane.read(cx)).filter(|p| p.untitled.is_none()).map(|p| p.path.clone()).collect();
         let (before, controls) = crate::csd::room(window, cx);
-        // Folded, the card reaches the window's left edge and its strip
-        // begins after the window's own buttons; the room shrinks to nothing
-        // on the sidebar's clock as the sidebar comes. A Mac's window that
-        // fills the screen has no lights.
-        let lights = if !cfg!(target_os = "macos") { f32::from(before) } else if window.is_fullscreen() { 0. } else { TRAFFIC_W };
-        let (lead, controls) = (lights * (1. - t_side), f32::from(controls));
+        // The strip begins after the window's own buttons. A Mac's window
+        // that fills the screen has no lights.
+        let lead = if !cfg!(target_os = "macos") { f32::from(before) } else if window.is_fullscreen() { 0. } else { TRAFFIC_W };
+        let controls = f32::from(controls);
         self.tabs_row.sync(card_w - STRIP_PAD * 2. - lead - controls, &items, shown.as_deref(), window, cx);
         if self.tabs_row.moving() {
             window.request_animation_frame();
@@ -561,9 +404,7 @@ impl Render for Shell {
         let body = self.render_body(card_w, card_h - strip_h, window, cx);
         let notice = self.render_notice(cx);
         let card = v_flex()
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
             .overflow_hidden()
@@ -591,7 +432,7 @@ impl Render for Shell {
         let deck = self.shown_pane().and_then(|p| p.read(cx).deck().cloned());
         let deck_over = deck.as_ref().map(|d| d.update(cx, |d, cx| d.over(window, cx))).unwrap_or_default();
         // Over the window nothing under it scrolls.
-        if grid.is_some_and(|s| s.read(cx).is_over(cx)) || word.is_some_and(|w| w.read(cx).is_over(cx)) || deck.is_some_and(|d| d.read(cx).is_over(cx)) || ask.is_some() || self.menus.open.as_ref().is_some_and(ours) || self.field_menu_open() {
+        if grid.is_some_and(|s| s.read(cx).is_over(cx)) || word.is_some_and(|w| w.read(cx).is_over(cx)) || deck.is_some_and(|d| d.read(cx).is_over(cx)) || ask.is_some() || self.menus.open.as_ref().is_some_and(ours) || self.field_menu_open() || self.begin.open() {
             self.scrollers.over();
         }
         let this = cx.entity().downgrade();
@@ -610,10 +451,8 @@ impl Render for Shell {
                 }
             }))
             .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| this.dropped(files.paths(), window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| this.toggle_sidebar(window, cx)))
-            .on_action(cx.listener(|this, _: &NewFile, window, cx| this.show(None, window, cx)))
-            .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.ask_open(false, window, cx)))
-            .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.ask_open(true, window, cx)))
+            .on_action(cx.listener(|this, _: &NewFile, window, cx| this.begin_here(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.ask_open(window, cx)))
             .on_action(cx.listener(|this, _: &Save, window, cx| {
                 if let Some(pane) = this.shown_pane() {
                     pane.update(cx, |p, cx| p.save(window, cx));
@@ -700,21 +539,13 @@ impl Render for Shell {
                 .absolute()
                 .size_0(),
             )
-            // The sidebar's room in the row grows from nothing to its width
-            // while the sidebar stays where it stands in it, and the card's
-            // left edge waits at the rail's until that room is past it.
-            .child(
-                h_flex()
-                    .size_full()
-                    .items_stretch()
-                    .when(t_side > 0., |d| d.child(div().h_full().flex_shrink_0().w(side_w).overflow_hidden().child(div().h_full().w(SIDEBAR_W).opacity(side_shown).child(self.render_sidebar(cx)))))
-                    .child(div().flex_1().min_w_0().h_full().child(card)),
-            )
+            .child(card)
             .children(crate::csd::chrome(window, px(1.) + TITLEBAR_H / 2. - px(12.), |window, cx| window.dispatch_action(Box::new(crate::CloseWindow), cx), cx))
             .children(peek)
             .children(word_over)
             .children(deck_over)
             .children(sheet_over)
+            .children(self.begin_off(cx))
             .children(menu)
             .children(ask)
             .children(fields)
@@ -746,19 +577,5 @@ impl Shell {
                 window.start_window_move();
             }
         }))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::in_view;
-    use gpui::ScrollHandle;
-
-    #[test]
-    fn a_long_list_draws_what_is_seen() {
-        let scroll = ScrollHandle::new();
-        assert_eq!(in_view(&scroll, 26., 5), 0..5);
-        assert!(in_view(&scroll, 26., 5000).len() < 100);
-        assert_eq!(in_view(&scroll, 26., 0), 0..0);
     }
 }

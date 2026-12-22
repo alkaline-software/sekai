@@ -117,24 +117,22 @@ impl WordPane {
             .opacity(amount)
             .occlude()
             .child(v_flex().id("word-comment-lines").max_h(px(260.)).overflow_y_scroll().gap(px(10.)).children(lines))
-            .when(self.writes, |d| {
-                d.child(
-                    h_flex()
-                        .gap(px(2.))
-                        .mx(px(-4.))
-                        .mb(px(-4.))
-                        .child(tool("comment-reply", "icons/message-reply.svg", phrase("Reply"), false, |this, id, w, cx| this.ask(ask::Asked::Reply(id), None, w, cx), cx))
-                        .child(tool("comment-edit", "icons/pencil.svg", phrase("Edit"), false, |this, id, w, cx| this.ask(ask::Asked::EditComment(id), None, w, cx), cx))
-                        .child(tool("comment-done", "icons/message-check.svg", phrase("Resolved"), whole.resolved, |this, _, _, cx| {
-                            this.run("review.resolveComment", json!({}), cx);
-                        }, cx))
-                        .child(div().flex_1())
-                        .child(tool("comment-gone", "icons/trash.svg", phrase("Delete"), false, |this, id, _, cx| {
-                            this.run("review.deleteComment", json!({ "id": id }), cx);
-                            this.show_comment();
-                        }, cx)),
-                )
-            });
+            .child(
+                h_flex()
+                    .gap(px(2.))
+                    .mx(px(-4.))
+                    .mb(px(-4.))
+                    .child(tool("comment-reply", "icons/message-reply.svg", phrase("Reply"), false, |this, id, w, cx| this.ask(ask::Asked::Reply(id), None, w, cx), cx))
+                    .child(tool("comment-edit", "icons/pencil.svg", phrase("Edit"), false, |this, id, w, cx| this.ask(ask::Asked::EditComment(id), None, w, cx), cx))
+                    .child(tool("comment-done", "icons/message-check.svg", phrase("Resolved"), whole.resolved, |this, _, _, cx| {
+                        this.run("review.resolveComment", json!({}), cx);
+                    }, cx))
+                    .child(div().flex_1())
+                    .child(tool("comment-gone", "icons/trash.svg", phrase("Delete"), false, |this, id, _, cx| {
+                        this.run("review.deleteComment", json!({ "id": id }), cx);
+                        this.show_comment();
+                    }, cx)),
+            );
         Some(deferred(anchored().position(spot.bottom_left() + point(px(0.), px(8.))).snap_to_window_with_margin(px(8.)).child(card)).with_priority(1).into_any_element())
     }
 }

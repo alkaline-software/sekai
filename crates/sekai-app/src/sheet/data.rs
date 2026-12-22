@@ -75,13 +75,13 @@ pub enum Read {
 pub fn opens(ext: &str) -> Option<bool> {
     match ext {
         "csv" | "tsv" | "tab" | "xlsx" | "xlsm" | "xltx" | "xltm" => Some(true),
-        "xls" | "xlsb" | "ods" | "parquet" => Some(false),
+        "xls" | "xlt" | "xlsb" | "ods" | "parquet" => Some(false),
         _ => None,
     }
 }
 
 pub fn is_book(ext: &str) -> bool {
-    matches!(ext, "xlsx" | "xlsm" | "xltx" | "xltm" | "xls" | "xlsb" | "ods")
+    matches!(ext, "xlsx" | "xlsm" | "xltx" | "xltm" | "xls" | "xlt" | "xlsb" | "ods")
 }
 
 /// The most rows of a Parquet file, which is unpacked whole.

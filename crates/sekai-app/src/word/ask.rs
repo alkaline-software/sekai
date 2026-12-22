@@ -121,9 +121,6 @@ impl WordPane {
 
     /// The card asked for, under a tool of the row or by the caret.
     pub(super) fn ask(&mut self, what: Asked, under: Option<&'static str>, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.writes {
-            return;
-        }
         let under = under.and_then(|u| self.anchors.borrow().get(u).copied());
         let Some(spot) = under.or_else(|| self.caret_spot()) else { return };
         let fields: Vec<(SharedString, String)> = self.fields(&what).into_iter().map(|(words, value)| (if words == "DOI" || words.contains("://") { words.into() } else { t(words).into() }, value)).collect();

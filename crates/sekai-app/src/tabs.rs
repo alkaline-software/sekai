@@ -522,7 +522,7 @@ impl Tabs {
                         .h_full()
                         .gap(px(6.))
                         .when_some(item.folder.as_deref().map(folder_words), |d, folder| d.managed_tooltip(move |window, cx| tip(folder.clone(), window, cx)))
-                        .child(img(crate::file_icons::path(&title, false, false, dark)).size(px(14.)).flex_shrink_0())
+                        .child(img(crate::file_icons::path(&title, dark)).size(px(14.)).flex_shrink_0())
                         .child(weighted(title, there, theme.foreground, theme.muted_foreground).text_size(px(TAB_TEXT)))
                         .when_some(twin, |d, folder| d.child(div().min_w_0().flex_shrink(2.).truncate().text_size(px(11.5)).text_color(theme.muted_foreground.opacity(0.75)).child(folder))),
                 )

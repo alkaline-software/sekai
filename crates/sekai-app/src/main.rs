@@ -4,6 +4,7 @@
 mod ambient;
 mod asking;
 mod assets;
+mod begin;
 mod csd;
 mod deck;
 mod defaults;
@@ -24,6 +25,7 @@ mod menu;
 mod office_faces;
 mod office_ui;
 mod pane;
+mod ole;
 mod panel;
 mod pictures;
 mod proof;
@@ -38,7 +40,6 @@ mod spelling;
 mod sublime;
 mod sys;
 mod tabs;
-mod tree;
 mod ui_state;
 mod widgets;
 mod sheet;
@@ -62,9 +63,7 @@ fn key_bindings() -> Vec<KeyBinding> {
     use pane::{FindClose, FindNextHere, FindPreviousHere, FIND_CONTEXT, PANE_CONTEXT};
     use shell::*;
     // The commands whose keys Settings, Shortcuts, changes, first: a
-    // binding of the same keys after them is asked first. The menu names
-    // the first binding of an action, so the sidebar's ⌘⇧B stands before
-    // its ⌘B.
+    // binding of the same keys after them is asked first.
     let mut keys = shortcuts::bindings();
     let window = Some(KEY_CONTEXT);
     keys.extend([
@@ -122,7 +121,6 @@ pub(crate) fn app_menus() -> Vec<Menu> {
             vec![
                 MenuItem::action(t("New File"), NewFile),
                 MenuItem::action(t("Open File…"), OpenFile),
-                MenuItem::action(t("Open Folder…"), OpenFolder),
                 MenuItem::separator(),
                 MenuItem::action(t("Save"), Save),
                 MenuItem::action(t("Save As…"), SaveAs),
@@ -152,7 +150,6 @@ pub(crate) fn app_menus() -> Vec<Menu> {
             vec![
                 MenuItem::action(t("Rendered or Raw"), ToggleRaw),
                 MenuItem::action(t("Navigation"), ToggleContents),
-                MenuItem::action(t("Sidebar"), ToggleSidebar),
                 MenuItem::separator(),
                 MenuItem::action(t("Zoom In"), ZoomIn),
                 MenuItem::action(t("Zoom Out"), ZoomOut),

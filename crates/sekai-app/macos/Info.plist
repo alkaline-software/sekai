@@ -84,10 +84,16 @@
       <key>CFBundleTypeExtensions</key><array><string>pptx</string><string>pptm</string><string>ppsx</string><string>ppsm</string><string>potx</string><string>potm</string></array>
     </dict>
     <dict>
+      <key>CFBundleTypeName</key><string>PowerPoint 97–2003</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>ppt</string><string>pps</string><string>pot</string></array>
+    </dict>
+    <dict>
       <key>CFBundleTypeName</key><string>Excel</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xlsm</string><string>xls</string><string>xlsb</string><string>xltx</string><string>xltm</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xlsm</string><string>xls</string><string>xlt</string><string>xlsb</string><string>xltx</string><string>xltm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>HTML</string>
@@ -316,90 +322,6 @@
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
       <key>CFBundleTypeExtensions</key><array><string>parquet</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>PNG</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>png</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>JPEG</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>jpg</string><string>jpeg</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>GIF</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>gif</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>WebP</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>webp</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>SVG</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>svg</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>HEIC</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>heic</string><string>heif</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>TIFF</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>tiff</string><string>tif</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>BMP</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>bmp</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>MP4</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>mp4</string><string>m4v</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>QuickTime</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>mov</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>MP3</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>mp3</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>WAV</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>wav</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>AAC</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>m4a</string><string>aac</string></array>
-    </dict>
-    <dict>
-      <key>CFBundleTypeName</key><string>Folder</string>
-      <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>None</string>
-      <key>LSItemContentTypes</key><array><string>public.folder</string></array>
     </dict>
   </array>
 </dict>

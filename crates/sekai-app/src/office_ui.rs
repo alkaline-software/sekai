@@ -72,7 +72,7 @@ pub const ICON: f32 = 16.;
 /// icon still in the ink; with nothing to act on it is pale and takes no
 /// press, so give it an `on_click` only where `live`.
 pub fn strip_button(id: impl Into<SharedString>, icon: &'static str, words: impl Into<SharedString>, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
-    strip_tool(id, icon, None, Some(words.into()), None, lit, live, theme)
+    strip_tool(id, icon, None, Some(words.into()), None, theme.muted_foreground, lit, live, theme)
 }
 
 /// How much wider than its words a button with its name beside its icon is.
@@ -82,10 +82,11 @@ pub const SAID: f32 = 6. + ICON + 5. + 8.;
 pub const KINDS: f32 = 15.;
 
 /// A button of a strip with its name beside its icon, where it has one to
-/// show, and a bar of color under the icon, for one that gives a color. The
+/// show, and a bar of color under the icon, for one that gives a color. `hue`
+/// is the icon's ink where nothing is on or under the pointer. The
 /// tooltip says what neither does: with the name there, its keys alone.
 #[allow(clippy::too_many_arguments)]
-pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<SharedString>, words: Option<SharedString>, color: Option<Option<Hsla>>, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
+pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<SharedString>, words: Option<SharedString>, color: Option<Option<Hsla>>, hue: Hsla, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
     let named = said.is_some();
     let edge = theme.foreground.opacity(0.18);
     let bar = color.map(|color| {
@@ -108,6 +109,8 @@ pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<
         Lit::Off => 0.,
     });
     let over = crate::widgets::lit(&id) * alive;
+    // Lit in part the icon stays in the ink.
+    let inked = |rest: Hsla| mix(mix(rest.opacity(0.4 + 0.6 * alive), ink, over), theme.primary, (held * 2. - 1.).max(0.));
     div()
         .id(id.clone())
         .relative()
@@ -118,8 +121,7 @@ pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<
         .map(|d| if named { d.pl(px(6.)).pr(px(8.)).gap(px(5.)).text_size(px(12.)).whitespace_nowrap() } else { d.w(px(BUTTON)).justify_center() })
         .rounded(px(7.))
         .bg(mix(wash.opacity(over), on, held))
-        // Lit in part the icon stays in the ink.
-        .text_color(mix(mix(theme.muted_foreground.opacity(0.4 + 0.6 * alive), ink, over), theme.primary, (held * 2. - 1.).max(0.)))
+        .text_color(inked(theme.muted_foreground))
         .child(hover_layer(id))
         .when(alive > 0. && alive < 1., |d| d.child(next_frame()))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
@@ -128,7 +130,7 @@ pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<
         })
         .when(live, |d| d.cursor_pointer())
         .when_some(words, |d, words| d.managed_tooltip(move |window, cx| tip(words.clone(), window, cx)))
-        .child(div().flex_shrink_0().when(bar.is_some(), |d| d.pb(px(4.))).child(Icon::default().path(icon).with_size(px(ICON))))
+        .child(div().flex_shrink_0().when(bar.is_some(), |d| d.pb(px(4.))).child(Icon::default().path(icon).with_size(px(ICON)).text_color(inked(hue))))
         .children(said)
         .children(bar)
 }
@@ -182,10 +184,15 @@ pub fn turn_button(id: &'static str, out: bool, words: impl Into<SharedString>, 
         .when(turn > 0. && turn < 1., |d| d.child(next_frame()))
 }
 
-/// The hairline between two groups of a strip.
-pub fn divider(theme: &Theme) -> Div {
+/// The hairline between two groups of a strip, and with its room at both
+/// sides.
+pub fn hairline(theme: &Theme) -> Div {
     let line = if theme.mode.is_dark() { theme.foreground.opacity(0.14) } else { theme.border };
-    div().flex_shrink_0().w(px(1.)).h(px(ICON)).mx(px(6.)).bg(line)
+    div().flex_shrink_0().w(px(1.)).h(px(ICON)).bg(line)
+}
+
+pub fn divider(theme: &Theme) -> Div {
+    hairline(theme).mx(px(6.))
 }
 
 /// A control with words in it that drops a list, one width whatever it

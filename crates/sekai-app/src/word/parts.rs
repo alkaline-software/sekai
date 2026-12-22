@@ -96,9 +96,6 @@ impl WordPane {
     /// Into a page's header or footer, made where it has none: the one the
     /// page shows, which on a first or an even page may be its own.
     pub(super) fn enter_header(&mut self, page: usize, header: bool, at: Option<(f32, f32)>, cx: &mut Context<Self>) {
-        if !self.writes {
-            return;
-        }
         if self.session.sel.focus.story == StoryRef::Body {
             self.body_at = Some(self.session.sel.focus.clone());
         }
@@ -239,7 +236,7 @@ impl WordPane {
         if story == StoryRef::Body {
             self.body_at = None;
         }
-        if !extend && self.writes {
+        if !extend {
             if let Some((at, inner)) = layout.equation_hit(page, x, y, story) {
                 self.session.sel = Selection::caret(at);
                 self.run("equation.edit", json!({ "pos": inner }), cx);
@@ -262,7 +259,7 @@ impl WordPane {
             // The other of the two, or another page's, is gone to at once.
             Some(header) if !inside || !self.shows_here(page, header) => {
                 self.enter_header(page, header, Some((x, y)), cx);
-                self.writes
+                true
             }
             None if inside => {
                 self.body_at = None;
@@ -493,7 +490,7 @@ impl WordPane {
         // One turned round is framed as it stands and takes its size in
         // its card.
         let level = (b.w - o.rect.w).abs() < 0.5 && (b.h - o.rect.h).abs() < 0.5;
-        Some((o.page, b, level && self.writes))
+        Some((o.page, b, level))
     }
 
     /// Takes the chosen thing where the press is on one of its corners, or
