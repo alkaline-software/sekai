@@ -4,17 +4,13 @@ What to run, in order, to cut a release, and what to do when a step fails.
 
 ## What a release is
 
-A `v*` tag pushed to the repository runs `release.yml`. Six package jobs build the app on macOS (both architectures, from the Apple Silicon runner), Windows and Linux (x64 and ARM each), then one `release` job creates the GitHub Release as a draft, with the tag's section of `CHANGELOG.md` as its notes, and attaches the installers under stable names:
+A `v*` tag pushed to the repository runs `release.yml`. Sekai is published for the Mac alone: two package jobs build it for macOS (both architectures, from the Apple Silicon runner), then one `release` job creates the GitHub Release as a draft, with the tag's section of `CHANGELOG.md` as its notes, and attaches the installers under stable names:
 
 | asset | built by | signed |
 |---|---|---|
 | `Sekai-mac-arm64.dmg`, `Sekai-mac-x64.dmg` | CI, then replaced from the signer's Mac | Developer ID, notarized, stapled |
-| `Sekai-windows-x64-setup.exe`, `Sekai-windows-arm64-setup.exe` | CI (Velopack) | Azure Artifact Signing, once its secrets are set |
-| `AlkalineSoftware.Sekai-<version>-win-<arch>-full.nupkg`, `releases.win-<arch>.json` | CI (Velopack) | the package and feed a Windows copy updates itself from |
-| `Sekai-linux-x64.AppImage`, `Sekai-linux-arm64.AppImage` | CI | n/a |
-| `Sekai-linux-x64.deb`, `Sekai-linux-arm64.deb` | CI | n/a |
 
-The names never change, so `releases/latest/download/<name>` links stay valid. The Microsoft Store's `.msix` packages and the snaps are kept with the run (`store-*`, `snap-*`), not on the release.
+The names never change, so `releases/latest/download/<name>` links stay valid. The steps for Windows and Linux stay in `release.yml`: a row for each in its matrix is all they need to run again.
 
 ## One-time setup on a Mac
 
@@ -43,7 +39,7 @@ Left to Cargo, a member's new version unlocks the members' own dependencies, and
 
 `## vX.Y.Z` at the top of `CHANGELOG.md`, for the person installing the app: a numbered list, a topic in bold and one sentence, small fixes under **Fixes**, ten items at most. `scripts/release-notes.sh X.Y.Z` prints what the release page will show.
 
-When the release changes what the README's picture shows (a part, its place, its keys, how it is brought in), change the drawing in `scripts/readme/readme.html` and run `scripts/make-readme-gif.sh`, then commit `.github/readme.gif` with the rest.
+When the release changes what the README's picture shows (a part, its place, its keys, how it is brought in), take `.github/readme.png` anew: a picture of the window by the probe (`docs/probing.md`).
 
 ### 3. Check it before the tag
 
@@ -59,7 +55,7 @@ The notary credential is out of reach while the screen is locked (When something
 ### 4. Push, wait for the tests, then tag
 
 ```
-git push origin HEAD:main            # starts rust.yml on all six runners
+git push origin HEAD:main            # starts rust.yml on every runner
 gh run list --workflow rust --limit 1
 gh run watch <run-id> --interval 60 --exit-status
 git tag -a vX.Y.Z -m "Sekai vX.Y.Z"
@@ -83,7 +79,7 @@ Each run ends with `built dist/Sekai-mac-<arch>.dmg (X.Y.Z, <arch>, signed, nota
 
 ### 6. Install and run it on Windows and Linux
 
-In VMs, from the draft itself:
+Skipped while only the Mac is published. Once they are, in VMs, from the draft itself:
 
 ```
 gh release download vX.Y.Z --dir dist/try --pattern 'Sekai-windows-*-setup.exe' --pattern 'Sekai-linux-arm64.*'
