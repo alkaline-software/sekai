@@ -459,10 +459,14 @@ impl Shell {
                             .flex_1()
                             .min_w_0()
                             .min_h_0()
+                            // The title, and at its right what the section offers. Where a
+                            // language's words leave no room for both, what is offered goes
+                            // under the title whole: it never meets the title, and never
+                            // leaves the page.
                             .child(
-                                drag_region(h_flex().h(TOP_H).flex_shrink_0().w_full().pl(PAGE_X).pr(PAGE_X + crate::csd::room(window, cx).1).items_center())
-                                    .child(page_in(format!("title-{section}"), div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title)))
-                                    .when_some(aside, |d, l| d.child(div().flex_1()).child(l)),
+                                drag_region(h_flex().min_h(TOP_H).flex_wrap().flex_shrink_0().w_full().pl(PAGE_X).pr(PAGE_X + crate::csd::room(window, cx).1).items_center())
+                                    .child(page_in(format!("title-{section}"), h_flex().h(TOP_H).flex_shrink_0().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title)))
+                                    .when_some(aside, |d, l| d.child(div().flex_1().min_w(px(20.))).child(h_flex().h(px(40.)).flex_shrink_0().child(l))),
                             )
                             // One pane: the settings have no gesture to route.
                             .child({

@@ -14,7 +14,7 @@ use crate::widgets::Lights as _;
 use crate::defaults;
 use crate::widgets::swallow_click;
 
-const CELL_H: f32 = 42.;
+const ROW_H: Pixels = px(38.);
 
 /// What the section holds between draws: the apps read so far, by the
 /// extension asked of.
@@ -99,16 +99,7 @@ impl Shell {
         let own = defaults::own();
         let of = self.set.apps_group;
         let list: Vec<&'static Kind> = kinds::of(of).collect();
-        let rows = list
-            .chunks(2)
-            .map(|pair| {
-                let mut row = h_flex().w_full();
-                for (ix, kind) in pair.iter().enumerate() {
-                    row = row.child(self.kind_cell(kind, ix > 0, cx));
-                }
-                row.when(pair.len() == 1, |d| d.child(div().flex_1().min_w_0().h(px(CELL_H)).px(px(14.)).border_l_1().border_color(theme.border))).into_any_element()
-            })
-            .collect();
+        let rows = list.iter().map(|kind| self.kind_row(kind, cx)).collect();
         // All of the group's kinds Sekai shows, at one press.
         let all = own.filter(|_| list.iter().any(|k| k.ours)).map(|own| {
             let left = self.set.apps.left.get(&of).map(|l| l.len());
@@ -171,29 +162,28 @@ impl Shell {
         cx.notify();
     }
 
-    fn kind_cell(&self, kind: &'static Kind, right: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// A kind: its icon, its name, every extension it has, and its app. One
+    /// a row: two side by side left a name 77 points, and half of them were
+    /// cut in every language.
+    fn kind_row(&self, kind: &'static Kind, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let exts: SharedString = kind.exts.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join("  ").into();
-        let all = exts.clone();
+        let exts = kind.exts.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join("  ");
         let app = self.set.apps.read.get(kind.exts[0]).cloned().flatten();
         h_flex()
-            .flex_1()
-            .min_w_0()
-            .h(px(CELL_H))
-            .pl(px(14.))
-            .pr(px(8.))
+            .w_full()
+            .h(ROW_H)
+            .px(px(14.))
             .gap(px(9.))
             .items_center()
-            .when(right, |d| d.border_l_1().border_color(theme.border))
             .child(img(crate::file_icons::path(&format!("a.{}", kind.exts[0]), theme.mode.is_dark())).size(px(18.)).flex_shrink_0())
             .child(
-                v_flex()
-                    .id(SharedString::from(format!("kind-{}", kind.key)))
+                h_flex()
                     .flex_1()
                     .min_w_0()
-                    .when(kind.exts.len() > 3, |d| d.managed_tooltip(move |window, cx| tip(all.clone(), window, cx)))
-                    .child(div().truncate().text_size(px(13.)).child(t(kind.name)))
-                    .child(div().truncate().text_size(px(11.)).text_color(theme.muted_foreground).child(exts)),
+                    .gap(px(10.))
+                    .items_baseline()
+                    .child(div().flex_shrink_0().text_size(px(13.)).child(t(kind.name)))
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(theme.muted_foreground).child(exts)),
             )
             .child(self.app_control(kind.key, kind.exts.iter().map(|e| e.to_string()).collect(), app, true, cx))
             .into_any_element()
@@ -209,7 +199,7 @@ impl Shell {
         h_flex()
             .id(SharedString::from(format!("app-{id}")))
             .relative()
-            .w(px(164.))
+            .w(px(184.))
             .h(CONTROL_H)
             .flex_shrink_0()
             .px(px(8.))

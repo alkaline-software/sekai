@@ -61,7 +61,7 @@ crates/sekai-app/          the window
   assets/ themes/ locales/   icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs
 vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, five of WordCraft's (a document's model, its file, its lines and pages, its fonts, metafiles), three of GridCraft's (charts, number formats, a workbook's file) and five of DeckCraft's (shapes, words, fonts, the drawing, a deck's file), each with an UPSTREAM.md
-scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, a corner and a motion
+scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, a corner, a motion and the languages
 docs/                      a doc a part
 samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps
 ```

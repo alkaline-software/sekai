@@ -648,7 +648,7 @@ fn fade_strength(room: f32) -> f32 {
 }
 
 /// A scroller's edge fading into its ground while there is more beyond
-/// it, as Onyx's page does: what is cut says so. Set after the scroller
+/// it: what is cut says so. Set after the scroller
 /// in the box it fills, and before its scrollbar, which stays on top. It
 /// takes no press and no hover, so a row under it is still a row.
 ///

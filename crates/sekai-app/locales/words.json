@@ -1887,7 +1887,7 @@
   "ko": "기본 앱",
   "fr": "Apps par défaut",
   "de": "Standard-Apps",
-  "es": "Apps predeterminadas"
+  "es": "Apps por defecto"
  },
  "Default apps": {
   "zh-Hans": "默认软件",
@@ -1896,7 +1896,7 @@
   "ko": "기본 앱",
   "fr": "Apps par défaut",
   "de": "Standard-Apps",
-  "es": "Apps predeterminadas"
+  "es": "Apps por defecto"
  },
  "Delete": {
   "zh-Hans": "删除",
@@ -2207,7 +2207,7 @@
  "Download {name}": {
   "zh-Hans": "下载 {name}",
   "zh-Hant": "下載 {name}",
-  "ja": "{name} をダウンロード",
+  "ja": "{name} を入手",
   "ko": "{name} 다운로드",
   "fr": "Télécharger {name}",
   "de": "{name} laden",

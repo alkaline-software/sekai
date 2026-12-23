@@ -41,6 +41,16 @@ Rscript scripts/press-diff.R --split 268 <dir>/main-rest.png <dir>/main-work.png
 
 It prints, for the left column (the settings' rail, 190 wide) and the page apart, the box in points that holds every pixel that differs. The box must sit inside the control pressed (the Updates button is 224 by 28 at the right of its row; Start is 104 wide, its mark beside it 31), in the room beside the row's name on its own line for a note (`line_noted`), or in the rail for a dot. A note that has gone leaves nothing: a shot of it after its six seconds is the same as the state before the press. A box that reaches a row's or a card's edge, or anything under the control, is a press that moved the layout. The traffic lights differ when the copy was not in front as it was shot; that is not the press. The copy checks for updates as it opens, and the answer draws over a step's state, so the shots come from a home whose `config.json` says `{"app":{"check_updates":false}}`. Done in English and in German and Japanese, whose words are longest; the fixed widths were measured with the text system (`window.text_system().shape_line`) over every label each control can show, in every language.
 
+## Every language
+
+A page that fits in English may not in Spanish, French or German: a title and what stands beside it meet, a control leaves the page, a name is cut. A section of the settings is shot in all eight languages at once, on one sheet (`x` is no step, and another is any of `SEKAI_GO`):
+
+```
+Rscript scripts/languages.R <dir>/sheet.png files
+```
+
+Run it after a change to what a page of the settings holds or to its words, and look at every one: nothing meets, nothing is cut, nothing passes the card's right edge.
+
 ## A motion in frames
 
 A picture of either end of a motion is right however it got there: a plate that starts over, a clock turned back, a ground dropped before the next one comes are all in the frames between. A control that can be pressed back and forth is taken three ways: there, back, and turned round before it arrives. `shot=` takes a picture and leaves the window open, so one run takes a frame, puts things back with a `wait=600`, and takes the next:
