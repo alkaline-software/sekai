@@ -107,7 +107,7 @@ pub fn can(name: &str) -> bool {
     if let Some(writes) = crate::word::opens(&ext).or(crate::sheet::opens(&ext)).or(crate::deck::opens(&ext)) {
         return writes;
     }
-    ext != "pdf" && (kinds::KINDS.iter().any(|k| k.ours && k.exts.contains(&ext.as_str())) || crate::file_icons::known(name))
+    ext != "pdf" && (kinds::KINDS.iter().any(|k| k.ours && k.exts.contains(&ext.as_str())) || icons::files::known(name))
 }
 
 /// What an empty file of this name holds.
@@ -163,6 +163,42 @@ mod tests {
         for name in ["", "notes", "notes.", "a.png", "a.mp4", "a.pdf", "a.zzzz", "a.doc", "a.xls", "a.ppt", "a.odp", "a.zip", "a/b.md", ".md"] {
             assert!(!can(name), "{name}");
         }
+    }
+
+    /// Every type a new file is begun as has an icon of its own: one that
+    /// has none gets a line in `crates/icons/draw/files.tsv` and its names in
+    /// `names.json`.
+    #[test]
+    fn no_type_wears_the_plain_file() {
+        let bare: Vec<_> = Group::ALL.into_iter().flat_map(kinds::types).filter(|t| !icons::files::known(&t.file.replace('*', "a"))).map(|t| t.name).collect();
+        assert!(bare.is_empty(), "{bare:?}");
+    }
+
+    /// Whatever a file is read as here, it wears that language's icon or one
+    /// of its own kind (`Cargo.toml`), never a blank sheet and never the icon
+    /// of another language.
+    #[test]
+    fn a_file_wears_its_own_languages_icon() {
+        use icons::files::{id, of_lang};
+        use sekai_core::{files::lang_for_path, grammars::GRAMMARS};
+        let mut names: Vec<String> = GRAMMARS.iter().flat_map(|g| g.extensions.iter().map(|e| format!("a.{e}")).chain(g.globs.iter().filter(|n| !n.contains(['/', '{'])).map(|n| n.replace('*', "a")))).collect();
+        names.extend(Group::ALL.into_iter().flat_map(kinds::types).flat_map(|t| t.exts.into_iter().map(|e| format!("a.{e}")).chain([t.file.replace('*', "a")])));
+        names.extend([".zshrc", ".editorconfig", ".Renviron", "DESCRIPTION", "NAMESPACE", "Podfile", "build.sbt", "dev.Dockerfile", "a.ino", "a.kml", "a.cff", "a.gemspec", "Pipfile"].map(String::from));
+        // Whose each icon is: a language's, where its files wear it.
+        let whose: std::collections::HashSet<&str> = names.iter().filter_map(|n| of_lang(lang_for_path(n))).collect();
+        let mut wrong = Vec::new();
+        for name in &names {
+            let (id, lang) = (id(name), lang_for_path(name));
+            if lang.is_empty() || Some(id) == of_lang(lang) {
+                continue;
+            }
+            // Read as the language it is nearest to, and dressed as its own.
+            let near = [("regex", "r"), ("env", "r"), ("debian", "r"), ("git-config", "git"), ("xml", "type-msbuild")].contains(&(lang, id));
+            if id == "_file" || (whose.contains(id) && !near) {
+                wrong.push(format!("{name}: {id}, read as {lang}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// The card has every kind of Office's file there is to open, each

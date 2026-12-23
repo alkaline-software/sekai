@@ -4,13 +4,12 @@
 //! folders of the files opened last, and which files can be chosen. The
 //! person may have the system's in its place (Settings, Files).
 
-use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use file_browser::{Ask, Host, Kept, Pictures, Want};
-use gpui::{App, Div, Entity, ImageSource, InteractiveElement as _, SharedString, Stateful, Window};
+use gpui::{App, Div, Entity, ImageSource, InteractiveElement as _, Stateful, Window};
 
 use crate::i18n::t;
 use crate::ui_state::UiState;
@@ -41,14 +40,6 @@ impl Host for Sekai {
 
     fn language(&self) -> &'static str {
         crate::i18n::lang()
-    }
-
-    fn icon(&self, name: &str, dir: bool, open: bool, dark: bool) -> SharedString {
-        if dir { crate::file_icons::folder(name, open, dark) } else { crate::file_icons::path(name, dark) }
-    }
-
-    fn icon_file(&self, path: &str) -> Option<Cow<'static, [u8]>> {
-        crate::assets::Own::get(path).map(|f| f.data)
     }
 
     fn hold(&self) -> PathBuf {
@@ -146,15 +137,4 @@ pub fn pictures(many: bool, cx: &mut App) -> impl std::future::Future<Output = O
 pub fn one(key: &'static str, takes: fn(&str) -> bool, cx: &mut App) -> impl std::future::Future<Output = Option<PathBuf>> + use<> {
     let asked = files(file_browser::ask(Ask::new(key, Want::Files { many: false }, t("Open File"), "icons/folder-open.svg", t("Open")).takes(takes), cx));
     async move { asked.await?.into_iter().next() }
-}
-
-#[cfg(test)]
-mod tests {
-    /// Every icon the panel names is in the product.
-    #[test]
-    fn the_panels_icons_are_carried() {
-        use gpui::AssetSource as _;
-        let missing: Vec<&str> = file_browser::ICONS.iter().copied().filter(|i| crate::assets::Assets.load(i).ok().flatten().is_none()).collect();
-        assert!(missing.is_empty(), "not in assets/: {missing:?}");
-    }
 }

@@ -54,7 +54,7 @@ jobs:
 
       # Every phrase in every language, every icon named is carried.
       - name: The app's tests
-        run: cargo test -p sekai-app --locked
+        run: cargo test -p sekai-app -p file-browser -p icons --locked
 
       - name: Build the app
         run: cargo build -p sekai-app -p sekai-core --locked

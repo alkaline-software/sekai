@@ -44,6 +44,8 @@ tree-sitter-fortran = "0.6"
 futures = "0.3"
 # The panel files and places are asked for in, one source for every product.
 file-browser = { path = "../file-browser" }
+# The studio's icons, the same crate in every product (the standards' docs/components.md).
+icons = { path = "../icons" }
 # A few pictures decoded at a time (`pictures::DECODING`), the version
 # gpui already builds.
 async-lock = "3"

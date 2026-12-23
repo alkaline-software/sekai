@@ -20,6 +20,7 @@ crates/sekai-core/         everything without a window
   src/you.rs                 the person's name and picture, one for all of the studio's apps
   src/paths.rs process.rs update.rs faces.rs packs.rs  the studio's
   src/grammars.rs grammar_packs.rs  the grammars fetched for the languages the app does not carry, by the standards' list
+crates/icons/              the studio's icons, the same crate in every product, and the scripts that draw them (`docs/design.md`, Icons)
 crates/file-browser/       the panel files, folders and places are asked for in, the same crate in every product of the studio (`docs/window.md`, The file browser)
 crates/sekai-app/          the window
   src/main.rs                menus, key bindings, opening the windows, files handed by the system
@@ -57,11 +58,11 @@ crates/sekai-app/          the window
   src/ole.rs                 the file Office wrote until 2007: its streams, and one with a broken table made anew
   src/settings.rs settings/  the settings window: fonts, files, shortcuts, default_apps
   src/defaults.rs            which app opens a kind of file, and changing it
-  src/widgets.rs menu.rs scroll.rs ambient.rs look.rs fonts.rs assets.rs moving.rs file_icons.rs i18n.rs sys.rs csd.rs ui_state.rs empty.rs  the studio's shared parts
-  assets/ themes/ locales/   icons, fonts, the app icon; the palette; the words
+  src/widgets.rs menu.rs scroll.rs ambient.rs look.rs fonts.rs assets.rs i18n.rs sys.rs csd.rs ui_state.rs empty.rs  the studio's shared parts
+  assets/ themes/ locales/   Sekai's own icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs
 vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, five of WordCraft's (a document's model, its file, its lines and pages, its fonts, metafiles), three of GridCraft's (charts, number formats, a workbook's file) and five of DeckCraft's (shapes, words, fonts, the drawing, a deck's file), each with an UPSTREAM.md
-scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, a corner, a motion and the languages; icons/, what every icon is drawn from (`docs/design.md`, Icons)
+scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, a corner, a motion and the languages; icons/, what Sekai's own icons are drawn from (`docs/design.md`, Icons)
 docs/                      a doc a part
 samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps
 ```

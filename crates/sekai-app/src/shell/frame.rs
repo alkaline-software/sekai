@@ -236,7 +236,7 @@ impl Shell {
                                 .w_full()
                                 .gap(px(12.))
                                 .items_start()
-                                .child(file_browser::icon("scenes/unsaved.svg", px(48.)).flex_shrink_0())
+                                .child(icons::icon("scenes/unsaved.svg", px(48.)).flex_shrink_0())
                                 .child(
                                     v_flex()
                                         .flex_1()

@@ -4,7 +4,7 @@
 //!
 //! A product gives it a `Host` once (`install`), which is what differs
 //! from one to another: the computers that can be looked in, the folders
-//! used last, the icons, the language, where its state is kept. Each time
+//! used last, the language, where its state is kept. Each time
 //! it asks (`ask`), an `Ask` says what for: the title, the button's words,
 //! a folder, files or a place to save, and which names may be chosen; the
 //! rest are drawn pale and take no press. The answer comes on a channel,
@@ -12,6 +12,9 @@
 //!
 //! The person may have the system's dialog in its place (`Host::system`).
 //! What may not be chosen is pale in that one too, on a Mac.
+//!
+//! Its icons are the studio's (`icons`), which the product's asset source
+//! serves.
 //!
 //! The crate is one source for every product, and depends on none.
 
@@ -27,14 +30,12 @@ use serde::{Deserialize, Serialize};
 
 mod cloud;
 mod disk;
-mod icon;
 mod panel;
 mod system;
 mod widgets;
 mod words;
 
 pub use disk::{Entry, Listing};
-pub use icon::icon;
 pub use panel::{key_bindings, Browser};
 
 /// What the panel takes from the product it is in. All but the first few
@@ -48,10 +49,14 @@ pub trait Host: 'static {
     fn language(&self) -> &'static str;
 
     /// The asset path of the icon a file or a folder of this name wears.
-    fn icon(&self, name: &str, dir: bool, open: bool, dark: bool) -> SharedString;
+    fn icon(&self, name: &str, dir: bool, open: bool, dark: bool) -> SharedString {
+        if dir { icons::files::folder(name, open, dark) } else { icons::files::path(name, dark) }
+    }
 
     /// The same icon's own file, for one drawn large.
-    fn icon_file(&self, path: &str) -> Option<Cow<'static, [u8]>>;
+    fn icon_file(&self, path: &str) -> Option<Cow<'static, [u8]>> {
+        icons::load(path)
+    }
 
     /// What is thrown away waits here while it can be taken back.
     fn hold(&self) -> PathBuf;
@@ -232,14 +237,6 @@ impl Chosen {
 
 /// Answers, or none where the person let it be.
 pub type Answer = oneshot::Receiver<Option<Chosen>>;
-
-/// Every icon the panel names: a product carries them, and says so in a
-/// test.
-pub const ICONS: &[&str] = &[
-    "icons/arrow-down.svg", "icons/arrow-up.svg", "icons/check.svg", "icons/chevron-left.svg", "icons/chevron-right.svg", "icons/chevron-up.svg", "icons/chevrons-up-down.svg", "icons/close.svg", "icons/cloud.svg", "icons/copy-plus.svg", "icons/device-desktop.svg", "icons/download.svg",
-    "icons/file-text.svg", "icons/folder-off.svg", "icons/folder-open.svg", "icons/folder-plus.svg", "icons/folder.svg", "icons/house.svg", "icons/key-command.svg", "icons/key-option.svg", "icons/key-return.svg", "icons/key-shift.svg", "icons/key-tab.svg", "icons/link.svg",
-    "icons/pencil-simple.svg", "icons/pin-filled.svg", "icons/pin.svg", "icons/pinned-off.svg", "icons/search.svg", "icons/trash.svg",
-];
 
 struct Installed(Entity<Browser>);
 

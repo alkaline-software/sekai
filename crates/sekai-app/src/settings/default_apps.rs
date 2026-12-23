@@ -182,7 +182,7 @@ impl Shell {
             .px(px(14.))
             .gap(px(9.))
             .items_center()
-            .child(file_browser::icon(crate::file_icons::path(&format!("a.{}", kind.exts[0]), theme.mode.is_dark()), px(18.)).flex_shrink_0())
+            .child(icons::icon(icons::files::path(&format!("a.{}", kind.exts[0]), theme.mode.is_dark()), px(18.)).flex_shrink_0())
             .child(
                 h_flex()
                     .flex_1()

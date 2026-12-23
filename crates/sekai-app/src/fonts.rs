@@ -358,6 +358,7 @@ pub fn mono_family(key: &str, custom: &str) -> SharedString {
 /// the CJK face: Han in every block, kana, Hangul, Bopomofo, and the
 /// punctuation, symbols and full-width forms made for them. Quotes and
 /// dashes the scripts share stay in the English face.
+#[cfg(target_os = "macos")]
 pub fn is_cjk(c: char) -> bool {
     matches!(c as u32,
         0x1100..=0x11FF | 0x2E80..=0x2FDF | 0x2FF0..=0x303F | 0x3040..=0x33FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF

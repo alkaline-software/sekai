@@ -485,8 +485,7 @@ pub fn keep_on_top(window: &gpui::Window) {
 #[cfg(not(target_os = "macos"))]
 pub fn keep_on_top(_window: &gpui::Window) {}
 
-/// Whether the keyboard is the window's own view's. True where the
-/// question does not come up.
+/// Whether the keyboard is the window's own view's.
 #[cfg(target_os = "macos")]
 pub fn keys_at_window(window: &gpui::Window) -> bool {
     use objc2_app_kit::{NSResponder, NSView};
@@ -494,10 +493,6 @@ pub fn keys_at_window(window: &gpui::Window) -> bool {
     let Some(native) = view.window() else { return true };
     let ours = view as *const NSView as *const ();
     native.firstResponder().is_some_and(|first| std::ptr::eq(&*first as *const NSResponder as *const (), ours))
-}
-#[cfg(not(target_os = "macos"))]
-pub fn keys_at_window(_: &gpui::Window) -> bool {
-    true
 }
 
 /// The keyboard given back to the window's own view, when something

@@ -1562,15 +1562,6 @@ mod tests {
         assert!(seen > 90, "only {seen} were read");
     }
 
-    #[test]
-    fn every_icon_named_is_there() {
-        for src in [include_str!("tools.rs"), include_str!("more.rs"), include_str!("../deck/more.rs"), include_str!("../word/more.rs"), include_str!("strip.rs"), include_str!("menus.rs"), include_str!("objects.rs"), include_str!("../deck/tools.rs"), include_str!("../deck/strip.rs"), include_str!("../word/tools.rs"), include_str!("../word/strip.rs")] {
-            for icon in src.split('"').filter(|w| w.starts_with("icons/") && w.ends_with(".svg")) {
-                assert!(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join(icon).exists(), "there is no {icon}");
-            }
-        }
-    }
-
     fn sample() -> Data {
         let mut d = Data::new(blank("/tmp/x.xlsx".as_ref())).0;
         let rows = [["Region", "Kind", "Units", "Sales"], ["North", "Tea", "4", "10"], ["South", "Tea", "7", "0"], ["North", "Rice", "2", "31"], ["South", "Rice", "9", "12"], ["North", "Tea", "4", "10"]];

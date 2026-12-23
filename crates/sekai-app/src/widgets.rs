@@ -218,7 +218,7 @@ struct Light {
 impl Light {
     /// Its icon sets off, unless it is still under way.
     fn play(&mut self) {
-        if let Some(len) = crate::moving::length(self.icon).filter(|_| !self.playing()) {
+        if let Some(len) = icons::moving::length(self.icon).filter(|_| !self.playing()) {
             self.plays = Some((Instant::now(), len));
         }
     }
@@ -229,7 +229,7 @@ impl Light {
 
     fn shown(&self) -> SharedString {
         match self.plays {
-            Some((at, _)) => crate::moving::at(self.icon, at.elapsed()),
+            Some((at, _)) => icons::moving::at(self.icon, at.elapsed()),
             None => self.icon.into(),
         }
     }
@@ -281,7 +281,7 @@ pub fn lively(key: &str, icon: &'static str) -> SharedString {
 pub fn turned(key: &str, icon: &'static str, on: bool) -> SharedString {
     with_light(key, |l| {
         let turned = l.was.replace(on).is_some_and(|was| was != on);
-        let worn = crate::moving::worn(icon, on);
+        let worn = icons::moving::worn(icon, on);
         // A pointer passing over leaves a switch be.
         l.icon = worn;
         if turned && !STILL.get() {

@@ -1353,7 +1353,7 @@ impl Pane {
                 .gap(px(12.))
                 .items_center()
                 .text_color(theme.muted_foreground)
-                .child(file_browser::icon("scenes/unopened.svg", px(72.)))
+                .child(icons::icon("scenes/unopened.svg", px(72.)))
                 .child(div().text_size(px(13.)).text_center().child(why.clone()))
                 .child(choice_pill("file-open-default", "icons/external-link.svg", t("Open with default app"), Press::Quiet, false, &theme).on_click(move |_, _, _| crate::sys::open_elsewhere(&open_too)))
                 .into_any_element(),

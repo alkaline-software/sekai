@@ -30,7 +30,7 @@ pub const LANGS: &[(&str, &str, &str)] = &[
 ];
 
 /// What the window's language may be set to, after the system's: each
-/// language by its code, its flag (`assets/icons/flags`) and its
+/// language by its code, its flag (`icons/flags/` of the studio's icons) and its
 /// letters. Traditional Chinese wears Hong Kong's.
 pub const CHOICES: &[(&str, &str, &str)] = &[
     ("en", "icons/flags/us.svg", "EN"),
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn every_flag_is_carried() {
         for (code, flag, _) in CHOICES {
-            assert!(crate::assets::Own::get(flag).is_some(), "{code}'s flag {flag} is not in assets/");
+            assert!(icons::load(flag).is_some(), "{code}'s flag {flag} is carried by nothing");
         }
     }
 

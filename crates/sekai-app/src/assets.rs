@@ -1,18 +1,14 @@
-//! The pictures the window draws, over the set gpui-component ships.
+//! The pictures the window draws, from three places in turn.
 //!
 //! `Icon::new(IconName::…)` and `Icon::default().path(…)` resolve through
-//! the app's `AssetSource`, and this one answers first for every file it
-//! carries, then hands the rest to the toolkit's own set:
+//! the app's `AssetSource`, and this one asks:
 //!
-//! - `icons/`: Kubai's line icons (MIT, `KUBAI-LICENSE` beside them) and the
-//!   ones drawn here in its hand, written by `scripts/icons/tools.mjs`,
-//!   each under the name the window and the toolkit ask for it by
-//!   (`close.svg` is Kubai's `x`), so the icons the toolkit draws by itself
-//!   are of the set too. `icons/on/` is what a switch wears while it is on,
-//!   and `icons/motion/` how some of them move (`moving.rs`).
-//! - `icon/`: the app's own icon at each size `scripts/make-icon.sh` writes.
-//! - `scenes/`: the large ones, for a page with one thing to say.
-//! - `files/`: what files and folders wear (`file_icons.rs`).
+//! - what the product carries itself, in `assets/`: `icon/`, the app's own
+//!   icon at each size `scripts/make-icon.sh` writes, and `icons/`, what it
+//!   alone draws: the tools of an Office document (`scripts/icons/own.tsv`)
+//!   and the first page's globe (`scripts/globe.R`);
+//! - the studio's icons (`icons`), the same in every product;
+//! - the toolkit's own set.
 //!
 //! The folders are built in whole, so a file put there is served: no list
 //! to keep beside them.
@@ -25,25 +21,21 @@ use gpui::{AssetSource, Result, SharedString};
 #[folder = "assets"]
 #[include = "icons/**"]
 #[include = "icon/*.png"]
-#[include = "files/**/*.svg"]
-#[include = "scenes/*.svg"]
 pub struct Own;
 
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if let Some(frame) = crate::moving::load(path) {
-            return Ok(Some(Cow::Owned(frame)));
-        }
-        if let Some(f) = Own::get(path) {
-            return Ok(Some(f.data));
+        if let Some(own) = Own::get(path).map(|f| f.data).or_else(|| icons::load(path)) {
+            return Ok(Some(own));
         }
         gpui_component_assets::Assets.load(path)
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut v = gpui_component_assets::Assets.list(path)?;
+        v.extend(icons::list(path));
         v.extend(Own::iter().filter(|p| p.starts_with(path)).map(|p| SharedString::from(p.into_owned())));
         Ok(v)
     }
@@ -53,38 +45,19 @@ impl AssetSource for Assets {
 mod tests {
     use super::*;
 
-    /// What draws an icon reads no CSS: a shape whose color is a variable
-    /// is not drawn, and nothing says so.
-    #[test]
-    fn no_icon_is_colored_by_a_variable() {
-        for path in Own::iter().filter(|p| p.ends_with(".svg")) {
-            assert!(!String::from_utf8_lossy(&Own::get(&path).unwrap().data).contains("var("), "{path}");
-        }
-    }
-
     /// Every icon the window names by path is carried: one that is not
     /// draws nothing, and nothing says so.
     #[test]
     fn every_named_icon_is_carried() {
-        let mut missing = Vec::new();
-        let mut folders = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
-        while let Some(dir) = folders.pop() {
-            for path in std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()) {
-                if path.is_dir() {
-                    folders.push(path);
-                    continue;
-                }
-                let src = std::fs::read_to_string(&path).unwrap();
-                for (at, _) in src.match_indices("\"icons/") {
-                    let rest = &src[at + 1..];
-                    let icon = &rest[..rest.find('"').unwrap_or(0)];
-                    if icon.ends_with(".svg") && !icon.contains('{') && Assets.load(icon).ok().flatten().is_none() {
-                        missing.push(icon.to_string());
-                    }
-                }
-            }
-        }
-        assert!(missing.is_empty(), "not in assets/: {missing:?}");
+        let missing = icons::missing(concat!(env!("CARGO_MANIFEST_DIR"), "/src"), |path| Assets.load(path).ok().flatten().is_some());
+        assert!(missing.is_empty(), "carried by nothing: {missing:?}");
+    }
+
+    /// What the toolkit draws by itself is of the studio's set too.
+    #[test]
+    fn the_toolkits_icons_are_the_studios() {
+        let theirs: Vec<_> = gpui_component_assets::Assets.list("icons/").unwrap().into_iter().filter(|p| p.ends_with(".svg") && icons::load(p).is_none()).collect();
+        assert!(theirs.is_empty(), "the toolkit's own: {theirs:?}");
     }
 
     #[test]

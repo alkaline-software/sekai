@@ -3,7 +3,7 @@
 The dev build, the relaunch after a change, and the clean-up after a release.
 
 ```
-cargo test -p sekai-core -p sekai-app
+cargo test -p sekai-core -p sekai-app -p file-browser -p icons
 cargo build -p sekai-app && scripts/dev-app.sh
 ```
 

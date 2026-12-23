@@ -15,6 +15,7 @@ use std::time::Duration;
 
 /// What is written at once (a file and its folder, a save in several
 /// writes) is told once, this long after its first.
+#[cfg(target_os = "macos")]
 const TOGETHER: Duration = Duration::from_millis(60);
 
 pub struct Watch {

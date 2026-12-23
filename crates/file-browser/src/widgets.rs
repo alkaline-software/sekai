@@ -95,13 +95,37 @@ impl Glide {
 struct Light {
     hover: Glide,
     on: Option<Glide>,
+    /// When its icon set off, and how long it moves (`lively`).
+    plays: Option<(Instant, Duration)>,
+    /// The icon asked for last, whose motion a pointer coming to it starts.
+    icon: &'static str,
     /// How many layers of it are drawn (`Drawn`).
     drawn: usize,
 }
 
+impl Light {
+    /// Its icon sets off, unless it is still under way.
+    fn play(&mut self) {
+        if let Some(len) = icons::moving::length(self.icon).filter(|_| !self.playing()) {
+            self.plays = Some((Instant::now(), len));
+        }
+    }
+
+    fn playing(&self) -> bool {
+        self.plays.is_some_and(|(at, len)| at.elapsed() < len)
+    }
+
+    fn shown(&self) -> SharedString {
+        match self.plays {
+            Some((at, _)) => icons::moving::at(self.icon, at.elapsed()),
+            None => self.icon.into(),
+        }
+    }
+}
+
 impl Default for Light {
     fn default() -> Self {
-        Self { hover: Glide::rest(0., HOVER).soft(), on: None, drawn: 0 }
+        Self { hover: Glide::rest(0., HOVER).soft(), on: None, plays: None, icon: "", drawn: 0 }
     }
 }
 
@@ -111,11 +135,14 @@ thread_local! {
     static LIGHTS: RefCell<HashMap<u64, HashMap<SharedString, Light>>> = RefCell::default();
     /// The window being drawn.
     static HERE: Cell<u64> = const { Cell::new(0) };
+    /// Whether the person asked for less motion.
+    static STILL: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Said by each window's root as it begins to draw: one thing has one key
 /// in every window, and lights in the one the pointer is in.
-pub fn drawing(window: &Window) {
+pub fn drawing(window: &Window, cx: &App) {
+    STILL.set(cx.reduce_motion());
     HERE.set(window.window_handle().window_id().as_u64());
 }
 
@@ -124,6 +151,21 @@ pub fn drawing(window: &Window) {
 /// turns back with no jump.
 pub fn lit(key: &str) -> f32 {
     LIGHTS.with(|l| l.borrow().get(&HERE.get()).and_then(|l| l.get(key)).map_or(0., |l| l.hover.now()))
+}
+
+/// The icon of a button that does something when pressed: it moves once as
+/// the pointer comes to the button, all of which starts it. Asked at every
+/// draw, before the `hover_layer` of the same key, which asks for the
+/// frames.
+pub fn lively(key: &str, icon: &'static str) -> SharedString {
+    with_light(key, |l| {
+        l.icon = icon;
+        l.shown()
+    })
+}
+
+fn with_light<T>(key: &str, then: impl FnOnce(&mut Light) -> T) -> T {
+    LIGHTS.with(|l| then(l.borrow_mut().entry(HERE.get()).or_default().entry(key.to_string().into()).or_default()))
 }
 
 /// How far on something stands, from 0 to 1: a tool, a row chosen, the
@@ -190,7 +232,7 @@ impl Drop for Drawn {
 pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
     let key: SharedString = key.into();
     let here = HERE.get();
-    let moving = LIGHTS.with(|l| l.borrow().get(&here).and_then(|l| l.get(&key)).is_some_and(|l| !l.hover.done() || l.on.is_some_and(|on| !on.done())));
+    let moving = LIGHTS.with(|l| l.borrow().get(&here).and_then(|l| l.get(&key)).is_some_and(|l| !l.hover.done() || l.playing() || l.on.is_some_and(|on| !on.done())));
     let held = key.clone();
     let layer = canvas(
         move |bounds, window, _| {
@@ -207,6 +249,9 @@ pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
                     let Some(light) = all.get_mut(&here).and_then(|l| l.get_mut(&key)) else { return false };
                     let was = light.hover.to();
                     light.hover.head(if on { 1. } else { 0. });
+                    if on && was < 0.5 && !STILL.get() {
+                        light.play();
+                    }
                     was != light.hover.to()
                 })
             };
@@ -297,6 +342,7 @@ pub fn choice_pill(id: impl Into<ElementId>, icon: &'static str, label: impl Int
     };
     let id: ElementId = id.into();
     let key = format!("pill-{id}");
+    let icon = if off { icon.into() } else { lively(&key, icon) };
     let by = if off { 0. } else { lit(&key) };
     let (ground, edge) = match kind {
         Press::Danger => (theme.danger.opacity(0.1 * by), theme.danger.opacity(0.35)),
@@ -727,6 +773,13 @@ pub fn row_plate(radius: f32, joined: (bool, bool)) -> Div {
 
 #[cfg(test)]
 mod tests {
+    /// Every icon the panel names is one of the studio's.
+    #[test]
+    fn every_named_icon_is_carried() {
+        let missing = icons::missing(concat!(env!("CARGO_MANIFEST_DIR"), "/src"), |path| icons::load(path).is_some());
+        assert!(missing.is_empty(), "carried by nothing: {missing:?}");
+    }
+
     /// What makes a thing blink or jump is not written anywhere in the
     /// window's sources: each of these was, looked right in a picture of
     /// either state, and was seen only by whoever went back and forth.

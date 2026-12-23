@@ -1,0 +1,50 @@
+// The one-color icons, written from tables (docs/components.md of the standards,
+// The icons).
+//   npm pack kubai-icons@0.31.1, unpacked somewhere outside the repository, then
+//   node crates/icons/draw/tools.mjs <the unpacked package>
+// and for what one product alone draws, from tables of its own in the same form:
+//   node crates/icons/draw/tools.mjs <the unpacked package> scripts/icons crates/<app>/assets/icons
+//
+// tools.tsv: the icons that are Kubai's (MIT), each under the name the window
+// and the toolkit ask for it by, in outline or filled. own.tsv: the ones Kubai
+// has none of, drawn here in its hand: lines, dots and solid shapes on 24 units.
+// on.txt: what a switch wears filled while it is on. A table that is not there
+// has nothing in it.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const STROKE = 1.75;
+const here = dirname(fileURLToPath(import.meta.url));
+const from = resolve(process.argv[2] ?? '.');
+const tables = process.argv[3] ? resolve(process.argv[3]) : here;
+const out = process.argv[4] ? resolve(process.argv[4]) : join(here, '../assets/icons');
+const lines = (name) => (existsSync(join(tables, name)) ? readFileSync(join(tables, name), 'utf8').trim().split('\n') : []);
+const rows = (name) => lines(name).slice(1).map((l) => l.split('\t'));
+const load = async (path) => import(pathToFileURL(`${from}/dist/${path}`));
+const { lineStill } = await load('line.js');
+const kubai = async (name) => (await load(`line/icons/${name}.js`)).default;
+
+const put = (icon, svg) => {
+  mkdirSync(dirname(join(out, `${icon}.svg`)), { recursive: true });
+  writeFileSync(join(out, `${icon}.svg`), svg + '\n');
+};
+let n = 0;
+for (const [icon, name, variant] of rows('tools.tsv')) {
+  put(icon, lineStill((await kubai(name)).line, { s: STROKE, variant, id: 'i' }));
+  n++;
+}
+for (const [icon, lines, dots = '', solid = ''] of rows('own.tsv')) {
+  const shapes = [
+    solid && `<path d="${solid}" fill="currentColor"/>`,
+    lines && `<path d="${lines}" stroke="currentColor" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    ...dots.split(' ').filter(Boolean).map((d) => { const [x, y] = d.split(','); return `<circle cx="${x}" cy="${y}" r="1.05" fill="currentColor"/>`; }),
+  ];
+  put(icon, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">${shapes.filter(Boolean).join('')}</svg>`);
+  n++;
+}
+// What a switch wears while it is on.
+const on = lines('on.txt');
+const table = Object.fromEntries(rows('tools.tsv').map(([icon, name]) => [icon, name]));
+for (const icon of on) put(`on/${icon}`, lineStill((await kubai(table[icon])).line, { s: STROKE, variant: 'fill', id: 'i' }));
+console.log(`${n} icons, ${on.length} of them filled too`);

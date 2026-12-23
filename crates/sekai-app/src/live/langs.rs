@@ -1,5 +1,5 @@
 //! A code block's language as a mark: its icon, its name and its color.
-//! The icon is the one the language's files wear (`file_icons.rs`), in one
+//! The icon is the one the language's files wear (`icons::files`), in one
 //! ink, the color the language is known by. A language the app does not know
 //! gets the plain code mark in gray and its word with a capital.
 
@@ -50,8 +50,8 @@ pub fn of(word: &str) -> Lang {
         "" => ("code", "", 0x787c84),
         // Any other the app knows the files of: their icon, in its color.
         other => {
-            let lang = if crate::file_icons::of_lang(other).is_some() { other } else { sekai_core::files::lang_for_path(&format!("a.{other}")) };
-            let mark = crate::file_icons::of_lang(lang).unwrap_or("code");
+            let lang = if icons::files::of_lang(other).is_some() { other } else { sekai_core::files::lang_for_path(&format!("a.{other}")) };
+            let mark = icons::files::of_lang(lang).unwrap_or("code");
             let kind = sekai_core::kinds::KINDS.iter().find(|k| k.key == lang || k.exts.contains(&other));
             let name = kind.map(|k| k.name).or_else(|| sekai_core::grammars::named(lang).map(|g| g.name));
             let mut chars = word.chars();
@@ -64,8 +64,8 @@ pub fn of(word: &str) -> Lang {
 
 /// The color an icon is drawn in, for a light page.
 fn ink(mark: &str) -> Option<u32> {
-    let file = crate::assets::Own::get(&icon(mark)).filter(|_| mark != "code")?;
-    let text = std::str::from_utf8(&file.data).ok()?;
+    let file = icons::load(&icon(mark)).filter(|_| mark != "code")?;
+    let text = std::str::from_utf8(&file).ok()?;
     let at = text.find("=\"#")? + 3;
     u32::from_str_radix(text.get(at..at + 6)?, 16).ok()
 }
@@ -95,7 +95,7 @@ mod tests {
             assert!(icon == "code" || l.rgb != 0x787c84, "{word}");
         }
         for word in ["r", "py", "jl", "js", "mermaid", "dot", "sh", "sql", "html", "css", "tex", "typst", "stata", "rs", "c", "cpp", "go", "java", "swift", "md", "qmd", "", "other"] {
-            assert!(crate::assets::Own::get(&of(word).icon).is_some(), "{word}");
+            assert!(icons::load(&of(word).icon).is_some(), "{word}");
         }
         assert_eq!(of("").name, "");
     }
