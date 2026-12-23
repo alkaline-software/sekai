@@ -110,7 +110,7 @@ impl Shell {
                     swallow_click(window, cx);
                     this.file_menu(menu.clone(), e.position, cx);
                 }))
-                .child(img(crate::file_icons::path(&file, dark)).size(px(17.)).flex_shrink_0())
+                .child(file_browser::icon(crate::file_icons::path(&file, dark), px(17.)).flex_shrink_0())
                 .child(div().flex_shrink_0().max_w(relative(0.6)).truncate().text_size(px(13.5)).child(file))
                 .child(div().flex_1().min_w_0().truncate().text_right().text_size(px(12.)).text_color(theme.muted_foreground).child(folder))
                 .child(

@@ -27,12 +27,14 @@ use serde::{Deserialize, Serialize};
 
 mod cloud;
 mod disk;
+mod icon;
 mod panel;
 mod system;
 mod widgets;
 mod words;
 
 pub use disk::{Entry, Listing};
+pub use icon::icon;
 pub use panel::{key_bindings, Browser};
 
 /// What the panel takes from the product it is in. All but the first few

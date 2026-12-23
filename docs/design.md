@@ -30,6 +30,7 @@ The page is the app. A file fills the window in the way its kind is read, and ev
 - **Groups have quiet inks.** A tool's icon is tinted by what it is for (words, lines and lists, things put in, looks, data: `Hue`), the same tint for the same purpose in all three apps; its name stays in the text's ink, and what is chosen wears the accent.
 - **A YAML header is a card** over the text, its fields a row each.
 - **The first page is a place to begin from**: the app's icon and name; a world whose latitudes are lines of writing, with a caret standing on it, which turns under the pointer; the hour's greeting with the person's name; the files opened lately in a frame; and two buttons under it, New File at the left and Open File at the right. The card a new file is begun from opens over its button and goes to the right, the way a person reads. Chosen from five (December 2026). Twelve tiles of kinds stood here before, and made a list of formats of the first thing a person saw.
+- **A file's icon is drawn at the pixels it takes** (`file_browser::icon`), never with `img`, which stretches an SVG drawn at another size.
 - **Pages are paper**, cut at the sheet's edge with no fade. A Word document's are white in both appearances; a PDF's are dark in the dark one, its pictures as they are, with a button that turns them white.
 - **Default Apps shows one group of kinds at a time, a kind a row**: its icon, its name, every extension it has, and its app. Two kinds side by side left a name 77 points, and half of them were cut in every language.
 

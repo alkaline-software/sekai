@@ -880,7 +880,7 @@ impl Browser {
                     .px(px(CELL_X))
                     .gap(px(6.))
                     .items_center()
-                    .child(img(self.host.icon("", true, false, dark)).size(px(ICON_W)).flex_shrink_0())
+                    .child(crate::icon(self.host.icon("", true, false, dark), px(ICON_W)).flex_shrink_0())
                     .child(self.panel_name_field(&input, COLUMN_W - 12. - 2. * CELL_X - ICON_W - 6., false, &theme)),
             );
         }

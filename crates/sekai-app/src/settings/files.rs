@@ -96,7 +96,7 @@ impl Shell {
                             .gap(px(9.))
                             .items_center()
                             .when(ix > 0, |d| d.border_l_1().border_color(theme.border))
-                            .child(img(crate::file_icons::path(lang.file, dark)).size(px(16.)).flex_shrink_0())
+                            .child(file_browser::icon(crate::file_icons::path(lang.file, dark), px(16.)).flex_shrink_0())
                             .child(h_flex().flex_1().min_w_0().gap(px(7.)).items_baseline().child(div().flex_shrink_0().text_size(px(13.)).child(t(lang.name))).when(get.is_none(), |d| d.child(div().min_w_0().truncate().text_size(px(11.5)).text_color(theme.muted_foreground).child(lang.by))))
                             // A formatter this machine lacks: the pill in
                             // its name's place, naming it.

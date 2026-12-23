@@ -245,6 +245,11 @@ pub fn types(group: Group) -> Vec<Type> {
         let mut exts: Vec<&'static str> = g.extensions.iter().copied().filter(|e| e.is_ascii() && !had.contains(e) && opens(e)).collect();
         // Two that share an extension: the first has it, as a file's name does.
         had.extend(&exts);
+        // One listed above has its rarer extensions left (LaTeX's `.bbx`): it
+        // is not listed again for them.
+        if KINDS.iter().any(|k| k.name == g.name) || MORE.iter().any(|m| m.1 == g.name) {
+            continue;
+        }
         let is = FETCHED.iter().find(|(_, keys)| keys.contains(&g.key)).map_or(Group::Code, |f| f.0);
         if is != group {
             continue;
@@ -271,6 +276,15 @@ pub fn named(key: &str) -> Option<&'static Kind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A type is listed once, in one group.
+    #[test]
+    fn no_type_is_listed_twice() {
+        let mut had = std::collections::HashSet::new();
+        for t in Group::ALL.into_iter().flat_map(types) {
+            assert!(had.insert(t.name), "{}", t.name);
+        }
+    }
 
     /// No picture, video or sound is Sekai's to open, nor an archive or a
     /// program; whatever is listed, or colored as a language, is.

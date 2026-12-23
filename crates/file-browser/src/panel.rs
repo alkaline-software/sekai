@@ -2616,7 +2616,7 @@ impl Browser {
                 this.computers = false;
                 cx.notify();
             }))
-            .child(img(self.host.icon(&name, true, false, dark)).size(px(16.)).flex_shrink_0())
+            .child(crate::icon(self.host.icon(&name, true, false, dark), px(16.)).flex_shrink_0())
             .child(div().min_w_0().truncate().font_weight(FontWeight::MEDIUM).child(name))
             .child(Icon::default().path("icons/chevrons-up-down.svg").with_size(px(12.)).flex_shrink_0().text_color(theme.muted_foreground))
             .child({
@@ -2679,7 +2679,7 @@ impl Browser {
         let mut menu = v_flex().w(px(CRUMBS_W)).p(px(5.)).rounded(px(10.)).bg(theme.popover).border_1().border_color(theme.border).shadow(float_shadow(&theme)).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         for (ix, path) in steps.into_iter().enumerate() {
             let name = step_name(&path);
-            let icon = img(self.host.icon(&name, true, false, dark)).size(px(16.)).into_any_element();
+            let icon = crate::icon(self.host.icon(&name, true, false, dark), px(16.)).into_any_element();
             let place = p.place.clone();
             menu = menu.child(item(format!("browser-crumb-{ix}").into(), icon, name, ix == 0).on_click(cx.listener(move |this, _, _, cx| {
                 if this.path != path {
@@ -3192,7 +3192,7 @@ impl Browser {
             .items_center()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(div().w(px(TWIST_W)).flex_shrink_0())
-            .child(img(self.host.icon("", true, false, dark)).size(px(ICON_W)).flex_shrink_0())
+            .child(crate::icon(self.host.icon("", true, false, dark), px(ICON_W)).flex_shrink_0())
             .child(div().w(px(ICON_GAP)).flex_shrink_0())
             .child(div().w(px((self.name_now - TWIST_W - ICON_W - ICON_GAP).max(40.))).flex_shrink_0().h(px(20.)).px(px(4.)).rounded(px(4.)).border_1().border_color(theme.primary).flex().items_center().child(Input::new(input).appearance(false).bordered(false).px_0().text_size(px(13.))))
             .child(div().w(px(COL_GAP)).flex_shrink_0())
@@ -3246,7 +3246,7 @@ impl Browser {
                 .items_center()
                 .border_t_1()
                 .border_color(theme.border)
-                .child(img(self.host.icon(&name, false, false, theme.mode.is_dark())).size(px(20.)).flex_shrink_0())
+                .child(crate::icon(self.host.icon(&name, false, false, theme.mode.is_dark()), px(20.)).flex_shrink_0())
                 .child(h_flex().flex_1().min_w_0().h(px(30.)).px(px(10.)).items_center().rounded(px(7.)).bg(theme.foreground.opacity(if theme.mode.is_dark() { 0.07 } else { 0.055 })).child(Input::new(input).appearance(false).bordered(false).px_0().text_size(px(13.))))
                 .into_any_element(),
         )
@@ -3413,7 +3413,7 @@ fn row_icon(path: SharedString, on_accent: bool, ink: Hsla) -> AnyElement {
     if on_accent {
         svg().path(path).size(px(ICON_W)).flex_shrink_0().text_color(ink).into_any_element()
     } else {
-        img(path).size(px(ICON_W)).flex_shrink_0().into_any_element()
+        crate::icon(path, px(ICON_W)).flex_shrink_0().into_any_element()
     }
 }
 

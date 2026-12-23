@@ -357,7 +357,7 @@ impl Shell {
                     .enumerate()
                     .map(|(k, &(name, file))| {
                         row(k)
-                            .child(img(crate::file_icons::path(&file.replace('*', "a"), dark)).size(px(16.)).flex_shrink_0())
+                            .child(file_browser::icon(crate::file_icons::path(&file.replace('*', "a"), dark), px(16.)).flex_shrink_0())
                             .child(div().flex_1().child(t(name)))
                             .children(file.strip_prefix('*').map(|ext| div().text_size(px(12.)).text_color(theme.muted_foreground).child(ext)))
                             .when(open && on, |d| {
@@ -413,7 +413,7 @@ impl Shell {
             .text_size(px(13.))
             .child(div().flex_1().min_w_0().child(Input::new(&self.begin.field).appearance(false).bordered(false).px_0()))
             // Its room is there in every state, so the words stay where they are.
-            .child(div().size(px(16.)).flex_shrink_0().when(ready, |d| d.child(img(crate::file_icons::path(&name, dark)).size(px(16.)))))
+            .child(div().size(px(16.)).flex_shrink_0().when(ready, |d| d.child(file_browser::icon(crate::file_icons::path(&name, dark), px(16.)))))
             .child(small_pill("begin-make", "icons/folder.svg", t("Save To…"), Press::Primary, !ready, &theme).when(ready && open, |d| {
                 d.on_click(cx.listener(move |this, _, window, cx| {
                     swallow_click(window, cx);
@@ -487,7 +487,7 @@ impl Shell {
                         .rounded(px(9.))
                         .map(|d| if begun { d.cursor_pointer().lights_or(format!("every-{}-{i}", of.key()), on == Some(i), wash, held) } else { d.opacity(0.45).when(on == Some(i), |d| d.bg(held)) })
                         .when_some(said, |d, said| d.managed_tooltip(move |window, cx| tip(said.clone(), window, cx)))
-                        .child(img(crate::file_icons::path(&file.replace('*', "a"), dark)).size(px(22.)).flex_shrink_0())
+                        .child(file_browser::icon(crate::file_icons::path(&file.replace('*', "a"), dark), px(22.)).flex_shrink_0())
                         .child(
                             v_flex()
                                 .flex_1()
