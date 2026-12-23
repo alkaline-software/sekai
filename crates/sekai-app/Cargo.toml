@@ -145,7 +145,7 @@ winresource = "0.1"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
+objc2 = { version = "0.6", features = ["exception"] }
 # The handler of an AppKit event monitor (`sys::key_events`).
 block2 = "0.6"
 # The system's font families, for a face chosen in Settings, Text: which

@@ -44,7 +44,7 @@ This file is the map: what the product is, the rules in a line each, and which d
 | A PowerPoint deck: its slides, its strip, saving it, presenting it | `docs/deck.md` |
 | The rendered editor, formulas, the code editor, the tools' row, spelling | `docs/editor.md` |
 | The window: the first page, tabs, the strip, the panel beside a file, zooming by hand, questions and notices | `docs/window.md` |
-| Default apps, files handed by the system, the bundle's kinds, per-system code | `docs/platform.md` |
+| Default apps, files handed by the system, the bundle's kinds, what files wear in the Finder, per-system code | `docs/platform.md` |
 | Anything a person sees | `docs/design.md` |
 | Checking a change in the window from a script, measuring a speed | `docs/probing.md` |
 | Making the product faster or lighter | `docs/optimize.md` |

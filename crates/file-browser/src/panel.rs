@@ -128,6 +128,30 @@ enum Read {
 /// it, as the computer names it (empty for its home, until read).
 type Spot = (Option<String>, String);
 
+/// What the rows of a list were put together from: the folder, what is
+/// searched for in it, whether hidden ones are left out, and the folders
+/// opened in place.
+#[derive(PartialEq)]
+struct Listed {
+    of: ByPlace,
+    search: String,
+    hide: bool,
+    opened: Vec<(String, ByPlace)>,
+}
+
+/// A folder as it was read, the same one only where it is the same reading.
+struct ByPlace(Rc<Listing>);
+
+impl PartialEq for ByPlace {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// Past so many rows none grows in or shrinks away: a motion builds every row
+/// of the list at every frame.
+const MOVES_MOST: usize = 3000;
+
 /// A row of the list: the thing, where it is and how deep.
 #[derive(Clone)]
 struct Row {
@@ -163,6 +187,11 @@ pub struct Browser {
     back: Vec<Spot>,
     ahead: Vec<Spot>,
     read: Read,
+    /// The rows as last put together, of each folder and of the list with
+    /// what is searched for or opened in it. Every frame asks for them, some
+    /// several times, and a folder may have tens of thousands.
+    levels: RefCell<HashMap<String, (Rc<Listing>, bool, Rc<Vec<Row>>)>>,
+    listed: RefCell<Option<(Listed, Rc<Vec<Row>>)>>,
     serial: u64,
     /// The folders opened in place by their arrows, and what they hold.
     open: HashSet<String>,
@@ -320,6 +349,8 @@ impl Browser {
             kids: Default::default(),
             folds: Default::default(),
             fold_serial: Default::default(),
+            levels: Default::default(),
+            listed: Default::default(),
             chosen: Default::default(),
             anchor: Default::default(),
             choose_after: Default::default(),
@@ -767,7 +798,7 @@ impl Browser {
     /// chosen, else in the folder showing.
     fn save_folder(&self, cx: &App) -> String {
         let one = match &self.chosen[..] {
-            [one] => self.picker_rows(cx).into_iter().find(|r| r.path == *one),
+            [one] => self.picker_rows(cx).iter().find(|r| r.path == *one).cloned(),
             _ => None,
         };
         match one {
@@ -780,7 +811,7 @@ impl Browser {
     /// A file chosen gives a new one its name.
     fn save_as_chosen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(input), [one]) = (self.saving.clone(), &self.chosen[..]) else { return };
-        let Some(row) = self.picker_rows(cx).into_iter().find(|r| r.path == *one && !r.entry.dir) else { return };
+        let Some(row) = self.picker_rows(cx).iter().find(|r| r.path == *one && !r.entry.dir).cloned() else { return };
         input.update(cx, |s, cx| s.set_value(row.entry.name, window, cx));
     }
 
@@ -800,7 +831,7 @@ impl Browser {
             }
             // ↩ in the search goes into the first folder it leaves.
             InputEvent::PressEnter { .. } => {
-                if let Some(first) = this.picker_rows(cx).into_iter().find(|r| r.entry.dir) {
+                if let Some(first) = this.picker_rows(cx).iter().find(|r| r.entry.dir).cloned() {
                     this.picker_go(this.place.clone(), first.path, true, cx);
                     if let Some(f) = this.focus.clone() {
                         window.focus(&f, cx);
@@ -902,35 +933,60 @@ impl Browser {
     /// Every row the list shows, in order: the folder's, and under a
     /// folder opened in place what it holds. With a search, the folder's
     /// own that match it, none opened.
-    fn picker_rows(&self, cx: &App) -> Vec<Row> {
-        let Read::Ready(listing) = &self.read else { return Vec::new() };
+    fn picker_rows(&self, cx: &App) -> Rc<Vec<Row>> {
+        let Read::Ready(listing) = &self.read else { return Rc::default() };
         let q = self.search.as_ref().map(|s| s.read(cx).value().trim().to_lowercase()).unwrap_or_default();
-        let mut out = Vec::new();
-        // In columns, the search narrows the first column alone.
+        // In columns, the search narrows the first column alone, and with
+        // none the rows are those of the column in use: the last folder of the
+        // trail's.
         let first = self.view != View::Columns || self.trail.is_empty();
-        if !q.is_empty() && first {
-            out.extend(listing.entries.iter().filter(|e| shown(e, self.hide) && step_name(&e.name).to_lowercase().contains(&q)).map(|e| Row { path: join(&listing.path, &e.name), entry: e.clone(), depth: 0 }));
-            return out;
+        let searching = !q.is_empty() && first;
+        if !searching {
+            match self.trail.last().filter(|_| self.view == View::Columns) {
+                Some(dir) => return match self.kids.get(dir) {
+                    Some(Read::Ready(l)) => self.level_rows(dir, l),
+                    _ => Rc::default(),
+                },
+                None if self.view != View::List || self.open.is_empty() => return self.level_rows(&listing.path, listing),
+                None => {}
+            }
         }
-        match self.view {
-            View::List => self.rows_into(&listing.path, &listing.entries, 0, &mut out),
-            // In columns, the column in use: the last folder of the trail's.
-            View::Columns => match self.trail.last() {
-                Some(dir) => {
-                    if let Some(Read::Ready(l)) = self.kids.get(dir) {
-                        out.extend(Self::level_rows(dir, &l.entries, self.hide));
-                    }
-                }
-                None => out.extend(Self::level_rows(&listing.path, &listing.entries, self.hide)),
-            },
-            View::Icons => out.extend(Self::level_rows(&listing.path, &listing.entries, self.hide)),
+        let mut opened = Vec::new();
+        if !searching {
+            opened.extend(self.open.iter().filter_map(|dir| match self.kids.get(dir) {
+                Some(Read::Ready(l)) => Some((dir.clone(), ByPlace(l.clone()))),
+                _ => None,
+            }));
+            opened.sort_by(|a, b| a.0.cmp(&b.0));
         }
+        let key = Listed { of: ByPlace(listing.clone()), search: if searching { q } else { String::new() }, hide: self.hide, opened };
+        if let Some((_, rows)) = self.listed.borrow().as_ref().filter(|(k, _)| *k == key) {
+            return rows.clone();
+        }
+        let mut out = Vec::new();
+        if searching {
+            out.extend(listing.entries.iter().filter(|e| shown(e, self.hide) && step_name(&e.name).to_lowercase().contains(&key.search)).map(|e| Row { path: join(&listing.path, &e.name), entry: e.clone(), depth: 0 }));
+        } else {
+            self.rows_into(&listing.path, &listing.entries, 0, &mut out);
+        }
+        let out = Rc::new(out);
+        *self.listed.borrow_mut() = Some((key, out.clone()));
         out
     }
 
     /// A folder's own rows, none opened.
-    fn level_rows<'a>(dir: &'a str, entries: &'a [Entry], hide: bool) -> impl Iterator<Item = Row> + 'a {
-        entries.iter().filter(move |e| shown(e, hide)).map(move |e| Row { path: join(dir, &e.name), entry: e.clone(), depth: 0 })
+    fn level_rows(&self, dir: &str, listing: &Rc<Listing>) -> Rc<Vec<Row>> {
+        let mut levels = self.levels.borrow_mut();
+        if let Some((_, _, rows)) = levels.get(dir).filter(|(l, hide, _)| Rc::ptr_eq(l, listing) && *hide == self.hide) {
+            return rows.clone();
+        }
+        // More than the columns there is room for.
+        if levels.len() > 16 {
+            levels.clear();
+        }
+        let rows: Rc<Vec<Row>> = Rc::new(listing.entries.iter().filter(|e| shown(e, self.hide)).map(|e| Row { path: join(dir, &e.name), entry: e.clone(), depth: 0 }).collect());
+        levels.insert(dir.to_string(), (listing.clone(), self.hide, rows.clone()));
+        rows
     }
 
     /// The folder the panel is in for what it does with no row chosen
@@ -1024,6 +1080,9 @@ impl Browser {
     /// the motion is over.
     fn picker_fold(&mut self, path: &str, opening: bool, cx: &mut Context<Self>) {
         self.fold_serial += 1;
+        if matches!(self.kids.get(path), Some(Read::Ready(l)) if l.entries.len() > MOVES_MOST) {
+            return cx.notify();
+        }
         self.folds.insert(path.to_string(), (opening, Instant::now(), self.fold_serial));
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(FOLDER_ANIM + Duration::from_millis(20)).await;
@@ -1134,7 +1193,7 @@ impl Browser {
             return self.ask.folder();
         }
         let rows = self.picker_rows(cx);
-        let chosen: Vec<&Row> = rows.iter().filter(|r| self.chosen.contains(&r.path)).collect();
+        let chosen = those(&rows, &self.chosen);
         match self.ask.want {
             Want::Folder => chosen.len() <= 1,
             Want::Files { many: true } => chosen.iter().any(|r| !r.entry.dir) || matches!(chosen[..], [r] if r.entry.dir),
@@ -1148,7 +1207,7 @@ impl Browser {
             return;
         }
         let rows = self.picker_rows(cx);
-        let chosen: Vec<Row> = rows.into_iter().filter(|r| self.chosen.contains(&r.path)).collect();
+        let chosen: Vec<Row> = those(&rows, &self.chosen).into_iter().cloned().collect();
         let place = self.place.clone();
         match self.ask.want {
             Want::Folder => {
@@ -1360,10 +1419,13 @@ impl Browser {
                 let after = this.picker_rows(cx);
                 let now = Instant::now();
                 let p = &mut *this;
-                for r in after.iter().filter(|r| !before.iter().any(|b| b.path == r.path)) {
+                let few = before.len().max(after.len()) <= MOVES_MOST;
+                let stood: HashSet<&str> = before.iter().map(|r| r.path.as_str()).collect();
+                let stands: HashSet<&str> = after.iter().map(|r| r.path.as_str()).collect();
+                for r in after.iter().filter(|r| few && !stood.contains(r.path.as_str())) {
                     p.rows_coming.insert(r.path.clone(), now);
                 }
-                for (ix, r) in before.iter().enumerate().filter(|(_, r)| !after.iter().any(|a| a.path == r.path)) {
+                for (ix, r) in before.iter().enumerate().filter(|(_, r)| few && !stands.contains(r.path.as_str())) {
                     let dir = parent_of(&r.path).unwrap_or_default();
                     // Its place among its own folder's rows.
                     let at = before[..ix].iter().filter(|b| b.depth == r.depth && parent_of(&b.path).as_deref() == Some(dir.as_str())).count();
@@ -1378,7 +1440,7 @@ impl Browser {
                         }
                     }
                 }
-                p.chosen.retain(|c| after.iter().any(|a| a.path == *c));
+                p.chosen.retain(|c| stands.contains(c.as_str()));
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(FOLDER_ANIM + Duration::from_millis(20)).await;
                     let _ = this.update(cx, |this, cx| {
@@ -1668,7 +1730,7 @@ impl Browser {
     fn picker_menu_items(&self, targets: &[String], cx: &App) -> Vec<Option<(&'static str, SharedString, PanelDo, bool)>> {
         let rows = self.picker_rows(cx);
         let local = self.picker_local();
-        let picked: Vec<&Row> = rows.iter().filter(|r| targets.contains(&r.path)).collect();
+        let picked = those(&rows, targets);
         let dirs: Vec<String> = picked.iter().filter(|r| r.entry.dir).map(|r| r.path.clone()).collect();
         let mut out: Vec<Option<(&'static str, SharedString, PanelDo, bool)>> = Vec::new();
         // What the panel is for, named apart from Open, which goes into
@@ -1872,7 +1934,7 @@ impl Browser {
             cx.notify();
             return;
         }
-        let rows: Vec<Row> = self.picker_rows(cx).into_iter().filter(|r| self.picker_takes(r)).collect();
+        let rows: Vec<Row> = self.picker_rows(cx).iter().filter(|r| self.picker_takes(r)).cloned().collect();
         let last = self.anchor.clone().filter(|a| self.chosen.contains(a)).or_else(|| self.chosen.last().cloned());
         let at = last.as_ref().and_then(|c| rows.iter().position(|r| r.path == *c));
         let one = |p: &mut Browser, r: &Row| {
@@ -2020,14 +2082,8 @@ impl Browser {
     /// counted again only when what shows changes.
     fn picker_name_fit(&mut self, window: &Window, cx: &App) -> f32 {
         let q = self.search.as_ref().map(|s| s.read(cx).value().to_string()).unwrap_or_default();
-        // The key by a count of the rows, not the rows: built at every
-        // draw only to be counted, a folder of 3,000 was copied whole.
-        let n = match &self.read {
-            Read::Ready(l) if q.trim().is_empty() => count_rows(self, &l.path, &l.entries),
-            Read::Ready(l) => l.entries.len(),
-            _ => 0,
-        };
-        let key = (self.serial, self.fold_serial, self.hide, q, n);
+        let rows = self.picker_rows(cx);
+        let key = (self.serial, self.fold_serial, self.hide, q, rows.len());
         if let Some((k, w)) = &self.name_fit {
             if *k == key {
                 return *w;
@@ -2039,12 +2095,12 @@ impl Browser {
         // The widest name is among the longest: those are shaped, not all
         // of a folder of thousands, whose first draw took a tenth of a
         // second to shape every name.
-        let mut rows = self.picker_rows(cx);
+        let mut rows: Vec<&Row> = rows.iter().collect();
         if rows.len() > FIT_SHAPED {
             rows.sort_by_cached_key(|r| std::cmp::Reverse(r.depth * 4 + folder_title(&r.path, home.as_deref()).chars().count()));
             rows.truncate(FIT_SHAPED);
         }
-        for r in &rows {
+        for r in rows {
             let text = folder_title(&r.path, home.as_deref());
             let run = TextRun { len: text.len(), font: font.clone(), color: black(), background_color: None, underline: None, strikethrough: None };
             let w = f32::from(window.text_system().shape_line(text.into(), px(13.), &[run], None).width);
@@ -2199,7 +2255,7 @@ impl Browser {
 
     /// Which of these rows are folders.
     fn picker_folders_of(&self, paths: &[String], cx: &App) -> Vec<String> {
-        self.picker_rows(cx).into_iter().filter(|r| r.entry.dir && paths.contains(&r.path)).map(|r| r.path).collect()
+        self.picker_rows(cx).iter().filter(|r| r.entry.dir && paths.contains(&r.path)).map(|r| r.path.clone()).collect()
     }
 
     fn picker_place_remove(&mut self, path: &str, cx: &mut Context<Self>) {
@@ -2808,15 +2864,15 @@ impl Browser {
                 // or goes, the tree is built whole, each row where the
                 // motion has it.
                 let p = self;
-                let moving = !searching && (p.folds.values().any(|(_, at, _)| at.elapsed() < FOLDER_ANIM) || p.rows_coming.values().any(|at| at.elapsed() < FOLDER_ANIM) || p.rows_gone.iter().any(|(_, _, _, at)| at.elapsed() < FOLDER_ANIM));
+                let moving = !searching && flat.len() <= MOVES_MOST && (p.folds.values().any(|(_, at, _)| at.elapsed() < FOLDER_ANIM) || p.rows_coming.values().any(|at| at.elapsed() < FOLDER_ANIM) || p.rows_gone.iter().any(|(_, _, _, at)| at.elapsed() < FOLDER_ANIM));
                 if moving {
                     rows = rows.children(self.picker_level(&listing.path, &listing.entries, 0, &flat, cx));
                 } else {
                     let len = flat.len();
                     let lead = if p.naming.is_some() { ROW_H } else { 0. };
-                    let at = (-f32::from(p.scroll.offset().y) - lead).max(0.);
                     let room = f32::from(p.scroll.bounds().size.height);
                     let room = if room > 0. { room } else { 1200. };
+                    let at = (scrolled(&p.scroll, lead + len as f32 * ROW_H, room) - lead).max(0.);
                     let first = ((at / ROW_H).floor() as usize).saturating_sub(1).min(len);
                     let last = (((at + room) / ROW_H).ceil() as usize + 1).clamp(first, len);
                     if first > 0 {
@@ -3420,6 +3476,20 @@ fn row_icon(path: SharedString, on_accent: bool, ink: Hsla) -> AnyElement {
 /// How far there something is, `t` of its time on its way in or out.
 fn toward(coming: bool, t: f32) -> f32 {
     if coming { t } else { 1. - t }
+}
+
+/// How far down a list is, `tall` in all and shown `room` high. The scroller
+/// takes a wheel turned past the end as it is until it is next laid out, and
+/// the rows for a place past the end are none: the list went blank for a frame.
+fn scrolled(s: &ScrollHandle, tall: f32, room: f32) -> f32 {
+    (-f32::from(s.offset().y)).min(tall - room).max(0.)
+}
+
+/// The rows at these paths. All of a folder may be chosen, and each row looked
+/// for among all of them is a folder's length squared.
+fn those<'a>(rows: &'a [Row], paths: &[String]) -> Vec<&'a Row> {
+    let paths: HashSet<&str> = paths.iter().map(String::as_str).collect();
+    rows.iter().filter(|r| paths.contains(r.path.as_str())).collect()
 }
 
 /// How many rows a folder opened in place shows: its own, and those of

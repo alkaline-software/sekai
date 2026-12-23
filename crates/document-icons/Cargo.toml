@@ -1,0 +1,13 @@
+[package]
+name = "document-icons"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "What a file wears in the Finder once it opens with Sekai: drawn when a Mac's bundle is made."
+
+[dependencies]
+sekai-core = { path = "../sekai-core" }
+icons = { path = "../icons" }
+png = "0.18"
+resvg = { version = "0.46.0", default-features = false }

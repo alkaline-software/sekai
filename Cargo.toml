@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sekai-core", "crates/sekai-app", "crates/file-browser", "crates/icons", "crates/cursors"]
+members = ["crates/sekai-core", "crates/sekai-app", "crates/file-browser", "crates/icons", "crates/cursors", "crates/document-icons"]
 # The vendored crates are workspaces of their own; see each UPSTREAM.md.
 exclude = ["vendor"]
 

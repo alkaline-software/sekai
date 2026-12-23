@@ -196,7 +196,8 @@ impl Browser {
         p.scroll.set_offset(point(px(0.), px(0.)));
         let rows = self.picker_rows(cx);
         let p = &mut *self;
-        p.chosen.retain(|c| rows.iter().any(|r| r.path == *c));
+        let there: HashSet<&str> = rows.iter().map(|r| r.path.as_str()).collect();
+        p.chosen.retain(|c| there.contains(c.as_str()));
         p.anchor = p.chosen.last().cloned();
         p.reveal_after = p.chosen.last().cloned();
         self.keep(cx);
@@ -354,13 +355,13 @@ impl Browser {
     /// the next.
     fn col_open_dir(&self, cx: &App) -> Option<String> {
         let [one] = &self.chosen[..] else { return None };
-        self.picker_rows(cx).into_iter().find(|r| r.path == *one && r.entry.dir).map(|r| r.path)
+        self.picker_rows(cx).iter().find(|r| r.path == *one && r.entry.dir).map(|r| r.path.clone())
     }
 
     /// The one file chosen in the column in use, shown large after it.
     fn col_preview(&self, cx: &App) -> Option<Row> {
         let [one] = &self.chosen[..] else { return None };
-        self.picker_rows(cx).into_iter().find(|r| r.path == *one && !r.entry.dir)
+        self.picker_rows(cx).iter().find(|r| r.path == *one && !r.entry.dir).cloned()
     }
 
     /// The columns' folders: the one showing, each of the trail, and the
@@ -401,7 +402,7 @@ impl Browser {
     fn col_in(&mut self, cx: &mut Context<Self>) {
         let Some(dir) = self.col_open_dir(cx) else { return };
         let first = match self.kids.get(&dir) {
-            Some(Read::Ready(l)) => Self::level_rows(&dir, &l.entries, self.hide).find(|r| self.picker_takes(r)).map(|r| r.path),
+            Some(Read::Ready(l)) => self.level_rows(&dir, l).iter().find(|r| self.picker_takes(r)).map(|r| r.path.clone()),
             None => return self.picker_read_kids(&dir, cx),
             _ => None,
         };
@@ -690,9 +691,9 @@ impl Browser {
         let n = rows.len() + lead;
         let tall = 2. * GRID_Y + n.div_ceil(cols) as f32 * TILE_H;
         let s = &p.scroll;
-        let at = -f32::from(s.offset().y);
         let room = f32::from(s.bounds().size.height);
         let room = if room > 0. { room } else { 1200. };
+        let at = scrolled(s, tall, room);
         let first = (((at - GRID_Y) / TILE_H).floor().max(0.) as usize).saturating_sub(1);
         let last = ((at + room - GRID_Y) / TILE_H).ceil().max(0.) as usize + 1;
         let place = |ix: usize| (GRID_X + (ix % cols) as f32 * tile_w, GRID_Y + (ix / cols) as f32 * TILE_H);
@@ -814,13 +815,13 @@ impl Browser {
         let active = p.trail.len();
         let mut children: Vec<AnyElement> = Vec::new();
         for (k, dir) in self.view_columns(cx).into_iter().enumerate() {
-            let (rows, failed): (Vec<Row>, Option<String>) = if k == 0 {
-                (if searching && active == 0 { self.picker_rows(cx) } else { Self::level_rows(&listing.path, &listing.entries, p.hide).collect() }, None)
+            let (rows, failed): (Rc<Vec<Row>>, Option<String>) = if k == 0 {
+                (if searching && active == 0 { self.picker_rows(cx) } else { self.level_rows(&listing.path, &listing) }, None)
             } else {
                 match p.kids.get(&dir) {
-                    Some(Read::Ready(l)) => (Self::level_rows(&dir, &l.entries, p.hide).collect(), None),
-                    Some(Read::Failed(e)) => (Vec::new(), Some(e.clone())),
-                    _ => (Vec::new(), None),
+                    Some(Read::Ready(l)) => (self.level_rows(&dir, l), None),
+                    Some(Read::Failed(e)) => (Rc::default(), Some(e.clone())),
+                    _ => (Rc::default(), None),
                 }
             };
             children.push(self.view_column(k, dir, rows, failed, k == active, cx));
@@ -864,7 +865,7 @@ impl Browser {
     /// One column: its folder's rows, the one chosen on the way to the
     /// column in use on a quiet plate, those chosen in the column in use
     /// on the accent. Rows come and go as the list's do.
-    fn view_column(&self, k: usize, dir: String, rows: Vec<Row>, failed: Option<String>, active: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn view_column(&self, k: usize, dir: String, rows: Rc<Vec<Row>>, failed: Option<String>, active: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
         let p = self;
@@ -902,9 +903,9 @@ impl Browser {
         let (sight, above, below) = if moving {
             (0..len, 0., 0.)
         } else {
-            let at = (-f32::from(handle.offset().y) - COLUMN_Y - lead).max(0.);
             let room = f32::from(handle.bounds().size.height);
             let room = if room > 0. { room } else { 1200. };
+            let at = (scrolled(&handle, 2. * COLUMN_Y + lead + len as f32 * ROW_H, room) - COLUMN_Y - lead).max(0.);
             let first = ((at / ROW_H).floor() as usize).saturating_sub(1).min(len);
             let last = (((at + room) / ROW_H).ceil() as usize + 1).clamp(first, len);
             (first..last, first as f32 * ROW_H, (len - last) as f32 * ROW_H)

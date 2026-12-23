@@ -4272,6 +4272,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "document-icons"
+version = "0.1.0"
+dependencies = [
+ "icons",
+ "png 0.18.1",
+ "resvg 0.46.0",
+ "sekai-core",
+]
+
+[[package]]
 name = "dom_query"
 version = "0.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

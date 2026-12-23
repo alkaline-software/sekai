@@ -164,6 +164,7 @@ pub struct WordPane {
     counted: Cell<bool>,
     /// How many words there are, for the revision they were counted in.
     words: Cell<Option<(u64, usize)>>,
+    tally: RefCell<strip::Tally>,
     /// The caret's place in the body while a header is written in.
     body_at: Option<Pos>,
     grab: Option<parts::Grab>,
@@ -256,6 +257,7 @@ impl WordPane {
             was_here: None,
             counted: Cell::new(false),
             words: Cell::new(None),
+            tally: Default::default(),
             body_at: None,
             grab: None,
             taken: None,

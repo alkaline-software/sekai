@@ -33,6 +33,8 @@ pub(crate) struct AppsState {
     listed: Vec<PathBuf>,
     listed_for: Vec<String>,
     pub(crate) any: Option<Entity<InputState>>,
+    /// The Finder is on its way out and back.
+    reopening: bool,
 }
 
 /// The extensions of a group's kinds Sekai shows, every kind's first before
@@ -95,7 +97,7 @@ impl Shell {
             let open = choice_pill("apps-system", "icons/external-link.svg", t("Open System Settings"), Press::Quiet, false, &theme).on_click(|_, _, _| defaults::open_system()).into_any_element();
             return vec![group(None, None, vec![line(t("Default apps").into(), None, open, &theme)], &theme)];
         }
-        let mut out = vec![group(None, None, vec![self.any_row(cx)], &theme)];
+        let mut out = vec![group(None, None, vec![self.any_row(cx), self.finder_row(cx)], &theme)];
         let mut swap = std::mem::take(&mut self.set.apps_swap);
         out.push(swap.drawn(self.set.apps_group, self.set.went_at, |of, _| self.apps_of(of, cx)).into_any_element());
         self.set.apps_swap = swap;
@@ -156,6 +158,30 @@ impl Shell {
         let shown = self.set.apps.read.get(&ext).cloned();
         let control = self.app_control("app-any", vec![ext.clone()], shown.flatten(), !ext.is_empty(), cx);
         line(t("Any extension").into(), None, h_flex().gap(px(12.)).items_center().child(field).child(control).into_any_element(), &theme)
+    }
+
+    /// The Finder opened again, which goes on showing the icons of the app a
+    /// kind had before for as long as it runs.
+    fn finder_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let off = self.set.apps.reopening;
+        let pill = choice_pill("apps-finder", "icons/refresh.svg", t("Reopen Finder"), Press::Quiet, off, &theme).when(!off, |d| {
+            d.on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                this.set.apps.reopening = true;
+                cx.notify();
+                cx.spawn(async move |this, cx| {
+                    #[cfg(target_os = "macos")]
+                    cx.background_executor().spawn(async { crate::finder_icons::reopen_finder() }).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.set.apps.reopening = false;
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }))
+        });
+        line(t("File icons in Finder").into(), None, pill.into_any_element(), &theme)
     }
 
     /// The field's words changed: what opens such a file is read.
@@ -294,7 +320,7 @@ impl Shell {
         self.set.apps.asked.extend(exts.iter().cloned());
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let all = due.len();
+            let (all, mut given) = (due.len(), false);
             for (ix, ext) in due.into_iter().enumerate() {
                 let _ = this.update(cx, |this, cx| {
                     this.set.apps.run = of.filter(|_| all > 1).map(|of| (of, ix + 1, all));
@@ -304,6 +330,12 @@ impl Shell {
                 if !matches!(answer.await, Ok(Ok(()))) {
                     break;
                 }
+                given = true;
+            }
+            // The Finder keeps the icons of the app before.
+            if given {
+                let exts = exts.clone();
+                cx.background_executor().spawn(async move { crate::finder_icons::redraw(exts.iter().map(String::as_str)) }).detach();
             }
             let left = cx.background_executor().spawn(async { left_to_give() }).await;
             let _ = this.update(cx, |this, cx| {

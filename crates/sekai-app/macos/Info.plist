@@ -9,349 +9,1653 @@
       <key>CFBundleTypeName</key><string>Markdown</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/markdown.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>md</string><string>markdown</string><string>mdown</string><string>mkd</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Quarto</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/quarto.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>qmd</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>R Markdown</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/rmd.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>rmd</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Plain Text</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>txt</string><string>text</string><string>log</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/text.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>txt</string><string>text</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Plain Text</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/log.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>log</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>LaTeX</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/latex.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>tex</string><string>sty</string><string>cls</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>BibTeX</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/bibtex.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>bib</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Typst</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/typst.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>typ</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Word</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>docx</string><string>docm</string><string>dotx</string><string>dotm</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-word.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>docx</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Word</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-word-macro.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>docm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Word</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-word-template.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>dotx</string><string>dotm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Word 97–2003</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-word-old.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>doc</string><string>dot</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Rich Text</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/rtf.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>rtf</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>OpenDocument Text</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-word-open.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>odt</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>OpenDocument Spreadsheet</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-excel-open.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>ods</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>PDF</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pdf.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>pdf</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>PowerPoint</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>pptx</string><string>pptm</string><string>ppsx</string><string>ppsm</string><string>potx</string><string>potm</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-powerpoint.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pptx</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PowerPoint</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-powerpoint-macro.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pptm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PowerPoint</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-powerpoint-show.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ppsx</string><string>ppsm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PowerPoint</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-powerpoint-template.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>potx</string><string>potm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>PowerPoint 97–2003</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-powerpoint-old.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>ppt</string><string>pps</string><string>pot</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Excel</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xlsm</string><string>xlsb</string><string>xltx</string><string>xltm</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-excel.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>xlsx</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Excel</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-excel-macro.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>xlsm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Excel</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-excel-binary.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>xlsb</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Excel</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-excel-template.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>xltx</string><string>xltm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Excel 97–2003</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ms-excel-old.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>xls</string><string>xlt</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>HTML</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/html.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>html</string><string>htm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>R</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/r.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>r</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Python</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/python.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>py</string><string>pyi</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Jupyter</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/jupyter.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>ipynb</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>JavaScript</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>js</string><string>mjs</string><string>cjs</string><string>jsx</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/javascript.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>js</string><string>mjs</string><string>cjs</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>JavaScript</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/javascript-react.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>jsx</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>TypeScript</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>ts</string><string>mts</string><string>cts</string><string>tsx</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/typescript.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ts</string><string>mts</string><string>cts</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>TypeScript</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/typescript-react.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tsx</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>CSS</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/css.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>css</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>SCSS</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/sass.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>scss</string><string>sass</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Less</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/less.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>less</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>C</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>c</string><string>h</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/c.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>c</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>C</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/c-header.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>h</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>C++</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>cpp</string><string>cc</string><string>cxx</string><string>hpp</string><string>hh</string><string>hxx</string></array>
+      <key>CFBundleTypeIconFile</key><string>documents/cpp.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cpp</string><string>cc</string><string>cxx</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>C++</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cpp-header.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>hpp</string><string>hh</string><string>hxx</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>C#</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/csharp.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>cs</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Rust</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/rust.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>rs</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Go</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/go.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>go</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Swift</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/swift.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>swift</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Java</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/java.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>java</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Kotlin</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/kotlin.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>kt</string><string>kts</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Ruby</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ruby.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>rb</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>PHP</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/php.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>php</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Lua</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/lua.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>lua</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Julia</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/julia.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>jl</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Haskell</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/haskell.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>hs</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>OCaml</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ocaml.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>ml</string><string>mli</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Dart</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/dart.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>dart</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Nix</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/nix.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>nix</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Perl</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/perl.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>pl</string><string>pm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>PowerShell</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/powershell.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>ps1</string><string>psm1</string><string>psd1</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>MATLAB</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/matlab.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>m</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Fortran</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/fortran.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>f90</string><string>f95</string><string>f03</string><string>f08</string><string>f</string><string>for</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Objective-C++</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/objective-cpp.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>mm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Terraform</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/terraform.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>tf</string><string>tfvars</string><string>hcl</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>SQL</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/database.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>sql</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Shell</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/bash.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>sh</string><string>bash</string><string>zsh</string><string>fish</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>CSV</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/csv.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>csv</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>TSV</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/tsv.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>tsv</string><string>tab</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>JSON</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/json.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>json</string><string>jsonl</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>YAML</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/yaml.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>yaml</string><string>yml</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>TOML</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/toml.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>toml</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>XML</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/xml.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>xml</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>INI</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ini.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>ini</string><string>cfg</string><string>conf</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Parquet</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/parquet.icns</string>
       <key>CFBundleTypeExtensions</key><array><string>parquet</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>[x]it!</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/x-it.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>xit</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Beancount</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/beancount.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>beancount</string><string>bean</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Diff</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/diff.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>diff</string><string>patch</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Djot</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/djot.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>dj</string><string>djot</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>EDoc</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/edoc.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>edoc</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Gemini</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/type-gemini.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gmi</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Gettext</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/gettext.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>po</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Graphviz</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/graphviz.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gv</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Ink</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ink.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ink</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Ledger</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ledger.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ledger</string><string>journal</string><string>ldg</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Mail</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/email.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>eml</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Markdoc</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/markdoc.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>mdoc</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Mermaid</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/mermaid.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>mmd</string><string>mermaid</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Org</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/org.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>org</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Pod</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pod.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pod</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>reStructuredText</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/restructuredtext.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>rst</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Todo.txt</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/todo-txt.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>todotxt</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Cap'n Proto</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cap-n-proto.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>capnp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>DBML</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/dbml.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>dbml</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>DTD</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/dtd.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>dtd</string><string>ent</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>EdgeQL Schema</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/edgeql-schema.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>esdl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>FIDL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/fidl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>fidl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>GraphQL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/graphql.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>graphql</string><string>gql</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>JSON-LD</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/json-ld.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>jsonld</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>JSON5</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/json5.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>json5</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>LDIF</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ldif.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ldif</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>NestedText</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/nestedtext.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>nt</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PEM</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pem.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pem</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PEM</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/certificate.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cert</string><string>crt</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Persistent</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/persistent.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>persistentmodels</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Prisma</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/prisma.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>prisma</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Protocol Buffer Text</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/protocol-buffer-text.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>textproto</string><string>textpb</string><string>txtpb</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Protocol Buffers</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/protocol-buffers.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>proto</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>RON</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ron.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ron</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Smithy</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/smithy.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>smithy</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>SVG</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/svg.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>svg</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Thrift</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/thrift.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>thrift</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>TypeSpec</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/typespec.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tsp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Ada</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ada.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>adb</string><string>ads</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>ADL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/adl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>adl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Agda</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/agda.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>agda</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Alloy</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/alloy.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>alloy</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Assembly</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/nasm.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>asm</string><string>nasm</string><string>s</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Bass</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/bass.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>bass</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Cairo</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cairo.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cairo</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Circom</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/circom.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>circom</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Clarity</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/clarity.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>clar</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Clojure</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/clojure.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>clj</string><string>boot</string><string>cljc</string><string>clje</string><string>cljr</string><string>cljs</string><string>cljx</string><string>edn</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>CodeQL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/codeql.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ql</string><string>qll</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Common Lisp</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/lisp.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>lisp</string><string>asd</string><string>l</string><string>lsp</string><string>ny</string><string>podsl</string><string>sexp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Crystal</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/crystal.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cr</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>D</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/d.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>d</string><string>dd</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Elixir</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/elixir.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ex</string><string>exs</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Elm</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/elm.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>elm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Emacs Lisp</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/emacs-lisp.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>el</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Erlang</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/erlang.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>erl</string><string>hrl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>F#</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/fsharp.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>fs</string><string>fsi</string><string>fsscript</string><string>fsx</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Fennel</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/fennel.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>fnl</string><string>fnlm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Forth</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/forth.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>fth</string><string>4th</string><string>forth</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>GDScript</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/gdscript.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gd</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Gleam</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/gleam.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gleam</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>GLSL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/glsl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>glsl</string><string>comp</string><string>frag</string><string>geom</string><string>tesc</string><string>tese</string><string>vert</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Gren</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/gren.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gren</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Hoon</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/hoon.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>hoon</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Koka</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/koka.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>kk</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Koto</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/koto.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>koto</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>LLVM</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/llvm.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ll</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Luau</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/luau.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>luau</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Mojo</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/mojo.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>mojo</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Move</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/move.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>move</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Odin</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/odin.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>odin</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Ohm</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ohm.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ohm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>OpenCL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/opencl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>OpenSCAD</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/openscad.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>scad</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Pascal</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pascal.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pas</string><string>inc</string><string>lfm</string><string>lpr</string><string>pp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Pest</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pest.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pest</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Pony</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pony.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pony</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PureScript</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/purescript.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>purs</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>QML</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/qml.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>qml</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Quint</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/quint.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>qnt</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Racket</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/racket.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>rkt</string><string>rktd</string><string>rktl</string><string>scrbl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>ReScript</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/rescript.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>res</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Sage</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/sage.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>sage</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Scala</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/scala.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>scala</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Scheme</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/scheme.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>scm</string><string>sld</string><string>ss</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Slang</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/slang.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>slang</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Slint</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/slint.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>slint</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Smali</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/smali.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>smali</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Solidity</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/solidity.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>sol</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>SourcePawn</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/sourcepawn.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>sp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Spade</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/spade.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>spade</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Standard ML</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/standard-ml.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>sml</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>SuperCollider</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/supercollider.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>scd</string><string>quark</string><string>sc</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Sway</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/sway.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>sw</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Tact</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/tact.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tact</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Teal</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/teal.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>TLA+</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/tlap.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tla</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Ungrammar</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/ungrammar.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ungram</string><string>ungrammar</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Unison</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/unison.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>u</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Uxntal</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/uxntal.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tal</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>V</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/v.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>v</string><string>vsh</string><string>vv</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Verilog</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/verilog.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>sv</string><string>svh</string><string>vh</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>VHDL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/vhdl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>vhdl</string><string>vhd</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>WESL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/wesl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>wesl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>WGSL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/wgsl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>wgsl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Zig</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/zig.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>zig</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>AWK</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/awk.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>awk</string><string>gawk</string><string>mawk</string><string>nawk</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>BitBake</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/bitbake.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>bb</string><string>bbappend</string><string>bbclass</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>CMake</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cmake.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cmake</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Cylc</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cylc.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cylc</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Elvish</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/elvish.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>elv</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Gherkin</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/gherkin.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>feature</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>GN</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/gn.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gn</string><string>gni</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>GNAT Project</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/gnat-project.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gpr</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Hurl</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/hurl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>hurl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>jq</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/jq.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>jq</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Just</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/just.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>just</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Linker Script</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/linker-script.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ld</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>MSBuild</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/type-msbuild.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>csproj</string><string>fsproj</string><string>proj</string><string>props</string><string>targets</string><string>vbproj</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PRQL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/prql.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>prql</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Regex</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/regex.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>regex</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Robot Framework</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/robot-framework.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>robot</string><string>resource</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Snakemake</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/snakemake.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>smk</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Starlark</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/starlark.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>bzl</string><string>bazel</string><string>star</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>TableGen</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/tablegen.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>td</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Task</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/task.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>task</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Tcl</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/tcl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tcl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>VHS</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/vhs.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tape</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Vim Script</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/vim.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>vim</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Werk</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/werk.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>werk</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>YARA</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/yara.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>yar</string><string>yara</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Astro</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/astro.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>astro</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Blade</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/blade.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>blade</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>EEx</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/eex.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>eex</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glimmer JavaScript</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/glimmer-javascript.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gjs</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glimmer TypeScript</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/glimmer-typescript.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gts</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Handlebars</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/handlebars.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>hbs</string><string>handlebars</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>HEEx</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/heex.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>heex</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Jinja</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/jinja.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>jinja</string><string>jinja2</string><string>j2</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Pug</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pug.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pug</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Svelte</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/svelte.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>svelte</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Templ</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/templ.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>templ</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Tera</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/tera.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tera</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Twig</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/twig.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>twig</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Vento</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/vento.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>vto</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Vue</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/vue.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>vue</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>WebC</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/webc.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>webc</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Bicep</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/bicep.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>bicep</string><string>bicepparam</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>CEL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cel.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cel</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>CPON</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cpon.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cpon</string><string>cp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>CUE</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/cue.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>cue</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Devicetree</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/devicetree.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>dts</string><string>dtsi</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Dhall</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/dhall.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>dhall</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Git Config</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/git-config.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>gitconfig</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Godot Resource</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/godot-resource.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>tres</string><string>gdextension</string><string>godot</string><string>tscn</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Jsonnet</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/jsonnet.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>jsonnet</string><string>libsonnet</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>KDL</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/kdl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>kdl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Nickel</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/nickel.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>ncl</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>OpenFGA</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/openfga.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>fga</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Pkl</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/pkl.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>pkl</string><string>pcf</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Properties</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/properties.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>properties</string><string>prefs</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Rego</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/rego.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>rego</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>SpiceDB</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/spicedb.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>zed</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>systemd</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/systemd.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>automount</string><string>device</string><string>mount</string><string>nspawn</string><string>path</string><string>scope</string><string>slice</string><string>socket</string><string>swap</string><string>target</string><string>timer</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Yuck</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeIconFile</key><string>documents/yuck.icns</string>
+      <key>CFBundleTypeExtensions</key><array><string>yuck</string></array>
     </dict>
   </array>
 </dict>

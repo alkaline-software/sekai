@@ -10,6 +10,7 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 - **A row's call runs once a row a frame,** and a lookup made at every frame is answered from memory: the app's own writes go into the memory as they go to the disk, and the disk is looked at no more than every half second for another process's write.
 - **Made only when it is looked at.** What grows with a file (blocks, rows, pages, their pictures) is made for the pane and a little round it, its places kept as numbers. A new view of a long thing is opened with the long samples before it is done.
 - **A big file that is only read is mapped,** and what holds its bytes shares them (`FontData`).
+- **What is written again and again is written apart where it is long:** once for the same words, and with a rest after it by what it weighs (`docs/files.md`, the drafts).
 - **A path is a name, not a look at the disk.** Whatever the path's root once did to the disk is done once a run.
 
 ## A pass
@@ -20,12 +21,47 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 4. Time each suspect.
 5. Fix the cause where every caller goes through.
 6. Time it again.
-7. Check nothing is lost: `cargo test -p sekai-core -p sekai-app -p file-browser -p icons -p cursors`, and a probe copy of each part changed.
+7. Check nothing is lost: `cargo test -p sekai-core -p sekai-app -p file-browser -p icons -p cursors -p document-icons`, and a probe copy of each part changed.
 8. Write the log entry: version and date, the commits covered, what was looked at, what was found with numbers before and after, what was left as it is and why, what was left for later.
 
 ## Log
 
 Newest first.
+
+### v0.1.1, 2026-12-23
+
+Covers `v0.1.0..` the commit that adds this entry: the windows, the first page as a tab, the file browser, New File and its card of every kind, Parquet, the Office drafts, the person, the icons, the cursors, the submenu. The eleven files of the last pass and a Parquet of 100,000 rows were opened beside v0.1.0 in release builds, with the same steps: no frame, wheel or key takes longer than it did, and memory and the rest are as they were.
+
+| What | Before | After |
+|---|---|---|
+| Written to the disk in 11 s of typing in a CSV of 173 MB | 715 MB | 172 MB |
+| A frame of the card of all kinds (Code) | 2.7 ms | 2.2 ms |
+| The cursors for a web page, each page after the first | 5.6 ms | 0 |
+| A key in a Word document of 300 pages, its frame | 8.2 ms | 6.7 ms |
+| A frame of the file browser, 3,000 files | 1.6 ms | 1.1 ms |
+| The same with all of them chosen | 7.6 ms | 2.1 ms |
+| The same, 20,000 files | 3,000 were read | 1.2 ms |
+
+**Found and done**
+
+- A long text's draft was in the list, which is written whole each second someone types. It has a file of its own now, and rests by its weight (`Draft::apart`, `docs/files.md`).
+- The kinds of a group were worked out from every grammar at each frame of the card. Once a run now (`begin_tiles`).
+- The web page's cursors were drawn at four sizes for each page, of which it takes two. Once a run now (`cursors::for_web`).
+- A Word document's words were counted whole at each key. The paragraph written in is, and the rest are added up (`Tally`); a test holds it to the engine's count.
+- The file browser put its rows together several times a frame, and looked for each chosen one among all. They are kept until the folder is read again.
+- **A fault met on the way:** the browser read the first 3,000 of a folder's files and said nothing of the rest. It reads 50,000. A list flicked past its end was blank for a frame; it stays at its last rows.
+
+**Looked at and left**
+
+- The settings, the file browser and the card opened and closed twenty times: the footprint stays where it was.
+- An icon's motion (1 ms the first time, for all of them), a cursor's picture (0.2 ms, once each), a file's icon by its name.
+- A Parquet of two million rows: 0.4 s to save it, on the main thread, once a ⌘S.
+- Waits as a file opens: 0.6 s for a markdown of 20,000 lines, 0.13 s for 300 pages of Word, under 0.1 s for the rest.
+- Pictures of 29 states of the window and ten of the browser, before and after: alike but for carets and the window's lights.
+
+**For later**
+
+- The rest of a key in a Word document of 300 pages: 3 ms of layout, and of the frame's 6.7 about 5 for the page's picture, drawn and handed to the GPU whole.
 
 ### Toward v0.1.1, 2026-12-23
 

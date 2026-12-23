@@ -10,6 +10,7 @@
 //! the call. A product that never calls it, and every system but a Mac, has
 //! the system's nearest.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{CursorPicture, CursorStyle, Styled};
@@ -153,10 +154,10 @@ impl Cursor {
         (at.next().unwrap_or(SIDE / 2.), at.next().unwrap_or(SIDE / 2.))
     }
 
-    fn picture(self) -> Option<CursorPicture> {
+    fn picture(self, scales: &[u32]) -> Option<CursorPicture> {
         let (name, svg) = self.drawn()?;
         let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).ok()?;
-        let images = SCALES.iter().filter_map(|scale| {
+        let images = scales.iter().filter_map(|scale| {
             let pixels = SIDE as u32 * scale;
             let mut drawn = tiny_skia::Pixmap::new(pixels, pixels)?;
             let by = pixels as f32 / UNITS;
@@ -170,13 +171,16 @@ impl Cursor {
 /// A script for a web page shown by the system's own view, which draws the
 /// system's cursors over it: run in the page, it puts these in their place. The
 /// page's own say is kept: what it asks to look like a hand is this hand, and a
-/// picture of its own is let be. Empty where these are not installed.
-pub fn for_web() -> String {
-    if !INSTALLED.load(Ordering::Relaxed) {
-        return String::new();
-    }
+/// picture of its own is let be. Empty where these are not installed; written
+/// once, for the first page.
+pub fn for_web() -> &'static str {
+    static WRITTEN: OnceLock<String> = OnceLock::new();
+    if INSTALLED.load(Ordering::Relaxed) { WRITTEN.get_or_init(web_script) } else { "" }
+}
+
+fn web_script() -> String {
     let css = |cursor: Cursor, name: &str| {
-        let picture = cursor.picture()?;
+        let picture = cursor.picture(&SCALES[..2])?;
         let at = |scale: usize| {
             let (pixels, rgba) = picture.images.get(scale)?;
             let map = tiny_skia::PixmapRef::from_bytes(rgba, *pixels, *pixels)?;
@@ -210,7 +214,7 @@ impl<T: Styled> Pointer for T {}
 pub fn install() {
     if cfg!(target_os = "macos") {
         INSTALLED.store(true, Ordering::Relaxed);
-        gpui::set_cursor_pictures(|style| Cursor::of(style)?.picture());
+        gpui::set_cursor_pictures(|style| Cursor::of(style)?.picture(&SCALES));
     }
 }
 
@@ -256,7 +260,7 @@ mod tests {
     #[test]
     fn a_press_lands_on_what_is_drawn() {
         for cursor in Cursor::ALL {
-            let Some(picture) = cursor.picture() else { continue };
+            let Some(picture) = cursor.picture(&SCALES) else { continue };
             assert_eq!(picture.images.iter().map(|(p, b)| (*p, b.len())).collect::<Vec<_>>(), SCALES.map(|s| (24 * s, (24 * s * 24 * s * 4) as usize)));
             let (pixels, rgba) = &picture.images[2];
             let ink = |x: i32, y: i32| (0..*pixels as i32).contains(&x) && (0..*pixels as i32).contains(&y) && rgba[((y * *pixels as i32 + x) * 4 + 3) as usize] > 128;

@@ -4,6 +4,7 @@
 //! drawn by `ribbon.rs`.
 
 use wordcraft_doc::props::LineSpacing;
+use wordcraft_doc::{Block, StoryRef};
 use wordcraft_engine::cmd::format;
 
 use super::*;
@@ -263,7 +264,7 @@ impl WordPane {
     /// How many words there are, or are chosen of them.
     pub fn words_said(&self) -> String {
         let rev = self.session.rev();
-        let total = self.words.get().filter(|(at, _)| *at == rev).map_or_else(|| self.session.word_count(), |(_, n)| n);
+        let total = self.words.get().filter(|(at, _)| *at == rev).map_or_else(|| self.tally.borrow_mut().count(&self.session), |(_, n)| n);
         self.words.set(Some((rev, total)));
         if !self.session.sel.is_collapsed() {
             let chosen = wordcraft_doc::Document::from_text(&self.session.selected_text()).word_count();
@@ -306,5 +307,61 @@ impl WordPane {
         .detach();
         self.page_field = Some(field);
         cx.notify();
+    }
+}
+
+/// How many words each paragraph and table has, so that a key counts the one
+/// written in again and the rest of a long document are only added up.
+/// Holding the block keeps its place from being another's.
+#[derive(Default)]
+pub(super) struct Tally(HashMap<*const Block, (Arc<Block>, usize)>);
+
+impl Tally {
+    /// As many as `Session::word_count` has.
+    pub(super) fn count(&mut self, session: &Session) -> usize {
+        let doc = &session.doc;
+        let stories = if session.prefs.count_notes { doc.counted_stories() } else { vec![StoryRef::Body] };
+        let mut had = std::mem::take(&mut self.0);
+        let mut all = 0;
+        for block in stories.into_iter().filter_map(|s| doc.story(s)).flatten() {
+            let at = Arc::as_ptr(block);
+            let n = self.0.get(&at).map(|k| k.1).unwrap_or_else(|| {
+                let kept = had.remove(&at).unwrap_or_else(|| (block.clone(), words_in(block, 0)));
+                let n = kept.1;
+                self.0.insert(at, kept);
+                n
+            });
+            all += n;
+        }
+        all
+    }
+}
+
+/// The words of a block; the engine reads a table in a table to this depth.
+fn words_in(block: &Block, depth: usize) -> usize {
+    match block {
+        _ if depth > 16 => 0,
+        Block::Para(p) => wordcraft_doc::count_words(&p.plain_text()),
+        Block::Table(t) => t.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.blocks).map(|b| words_in(b, depth + 1)).sum(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The words added up are those the engine counts, before a key and
+    /// after it.
+    #[test]
+    fn words_are_added_up_as_the_engine_counts_them() {
+        let samples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/documents");
+        let mut read = 0;
+        for file in std::fs::read_dir(samples).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "docx")) {
+            let Ok(doc) = crate::word::read(&file) else { continue };
+            let (mut session, mut tally) = (wordcraft_engine::Session::new(doc), super::Tally::default());
+            assert_eq!(tally.count(&session), session.word_count(), "{}", file.display());
+            let _ = session.run("text.insert", &serde_json::json!({ "text": "two words " }));
+            assert_eq!(tally.count(&session), session.word_count(), "{}", file.display());
+            read += 1;
+        }
+        assert!(read > 3);
     }
 }

@@ -14,6 +14,7 @@ use crate::begin::{can, every, group_icon, group_name, MENUS};
 use crate::widgets::{next_frame, press_off, small_pill, Flyout, Glide, Lights as _, Swap, MENU_IN};
 use gpui_component::input::{Input, InputEvent, InputState};
 use sekai_core::kinds::Group;
+use std::sync::OnceLock;
 
 const CARD_W: f32 = 280.;
 const KINDS_W: f32 = 200.;
@@ -56,6 +57,9 @@ pub(super) struct Begin {
     across: usize,
     scroll: ScrollHandle,
 }
+
+/// A part of a group's tiles: its name, where it begins and how many it has.
+type Part = (Option<&'static str>, usize, usize);
 
 impl Begin {
     pub(super) fn new(window: &mut Window, cx: &mut Context<Shell>) -> Self {
@@ -128,13 +132,19 @@ impl Shell {
         cx.notify();
     }
 
-    /// The tiles as the arrows go through them, and where each part begins.
-    fn begin_tiles(&self, of: Group) -> (Vec<crate::begin::Tile>, Vec<(Option<&'static str>, usize, usize)>) {
-        let (mut tiles, mut parts) = (Vec::new(), Vec::new());
-        for (name, some) in every(of) {
-            parts.push((name, tiles.len(), some.len()));
-            tiles.extend(some);
-        }
+    /// The tiles as the arrows go through them, and where each part begins:
+    /// the card asks at every frame, so a group's are worked out once.
+    fn begin_tiles(&self, of: Group) -> (&'static [crate::begin::Tile], &'static [Part]) {
+        static LAID: [OnceLock<(Vec<crate::begin::Tile>, Vec<Part>)>; Group::ALL.len()] = [const { OnceLock::new() }; Group::ALL.len()];
+        let at = Group::ALL.iter().position(|g| *g == of).unwrap_or(0);
+        let (tiles, parts) = LAID[at].get_or_init(|| {
+            let (mut tiles, mut parts) = (Vec::new(), Vec::new());
+            for (name, some) in every(of) {
+                parts.push((name, tiles.len(), some.len()));
+                tiles.extend(some);
+            }
+            (tiles, parts)
+        });
         (tiles, parts)
     }
 
@@ -181,7 +191,7 @@ impl Shell {
         self.begin.tile = Some(next);
         // Brought into sight.
         let mut top = EDGE - TILE_GAP;
-        for (name, from, n) in &parts {
+        for (name, from, n) in parts {
             top += if name.is_some() { PART_H } else { 0. };
             if (*from..from + n).contains(&next) {
                 top += ((next - from) / across) as f32 * (TILE_H + TILE_GAP);
@@ -471,7 +481,7 @@ impl Shell {
         let (tiles, parts) = self.begin_tiles(of);
         let on = self.begin.tile.filter(|_| live);
         let mut body = v_flex().px(px(EDGE)).pt(px(EDGE - TILE_GAP)).pb(px(EDGE));
-        for (name, from, n) in parts {
+        for &(name, from, n) in parts {
             if let Some(name) = name {
                 body = body.child(div().h(px(PART_H)).flex_shrink_0().flex().items_center().px(px(10.)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.muted_foreground).child(name));
             }

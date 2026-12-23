@@ -196,38 +196,6 @@ pub fn open_system() {
     let _ = sekai_core::process::command("gnome-control-center").arg("default-apps").spawn();
 }
 
-#[cfg(test)]
-mod plist {
-    use sekai_core::kinds::KINDS;
-
-    /// What the bundle says it opens: every kind Sekai shows, by its
-    /// extensions. Their rank is `None`: ranked `Alternate`,
-    /// the app registered last came before the one a person's `.rs` or
-    /// `.toml` opened with, where nobody had chosen one. With `None` a kind
-    /// is Sekai's once the person says so, and not before.
-    fn document_types() -> String {
-        let one = |name: &str, what: String| format!("    <dict>\n      <key>CFBundleTypeName</key><string>{name}</string>\n      <key>CFBundleTypeRole</key><string>Editor</string>\n      <key>LSHandlerRank</key><string>None</string>\n      {what}\n    </dict>\n");
-        let kinds = KINDS.iter().filter(|k| k.ours).map(|k| one(k.name, format!("<key>CFBundleTypeExtensions</key><array>{}</array>", k.exts.iter().map(|e| format!("<string>{e}</string>")).collect::<String>())));
-        format!("  <key>CFBundleDocumentTypes</key>\n  <array>\n{}  </array>\n", kinds.collect::<String>())
-    }
-
-    /// `macos/Info.plist` names the kinds the table has. With
-    /// `SEKAI_WRITE_PLIST=1` it is written so.
-    #[test]
-    fn the_bundle_opens_the_kinds_there_are() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/macos/Info.plist");
-        // Windows may have checked it out with its own line ends.
-        let now = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
-        let head = now.split("  <key>CFBundleDocumentTypes</key>").next().unwrap().trim_end_matches("</dict>\n</plist>\n").to_string();
-        let want = format!("{head}{}</dict>\n</plist>\n", document_types());
-        if std::env::var_os("SEKAI_WRITE_PLIST").is_some() {
-            std::fs::write(path, &want).unwrap();
-            return;
-        }
-        assert!(now == want, "macos/Info.plist is not what kinds.rs says: SEKAI_WRITE_PLIST=1 cargo test -p sekai-app the_bundle_opens");
-    }
-}
-
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     /// The system answers for a kind every Mac has an app for, and the app

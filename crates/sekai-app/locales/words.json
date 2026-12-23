@@ -12814,5 +12814,23 @@
   "fr": "Environnement",
   "de": "Umgebung",
   "es": "Entorno"
+ },
+ "Reopen Finder": {
+  "zh-Hans": "重新打开访达",
+  "zh-Hant": "重新打開 Finder",
+  "ja": "Finder を開き直す",
+  "ko": "Finder 다시 열기",
+  "fr": "Rouvrir le Finder",
+  "de": "Finder neu öffnen",
+  "es": "Reabrir el Finder"
+ },
+ "File icons in Finder": {
+  "zh-Hans": "访达里的文件图标",
+  "zh-Hant": "Finder 裡的檔案圖示",
+  "ja": "Finder のファイルアイコン",
+  "ko": "Finder의 파일 아이콘",
+  "fr": "Icônes des fichiers dans le Finder",
+  "de": "Dateisymbole im Finder",
+  "es": "Iconos de archivos en el Finder"
  }
 }

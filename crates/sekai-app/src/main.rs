@@ -12,6 +12,7 @@ mod defaults;
 mod editing;
 mod empty;
 mod fetch;
+mod finder_icons;
 mod fonts;
 mod grammars;
 mod html_shot;
@@ -483,6 +484,7 @@ fn main() {
         }
         timed("window open");
         cx.activate(true);
+        cx.background_executor().spawn(async { finder_icons::look() }).detach();
         cx.spawn(async move |cx| {
             use futures::StreamExt as _;
             while told.next().await.is_some() {

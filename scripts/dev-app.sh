@@ -66,6 +66,10 @@ PLIST
 # The languages and the kinds of file it opens, as the release's bundle has
 # them.
 /usr/libexec/PlistBuddy -c "Merge crates/sekai-app/macos/Info.plist" "$app/Contents/Info.plist" >/dev/null
+# What a file wears in the Finder once it opens with this app, drawn when
+# what it is drawn from has changed.
+PATH="$HOME/.cargo/bin:$PATH" cargo run -q --locked -p document-icons -- target/document-icons \
+    && rsync -a --delete target/document-icons/ "$app/Contents/Resources/documents/"
 
 identity="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 codesign --force --sign "${identity:--}" "$app" >/dev/null 2>&1 || codesign --force --sign - "$app" >/dev/null 2>&1

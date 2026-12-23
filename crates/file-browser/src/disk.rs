@@ -39,9 +39,10 @@ pub struct Listing {
     pub entries: Vec<Entry>,
 }
 
-/// The most of a folder read: past it, a folder is not where a project
-/// is looked for, and the list stays quick.
-pub const MOST: usize = 3000;
+/// The most of a folder read, so one of a program's own with a million files
+/// in it does not hold the panel up. What a person keeps is under it: at
+/// 3,000 a folder of photographs or papers lost some with no word of it.
+pub const MOST: usize = 50_000;
 
 /// Make a folder named `name` in `path`: its path, as `list` names it.
 pub fn make_folder(path: &str, name: &str) -> Result<String, String> {

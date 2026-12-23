@@ -18,7 +18,8 @@ pub(crate) struct Draft {
 pub(crate) enum Typed {
     Rope(ropey::Rope),
     Text(Arc<str>),
-    /// A Word document, a workbook or a deck as it stands.
+    /// A Word document, a workbook or a deck as it stands, or a text too
+    /// long for the list (`APART`).
     Office(Arc<Office>),
     /// One of those as the last run left it: its file in `copies`, and
     /// whether it has all that its own file has (`Office::whole`).
@@ -34,6 +35,8 @@ pub(crate) struct Office {
     /// missing from the copy, so it never goes over the file.
     whole: bool,
     write: Box<dyn Fn() -> Result<Vec<u8>, String> + Send + Sync>,
+    /// The long text this is the draft of, where it is one's.
+    text: Option<Typed>,
     done: std::sync::OnceLock<Option<Wrote>>,
 }
 
@@ -46,7 +49,13 @@ pub(crate) struct Wrote {
 
 impl Office {
     pub(crate) fn new(ext: &str, whole: bool, write: impl Fn() -> Result<Vec<u8>, String> + Send + Sync + 'static) -> Arc<Self> {
-        Arc::new(Self { ext: ext.into(), whole, write: Box::new(write), done: Default::default() })
+        Arc::new(Self { ext: ext.into(), whole, write: Box::new(write), text: None, done: Default::default() })
+    }
+
+    /// A long text's draft.
+    fn of_text(text: Typed) -> Arc<Self> {
+        let words = text.clone();
+        Arc::new(Self { ext: TEXT.into(), whole: true, write: Box::new(move || Ok(words.to_string().into_bytes())), text: Some(text), done: Default::default() })
     }
 
     /// Writes the copy, once. Slow for a long document.
@@ -95,6 +104,12 @@ fn held() -> std::sync::MutexGuard<'static, std::collections::HashSet<String>> {
     HELD.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// A text longer than this is a draft in a file of its own. The list is
+/// written whole each second someone types in any file, and a table of 170 MB
+/// went to the disk with it every time.
+const APART: usize = 1_000_000;
+const TEXT: &str = "text";
+
 /// A draft follows a document closely while it is light to write, and a deck
 /// of photographs is not written to the disk whole each second someone types
 /// in it: writing takes a twentieth of the time at most, and four megabytes a
@@ -114,6 +129,17 @@ impl Default for Typed {
     }
 }
 
+impl Typed {
+    /// Whether two are one text, by what they share.
+    fn same_words(&self, other: &Typed) -> bool {
+        match (self, other) {
+            (Typed::Rope(a), Typed::Rope(b)) => super::same_rope(a, b),
+            (Typed::Text(a), Typed::Text(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 impl std::fmt::Display for Typed {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
@@ -130,20 +156,45 @@ impl Draft {
     pub(crate) fn is(&self, other: &Draft) -> bool {
         self.base == other.base
             && match (&self.text, &other.text) {
-                (Typed::Rope(a), Typed::Rope(b)) => super::same_rope(a, b),
-                (Typed::Text(a), Typed::Text(b)) => Arc::ptr_eq(a, b),
                 (Typed::Office(a), Typed::Office(b)) => Arc::ptr_eq(a, b),
                 (Typed::Copy(a, _), Typed::Copy(b, _)) => a == b,
-                _ => false,
+                (a, b) => a.same_words(b),
             }
     }
 
-    /// An Office file with a newer thing to write than the one written last,
-    /// within that one's rest: it stays as it was written, and how long
-    /// until it may be written is said.
+    /// A long text put in a file of its own: the one written last where that
+    /// holds the same words.
+    fn apart(mut self, last: Option<&Draft>) -> Draft {
+        let long = match &self.text {
+            Typed::Rope(rope) => rope.len() > APART,
+            Typed::Text(text) => text.len() > APART,
+            _ => false,
+        };
+        if long {
+            let had = last.and_then(|l| match &l.text {
+                Typed::Office(o) if o.text.as_ref().is_some_and(|t| t.same_words(&self.text)) => Some(o.clone()),
+                _ => None,
+            });
+            self.text = Typed::Office(had.unwrap_or_else(|| Office::of_text(self.text)));
+        }
+        self
+    }
+
+    /// Whether this is a long text's that was written a moment ago, so that
+    /// nothing newer is written yet.
+    fn rests(&self) -> bool {
+        matches!(&self.text, Typed::Office(o) if o.text.is_some() && o.settled().is_some_and(|rest| !rest.is_zero()))
+    }
+
+    /// A file of its own with a newer thing to write than the one written
+    /// last, within that one's rest: it stays as it was written, and how long
+    /// until it may be written is said. One of a file saved since is no longer
+    /// what to come back to, and waits for nothing.
     pub(crate) fn held_by(&mut self, last: &Draft) -> Option<Duration> {
         let (Typed::Office(new), Typed::Office(old)) = (&self.text, &last.text) else { return None };
-        if Arc::ptr_eq(new, old) {
+        // A long table is not asked for its words while it rests, so it is the
+        // last one with or without newer ones (`Pane::unsaved`).
+        if self.base != last.base || (Arc::ptr_eq(new, old) && old.text.is_none()) {
             return None;
         }
         let rest = old.settled().filter(|rest| !rest.is_zero())?;
@@ -155,7 +206,8 @@ impl Draft {
     /// written yet is as it was last written, if it was.
     pub(crate) fn written_or(&mut self, last: Option<&Draft>) -> bool {
         let Typed::Office(new) = &self.text else { return true };
-        if new.settled().is_some() {
+        // A text takes no longer than its bytes do.
+        if new.settled().is_some() || (new.text.is_some() && new.settle().is_some()) {
             return true;
         }
         match last.filter(|l| matches!(&l.text, Typed::Office(old) if old.settled().is_some()) || matches!(l.text, Typed::Copy(..))) {
@@ -214,11 +266,20 @@ pub(crate) fn drafts_left(rows: &[serde_json::Value], own: u32, alive: &dyn Fn(u
         .filter_map(|row| {
             let path = PathBuf::from(row.get("path")?.as_str()?);
             let base = row.get("secs").and_then(|s| s.as_u64()).map(|secs| std::time::UNIX_EPOCH + Duration::new(secs, row.get("nanos").and_then(|n| n.as_u64()).unwrap_or(0) as u32));
+            let mut words = None;
             if let Some(file) = row.get("copy").and_then(|f| f.as_str()) {
                 let file = Path::new(file).file_name()?.to_str()?;
-                return copies().join(file).is_file().then(|| (path, Draft { text: Typed::Copy(file.into(), row.get("whole").and_then(|w| w.as_bool()).unwrap_or(true)), base }));
+                if Path::new(file).extension().is_some_and(|e| e == TEXT) {
+                    words = Some(std::fs::read_to_string(copies().join(file)).ok()?);
+                }
+                if words.is_none() {
+                    return copies().join(file).is_file().then(|| (path, Draft { text: Typed::Copy(file.into(), row.get("whole").and_then(|w| w.as_bool()).unwrap_or(true)), base }));
+                }
             }
-            let text = row.get("text")?.as_str()?.to_string();
+            let text = match words {
+                Some(words) => words,
+                None => row.get("text")?.as_str()?.to_string(),
+            };
             // One the file already holds is nothing to save: the app was
             // quit between the save and the next writing of this list.
             if std::fs::read_to_string(&path).is_ok_and(|on_disk| on_disk == text) {
@@ -514,8 +575,9 @@ impl Pane {
         }
     }
 
-    /// What is typed and not saved, for the drafts.
-    pub(crate) fn unsaved(&self, cx: &App) -> Option<Draft> {
+    /// What is typed and not saved, for the drafts; `last` is what was
+    /// written down of this file last.
+    pub(crate) fn unsaved(&self, last: Option<&Draft>, cx: &App) -> Option<Draft> {
         if let Some(word) = self.word_here().map(|w| w.read(cx)).filter(|w| w.dirty()) {
             return Some(Draft { text: Typed::Office(word.draft()), base: word.mtime });
         }
@@ -528,12 +590,16 @@ impl Pane {
                 // without it.
                 return (!self.secret).then(|| Some(Draft { text: Typed::Office(grid.draft()?), base: grid.mtime })).flatten();
             }
-            return grid.text().map(|text| Draft { text: Typed::Text(text), base: grid.mtime });
+            // A long one's words are put together only to be written.
+            if let Some(last) = last.filter(|l| l.base == grid.mtime && l.rests()) {
+                return Some(last.clone());
+            }
+            return grid.text().map(|text| Draft { text: Typed::Text(text), base: grid.mtime }.apart(last));
         }
         if let Some(ed) = self.editor.as_ref().filter(|ed| ed.dirty(cx)) {
-            return Some(Draft { text: Typed::Rope(ed.state.read(cx).text().clone()), base: ed.mtime });
+            return Some(Draft { text: Typed::Rope(ed.state.read(cx).text().clone()), base: ed.mtime }.apart(last));
         }
-        self.draft.clone()
+        self.draft.clone().map(|d| d.apart(last))
     }
 
     /// Whether the file has changes that are not saved.
@@ -688,6 +754,27 @@ mod tests {
         all.clear();
         write_drafts(drafts_turn(), &all).unwrap();
         assert!(left.unwrap().is_file());
+
+        // A long text is in a file of its own, once for the same words, waits
+        // out its rest before the next, and comes back as the text it was. A
+        // short one is in the list.
+        let table = home.join("long.csv");
+        let long: std::sync::Arc<str> = "a,b\n".repeat(1_500_000).into();
+        let typed = |text: &std::sync::Arc<str>, last: Option<&Draft>, base| Draft { text: Typed::Text(text.clone()), base }.apart(last);
+        let first = typed(&long, None, None);
+        assert!(typed(&"a,b\n".into(), None, None).copy().is_none() && first.is(&typed(&long, Some(&first), None)));
+        all.insert(table.clone(), first.clone());
+        write_drafts(drafts_turn(), &all).unwrap();
+        assert!(std::fs::metadata(drafts_path()).unwrap().len() < 1000 && first.rests());
+        let newer: std::sync::Arc<str> = format!("{long}c,d\n").into();
+        assert!(typed(&newer, Some(&first), None).held_by(&first).is_some());
+        assert!(typed(&newer, Some(&first), Some(std::time::UNIX_EPOCH)).held_by(&first).is_none(), "the file was saved since");
+        let mut asked = typed(&newer, Some(&first), None);
+        assert!(asked.written_or(Some(&first)), "written there and then as the app ends");
+        all.insert(table.clone(), asked);
+        write_drafts(drafts_turn(), &all).unwrap();
+        let back = drafts_left(&on_disk(), own + 1, &gone, false).remove(&table).unwrap();
+        assert!(back.text.to_string() == *newer);
         let _ = std::fs::remove_dir_all(&home);
     }
 

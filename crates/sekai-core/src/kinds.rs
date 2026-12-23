@@ -1,7 +1,7 @@
 //! The kinds of file there are to open: each a name, the extensions it
 //! stands for and the group it is under in Settings, Default Apps. What the
 //! Mac's bundle says it opens is written from this table too
-//! (`macos/Info.plist`; `defaults.rs` in the app has the test that holds the
+//! (`macos/Info.plist`; `crates/document-icons` has the test that holds the
 //! two together, and writes it).
 
 /// A kind of file.
@@ -306,6 +306,20 @@ pub fn types(group: Group) -> Vec<Type> {
     }
     out.sort_by_cached_key(|t| (t.name.to_lowercase(), t.file.clone()));
     out
+}
+
+/// Extensions that are folders to a Mac, whatever they are elsewhere (an
+/// Erlang app's `.app`): no file of ours, and nothing to claim.
+const FOLDERS: &[&str] = &["app", "service"];
+
+/// Every kind Sekai opens with its extensions, each extension once: what the
+/// Mac's bundle claims, with an icon for each. A name that is whole
+/// (`Makefile`) has none, since the system goes by the extension alone.
+pub fn claimed() -> Vec<(&'static str, Vec<&'static str>)> {
+    let mut had = std::collections::HashSet::new();
+    let kinds = KINDS.iter().filter(|k| k.ours).map(|k| (k.name, k.exts.to_vec()));
+    let all = kinds.chain(Group::ALL.into_iter().flat_map(types).map(|t| (t.name, t.exts)));
+    all.map(|(name, exts)| (name, exts.into_iter().filter(|e| !e.contains('.') && !FOLDERS.contains(e) && had.insert(*e)).collect::<Vec<_>>())).filter(|k| !k.1.is_empty()).collect()
 }
 
 pub fn named(key: &str) -> Option<&'static Kind> {

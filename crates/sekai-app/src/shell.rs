@@ -902,7 +902,9 @@ impl Shell {
 
     /// What is typed and not saved in this window's files.
     fn drafts_here(&self, cx: &App) -> impl Iterator<Item = (PathBuf, Draft)> {
-        self.tabs.iter().filter_map(|t| t.pane.read(cx).unsaved(cx).map(|d| (t.pane.read(cx).path.clone(), d))).collect::<Vec<_>>().into_iter()
+        let last = cx.try_global::<windows::Windows>().map(|w| &w.drafts.1);
+        let of = |pane: &Pane| Some((pane.path.clone(), pane.unsaved(last.and_then(|l| l.get(&pane.path)), cx)?));
+        self.tabs.iter().filter_map(|t| of(t.pane.read(cx))).collect::<Vec<_>>().into_iter()
     }
 
     /// And in every other window's.

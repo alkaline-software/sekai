@@ -21,6 +21,7 @@ crates/sekai-core/         everything without a window
   src/paths.rs process.rs update.rs faces.rs packs.rs  the studio's
   src/grammars.rs grammar_packs.rs  the grammars fetched for the languages the app does not carry, by the standards' list
 crates/icons/              the studio's icons, the same crate in every product, and the scripts that draw them (`docs/design.md`, Icons)
+crates/document-icons/     what a file wears in the Finder once it opens with Sekai, drawn as a Mac's bundle is made (`docs/platform.md`)
 crates/cursors/            the studio's cursors, the same crate in every product that has them (`docs/design.md`, Cursors)
 crates/file-browser/       the panel files, folders and places are asked for in, the same crate in every product of the studio (`docs/window.md`, The file browser)
 crates/sekai-app/          the window
@@ -59,6 +60,7 @@ crates/sekai-app/          the window
   src/ole.rs                 the file Office wrote until 2007: its streams, and one with a broken table made anew
   src/settings.rs settings/  the settings window: fonts, files, shortcuts, default_apps
   src/defaults.rs            which app opens a kind of file, and changing it
+  src/finder_icons.rs        the icons files wear in the Finder drawn again, where the system keeps old ones
   src/widgets.rs menu.rs scroll.rs ambient.rs look.rs fonts.rs assets.rs i18n.rs sys.rs csd.rs ui_state.rs empty.rs  the studio's shared parts
   assets/ themes/ locales/   Sekai's own icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs

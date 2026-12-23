@@ -58,6 +58,14 @@ cargo packager --release -p sekai-app "${TARGET_FLAG[@]}" --formats app
 APP=dist/Sekai.app
 [[ -d "$APP" ]] || { echo "packager left no $APP" >&2; exit 1; }
 
+# What a file wears in the Finder once it opens with Sekai: drawn here, and
+# each one the bundle names has to be in it.
+cargo run -q --locked -p document-icons -- target/document-icons
+cp -R target/document-icons "$APP/Contents/Resources/documents"
+for icon in $(plutil -p "$APP/Contents/Info.plist" | sed -n 's/.*"CFBundleTypeIconFile" => "\(.*\)"/\1/p' | sort -u); do
+  [[ -f "$APP/Contents/Resources/$icon" ]] || { echo "release-mac: the bundle has no $icon" >&2; exit 1; }
+done
+
 # Sign the bundle. The hardened runtime (--options runtime) and a secure
 # timestamp are what notarization requires; --deep reaches any helper
 # binary packed beside the app's own.
