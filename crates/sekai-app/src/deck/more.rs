@@ -115,7 +115,7 @@ impl DeckPane {
                         Entry::Rule,
                         edge(0.75),
                         edge(1.5),
-                        row("format.textOutline", json!({}), "icons/eye-off.svg", t("No Outline")),
+                        row("format.textOutline", json!({}), "icons/ban.svg", t("No Outline")),
                     ],
                 )
                 .live(words),
@@ -264,7 +264,7 @@ impl DeckPane {
             under(Hue::Data, vec![
                 menu(
                     "deck-merge",
-                    "icons/circles.svg",
+                    "icons/layers-union.svg",
                     phrase("Merge Shapes"),
                     vec![
                         join("union", "icons/layers-union.svg", phrase("Union")),

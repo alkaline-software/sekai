@@ -61,7 +61,7 @@ impl Reader {
             Group::whole(
                 vec![
                     button("pdf-two", "icons/book-open.svg", keyed(t("Two Pages"), "pdf-two"), self.two, |this, _, cx| this.set_two(!this.two, cx)),
-                    button("pdf-turn", "icons/rotate.svg", keyed(t("Rotate Right"), "pdf-right"), false, |this, _, cx| this.turn_by(1, cx)),
+                    button("pdf-turn", "icons/rotate-clockwise.svg", keyed(t("Rotate Right"), "pdf-right"), false, |this, _, cx| this.turn_by(1, cx)),
                     button("pdf-night", "icons/moon.svg", keyed(t("Dark Pages"), "pdf-dark"), self.night, |this, _, cx| this.toggle_night(cx)),
                 ],
                 3. * STEP,

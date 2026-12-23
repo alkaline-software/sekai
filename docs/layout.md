@@ -21,6 +21,7 @@ crates/sekai-core/         everything without a window
   src/paths.rs process.rs update.rs faces.rs packs.rs  the studio's
   src/grammars.rs grammar_packs.rs  the grammars fetched for the languages the app does not carry, by the standards' list
 crates/icons/              the studio's icons, the same crate in every product, and the scripts that draw them (`docs/design.md`, Icons)
+crates/cursors/            the studio's cursors, the same crate in every product that has them (`docs/design.md`, Cursors)
 crates/file-browser/       the panel files, folders and places are asked for in, the same crate in every product of the studio (`docs/window.md`, The file browser)
 crates/sekai-app/          the window
   src/main.rs                menus, key bindings, opening the windows, files handed by the system

@@ -20,7 +20,7 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 4. Time each suspect.
 5. Fix the cause where every caller goes through.
 6. Time it again.
-7. Check nothing is lost: `cargo test -p sekai-core -p sekai-app -p file-browser -p icons`, and a probe copy of each part changed.
+7. Check nothing is lost: `cargo test -p sekai-core -p sekai-app -p file-browser -p icons -p cursors`, and a probe copy of each part changed.
 8. Write the log entry: version and date, the commits covered, what was looked at, what was found with numbers before and after, what was left as it is and why, what was left for later.
 
 ## Log

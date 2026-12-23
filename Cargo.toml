@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sekai-core", "crates/sekai-app", "crates/file-browser", "crates/icons"]
+members = ["crates/sekai-core", "crates/sekai-app", "crates/file-browser", "crates/icons", "crates/cursors"]
 # The vendored crates are workspaces of their own; see each UPSTREAM.md.
 exclude = ["vendor"]
 
@@ -102,6 +102,7 @@ deckcraft-text = { path = "vendor/deckcraft-text" }
 
 [patch."https://github.com/zed-industries/zed"]
 gpui = { path = "vendor/gpui/crates/gpui" }
+gpui_macos = { path = "vendor/gpui/crates/gpui_macos" }
 
 # Stylo's derive, with one line changed so it builds beside gpui
 # (`vendor/stylo_derive/UPSTREAM.md`). Blitz, which draws an HTML file,

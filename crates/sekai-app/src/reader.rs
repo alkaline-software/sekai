@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use futures::StreamExt as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use cursors::{Cursor, Pointer as _};
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::ActiveTheme as _;
 

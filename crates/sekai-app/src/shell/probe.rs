@@ -62,6 +62,18 @@ impl Shell {
                             let _ = handle.update(cx, |_, window, cx| press(&what, &n, window, cx));
                         });
                     });
+                } else if what == "cursor" {
+                    // What the pointer looks like where `hover` put it.
+                    let target = this.update(cx, |s, cx| s.probed(cx)).ok().flatten();
+                    let _ = cx.update(|window, cx| {
+                        let handle = target.unwrap_or_else(|| window.window_handle());
+                        cx.defer(move |cx| {
+                            let _ = handle.update(cx, |_, window, _| {
+                                let style = window.cursor_style_now();
+                                eprintln!("cursor {with}: {}", cursors::Cursor::of(style).map_or(format!("{style:?}, the system's"), |c| format!("{c:?}")));
+                            });
+                        });
+                    });
                 } else if what == "key" {
                     let target = this.update(cx, |s, cx| s.probed(cx)).ok().flatten();
                     let _ = cx.update(|window, cx| {

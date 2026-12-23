@@ -8,8 +8,10 @@
 // tools.tsv: the icons that are Kubai's (MIT), each under the name the window
 // and the toolkit ask for it by, in outline or filled. own.tsv: the ones Kubai
 // has none of, drawn here in its hand: lines, dots and solid shapes on 24 units.
+// Its last column is for motion.mjs.
 // on.txt: what a switch wears filled while it is on. A table that is not there
-// has nothing in it.
+// has nothing in it. A drawing under a name Kubai has is refused: its own is
+// taken instead, by a line in tools.tsv.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,6 +36,8 @@ for (const [icon, name, variant] of rows('tools.tsv')) {
   put(icon, lineStill((await kubai(name)).line, { s: STROKE, variant, id: 'i' }));
   n++;
 }
+const again = rows('own.tsv').map(([icon]) => icon).filter((icon) => existsSync(`${from}/dist/line/icons/${icon}.js`));
+if (again.length) throw new Error(`Kubai has these, so they go in tools.tsv: ${again.join(', ')}`);
 for (const [icon, lines, dots = '', solid = ''] of rows('own.tsv')) {
   const shapes = [
     solid && `<path d="${solid}" fill="currentColor"/>`,

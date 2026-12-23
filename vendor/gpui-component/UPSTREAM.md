@@ -422,6 +422,8 @@ upstream revision finds them.
 
 104. `crates/base/src/input/editor/display_map/text_wrapper.rs` (`rewrap`, `put_lines`): a change inside a line of 256 rows or more wraps it from the row before the change until its rows are the old ones again, through gpui's `wrap_line_after`, where a file of one line was wrapped whole at every key. `test_long_line_is_rewrapped_where_it_changed` holds the two alike.
 
+105. `crates/base/src/input/base/element.rs`: over the margin of the line numbers the pointer is an arrow, where it had the I-beam of the words.
+
 ## Its tests
 
 The whole suite runs in a copy, since this folder is a workspace of its own whose lock is upstream's: copy `vendor/` elsewhere, put Sekai's `Cargo.lock` and upstream's `themes/` (from the cargo checkout of the revision above) in the copy of this folder, add `[patch."https://github.com/zed-industries/zed"]` with `gpui = { path = "../gpui/crates/gpui" }` to its `Cargo.toml`, and run `cargo test --workspace --lib`. Two tests say what this copy does where upstream does otherwise: the room after the line numbers, and the find's panel drawn until its close has played.

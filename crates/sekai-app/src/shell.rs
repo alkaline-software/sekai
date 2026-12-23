@@ -952,10 +952,10 @@ impl Shell {
         let untitled = tab.as_ref().is_some_and(|p| p.read(cx).untitled.is_some());
         let mut entries = Vec::new();
         if tab.is_none() {
-            entries.extend([Entry::choice("open", "icons/file.svg", t("Open")), Entry::Rule]);
+            entries.extend([Entry::choice("open", "icons/folder-open.svg", t("Open")), Entry::Rule]);
         }
         if !untitled {
-            entries.extend([Entry::choice("elsewhere", "icons/external-link.svg", t("Open with Default App")), Entry::choice("reveal", "icons/folder.svg", t(crate::sys::REVEAL_LABEL)), Entry::Rule, Entry::choice("copy-path", "icons/copy.svg", t("Copy Path"))]);
+            entries.extend([Entry::choice("elsewhere", "icons/external-link.svg", t("Open with Default App")), Entry::choice("reveal", "icons/folder-search.svg", t(crate::sys::REVEAL_LABEL)), Entry::Rule, Entry::choice("copy-path", "icons/link.svg", t("Copy Path"))]);
         }
         if tab.is_some() {
             if !untitled {

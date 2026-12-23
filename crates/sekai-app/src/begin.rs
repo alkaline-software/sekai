@@ -29,6 +29,11 @@ pub const MENUS: &[Menu] = &[
     Menu { group: Group::Config, icon: "icons/adjustments-horizontal.svg", kinds: &[("YAML", "*.yaml"), ("TOML", "*.toml"), ("INI", "*.ini"), (phrase("Environment"), ".env"), ("Terraform", "*.tf")] },
 ];
 
+/// The icon of a group of kinds, the same wherever the group is named.
+pub fn group_icon(group: Group) -> &'static str {
+    MENUS.iter().find(|m| m.group == group).map_or("", |m| m.icon)
+}
+
 /// The name of a group of kinds.
 pub fn group_name(group: Group) -> &'static str {
     match group {
@@ -142,6 +147,14 @@ pub fn make(to: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bar over every kind is one row: each icon in it is filled in
+    /// and moves as it is chosen.
+    #[test]
+    fn every_groups_icon_turns() {
+        let still: Vec<_> = MENUS.iter().map(|m| m.icon).filter(|icon| !icons::moving::turns(icon)).collect();
+        assert!(still.is_empty(), "{still:?}");
+    }
 
     /// Every kind the menu has can be begun under its name, and a name of a
     /// kind Sekai does not write cannot.

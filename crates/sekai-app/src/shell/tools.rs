@@ -110,7 +110,7 @@ impl Tool {
             Tool::Outdent => "icons/indent-decrease.svg",
             Tool::Indent => "icons/indent-increase.svg",
             Tool::Table => "icons/insert-table.svg",
-            Tool::Picture => "icons/insert-photo.svg",
+            Tool::Picture => "icons/photo.svg",
             Tool::Comment => "icons/hash.svg",
             Tool::MoveUp => "icons/arrow-up.svg",
             Tool::MoveDown => "icons/arrow-down.svg",

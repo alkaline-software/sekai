@@ -3952,6 +3952,12 @@ impl Window {
     /// during the paint phase of element drawing.
     pub fn set_cursor_style(&mut self, style: CursorStyle, hitbox: &Hitbox) {
         self.invalidator.debug_assert_paint();
+        // What is not seen does not say what a press does: a field kept
+        // unseen for an input method to stand by put its I-beam over what
+        // was under it. (Studio addition.)
+        if self.element_opacity() == 0. {
+            return;
+        }
         self.next_frame.cursor_styles.push(CursorStyleRequest {
             hitbox_id: Some(hitbox.id),
             style,
@@ -5355,6 +5361,12 @@ impl Window {
             }));
         cx.defer(move |_| activate());
         subscription
+    }
+
+    /// What the pointer looks like where it is in this window, for a probe and
+    /// a test: the system says it to nobody. (Studio addition.)
+    pub fn cursor_style_now(&self) -> CursorStyle {
+        self.rendered_frame.cursor_style(self).unwrap_or(CursorStyle::Arrow)
     }
 
     fn reset_cursor_style(&self, cx: &mut App) {

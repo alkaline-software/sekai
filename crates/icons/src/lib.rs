@@ -60,26 +60,64 @@ pub fn list(prefix: &str) -> Vec<SharedString> {
 /// this to be empty.
 pub fn missing(src: impl Into<std::path::PathBuf>, carried: impl Fn(&str) -> bool) -> Vec<String> {
     let mut missing = std::collections::BTreeSet::new();
-    let mut folders = vec![src.into()];
-    while let Some(dir) = folders.pop() {
-        for path in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()) {
-            if path.is_dir() {
-                folders.push(path);
-                continue;
-            }
-            let Some(text) = path.extension().filter(|e| *e == "rs").and_then(|_| std::fs::read_to_string(&path).ok()) else { continue };
-            for start in ["\"icons/", "\"scenes/", "\"files/"] {
-                for (at, _) in text.match_indices(start) {
-                    let rest = &text[at + 1..];
-                    let icon = &rest[..rest.find('"').unwrap_or(0)];
-                    if icon.ends_with(".svg") && !icon.contains(['{', '<']) && !carried(icon) {
-                        missing.insert(icon.to_string());
-                    }
+    sources(src.into(), &mut |text| {
+        for start in ["\"icons/", "\"scenes/", "\"files/"] {
+            for (at, _) in text.match_indices(start) {
+                let rest = &text[at + 1..];
+                let icon = &rest[..rest.find('"').unwrap_or(0)];
+                if icon.ends_with(".svg") && !icon.contains(['{', '<']) && !carried(icon) {
+                    missing.insert(icon.to_string());
                 }
             }
         }
-    }
+    });
     missing.into_iter().collect()
+}
+
+/// The names a product's sources give more than one icon, each with its icons:
+/// `"icons/trash.svg", t("Delete")`, and the other way about in a table. One
+/// thing has one icon in every menu and every row, so a test in the product
+/// holds this to be empty but for the names it lists itself: a word that says
+/// two things (Left, of words and of a picture). Icons that are drawn alike
+/// are one, and a name's keys and dots are no part of it.
+pub fn told_apart(src: impl Into<std::path::PathBuf>) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<Vec<u8>, String>> = Default::default();
+    sources(src.into(), &mut |text| {
+        let text = text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        for (at, _) in text.match_indices("\"icons/") {
+            let Some(end) = text[at + 1..].find('"').map(|n| at + 1 + n) else { continue };
+            let icon = &text[at + 1..end];
+            if !icon.ends_with(".svg") {
+                continue;
+            }
+            let after = text[end + 1..].strip_prefix(',').map(str::trim_start).and_then(|t| ["t(\"", "phrase(\""].iter().find_map(|w| t.strip_prefix(w))).and_then(|t| t.split('"').next());
+            // `phrase("Ellipse"), "ellipse", "icons/circle.svg"`.
+            let before = || {
+                let mut head = text[..at].trim_end().strip_suffix(',')?;
+                while let Some(key) = head.strip_suffix('"') {
+                    head = key[..key.rfind('"')?].trim_end().strip_suffix(',')?;
+                }
+                let head = head.strip_suffix("\")")?;
+                let from = head.rfind('"')?;
+                (head[..from].ends_with("t(") || head[..from].ends_with("phrase(")).then(|| &head[from + 1..])
+            };
+            let Some(name) = after.or_else(before) else { continue };
+            let name = name.split(" (").next().unwrap_or(name).trim_end_matches('…').trim().to_lowercase();
+            names.entry(name).or_default().insert(load(icon).map_or_else(|| icon.as_bytes().to_vec(), |b| b.into_owned()), icon.to_string());
+        }
+    });
+    names.into_iter().filter(|(_, icons)| icons.len() > 1).map(|(name, icons)| (name, icons.into_values().collect())).collect()
+}
+
+/// Every Rust file under a folder, for a test that reads a product's sources.
+fn sources(src: std::path::PathBuf, read: &mut dyn FnMut(&str)) {
+    for path in std::fs::read_dir(src).into_iter().flatten().flatten().map(|e| e.path()) {
+        if path.is_dir() {
+            sources(path, read);
+        } else if let Some(text) = path.extension().filter(|e| *e == "rs").and_then(|_| std::fs::read_to_string(&path).ok()) {
+            read(&text);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -112,6 +150,17 @@ mod tests {
         named.sort();
         drawn.sort();
         assert_eq!(named, drawn);
+    }
+
+    #[test]
+    fn a_name_with_two_icons_is_said() {
+        let dir = std::env::temp_dir().join(format!("icons-apart-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "one(\"icons/trash.svg\", t(\"Delete…\")); two(\"icons/close.svg\",\n  phrase(\"Delete (⌘D)\")); [(phrase(\"Line\"), \"line\", \"icons/minus.svg\"), (phrase(\"Dot\"), \"icons/dot.svg\")]; a(\"icons/info.svg\", t(\"About\")); b(\"icons/info-circle.svg\", t(\"About\")); c(\"icons/minus.svg\", t(\"Line\"))").unwrap();
+        let found = told_apart(&dir);
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["delete"]);
+        assert_eq!(found["delete"].len(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

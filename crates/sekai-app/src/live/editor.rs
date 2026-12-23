@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use sekai_core::check::{self, Issue, Kind};
 use sekai_core::doc_edit::{FindOptions, Finder, Reading};
 use gpui::*;
+use cursors::Cursor;
 use gpui_component::highlighter::HighlightTheme;
 use gpui_component::input;
 
@@ -423,7 +424,7 @@ pub(crate) struct Editor {
     origin: Point<Pixels>,
     painted: bool,
     /// The pointer's shape over the page, and where it last was.
-    pointer: CursorStyle,
+    pointer: Cursor,
     pointer_at: (f32, f32),
     read_only: bool,
     /// The phrase a find looks for and how it reads it, every place it is
@@ -647,7 +648,7 @@ impl Editor {
             lower: None,
             origin: Point::default(),
             painted: false,
-            pointer: CursorStyle::IBeam,
+            pointer: Cursor::Text,
             pointer_at: (0., 0.),
             read_only: false,
             find_query: String::new(),
@@ -2919,7 +2920,7 @@ struct Controls {
 /// needs the app the editor is read through.
 struct PaintInfo {
     focus: FocusHandle,
-    pointer: CursorStyle,
+    pointer: Cursor,
     inks: Colors,
     cache: Rc<RefCell<Cache>>,
     /// Each code block's first and last line, and where its plate begins.
@@ -3273,8 +3274,8 @@ impl Element for EditorElement {
         window.handle_input(&info.focus, ElementInputHandler::new(bounds, editor.clone()), cx);
         // The words' pointer over the room a press is taken in, and over
         // the box whatever the pointer is on there.
-        window.set_cursor_style(CursorStyle::IBeam, &prepaint.near);
-        window.set_cursor_style(info.pointer, if info.controls.is_some() { &prepaint.wide } else { &prepaint.hitbox });
+        window.set_cursor_style(Cursor::Text.style(), &prepaint.near);
+        window.set_cursor_style(info.pointer.style(), if info.controls.is_some() { &prepaint.wide } else { &prepaint.hitbox });
 
         let cache = info.cache.borrow();
         let view = window.content_mask().bounds;
@@ -3504,6 +3505,11 @@ impl Element for EditorElement {
             let (x, y) = (f32::from(ev.position.x - bounds.origin.x), f32::from(ev.position.y - bounds.origin.y));
             ed.update(cx, |e, cx| {
                 if ev.pressed_button == Some(MouseButton::Left) && e.drag_control(x, y, cx) {
+                    // The handle held: a row or a column in the hand.
+                    if e.pointer == Cursor::Grab {
+                        e.pointer = Cursor::Grabbing;
+                        cx.notify();
+                    }
                     return;
                 }
                 if let (Some(_), Some(MouseButton::Left)) = (e.drag, ev.pressed_button) {
@@ -3520,14 +3526,15 @@ impl Element for EditorElement {
                     if e.point_at_code(if in_box { x } else { -1. }, y) || (e.code_hover.is_some() && was_on != e.on_code_copy(x, y)) {
                         cx.notify();
                     }
-                    let pointer = if e.on_code_copy(x, y) { Some(CursorStyle::PointingHand) } else { None };
+                    let pointer = if e.on_code_copy(x, y) { Some(Cursor::Press) } else { None };
                     let pointer = pointer.unwrap_or_else(|| match e.control_at(x, y) {
-                        Some(cells::Control::Edge(_)) => CursorStyle::ResizeColumn,
-                        Some(_) => CursorStyle::PointingHand,
+                        Some(cells::Control::Edge(_)) => Cursor::ColumnWidth,
+                        Some(cells::Control::RowGrip(_) | cells::Control::ColumnGrip(_)) => Cursor::Grab,
+                        Some(_) => Cursor::Press,
                         None => match e.hit(x, y) {
-                            Some(Hit::Link(_)) if inside && (e.mode == Mode::Reading || ev.modifiers.secondary() || !e.writing_link(x, y)) => CursorStyle::PointingHand,
-                            Some(Hit::Task(_)) if inside && !e.read_only => CursorStyle::PointingHand,
-                            _ => CursorStyle::IBeam,
+                            Some(Hit::Link(_)) if inside && (e.mode == Mode::Reading || ev.modifiers.secondary() || !e.writing_link(x, y)) => Cursor::Press,
+                            Some(Hit::Task(_)) if inside && !e.read_only => Cursor::Press,
+                            _ => Cursor::Text,
                         },
                     });
                     if pointer != e.pointer {

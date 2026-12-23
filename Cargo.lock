@@ -3631,6 +3631,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "cursors"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "gpui",
+ "resvg 0.46.0",
+]
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6249,7 +6258,6 @@ dependencies = [
 [[package]]
 name = "gpui_macos"
 version = "0.1.0"
-source = "git+https://github.com/zed-industries/zed#0eda7703f6c88aa08a25c1d2105ff1ca46f775d4"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -11829,6 +11837,7 @@ dependencies = [
  "cfb",
  "chrono",
  "core-text",
+ "cursors",
  "deckcraft-anim",
  "deckcraft-color",
  "deckcraft-engine",

@@ -106,12 +106,12 @@ const FACES: [(&str, &str); 14] = [
 
 pub(super) const CHARTS: [(&str, &str, &str); 8] = [
     ("column", "icons/chart-bar.svg", phrase("Column")),
-    ("stackedColumn", "icons/chart-histogram.svg", phrase("Stacked Column")),
-    ("bar", "icons/chart-bar.svg", phrase("Bar")),
+    ("stackedColumn", "icons/chart-column-stacked.svg", phrase("Stacked Column")),
+    ("bar", "icons/chart-bar-horizontal.svg", phrase("Bar")),
     ("line", "icons/chart-line.svg", phrase("Line")),
     ("area", "icons/chart-area.svg", phrase("Area")),
     ("pie", "icons/chart-pie.svg", phrase("Pie")),
-    ("doughnut", "icons/chart-pie.svg", phrase("Doughnut")),
+    ("doughnut", "icons/chart-donut.svg", phrase("Doughnut")),
     ("scatter", "icons/chart-dots.svg", phrase("Scatter")),
 ];
 
@@ -290,7 +290,7 @@ impl DeckPane {
                     does("deck-center", "icons/align-center.svg", phrase("Center (⌘E)"), "format.alignCenter", json!({})).lit(align == Some(Align::Center)).live(words),
                     does("deck-right", "icons/align-right.svg", phrase("Align right (⌘R)"), "format.alignRight", json!({})).lit(align == Some(Align::Right)).live(words),
                     does("deck-justify", "icons/align-justified.svg", phrase("Justify"), "format.justify", json!({})).lit(align == Some(Align::Justify)).live(words),
-                    menu("deck-spacing", "icons/line-height.svg", phrase("Line Spacing"), [1., 1.15, 1.5, 2., 2.5, 3.].into_iter().map(lines).chain([Entry::Rule, Entry::choice("ask:paragraph", "icons/ruler-2.svg", t("Paragraph…"))]).collect()).live(words),
+                    menu("deck-spacing", "icons/line-height.svg", phrase("Line Spacing"), [1., 1.15, 1.5, 2., 2.5, 3.].into_iter().map(lines).chain([Entry::Rule, Entry::choice("ask:paragraph", "icons/line-height.svg", t("Paragraph…"))]).collect()).live(words),
                     menu(
                         "deck-stand",
                         "icons/layout-align-middle.svg",
@@ -323,27 +323,27 @@ impl DeckPane {
         let smart = |kind: &str, icon: &'static str, words: &'static str| row("insert.smartArt", json!({"kind": kind, "items": [t("One"), t("Two"), t("Three")]}), icon, t(words));
         vec![
             set(Hue::Put, vec![
-                call("deck-text", "icons/text-box.svg", phrase("Text Box"), |this: &mut Self, w, cx| {
+                call("deck-text", "icons/square-letter-a.svg", phrase("Text Box"), |this: &mut Self, w, cx| {
                     let next = if this.session.tool.kind == ToolKind::TextBox { ToolKind::Select } else { ToolKind::TextBox };
                     this.hold(next, w, cx);
                 })
                 .lit(*held == ToolKind::TextBox)
                 .live(any),
                 call("deck-shape", "icons/shapes.svg", phrase("Shape"), Self::drop_shapes).lit(matches!(held, ToolKind::Shape { .. })).live(any),
-                call("deck-picture", "icons/insert-photo.svg", phrase("Insert Picture…"), |this: &mut Self, _, cx| this.ask_picture(cx)).short(phrase("Picture")).live(any),
+                call("deck-picture", "icons/photo.svg", phrase("Insert Picture…"), |this: &mut Self, _, cx| this.ask_picture(cx)).short(phrase("Picture")).live(any),
                 call("deck-table", "icons/insert-table.svg", phrase("Insert Table"), |this: &mut Self, w, cx| this.drop("deck-table", Card::Table(7, 9), w, cx)).short(phrase("Table")).live(any),
                 menu("deck-chart", "icons/chart-bar.svg", phrase("Insert Chart"), CHARTS.iter().map(|(kind, icon, words)| row("insert.chart", json!({"type": kind}), icon, t(words))).collect()).short(phrase("Chart")).live(any),
                 menu(
                     "deck-smart",
-                    "icons/network.svg",
+                    "icons/sitemap.svg",
                     phrase("Diagram"),
                     vec![
                         smart("list", "icons/list-details.svg", phrase("List")),
                         smart("process", "icons/arrow-right.svg", phrase("Process")),
                         smart("cycle", "icons/refresh.svg", phrase("Cycle")),
-                        smart("hierarchy", "icons/list-tree.svg", phrase("Hierarchy")),
-                        smart("pyramid", "icons/shapes.svg", phrase("Pyramid")),
-                        smart("matrix", "icons/layout-dashboard.svg", phrase("Matrix")),
+                        smart("hierarchy", "icons/sitemap.svg", phrase("Hierarchy")),
+                        smart("pyramid", "icons/pyramid.svg", phrase("Pyramid")),
+                        smart("matrix", "icons/layout-grid.svg", phrase("Matrix")),
                     ],
                 )
                 .live(any),
@@ -403,7 +403,7 @@ impl DeckPane {
         let turn = slide.transition.as_ref().filter(|t| t.kind != "none");
         let kind = turn.map_or("none", |t| t.kind.as_str());
         let name = MOVES.iter().find(|(id, _)| *id == kind).map(|(_, w)| t(w).to_string()).or_else(|| TRANSITIONS.iter().find(|i| i.0 == kind && kind != "none").map(|i| i.1.to_string())).unwrap_or_else(|| t("None").into());
-        let kinds = std::iter::once(row_on("transition.set", json!({"kind": "none"}), "icons/minus.svg", t("None"), turn.is_none())).chain(std::iter::once(Entry::Rule)).chain(MOVES.iter().map(|(id, words)| row_on("transition.set", json!({ "kind": id }), "icons/movie.svg", t(words), kind == *id))).collect();
+        let kinds = std::iter::once(row_on("transition.set", json!({"kind": "none"}), "icons/ban.svg", t("None"), turn.is_none())).chain(std::iter::once(Entry::Rule)).chain(MOVES.iter().map(|(id, words)| row_on("transition.set", json!({ "kind": id }), "icons/movie.svg", t(words), kind == *id))).collect();
         let ways: Vec<Entry> = turn.and_then(|now| Some((now, TRANSITIONS.iter().find(|i| i.0 == now.kind)?))).map(|(now, info)| info.4.iter().filter_map(|o| Some(row_on("transition.options", json!({ "option": o }), "icons/arrow-right.svg", way(o, true)?, now.option == *o))).collect()).unwrap_or_default();
         let lasts = turn.map_or(0, |t| t.duration_ms);
         let after = slide.transition.as_ref().and_then(|t| t.advance_after_ms);
@@ -503,9 +503,9 @@ impl DeckPane {
             row("arrange.sendToBack", json!({}), "icons/send-back.svg", t("Send to Back")),
         ];
         if many > 1 {
-            stack.extend([Entry::Rule, row("arrange.group", json!({}), "icons/frame.svg", t("Group"))]);
+            stack.extend([Entry::Rule, row("arrange.group", json!({}), "icons/group.svg", t("Group"))]);
         } else if grouped {
-            stack.extend([Entry::Rule, row("arrange.ungroup", json!({}), "icons/unfold.svg", t("Ungroup"))]);
+            stack.extend([Entry::Rule, row("arrange.ungroup", json!({}), "icons/ungroup.svg", t("Ungroup"))]);
         }
         let table = self.here() == Some(Here::Table);
         let mut tools = vec![menu("deck-place", "icons/layout-align-center.svg", phrase("Align"), aligns), menu("deck-stack", "icons/bring-front.svg", phrase("Order"), stack)];
@@ -525,7 +525,7 @@ impl DeckPane {
         if !table {
             tools.push(call("deck-measure", "icons/dimensions.svg", phrase("Size"), |this: &mut Self, w, cx| this.ask(Asked::Size, "deck-measure", w, cx)));
         }
-        tools.push(call("deck-alt", "icons/eye.svg", phrase("Description"), |this: &mut Self, w, cx| this.ask(Asked::Alt, "deck-alt", w, cx)));
+        tools.push(call("deck-alt", "icons/accessibility.svg", phrase("Description"), |this: &mut Self, w, cx| this.ask(Asked::Alt, "deck-alt", w, cx)));
         tools.push(does("deck-thing-gone", "icons/trash.svg", phrase("Delete"), "edit.delete", json!({})).live(many > 0));
         vec![set(Hue::Lay, tools)]
     }
@@ -546,23 +546,23 @@ impl DeckPane {
                 row("shape.line", json!({"head": "triangle", "tail": "triangle"}), "icons/arrows-horizontal.svg", t("Arrows at Both Ends")),
             ]);
         }
-        let effect = |with: Value, words: &'static str| row("shape.effects", with, "icons/blend-mode.svg", t(words));
+        let effect = |with: Value, icon: &'static str, words: &'static str| row("shape.effects", with, icon, t(words));
         let accent = json!({"scheme": "accent1", "alpha": 40000});
         vec![
-            call("deck-line", "icons/pencil-simple.svg", phrase("Outline"), |this: &mut Self, w, cx| this.drop_colors("deck-line", w, cx)).face(Face::Color(line)),
+            call("deck-line", "icons/pencil.svg", phrase("Outline"), |this: &mut Self, w, cx| this.drop_colors("deck-line", w, cx)).face(Face::Color(line)),
             menu("deck-dash", "icons/dash.svg", phrase("Line Style"), dashes),
             menu(
                 "deck-effects",
                 "icons/blend-mode.svg",
                 phrase("Effects"),
                 vec![
-                    effect(json!({"reset": true}), phrase("No Effects")),
+                    effect(json!({"reset": true}), "icons/eraser.svg", phrase("No Effects")),
                     Entry::Rule,
-                    effect(json!({"shadow": "outer"}), phrase("Shadow")),
-                    effect(json!({"shadow": "inner"}), phrase("Inner Shadow")),
-                    effect(json!({"glow": {"color": accent, "radius": 8}}), phrase("Glow")),
-                    effect(json!({"softEdges": 5}), phrase("Soft Edges")),
-                    effect(json!({"reflection": "half"}), phrase("Reflection")),
+                    effect(json!({"shadow": "outer"}), "icons/shadow.svg", phrase("Shadow")),
+                    effect(json!({"shadow": "inner"}), "icons/square-dot.svg", phrase("Inner Shadow")),
+                    effect(json!({"glow": {"color": accent, "radius": 8}}), "icons/sun.svg", phrase("Glow")),
+                    effect(json!({"softEdges": 5}), "icons/blur.svg", phrase("Soft Edges")),
+                    effect(json!({"reflection": "half"}), "icons/flip-vertical.svg", phrase("Reflection")),
                 ],
             ),
         ]
@@ -572,7 +572,7 @@ impl DeckPane {
         let (fill, _) = self.shape_colors();
         let mut first = vec![call("deck-fill", "icons/paint-bucket.svg", phrase("Fill"), |this: &mut Self, w, cx| this.drop_colors("deck-fill", w, cx)).face(Face::Color(fill))];
         first.extend(self.dress_set());
-        first.push(call("deck-change", "icons/transform.svg", phrase("Change Shape"), Self::drop_changes).live(self.thing_shape().is_some_and(|s| matches!(s.kind, ShapeKind::Shape))));
+        first.push(call("deck-change", "icons/shapes.svg", phrase("Change Shape"), Self::drop_changes).live(self.thing_shape().is_some_and(|s| matches!(s.kind, ShapeKind::Shape))));
         let mut all = vec![set(Hue::Look, first)];
         all.extend(self.arrange());
         all.extend(self.shape_more());
@@ -585,7 +585,7 @@ impl DeckPane {
         let mut looks: Vec<Entry> = steps("brightness", "icons/sun.svg", phrase("Lighter"), phrase("Darker")).into();
         looks.push(Entry::Rule);
         looks.extend(steps("contrast", "icons/contrast-2.svg", phrase("More Contrast"), phrase("Less Contrast")));
-        looks.extend([Entry::Rule, fix(json!({"grayscale": true}), "icons/droplet.svg", t("Grayscale").into()), fix(json!({"transparency": 0.5}), "icons/blend-mode.svg", t("Half Transparent").into()), Entry::Rule, row("picture.reset", json!({}), "icons/refresh.svg", t("Reset Picture"))]);
+        looks.extend([Entry::Rule, fix(json!({"grayscale": true}), "icons/circle-half.svg", t("Grayscale").into()), fix(json!({"transparency": 0.5}), "icons/blend-mode.svg", t("Half Transparent").into()), Entry::Rule, row("picture.reset", json!({}), "icons/refresh.svg", t("Reset Picture"))]);
         let mut all = vec![
             set(Hue::Put, vec![
                 call("deck-crop", "icons/crop.svg", phrase("Crop"), |this: &mut Self, w, cx| this.ask(Asked::Crop, "deck-crop", w, cx)),
@@ -669,7 +669,7 @@ impl DeckPane {
                 "icons/list-details.svg",
                 phrase("Legend"),
                 vec![
-                    legend(None, "icons/eye-off.svg", phrase("None")),
+                    legend(None, "icons/ban.svg", phrase("None")),
                     legend(Some("t"), "icons/layout-align-top.svg", phrase("Top")),
                     legend(Some("b"), "icons/layout-align-bottom.svg", phrase("Bottom")),
                     legend(Some("l"), "icons/layout-align-left.svg", phrase("Left")),
@@ -677,7 +677,7 @@ impl DeckPane {
                 ],
             ),
             does("deck-chart-labels", "icons/tag.svg", phrase("Data Labels"), "chart.options", json!({"dataLabels": !chart.data_labels})).lit(chart.data_labels),
-            does("deck-chart-lines", "icons/line-height.svg", phrase("Gridlines"), "chart.options", json!({"gridlines": !chart.gridlines})).lit(chart.gridlines),
+            does("deck-chart-lines", "icons/border-all.svg", phrase("Gridlines"), "chart.options", json!({"gridlines": !chart.gridlines})).lit(chart.gridlines),
         ])];
         all.extend(self.arrange());
         all

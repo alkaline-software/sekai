@@ -78,7 +78,7 @@ impl MenuDo {
                 "row-below" => "icons/row-insert-bottom.svg",
                 "col-left" => "icons/column-insert-left.svg",
                 "col-right" => "icons/column-insert-right.svg",
-                "row-duplicate" => "icons/copy.svg",
+                "row-duplicate" => "icons/copy-plus.svg",
                 "row-up" => "icons/arrow-up.svg",
                 "row-down" => "icons/arrow-down.svg",
                 "col-move-left" => "icons/arrow-left.svg",
@@ -98,7 +98,13 @@ impl MenuDo {
             MenuDo::Deck(what) => crate::deck::menu_icon(what),
             MenuDo::Read(crate::reader::ReadDo::Copy, _) => "icons/copy.svg",
             MenuDo::Read(crate::reader::ReadDo::SelectAll, _) => "icons/select-all.svg",
-            MenuDo::Read(..) | MenuDo::Note(_) | MenuDo::Rule => "",
+            MenuDo::Read(crate::reader::ReadDo::Two, _) => "icons/book-open.svg",
+            MenuDo::Read(crate::reader::ReadDo::Turn, _) => "icons/rotate-clockwise.svg",
+            MenuDo::Read(crate::reader::ReadDo::Night, _) => "icons/moon.svg",
+            MenuDo::Read(crate::reader::ReadDo::Width, _) => "icons/width-wide.svg",
+            MenuDo::Read(crate::reader::ReadDo::Page, _) => "icons/file.svg",
+            MenuDo::Read(crate::reader::ReadDo::Zoom(_), _) => "icons/search.svg",
+            MenuDo::Note(_) | MenuDo::Rule => "",
         }
     }
 

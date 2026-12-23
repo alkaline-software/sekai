@@ -2575,6 +2575,10 @@ impl<M: InputModeKind> Element for TextElement<M> {
             cx.notify();
         });
 
+        // The numbers' margin is no place to write. (Studio addition.)
+        if prepaint.last_layout.line_number_width > px(0.) {
+            window.set_cursor_style(gpui::CursorStyle::Arrow, &prepaint.fold_icon_layout.line_number_hitbox);
+        }
         if let Some(hitbox) = prepaint.hover_definition_hitbox.as_ref() {
             window.set_cursor_style(gpui::CursorStyle::PointingHand, &hitbox);
         }

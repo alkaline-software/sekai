@@ -1687,7 +1687,7 @@ impl Browser {
             }));
             out.push(Some(("icons/link.svg", t("Copy Path").into(), PanelDo::CopyPath(vec![here.clone()]), false)));
             if local {
-                out.push(Some(("icons/folder-open.svg", t(REVEAL_LABEL).into(), PanelDo::Reveal(here), false)));
+                out.push(Some(("icons/folder-search.svg", t(REVEAL_LABEL).into(), PanelDo::Reveal(here), false)));
             }
             if self.makes() {
                 out.push(None);
@@ -1721,7 +1721,7 @@ impl Browser {
         out.push(Some(("icons/link.svg", t("Copy Path").into(), PanelDo::CopyPath(targets.to_vec()), false)));
         if local {
             if let [one] = picked.as_slice() {
-                out.push(Some(("icons/folder-open.svg", t(REVEAL_LABEL).into(), PanelDo::Reveal(one.path.clone()), false)));
+                out.push(Some(("icons/folder-search.svg", t(REVEAL_LABEL).into(), PanelDo::Reveal(one.path.clone()), false)));
             }
             if targets.iter().any(|p| cloud::is_app(p)) {
                 return out;

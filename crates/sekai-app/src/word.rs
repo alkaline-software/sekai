@@ -22,6 +22,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::*;
+use cursors::{Cursor, Pointer as _};
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
 use serde_json::{json, Value};
@@ -134,6 +135,9 @@ pub struct WordPane {
     room: Cell<f32>,
     width_at: (f32, Instant),
     dragging: bool,
+    /// What a press where the pointer is does.
+    cursor: Cursor,
+    ruler_cursor: Cursor,
     /// What an input method is still composing, and the document as it
     /// was before any of it went in.
     composing: Option<(EditSnapshot, Option<wordcraft_engine::MathEdit>, String)>,
@@ -274,6 +278,8 @@ impl WordPane {
             room: Cell::new(0.),
             width_at: (0., Instant::now()),
             dragging: false,
+            cursor: Cursor::Text,
+            ruler_cursor: Cursor::Arrow,
             composing: None,
             blink: Default::default(),
             was_dirty: false,
@@ -609,6 +615,11 @@ impl WordPane {
     }
 
     fn drag(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let cursor = self.cursor_at(e.position, e.modifiers);
+        if cursor != self.cursor {
+            self.cursor = cursor;
+            cx.notify();
+        }
         if self.taken.is_some() {
             return self.ruler_pull(e, cx);
         }
@@ -926,7 +937,7 @@ impl Render for WordPane {
                 .bg(gpui::white())
                 .border_1()
                 .border_color(theme.border)
-                .cursor(CursorStyle::IBeam)
+                .pointer(self.cursor)
                 .children(self.drawn.get(&ix).map(|d| img(ImageSource::Render(d.image.clone())).absolute().top_0().left_0().size_full()))
                 .child(
                     canvas(

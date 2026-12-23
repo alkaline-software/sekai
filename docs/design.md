@@ -30,15 +30,34 @@ The page is the app. A file fills the window in the way its kind is read, and ev
 - **Groups have quiet inks.** A tool's icon is tinted by what it is for (words, lines and lists, things put in, looks, data: `Hue`), the same tint for the same purpose in all three apps; its name stays in the text's ink, and what is chosen wears the accent.
 - **A YAML header is a card** over the text, its fields a row each.
 - **The first page is a place to begin from**: the app's icon and name; a world whose latitudes are lines of writing, with a caret standing on it, which turns under the pointer; the hour's greeting with the person's name; the files opened lately in a frame; and two buttons under it, New File at the left and Open File at the right. The card a new file is begun from opens over its button and goes to the right, the way a person reads. Chosen from five (December 2026). Twelve tiles of kinds stood here before, and made a list of formats of the first thing a person saw.
-- **The icons are Kubai's** (icons.kubai.design, MIT), in one style for each use, chosen from a page of proposals (December 2026). Lines, 1.75 wide and in one ink, for tools, menus and buttons. The same filled in for a switch while it is on. Two tones of one color for files and folders, at 14 to 22 points, where the layered ones are a blur. Layered, with their light and shade, from 32 points up, for a page or a card with one thing to say: amber for what waits on the person, red for what went wrong, blue for the rest. How they are made: Icons, below.
+- **The icons are Kubai's** (icons.kubai.design, MIT), in one style for each use, chosen from a page of proposals (December 2026). Lines, 1.75 wide and in one ink, for tools, menus and buttons. The same filled in for the one chosen of a segmented control. Two tones of one color for files and folders, at 14 to 22 points, where the layered ones are a blur. Layered, with their light and shade, from 32 points up, for a page or a card with one thing to say: amber for what waits on the person, red for what went wrong, blue for the rest. How they are made: Icons, below.
 - **Every kind of file has an icon of its own.** A known language wears its mark, drawn here on Kubai's grid, since Kubai has none of any language; what a file holds (a table, a picture, a lock) wears Kubai's own; the rest wear two or three letters on a plate. 101 of 227 kinds had a blank page before.
 - **A badge at the lower right says what is special about a file, and what a folder is for.** Word's page, Excel's cells and PowerPoint's slide differ in shape, color and letter, so any one of the three is enough; an ordinary document has no badge. Folders are one blue, so they stand apart from the files.
-- **An icon moves when something happens, and once.** A button that does something moves its icon as the pointer comes to any part of it; a switch as it is turned. Tools (bold, an alignment) and the files in tabs and lists stay still: a pointer on its way across would set a dozen going. Nothing moves for a person who asked for less motion.
+- **An icon moves when something happens, and once, and all of a group do or none.** Every pill's icon moves as the pointer comes to any part of it; every segment's is filled in and moves as it is chosen. The rows of tools are still, the find, the navigation and Dark Pages included: what is on there stands on the accent, as bold does. So are the files in tabs and lists: a pointer on its way across would set a dozen going. Nothing moves for a person who asked for less motion. (`every_groups_icon_turns`, `no_icon_stands_still_among_the_moving`)
+- **One command, one icon in Word, Excel and PowerPoint**, in the row, the menu and the right click's menu. The three had grown apart: a group was a frame, a fold or Kubai's own; None a cross, an eye or a dash. The words that say two things are listed in `a_name_has_one_icon` (`assets.rs`).
 - **A file's icon is drawn at the pixels it takes** (`icons::icon`), never with `img`, which stretches an SVG drawn at another size.
 - **Pages are paper**, cut at the sheet's edge with no fade. A Word document's are white in both appearances; a PDF's are dark in the dark one, its pictures as they are, with a button that turns them white.
 - **Default Apps shows one group of kinds at a time, a kind a row**: its icon, its name, every extension it has, and its app. Two kinds side by side left a name 77 points, and half of them were cut in every language.
 
+## Cursors
+
+The studio's own (`crates/cursors`), the system's arrow apart, by the table in the standards' `docs/design.md`, Cursors. Where Sekai says which:
+
+| Where | Said in |
+|---|---|
+| a table or a workbook | `SheetPane::cursor` (`sheet/paint.rs`), by what is held and what is under the pointer |
+| a Word page, its rulers | `WordPane::cursor_at` (`word/parts.rs`), asked at each move; `Mark::cursor` (`word/ruler.rs`) |
+| a slide | `DeckPane::cursor` (`deck/stage.rs`), by the tool in hand and the engine's own hit |
+| a PDF | `reader/view.rs`: words, links, and the page round them |
+| what is written as it reads: markdown, Quarto, LaTeX, Typst, notebooks | the pointer's move in `live/editor.rs`; under the last line, `FilePane::doc_under` |
+| code and plain text | the toolkit's field; its line numbers' margin is an arrow |
+| an HTML page | the system's view, by `cursors::for_web` (`html_web.rs`) |
+
+`SEKAI_GO`'s `hover=<x>,<y>;wait=200;cursor=<label>` prints the one at a place, and `press`, `move` and `cursor` the one of a drag. A new kind of thing on a page is a line in the function above it, and a tool that takes the pointer says its own.
+
 ## Icons
+
+Every icon in the window is Kubai's, or drawn by its rules where it has none. What wears something else is somebody's own mark or part of a document: Sekai's icon, the icons of other apps in Default Apps, the languages' flags, and what Excel draws in a cell (its icon sets, a box to tick), which must look as it does in Excel. A small sign painted in a grid or on a key's cap is the set's too (`paint_drop`, `key_sign`), never a path of its own.
 
 The set is the studio's crate, `crates/icons`, the same in every product: how it is added to and drawn is in the standards' `docs/components.md`, The icons, and a change to it is made there, or brought back with `Rscript ../standards/scripts/shared.R --take .`.
 
@@ -46,7 +65,7 @@ What Sekai alone has is its own, and is asked for first (`assets.rs`):
 
 | What | Drawn from | By |
 |---|---|---|
-| the tools of an Office document: borders, a cell's alignments, decimals, ways round a picture | `scripts/icons/own.tsv` | `node crates/icons/draw/tools.mjs <kubai-icons 0.31.1, unpacked> scripts/icons crates/sekai-app/assets/icons` |
+| the tools of an Office document: borders, a cell's alignments, decimals, ways round a picture | `scripts/icons/own.tsv`; `tools.tsv` beside it for one that is Kubai's | `node crates/icons/draw/tools.mjs <kubai-icons 0.31.1, unpacked> scripts/icons crates/sekai-app/assets/icons` |
 | the first page's globe, `icons/home/` | `scripts/globe.R` | itself |
 
 - A tool that any app could have goes into the crate. An icon of the crate's that Sekai is to draw its own way is written into `assets/icons/` under the same name.

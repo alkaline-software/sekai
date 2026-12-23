@@ -390,12 +390,16 @@ fn key_sign(c: char) -> Option<&'static str> {
         '⇥' => "icons/key-tab.svg",
         '↑' => "icons/arrow-up.svg",
         '↓' => "icons/arrow-down.svg",
+        '←' => "icons/arrow-left.svg",
+        '→' => "icons/arrow-right.svg",
+        '⌫' => "icons/backspace.svg",
+        '⌦' => "icons/key-delete.svg",
         _ => return None,
     })
 }
 
 /// The signs a key is written with.
-const KEY_SIGNS: [char; 8] = ['⌘', '⌥', '⇧', '⌃', '↩', '⇥', '↑', '↓'];
+const KEY_SIGNS: [char; 12] = ['⌘', '⌥', '⇧', '⌃', '↩', '⇥', '↑', '↓', '←', '→', '⌫', '⌦'];
 
 /// A word a sign can stand before as one key: "⇧Tab".
 const KEY_WORDS: [&str; 5] = ["Tab", "Esc", "Enter", "Space", "Return"];
@@ -430,7 +434,7 @@ fn key_pieces(text: &str) -> Vec<KeyPiece> {
         if let Some(w) = KEY_WORDS.iter().find(|w| rest.starts_with(**w)) {
             keys.push(w.to_string());
             i += w.chars().count();
-        } else if let Some(c) = chars.get(i).filter(|c| !c.is_whitespace() && !matches!(c, ')' | '(')) {
+        } else if let Some(c) = chars.get(i).filter(|c| !c.is_whitespace() && !matches!(c, ')' | '(' | '）' | '（')) {
             let alone = chars.get(i + 1).is_none_or(|n| !n.is_alphanumeric());
             if alone && (c.is_alphanumeric() || matches!(c, ',' | '.' | '/' | '[' | ']' | '-' | '=')) {
                 keys.push(c.to_uppercase().to_string());
@@ -448,8 +452,8 @@ fn key_pieces(text: &str) -> Vec<KeyPiece> {
     // "(⌘K)": the brackets go.
     let mut at = 0;
     while at + 2 < out.len() + 1 {
-        let opens = matches!(&out[at], KeyPiece::Words(w) if w.ends_with('('));
-        if opens && matches!(out.get(at + 1), Some(KeyPiece::Keys(_))) && matches!(out.get(at + 2), Some(KeyPiece::Words(w)) if w.starts_with(')')) {
+        let opens = matches!(&out[at], KeyPiece::Words(w) if w.ends_with(['(', '（']));
+        if opens && matches!(out.get(at + 1), Some(KeyPiece::Keys(_))) && matches!(out.get(at + 2), Some(KeyPiece::Words(w)) if w.starts_with([')', '）'])) {
             if let KeyPiece::Words(w) = &mut out[at] {
                 w.pop();
             }

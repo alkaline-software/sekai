@@ -162,13 +162,13 @@ impl SheetPane {
         self.objects().into_iter().rev().find(under).map(Hit::Object)
     }
 
-    pub(super) fn hand_style(&self, hand: u8) -> CursorStyle {
+    pub(super) fn hand_cursor(&self, hand: u8) -> Cursor {
         let line = self.object.is_some_and(|o| self.is_line(o));
         match hands(line).get(hand as usize) {
-            Some((x, _)) if *x == 0.5 => CursorStyle::ResizeUpDown,
-            Some((_, y)) if *y == 0.5 => CursorStyle::ResizeLeftRight,
-            Some((x, y)) if x == y => CursorStyle::ResizeUpLeftDownRight,
-            _ => CursorStyle::ResizeUpRightDownLeft,
+            Some((x, _)) if *x == 0.5 => Cursor::Height,
+            Some((_, y)) if *y == 0.5 => Cursor::Width,
+            Some((x, y)) if x == y => Cursor::CornerDown,
+            _ => Cursor::CornerUp,
         }
     }
 
@@ -412,7 +412,7 @@ impl SheetPane {
         let one = |id: &'static str, icon: &'static str, words: &'static str| Entry::choice(id, icon, t(words));
         let mut out = vec![one("object-cut", "icons/scissors.svg", phrase("Cut")), one("object-copy", "icons/copy.svg", phrase("Copy")), one("object-twice", "icons/copy-plus.svg", phrase("Duplicate")), Entry::Rule];
         if o.what == What::Shape && !self.is_line(o) {
-            out.push(one("object-write", "icons/text-box.svg", phrase("Edit Text")));
+            out.push(one("object-write", "icons/square-letter-a.svg", phrase("Edit Text")));
             out.push(Entry::Rule);
         }
         out.push(row("arrange.bringForward", o.with(json!({"toFront": true})), "icons/bring-front.svg", t("Bring to Front")));

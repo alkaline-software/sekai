@@ -493,6 +493,52 @@ impl WordPane {
         Some((o.page, b, level))
     }
 
+    /// What a press at a point of the window does.
+    pub(super) fn cursor_at(&mut self, at: Point<Pixels>, keys: Modifiers) -> Cursor {
+        if let Some(taken) = &self.taken {
+            return taken.cursor(true);
+        }
+        let corner = |right: bool, foot: bool| if right == foot { Cursor::CornerDown } else { Cursor::CornerUp };
+        match self.grab.as_ref().map(|g| g.how) {
+            Some(Hold::Corner(right, foot, _)) => return corner(right, foot),
+            Some(Hold::Middle(..)) => return Cursor::Move,
+            None if self.dragging => return self.cursor,
+            None => {}
+        }
+        let Some((page, x, y)) = self.page_at(at) else { return Cursor::Arrow };
+        let layout = self.session.layout();
+        let zoom = self.zoom(&layout);
+        if let Some((_, r, true)) = self.chosen_thing(&layout).filter(|c| c.0 == page) {
+            let near = CORNER / zoom;
+            if let Some((_, _, right, foot)) = corners(&r).into_iter().find(|(cx, cy, ..)| (x - cx).abs() <= near && (y - cy).abs() <= near) {
+                return corner(right, foot);
+            }
+        }
+        if keys.secondary() && self.link_under(page, x, y).is_some() {
+            return Cursor::Press;
+        }
+        let host = self.host();
+        let from = if matches!(self.kind_of(host), Some(PartKind::Header | PartKind::Footer)) { host } else { StoryRef::Body };
+        // A picture is chosen by a press, and carried off by it where it
+        // stands free of the words.
+        if let Some(o) = layout.object_at_in(page, x, y, EDGE / zoom, from) {
+            let at = o.pos();
+            if let Some(o) = self.session.doc.para_at(&at).and_then(|p| p.object_at(at.off)).filter(|o| o.is_drawing()) {
+                let free = o.frame().is_some_and(|f| f.2.wrap != wordcraft_doc::para::Wrap::Inline);
+                return if free { Cursor::Move } else { Cursor::Arrow };
+            }
+        }
+        if self.session.painter.is_some() {
+            return Cursor::Paint;
+        }
+        let story = self.story_under(page, x, y);
+        let turned = layout.hit(page, x, y, story).and_then(|pos| {
+            let (table, row, column) = pos.path.cell()?;
+            Some(self.session.doc.table(pos.story, &table)?.rows.get(row)?.cells.get(column)?.props.text_direction)
+        });
+        if turned.is_some_and(|t| t != wordcraft_doc::props::TextDirection::Horizontal) { Cursor::TextDown } else { Cursor::Text }
+    }
+
     /// Takes the chosen thing where the press is on one of its corners, or
     /// by its middle where it stands free of the words.
     pub(super) fn take(&mut self, page: usize, x: f32, y: f32) -> bool {

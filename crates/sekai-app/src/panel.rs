@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use cursors::{Cursor, Pointer as _};
 use gpui_component::input::InputState;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{v_flex, ActiveTheme as _, Icon, Sizable as _};
@@ -456,7 +457,7 @@ impl Panel {
                 this.panel_turned(cx);
                 cx.notify();
             });
-            self.motion.segmented("panel-of", vec![("pages", "icons/gallery-vertical-end.svg", "".into()), ("contents", "icons/list-bullets.svg", "".into())], now, true, turn, cx)
+            self.motion.segmented("panel-of", vec![("pages", "icons/gallery-vertical-end.svg", "".into()), ("contents", "icons/list-details.svg", "".into())], now, true, turn, cx)
         });
         let under = choices.is_some();
         let head = choices.map(|c| div().flex_shrink_0().px(px(PAD)).pt(px(PAD)).child(c));
@@ -493,7 +494,7 @@ impl Panel {
                     .right(px(-3.))
                     .w(px(7.))
                     .occlude()
-                    .cursor(CursorStyle::ResizeLeftRight)
+                    .pointer(Cursor::ColumnWidth)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, e: &MouseDownEvent, window, cx| {

@@ -275,3 +275,14 @@ pub fn places_reset(cx: &mut App) {
         browser.update(cx, |b, cx| b.places_reset(cx));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// A button's icon moves under the pointer and a segment's as it is
+    /// chosen: all of them, or the one that does not reads as broken.
+    #[test]
+    fn no_icon_stands_still_among_the_moving() {
+        let still = icons::moving::unmoved(concat!(env!("CARGO_MANIFEST_DIR"), "/src"), &["choice_pill", "lively"], &["segmented"]);
+        assert!(still.is_empty(), "nothing to play: {still:?}; name them in the icons' draw/motion.txt, and a segment's in on.txt too");
+    }
+}

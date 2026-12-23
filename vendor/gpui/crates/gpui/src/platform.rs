@@ -2645,6 +2645,38 @@ pub enum CursorStyle {
     /// A cursor indicating that the operation will result in a context menu
     /// corresponds to the CSS cursor value `context-menu`
     ContextualMenu,
+
+    /// A cursor of the product's own, by its number among the pictures it
+    /// gave (`set_cursor_pictures`). On a Mac alone: elsewhere a product
+    /// names the system's nearest. (Studio addition.)
+    #[cfg(target_os = "macos")]
+    Custom(u16),
+}
+
+/// A cursor as a picture. (Studio addition.)
+#[derive(Clone, Debug)]
+pub struct CursorPicture {
+    /// How wide and high it is, in points.
+    pub side: f32,
+    /// The point of it that presses, from its upper left, in points.
+    pub hot: (f32, f32),
+    /// The picture at each size it was drawn: how many pixels wide and high,
+    /// and those pixels, red, green, blue and alpha, multiplied by the alpha.
+    pub images: Vec<(u32, Vec<u8>)>,
+}
+
+static CURSOR_PICTURES: std::sync::OnceLock<fn(CursorStyle) -> Option<CursorPicture>> = std::sync::OnceLock::new();
+
+/// Take the cursors from `ask` in place of the system's, before the first
+/// window. A style it has no picture for stays the system's. (Studio addition.)
+pub fn set_cursor_pictures(ask: fn(CursorStyle) -> Option<CursorPicture>) {
+    let _ = CURSOR_PICTURES.set(ask);
+}
+
+/// The picture the product gave for a style. A platform asks once a style and
+/// keeps what it makes of it. (Studio addition.)
+pub fn cursor_picture(style: CursorStyle) -> Option<CursorPicture> {
+    CURSOR_PICTURES.get().and_then(|ask| ask(style))
 }
 
 /// A clipboard item that should be copied to the clipboard

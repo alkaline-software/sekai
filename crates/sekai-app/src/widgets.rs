@@ -582,12 +582,16 @@ fn key_sign(c: char) -> Option<&'static str> {
         '⇥' => "icons/key-tab.svg",
         '↑' => "icons/arrow-up.svg",
         '↓' => "icons/arrow-down.svg",
+        '←' => "icons/arrow-left.svg",
+        '→' => "icons/arrow-right.svg",
+        '⌫' => "icons/backspace.svg",
+        '⌦' => "icons/key-delete.svg",
         _ => return None,
     })
 }
 
 /// The signs a key is written with.
-const KEY_SIGNS: [char; 8] = ['⌘', '⌥', '⇧', '⌃', '↩', '⇥', '↑', '↓'];
+const KEY_SIGNS: [char; 12] = ['⌘', '⌥', '⇧', '⌃', '↩', '⇥', '↑', '↓', '←', '→', '⌫', '⌦'];
 
 /// A word a sign can stand before as one key: "⇧Tab".
 const KEY_WORDS: [&str; 5] = ["Tab", "Esc", "Enter", "Space", "Return"];
@@ -622,7 +626,7 @@ fn key_pieces(text: &str) -> Vec<KeyPiece> {
         if let Some(w) = KEY_WORDS.iter().find(|w| rest.starts_with(**w)) {
             keys.push(w.to_string());
             i += w.chars().count();
-        } else if let Some(c) = chars.get(i).filter(|c| !c.is_whitespace() && !matches!(c, ')' | '(')) {
+        } else if let Some(c) = chars.get(i).filter(|c| !c.is_whitespace() && !matches!(c, ')' | '(' | '）' | '（')) {
             let alone = chars.get(i + 1).is_none_or(|n| !n.is_alphanumeric());
             if alone && (c.is_alphanumeric() || matches!(c, ',' | '.' | '/' | '[' | ']' | '-' | '=')) {
                 keys.push(c.to_uppercase().to_string());
@@ -640,8 +644,8 @@ fn key_pieces(text: &str) -> Vec<KeyPiece> {
     // "(⌘K)": the brackets go.
     let mut at = 0;
     while at + 2 < out.len() + 1 {
-        let opens = matches!(&out[at], KeyPiece::Words(w) if w.ends_with('('));
-        if opens && matches!(out.get(at + 1), Some(KeyPiece::Keys(_))) && matches!(out.get(at + 2), Some(KeyPiece::Words(w)) if w.starts_with(')')) {
+        let opens = matches!(&out[at], KeyPiece::Words(w) if w.ends_with(['(', '（']));
+        if opens && matches!(out.get(at + 1), Some(KeyPiece::Keys(_))) && matches!(out.get(at + 2), Some(KeyPiece::Words(w)) if w.starts_with([')', '）'])) {
             if let KeyPiece::Words(w) = &mut out[at] {
                 w.pop();
             }
@@ -860,7 +864,14 @@ impl Motion {
     /// the width it is given among the choices.
     #[allow(clippy::type_complexity)]
     pub fn segmented<V: 'static>(&self, control: &'static str, options: Vec<(&'static str, &'static str, SharedString)>, current: &'static str, fill: bool, on: Rc<dyn Fn(&mut V, &'static str, &mut Window, &mut Context<V>)>, cx: &mut Context<V>) -> AnyElement {
-        let (pad, seg_h, seg_px, seg_text, round) = (px(3.), px(22.), px(11.), px(12.5), px(6.));
+        self.segments_of(control, options, current, fill, px(11.), on, cx)
+    }
+
+    /// The same with `side` left and right of each word: many of them in a
+    /// narrow page stand closer, so the longest language has room for all.
+    #[allow(clippy::too_many_arguments)]
+    pub fn segments_of<V: 'static>(&self, control: &'static str, options: Vec<(&'static str, &'static str, SharedString)>, current: &'static str, fill: bool, seg_px: Pixels, on: Rc<dyn Fn(&mut V, &'static str, &mut Window, &mut Context<V>)>, cx: &mut Context<V>) -> AnyElement {
+        let (pad, seg_h, seg_text, round) = (px(3.), px(22.), px(12.5), px(6.));
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
         let track_bg = if dark { theme.tab_bar_segmented } else { theme.muted };
@@ -1167,6 +1178,8 @@ mod tests {
     fn a_shortcut_is_its_keys_and_its_brackets_go() {
         assert_eq!(shown("Search (⌘K)"), ["Search ", "[⌘ K]"]);
         assert_eq!(shown("⇧Tab"), ["[⇧ Tab]"]);
+        assert_eq!(shown("插入列（⌥←）"), ["插入列", "[⌥ ←]"]);
+        assert_eq!(shown("Delete Row (⌘⌫)"), ["Delete Row ", "[⌘ ⌫]"]);
         assert_eq!(shown("Send ⌘↩"), ["Send ", "[⌘ ↩]"]);
         assert_eq!(shown("No keys here"), ["No keys here"]);
     }

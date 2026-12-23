@@ -66,6 +66,25 @@ pub(super) struct Taken {
     off: bool,
 }
 
+impl Mark {
+    /// A margin is a line pulled one way; an indent or a tab stop is a thing
+    /// taken hold of.
+    fn cursor(self, held: bool) -> Cursor {
+        match self {
+            Mark::MarginLeft | Mark::MarginRight => Cursor::ColumnWidth,
+            Mark::MarginTop | Mark::MarginBottom => Cursor::RowHeight,
+            _ if held => Cursor::Grabbing,
+            _ => Cursor::Grab,
+        }
+    }
+}
+
+impl Taken {
+    pub(super) fn cursor(&self, held: bool) -> Cursor {
+        self.mark.cursor(held)
+    }
+}
+
 /// What the rulers are drawn from: the page, its text's room, and the
 /// paragraph's own measures.
 #[derive(Clone)]
@@ -155,6 +174,32 @@ impl WordPane {
         table.grid.get(column).map(|w| (w - m.map_or(10.8, |m| m[1] + m[3])).max(10.))
     }
 
+    /// The mark of a ruler under a point of the window.
+    fn mark_under(&mut self, down: bool, at: Point<Pixels>) -> Option<Mark> {
+        let layout = self.session.layout();
+        let m = self.measured(&layout)?;
+        let zoom = self.zoom(&layout);
+        let page = self.places.borrow().get(m.page).copied()?;
+        let near = NEAR / zoom;
+        if down {
+            let y = f32::from(at.y - page.top()) / zoom;
+            return [Mark::MarginTop, Mark::MarginBottom].into_iter().find(|k| (m.place(*k) - y).abs() <= near);
+        }
+        let low = self.ruler_at.get().is_none_or(|b| at.y > b.center().y);
+        m.over(f32::from(at.x - page.left()) / zoom, near, low)
+    }
+
+    fn ruler_over(&mut self, down: bool, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let cursor = match &self.taken {
+            Some(taken) => taken.cursor(true),
+            None => self.mark_under(down, at).map_or(Cursor::Arrow, |mark| mark.cursor(false)),
+        };
+        if cursor != self.ruler_cursor {
+            self.ruler_cursor = cursor;
+            cx.notify();
+        }
+    }
+
     fn ruler_press(&mut self, down: bool, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         window.focus(&self.focus, cx);
@@ -162,14 +207,11 @@ impl WordPane {
         let Some(m) = self.measured(&layout) else { return };
         let zoom = self.zoom(&layout);
         let Some(page) = self.places.borrow().get(m.page).copied() else { return };
-        let near = NEAR / zoom;
         let mark = if down {
-            let y = f32::from(e.position.y - page.top()) / zoom;
-            [Mark::MarginTop, Mark::MarginBottom].into_iter().find(|k| (m.place(*k) - y).abs() <= near)
+            self.mark_under(true, e.position)
         } else {
             let x = f32::from(e.position.x - page.left()) / zoom;
-            let low = self.ruler_at.get().is_none_or(|b| e.position.y > b.center().y);
-            m.over(x, near, low).or_else(|| {
+            self.mark_under(false, e.position).or_else(|| {
                 // Nothing there: a tab stop, where the text can go.
                 let (left, wide) = m.column;
                 if x <= left || x >= left + wide {
@@ -301,7 +343,8 @@ impl WordPane {
                         .id("word-ruler")
                         .absolute()
                         .inset_0()
-                        .cursor(CursorStyle::Arrow)
+                        .pointer(self.ruler_cursor)
+                        .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.ruler_over(false, e.position, cx)))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.ruler_press(false, e, window, cx)))
                         .child(canvas(move |bounds, _, _| at.set(Some(bounds)), move |b, _, window, cx| {
                             let Some((m, page)) = m.and_then(|m| Some((m.clone(), places.borrow().get(m.page).copied()?))) else { return };
@@ -329,6 +372,8 @@ impl WordPane {
                 .bottom_0()
                 .w(px(WIDE))
                 .opacity(amount)
+                .pointer(self.ruler_cursor)
+                .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.ruler_over(true, e.position, cx)))
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.ruler_press(true, e, window, cx)))
                 .child(canvas(|_, _, _| (), move |b, _, window, cx| {
                     let Some(page) = places.borrow().get(m.page).copied() else { return };

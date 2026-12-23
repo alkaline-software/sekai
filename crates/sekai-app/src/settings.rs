@@ -104,7 +104,7 @@ impl Default for State {
 pub const SECTIONS: &[(&str, &str, &str)] = &[
     ("appearance", phrase("Appearance"), "icons/palette.svg"),
     ("fonts", phrase("Fonts"), "icons/typography.svg"),
-    ("files", phrase("Files"), "icons/file.svg"),
+    ("files", phrase("Files"), "icons/files.svg"),
     ("shortcuts", phrase("Shortcuts"), "icons/keyboard.svg"),
     ("apps", phrase("Default Apps"), "icons/app-window.svg"),
     ("about", phrase("About"), "icons/info.svg"),
@@ -378,7 +378,7 @@ impl Shell {
             "fonts" => self.fetch_all_pill(cx),
             "shortcuts" => Some(self.motion.segmented(
                 "shortcuts-of",
-                vec![("window", "", t("Window").into()), ("editor", "", t("Editor").into())],
+                vec![("window", "icons/app-window.svg", t("Window").into()), ("editor", "icons/pencil.svg", t("Editor").into())],
                 if self.set.keys_editor { "editor" } else { "window" },
                 false,
                 Rc::new(|this: &mut Self, key, _, cx| {
@@ -389,11 +389,12 @@ impl Shell {
                 }),
                 cx,
             )),
-            "apps" if crate::defaults::CAN_SET => Some(self.motion.segmented(
+            "apps" if crate::defaults::CAN_SET => Some(self.motion.segments_of(
                 "apps-of",
-                sekai_core::kinds::Group::ALL.iter().map(|g| (g.key(), "", t(crate::begin::group_name(*g)).into())).collect(),
+                sekai_core::kinds::Group::ALL.iter().map(|g| (g.key(), crate::begin::group_icon(*g), t(crate::begin::group_name(*g)).into())).collect(),
                 self.set.apps_group.key(),
                 false,
+                px(7.),
                 Rc::new(|this: &mut Self, key, _, cx| {
                     if let Some(g) = sekai_core::kinds::Group::ALL.into_iter().find(|g| g.key() == key) {
                         this.set.apps_group = g;

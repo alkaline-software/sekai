@@ -235,7 +235,7 @@ impl Reader {
             .min_w_0()
             .h_full()
             .overflow_hidden()
-            .map(|d| if over { d.cursor(CursorStyle::IBeam) } else { d.cursor_default() })
+            .pointer(if over { Cursor::Text } else { Cursor::Arrow })
             .child(
                 canvas(
                     move |b, _, _| {

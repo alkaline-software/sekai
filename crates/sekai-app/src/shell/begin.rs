@@ -10,7 +10,7 @@
 //! Among all the kinds the arrows go from tile to tile.
 
 use super::*;
-use crate::begin::{can, every, group_name, MENUS};
+use crate::begin::{can, every, group_icon, group_name, MENUS};
 use crate::widgets::{next_frame, press_off, small_pill, Flyout, Glide, Lights as _, Swap, MENU_IN};
 use gpui_component::input::{Input, InputEvent, InputState};
 use sekai_core::kinds::Group;
@@ -541,7 +541,7 @@ impl Shell {
         let body = self.every_tiles(of, tile_w, open, cx).opacity(here.first().map_or(1., |h| h.1)).when(turning, |d| d.child(next_frame()));
         let groups = self.motion.segmented(
             "every-of",
-            Group::ALL.iter().map(|g| (g.key(), "", t(group_name(*g)).into())).collect(),
+            Group::ALL.iter().map(|g| (g.key(), group_icon(*g), t(group_name(*g)).into())).collect(),
             of.key(),
             false,
             Rc::new(|this: &mut Self, key, _, cx| {

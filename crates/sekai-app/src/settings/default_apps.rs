@@ -220,7 +220,7 @@ impl Shell {
             .child(crate::widgets::anchor(&self.anchors, id))
             .children(app.and_then(|a| a.icon).map(|icon| img(icon).size(px(18.)).flex_shrink_0()))
             .child(div().flex_1().min_w_0().truncate().child(name))
-            .child(Icon::default().path("icons/chevron-down.svg").with_size(px(11.)).flex_shrink_0().text_color(theme.muted_foreground))
+            .child(Icon::default().path("icons/chevron-down.svg").with_size(px(12.)).flex_shrink_0().text_color(theme.muted_foreground))
             .when(live && !asked, |d| {
                 d.cursor_pointer().lights(id, wash).on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                     swallow_click(window, cx);

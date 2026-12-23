@@ -193,7 +193,7 @@ impl Shell {
         };
         let discard = choice_pill("ask-discard", "icons/trash.svg", t("Don't Save"), Press::Danger, false, &theme).on_click(answer(Answer::Discard));
         let cancel = choice_pill("ask-cancel", "icons/close.svg", t("Cancel"), Press::Quiet, false, &theme).on_click(answer(Answer::Cancel));
-        let save = choice_pill("ask-save", "icons/check.svg", t("Save"), Press::Primary, false, &theme).on_click(answer(Answer::Save));
+        let save = choice_pill("ask-save", "icons/device-floppy.svg", t("Save"), Press::Primary, false, &theme).on_click(answer(Answer::Save));
         Some(
             div()
                 .id("ask-overlay")

@@ -242,14 +242,14 @@ impl WordPane {
             set(Hue::Put, vec![
                 call("word-table", "icons/insert-table.svg", phrase("Insert Table"), |this: &mut Self, w, cx| this.drop("word-table", Card::Table(8, 10), w, cx)).short(phrase("Table")),
                 call("word-picture", "icons/photo.svg", phrase("Insert Picture"), Self::ask_picture).short(phrase("Picture")),
-                does("word-box", "icons/text-box.svg", phrase("Text Box"), "insert.textBox", json!({"text": "", "width": 160, "height": 60})),
+                does("word-box", "icons/square-letter-a.svg", phrase("Text Box"), "insert.textBox", json!({"text": "", "width": 160, "height": 60})),
                 menu(
                     "word-shape",
                     "icons/shapes.svg",
                     phrase("Shape"),
                     vec![
                         shape("rectangle", "icons/square.svg", phrase("Rectangle")),
-                        shape("roundedRectangle", "icons/border-radius.svg", phrase("Rounded Rectangle")),
+                        shape("roundedRectangle", "icons/squircle.svg", phrase("Rounded Rectangle")),
                         shape("ellipse", "icons/circle.svg", phrase("Ellipse")),
                         shape("triangle", "icons/triangle.svg", phrase("Triangle")),
                         shape("diamond", "icons/square-rotated.svg", phrase("Diamond")),
@@ -303,7 +303,7 @@ impl WordPane {
             set(Hue::Lay, vec![
                 menu(
                     "word-margins",
-                    "icons/width-middle.svg",
+                    "icons/box-margin.svg",
                     phrase("Margins"),
                     vec![
                         row_on("layout.margins", json!({"preset": "normal"}), "icons/width-middle.svg", t("Normal Margins"), margins("normal")),
@@ -316,11 +316,11 @@ impl WordPane {
                 ),
                 menu(
                     "word-turn",
-                    if wide { "icons/file-landscape.svg" } else { "icons/file.svg" },
+                    if wide { "icons/rectangle.svg" } else { "icons/rectangle-vertical.svg" },
                     phrase("Orientation"),
                     vec![
-                        row_on("layout.orientation", json!({"value": "portrait"}), "icons/file.svg", t("Portrait"), !wide),
-                        row_on("layout.orientation", json!({"value": "landscape"}), "icons/file-landscape.svg", t("Landscape"), wide),
+                        row_on("layout.orientation", json!({"value": "portrait"}), "icons/rectangle-vertical.svg", t("Portrait"), !wide),
+                        row_on("layout.orientation", json!({"value": "landscape"}), "icons/rectangle.svg", t("Landscape"), wide),
                     ],
                 ),
                 menu("word-paper", "icons/dimensions.svg", phrase("Paper Size"), PAPERS.iter().map(|(name, w, h)| row_on("layout.size", json!({"name": name}), "icons/file.svg", if *name == "Letter" { t("US Letter").to_string() } else { name.to_string() }, is(*w, *h))).collect()),
@@ -360,9 +360,9 @@ impl WordPane {
                     "icons/list-numbers.svg",
                     phrase("Line Numbers"),
                     vec![
-                        row("layout.lineNumbers", json!({"value": "none"}), "icons/close.svg", t("None")),
+                        row("layout.lineNumbers", json!({"value": "none"}), "icons/ban.svg", t("None")),
                         row("layout.lineNumbers", json!({"value": "continuous"}), "icons/list-numbers.svg", t("Continuous")),
-                        row("layout.lineNumbers", json!({"value": "restartPage"}), "icons/list-numbers.svg", t("Restart Each Page")),
+                        row("layout.lineNumbers", json!({"value": "restartPage"}), "icons/file.svg", t("Restart Each Page")),
                     ],
                 )
                 .short(phrase("Line Numbers")),
@@ -458,16 +458,16 @@ impl WordPane {
                 does("word-split", "icons/arrows-split.svg", phrase("Split Cell"), "table.split", json!({"columns": 2})),
             ]),
             set(Hue::Look, vec![
-                call("word-table-style", "icons/table-options.svg", phrase("Table Style"), Self::drop_table_styles),
+                call("word-table-style", "icons/palette.svg", phrase("Table Style"), Self::drop_table_styles),
                 menu(
                     "word-look",
-                    "icons/checkbox.svg",
+                    "icons/table-options.svg",
                     phrase("Style Options"),
                     vec![
-                        row_on("table.look", json!({"headerRow": !look.header_row}), "icons/insert-table.svg", t("Header Row"), look.header_row),
-                        row_on("table.look", json!({"totalRow": !look.total_row}), "icons/insert-table.svg", t("Total Row"), look.total_row),
-                        row_on("table.look", json!({"bandedRows": !look.banded_rows}), "icons/insert-table.svg", t("Banded Rows"), look.banded_rows),
-                        row_on("table.look", json!({"firstColumn": !look.first_column}), "icons/insert-table.svg", t("First Column"), look.first_column),
+                        row_on("table.look", json!({"headerRow": !look.header_row}), "icons/box-align-top.svg", t("Header Row"), look.header_row),
+                        row_on("table.look", json!({"totalRow": !look.total_row}), "icons/box-align-bottom.svg", t("Total Row"), look.total_row),
+                        row_on("table.look", json!({"bandedRows": !look.banded_rows}), "icons/layout-rows.svg", t("Banded Rows"), look.banded_rows),
+                        row_on("table.look", json!({"firstColumn": !look.first_column}), "icons/panel-left.svg", t("First Column"), look.first_column),
                         Entry::Rule,
                         row("table.repeatHeader", json!({}), "icons/refresh.svg", t("Repeat Header on Each Page")),
                     ],
@@ -656,12 +656,12 @@ impl WordPane {
             set(Hue::Look, vec![
                 does("word-pic-turn", "icons/rotate-clockwise.svg", phrase("Rotate Right"), "arrange.rotate", json!({"direction": "right"})),
                 does("word-pic-flip", "icons/flip-horizontal.svg", phrase("Flip Horizontal"), "arrange.rotate", json!({"direction": "flipHorizontal"})),
-                does("word-pic-front", "icons/bring-front.svg", phrase("Bring Forward"), "arrange.bringForward", json!({})).live(wrap != Some("inline")),
-                does("word-pic-back", "icons/send-back.svg", phrase("Send Backward"), "arrange.sendBackward", json!({})).live(wrap != Some("inline")),
+                does("word-pic-front", "icons/arrow-up.svg", phrase("Bring Forward"), "arrange.bringForward", json!({})).live(wrap != Some("inline")),
+                does("word-pic-back", "icons/arrow-down.svg", phrase("Send Backward"), "arrange.sendBackward", json!({})).live(wrap != Some("inline")),
             ]),
             set(Hue::Text, vec![
                 call("word-pic-caption", "icons/text-caption.svg", phrase("Caption"), |this: &mut Self, w, cx| this.ask(ask::Asked::Caption("Figure"), Some("word-pic-caption"), w, cx)),
-                call("word-pic-alt", "icons/eye.svg", phrase("Description…"), |this: &mut Self, w, cx| this.ask(ask::Asked::Alt, Some("word-pic-alt"), w, cx)),
+                call("word-pic-alt", "icons/accessibility.svg", phrase("Description…"), |this: &mut Self, w, cx| this.ask(ask::Asked::Alt, Some("word-pic-alt"), w, cx)),
             ]),
             set(Hue::Plain, vec![does("word-pic-gone", "icons/trash.svg", phrase("Delete"), "text.delete", json!({}))]),
         ]

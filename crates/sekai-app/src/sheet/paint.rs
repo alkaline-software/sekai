@@ -280,6 +280,32 @@ impl SheetPane {
         }
     }
 
+    /// What a press where the pointer is does; while something is held, what
+    /// is being done, wherever it is carried.
+    fn cursor(&self, keys: Modifiers) -> Cursor {
+        let brush = self.data.book().is_some_and(|b| b.session.format_painter.is_some());
+        let cell = if brush { Cursor::PaintCell } else { Cursor::Cell };
+        match (self.grab, self.hit) {
+            (Some(Grab::Size { col, .. }), _) => if col { Cursor::ColumnWidth } else { Cursor::RowHeight },
+            (Some(Grab::Move { .. }), _) => Cursor::Grabbing,
+            (Some(Grab::Fill(_)), _) | (None, Hit::Fill) => Cursor::Fill,
+            (Some(Grab::Cols), _) => Cursor::Column,
+            (Some(Grab::Rows), _) => Cursor::Row,
+            (Some(Grab::Cells | Grab::Point(..)), _) => cell,
+            (Some(Grab::Object { hand: Some(h), .. }), _) | (None, Hit::Hand(h)) => self.hand_cursor(h),
+            (Some(Grab::Object { .. }), _) | (None, Hit::Object(_)) => Cursor::Move,
+            (None, Hit::ColEdge(_)) => Cursor::ColumnWidth,
+            (None, Hit::RowEdge(_)) => Cursor::RowHeight,
+            // One chosen is taken hold of by a press, to stand elsewhere.
+            (None, Hit::Col(c)) => if self.held_whole(true, c) && self.can_move(true) { Cursor::Grab } else { Cursor::Column },
+            (None, Hit::Row(r)) => if self.held_whole(false, r) && self.can_move(false) { Cursor::Grab } else { Cursor::Row },
+            (None, Hit::Filter(..) | Hit::Tick(..) | Hit::List) => Cursor::Press,
+            (None, Hit::Cell(r, c)) if keys.secondary() && self.link_at((r, c)).is_some() => Cursor::Press,
+            (None, Hit::Cell(..) | Hit::Corner) => cell,
+            (None, Hit::None) => Cursor::Arrow,
+        }
+    }
+
     pub(super) fn drawing(&self, geo: Rc<Geo>, band: (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity();
         let (frame, own) = (self.frame.clone(), me.downgrade());
@@ -297,20 +323,8 @@ impl SheetPane {
                 window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
             move |bounds, hitbox, window, cx| {
-                let (theme, hit, dragging) = {
-                    let s = me.read(cx);
-                    (cx.theme().clone(), s.hit, s.grab)
-                };
-                let style = match (dragging, hit) {
-                    (Some(Grab::Size { col: true, .. }), _) | (None, Hit::ColEdge(_)) => CursorStyle::ResizeColumn,
-                    (Some(Grab::Size { .. }), _) | (None, Hit::RowEdge(_)) => CursorStyle::ResizeRow,
-                    (Some(Grab::Move { to: Some(_), .. }), _) => CursorStyle::ClosedHand,
-                    (Some(Grab::Fill(_)), _) | (None, Hit::Fill) => CursorStyle::Crosshair,
-                    (None, Hit::Filter(..) | Hit::Tick(..) | Hit::List) => CursorStyle::PointingHand,
-                    (Some(Grab::Object { .. }), Hit::Object(_)) => CursorStyle::ClosedHand,
-                    (_, Hit::Hand(h)) => me.read(cx).hand_style(h),
-                    _ => CursorStyle::Arrow,
-                };
+                let theme = cx.theme().clone();
+                let style = me.read(cx).cursor(window.modifiers()).style();
                 window.set_cursor_style(style, &hitbox);
                 window.with_content_mask(Some(ContentMask { bounds }), |window| {
                     me.update(cx, |s, cx| s.paint(bounds, &geo, band, &theme, window, cx));
@@ -607,14 +621,7 @@ impl SheetPane {
                     window.paint_quad(fill(p, theme.foreground.opacity(0.08)).corner_radii(px(4. * k)));
                 }
                 let ink = if on { theme.primary_foreground } else { theme.muted_foreground };
-                let m = p.center();
-                let mut path = PathBuilder::stroke(px(1.5 * k));
-                path.move_to(point(m.x - px(3.5 * k), m.y - px(1.5 * k)));
-                path.line_to(point(m.x, m.y + px(2. * k)));
-                path.line_to(point(m.x + px(3.5 * k), m.y - px(1.5 * k)));
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, ink);
-                }
+                paint_drop(p.center(), 13. * k, ink, window, cx);
             }
         }
         // Where a printed page ends by hand, and what of the sheet is printed.
@@ -670,14 +677,7 @@ impl SheetPane {
             let base = self.frame.get().origin;
             let p = Bounds::new(p.origin + base, p.size);
             window.paint_quad(fill(p, mix(theme.background, theme.muted, if self.hit == Hit::List { 1. } else { 0. })).corner_radii(px(4.)).border_widths(px(1.)).border_color(theme.border));
-            let m = p.center();
-            let mut path = PathBuilder::stroke(px(1.5));
-            path.move_to(point(m.x - px(3.5), m.y - px(1.5)));
-            path.line_to(point(m.x, m.y + px(2.)));
-            path.line_to(point(m.x + px(3.5), m.y - px(1.5)));
-            if let Ok(path) = path.build() {
-                window.paint_path(path, theme.muted_foreground);
-            }
+            paint_drop(p.center(), 13., theme.muted_foreground, window, cx);
         }
         // Where the columns or rows being carried would come to stand.
         if let Some(Grab::Move { col, to: Some(to), .. }) = self.grab {
@@ -1022,6 +1022,11 @@ impl SheetPane {
         window.paint_quad(fill(Bounds::new(point(b.left(), b.top() + px(geo.head_h - 1.)), size(b.size.width, px(1.))), line));
         window.paint_quad(fill(Bounds::new(point(b.left() + px(geo.num_w - 1.), b.top()), size(px(1.), b.size.height)), line));
     }
+}
+
+/// The sign of a button that drops something, `side` wide in the middle of it.
+fn paint_drop(at: Point<Pixels>, side: f32, ink: Hsla, window: &mut Window, cx: &mut App) {
+    let _ = window.paint_svg(Bounds::centered_at(at, size(px(side), px(side))), "icons/chevron-down.svg".into(), None, gpui::TransformationMatrix::unit(), ink, cx);
 }
 
 /// Where a cell's box to tick stands in it.

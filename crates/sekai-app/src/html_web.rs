@@ -319,6 +319,7 @@ impl Web {
                 wry::NewWindowResponse::Deny
             })
             .with_initialization_script_for_main_only(include_str!("html_menu.js"), false)
+            .with_initialization_script_for_main_only(cursors::for_web(), false)
             .with_ipc_handler(move |said| {
                 if let Some(press) = Pressed::read(said.body()) {
                     pressed(press);

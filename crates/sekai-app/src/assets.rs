@@ -53,6 +53,30 @@ mod tests {
         assert!(missing.is_empty(), "carried by nothing: {missing:?}");
     }
 
+    /// A button's icon moves under the pointer and a segment's as it is
+    /// chosen: all of them, or the one that does not reads as broken.
+    #[test]
+    fn no_icon_stands_still_among_the_moving() {
+        let still = icons::moving::unmoved(concat!(env!("CARGO_MANIFEST_DIR"), "/src"), &["choice_pill", "small_pill", "disc_pill", "lively"], &["segmented", "segments_of", "segment"]);
+        assert!(still.is_empty(), "nothing to play: {still:?}; name them in the icons' draw/motion.txt, and a segment's in on.txt too");
+    }
+
+    /// One thing has one icon, in every menu and every row. The names listed
+    /// say two things.
+    #[test]
+    fn a_name_has_one_icon() {
+        const SAID_OF_TWO: &[&str] = &["center", "custom", "fill", "group", "insert", "layout", "left", "line", "matrix", "next", "next slide", "open", "previous", "right", "size", "square", "system"];
+        let apart: Vec<_> = icons::told_apart(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).into_iter().filter(|(name, _)| !SAID_OF_TWO.contains(&name.as_str())).collect();
+        assert!(apart.is_empty(), "{apart:#?}");
+    }
+
+    /// A cursor is named for what a press does (`cursors::Cursor`).
+    #[test]
+    fn no_cursor_is_named_by_its_shape() {
+        let found = cursors::by_shape(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
+        assert!(found.is_empty(), "name what a press there does: {found:#?}");
+    }
+
     /// What the toolkit draws by itself is of the studio's set too.
     #[test]
     fn the_toolkits_icons_are_the_studios() {

@@ -130,6 +130,8 @@ pub(crate) struct Pane {
     pub(crate) editor: Option<FileEditor>,
     pub(crate) draft: Option<Draft>,
     pub(crate) doc_canvas: Option<DocCanvas>,
+    /// The pointer is under its last line, where a press writes on.
+    under_words: bool,
     reading_view: std::cell::RefCell<Option<Entity<FileDoc>>>,
     pub(crate) focus: FocusHandle,
     pub(crate) focus_due: bool,
@@ -271,6 +273,7 @@ impl Pane {
             editor: None,
             draft: None,
             doc_canvas: None,
+            under_words: false,
             reading_view: Default::default(),
             focus: cx.focus_handle(),
             focus_due: true,
@@ -1507,7 +1510,14 @@ impl Pane {
             .on_mouse_down(MouseButton::Right, cx.listener(|this, e: &MouseDownEvent, window, cx| this.body_menu(e.position, window, cx)))
             // A press under the file's last line puts the caret at its end
             // (`pane/doc.rs`).
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.doc_pane_pressed(e.position, window, cx)));
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| this.doc_pane_pressed(e.position, window, cx)))
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                let under = this.doc_under(e.position, cx).is_some();
+                if std::mem::replace(&mut this.under_words, under) != under {
+                    cx.notify();
+                }
+            }))
+            .when(self.under_words, |d| cursors::Pointer::pointer(d, cursors::Cursor::Text));
         if let Some(sheet) = &sheet {
             let (at, wheel) = sheet.update(cx, |s, cx| s.scroller(cx));
             self.scrollers.name_own_zoom(at, wheel);

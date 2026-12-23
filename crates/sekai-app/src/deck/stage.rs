@@ -398,13 +398,16 @@ impl DeckPane {
             return;
         }
         let was = self.cursor();
+        self.alt = e.modifiers.alt;
         let _ = self.session.pointer(self.event(PointerKind::Move, e.position, &e.modifiers));
         if self.cursor() != was {
             cx.notify();
         }
     }
 
-    fn cursor(&self) -> CursorStyle {
+    /// What a press where the pointer is does, by the tool in hand and what is
+    /// under it.
+    fn cursor(&self) -> Cursor {
         let writing = self.writing();
         match (&self.session.tool.kind, &self.session.tool.hover) {
             (ToolKind::Select, Some(hit)) => match hit {
@@ -412,21 +415,28 @@ impl DeckPane {
                     // By where the handle is on a turned shape.
                     let turned = self.state().and_then(|st| st.shape(*id)?.xfrm).map_or(0., |x| x.rot);
                     match (*handle as i32 + (turned / 45.).round() as i32).rem_euclid(4) {
-                        0 => CursorStyle::ResizeUpLeftDownRight,
-                        1 => CursorStyle::ResizeUpDown,
-                        2 => CursorStyle::ResizeUpRightDownLeft,
-                        _ => CursorStyle::ResizeLeftRight,
+                        0 => Cursor::CornerDown,
+                        1 => Cursor::Height,
+                        2 => Cursor::CornerUp,
+                        _ => Cursor::Width,
                     }
                 }
-                Hit::Rotate { .. } => CursorStyle::OpenHand,
-                Hit::Adjust { .. } | Hit::LineEnd { .. } => CursorStyle::PointingHand,
-                Hit::Shape { id, text: true } if writing.is_some_and(|t| t.shape == *id) => CursorStyle::IBeam,
-                Hit::Shape { .. } => CursorStyle::Arrow,
+                Hit::Rotate { .. } => Cursor::Turn,
+                Hit::Adjust { .. } | Hit::LineEnd { .. } => Cursor::Adjust,
+                Hit::Shape { id, text: true } if writing.is_some_and(|t| t.shape == *id) => if self.words_down(*id) { Cursor::TextDown } else { Cursor::Text },
+                Hit::Shape { .. } if self.session.painter.is_some() => Cursor::PaintCell,
+                // Held, ⌥ leaves the first where it was.
+                Hit::Shape { .. } => if self.alt { Cursor::Copy } else { Cursor::Move },
             },
-            (ToolKind::Select, None) => CursorStyle::Arrow,
-            (ToolKind::TextBox, _) => CursorStyle::IBeam,
-            _ => CursorStyle::Crosshair,
+            (ToolKind::Select, None) => Cursor::Arrow,
+            (ToolKind::TextBox, _) => Cursor::DrawText,
+            _ => Cursor::Draw,
         }
+    }
+
+    /// Whether a shape's words go down the page.
+    fn words_down(&self, id: deckcraft_model::ShapeId) -> bool {
+        self.state().and_then(|st| st.shape(id)?.text.as_ref()?.body.vert).is_some_and(|v| v != deckcraft_model::text::TextDir::Horizontal)
     }
 
     fn wheel(&mut self, e: &ScrollWheelEvent, cx: &mut Context<Self>) {
@@ -732,7 +742,7 @@ impl DeckPane {
             .relative()
             .size_full()
             .track_focus(&self.focus)
-            .cursor(self.cursor())
+            .pointer(self.cursor())
             .on_key_down(cx.listener(Self::stage_key))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, window, cx| {
                 cx.stop_propagation();

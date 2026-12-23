@@ -46,6 +46,7 @@ futures = "0.3"
 file-browser = { path = "../file-browser" }
 # The studio's icons, the same crate in every product (the standards' docs/components.md).
 icons = { path = "../icons" }
+cursors = { path = "../cursors" }
 # A few pictures decoded at a time (`pictures::DECODING`), the version
 # gpui already builds.
 async-lock = "3"

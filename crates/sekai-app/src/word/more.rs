@@ -200,11 +200,11 @@ impl WordPane {
                     [("circle", "icons/circle-letter-a.svg", phrase("Circle")), ("square", "icons/square-letter-a.svg", phrase("Square")), ("triangle", "icons/triangle.svg", phrase("Triangle")), ("diamond", "icons/square-rotated.svg", phrase("Diamond"))]
                         .into_iter()
                         .map(|(shape, icon, words)| row("format.enclose", json!({ "shape": shape }), icon, t(words)))
-                        .chain([Entry::Rule, row("format.enclose", json!({ "shape": null }), "icons/close.svg", t("None"))])
+                        .chain([Entry::Rule, row("format.enclose", json!({ "shape": null }), "icons/ban.svg", t("None"))])
                         .collect(),
                 )
                 .short(phrase("Enclose")),
-                call("word-ruby", "icons/language-hiragana.svg", phrase("Phonetic Guide…"), |this: &mut Self, w, cx| this.ask(ask::Asked::Ruby, Some("word-ruby"), w, cx)).short(phrase("Phonetic")).live(!self.session.sel.is_collapsed()),
+                call("word-ruby", "icons/text-ruby.svg", phrase("Phonetic Guide…"), |this: &mut Self, w, cx| this.ask(ask::Asked::Ruby, Some("word-ruby"), w, cx)).short(phrase("Phonetic")).live(!self.session.sel.is_collapsed()),
             ]),
             under(Hue::Lay, vec![
                 call("word-ground", "icons/paint-bucket.svg", phrase("Paragraph Shading"), |this: &mut Self, w, cx| this.drop_plain_colors("word-ground", w, cx)).face(Face::Color(p.as_ref().and_then(|p| p.shading).map(ink))).short(phrase("Fill")),
@@ -271,7 +271,7 @@ impl WordPane {
                     "word-drop-cap",
                     "icons/text-wrap-column.svg",
                     phrase("Drop Cap"),
-                    vec![row("insert.dropCap", json!({"lines": 2}), "icons/letter-a.svg", t("Two Lines")), row("insert.dropCap", json!({"lines": 3}), "icons/letter-a.svg", t("Three Lines")), row("insert.dropCap", json!({"lines": 4}), "icons/letter-a.svg", t("Four Lines")), Entry::Rule, row("insert.dropCap", json!({"lines": 0}), "icons/close.svg", t("None"))],
+                    vec![row("insert.dropCap", json!({"lines": 2}), "icons/letter-a.svg", t("Two Lines")), row("insert.dropCap", json!({"lines": 3}), "icons/letter-a.svg", t("Three Lines")), row("insert.dropCap", json!({"lines": 4}), "icons/letter-a.svg", t("Four Lines")), Entry::Rule, row("insert.dropCap", json!({"lines": 0}), "icons/ban.svg", t("None"))],
                 ),
             ]),
             under(Hue::Put, vec![
@@ -281,11 +281,11 @@ impl WordPane {
                     phrase("Ready-made Tables"),
                     vec![
                         row("table.quick", json!({"kind": "calendar"}), "icons/calendar.svg", t("Calendar")),
-                        row("table.quick", json!({"kind": "tabular"}), "icons/insert-table.svg", t("List")),
+                        row("table.quick", json!({"kind": "tabular"}), "icons/list-details.svg", t("List")),
                         row("table.quick", json!({"kind": "matrix"}), "icons/border-all.svg", t("Matrix")),
                         Entry::Rule,
-                        row("table.fromText", json!({"separator": "tab"}), "icons/insert-table.svg", t("Text at Tabs to a Table")),
-                        row("table.fromText", json!({"separator": "comma"}), "icons/insert-table.svg", t("Text at Commas to a Table")),
+                        row("table.fromText", json!({"separator": "tab"}), "icons/arrow-bar-to-right.svg", t("Text at Tabs to a Table")),
+                        row("table.fromText", json!({"separator": "comma"}), "icons/comma.svg", t("Text at Commas to a Table")),
                     ],
                 )
                 .short(phrase("Tables")),
@@ -296,9 +296,9 @@ impl WordPane {
                     phrase("Field"),
                     vec![
                         field("PAGE", "icons/number-123.svg", phrase("Page Number")),
-                        field("NUMPAGES", "icons/number-123.svg", phrase("Number of Pages")),
+                        field("NUMPAGES", "icons/files.svg", phrase("Number of Pages")),
                         field("NUMWORDS", "icons/hash.svg", phrase("Number of Words")),
-                        field("FILENAME", "icons/file.svg", phrase("File Name")),
+                        field("FILENAME", "icons/file-text.svg", phrase("File Name")),
                         Entry::Rule,
                         field("TITLE", "icons/heading.svg", phrase("Title")),
                         field("AUTHOR", "icons/user.svg", phrase("Author")),
@@ -372,12 +372,12 @@ impl WordPane {
         let grid = |kind: &str, icon: &'static str, words: &'static str| row("layout.documentGrid", json!({ "type": kind }), icon, t(words));
         vec![
             under(Hue::Text, vec![
-                menu("word-hyphens", "icons/separator-vertical.svg", phrase("Hyphenation"), vec![row_on("layout.hyphenation", json!({"value": false}), "icons/close.svg", t("None"), !s.auto_hyphenation), row_on("layout.hyphenation", json!({"value": true}), "icons/separator-vertical.svg", t("Automatic"), s.auto_hyphenation)]),
+                menu("word-hyphens", "icons/separator-vertical.svg", phrase("Hyphenation"), vec![row_on("layout.hyphenation", json!({"value": false}), "icons/ban.svg", t("None"), !s.auto_hyphenation), row_on("layout.hyphenation", json!({"value": true}), "icons/separator-vertical.svg", t("Automatic"), s.auto_hyphenation)]),
                 menu(
                     "word-page-turn",
                     "icons/text-orientation.svg",
                     phrase("Text Direction"),
-                    vec![row("layout.textDirection", json!({"value": "horizontal"}), "icons/text-direction-ltr.svg", t("Across")), row("layout.textDirection", json!({"value": "down"}), "icons/text-orientation.svg", t("Down the Page")), row("layout.textDirection", json!({"value": "up"}), "icons/text-orientation.svg", t("Up the Page"))],
+                    vec![row("layout.textDirection", json!({"value": "horizontal"}), "icons/text-direction-ltr.svg", t("Across")), row("layout.textDirection", json!({"value": "down"}), "icons/arrow-down.svg", t("Down the Page")), row("layout.textDirection", json!({"value": "up"}), "icons/arrow-up.svg", t("Up the Page"))],
                 ),
                 menu(
                     "word-page-stand",
@@ -385,7 +385,7 @@ impl WordPane {
                     phrase("Vertical Alignment"),
                     vec![row("layout.verticalAlign", json!({"value": "top"}), "icons/layout-align-top.svg", t("Top")), row("layout.verticalAlign", json!({"value": "center"}), "icons/layout-align-middle.svg", t("Center")), row("layout.verticalAlign", json!({"value": "bottom"}), "icons/layout-align-bottom.svg", t("Bottom"))],
                 ),
-                menu("word-grid", "icons/grid-4x4.svg", phrase("Document Grid"), vec![grid("none", "icons/close.svg", phrase("None")), grid("lines", "icons/layout-rows.svg", phrase("Lines")), grid("linesAndChars", "icons/grid-4x4.svg", phrase("Lines and Characters"))]),
+                menu("word-grid", "icons/grid-4x4.svg", phrase("Document Grid"), vec![grid("none", "icons/ban.svg", phrase("None")), grid("lines", "icons/layout-rows.svg", phrase("Lines")), grid("linesAndChars", "icons/grid-4x4.svg", phrase("Lines and Characters"))]),
             ]),
             under(Hue::Lay, vec![
                 does("word-keep-next", "icons/arrows-join.svg", phrase("Keep with the Next Paragraph"), "para.keepNext", json!({})).short(phrase("Keep with Next")).lit(p(|p| p.keep_next)),
@@ -415,7 +415,7 @@ impl WordPane {
                         numbers("decimalEnclosedCircle", "①, ②, ③"),
                         Entry::Rule,
                         row("references.noteOptions", json!({"kind": "footnote", "numRestart": "continuous"}), "icons/number-123.svg", t("Numbered Throughout")),
-                        row("references.noteOptions", json!({"kind": "footnote", "numRestart": "eachPage"}), "icons/number-123.svg", t("Restart Each Page")),
+                        row("references.noteOptions", json!({"kind": "footnote", "numRestart": "eachPage"}), "icons/file.svg", t("Restart Each Page")),
                         Entry::Rule,
                         row("references.noteOptions", json!({"kind": "footnote", "pos": "pageBottom"}), "icons/box-align-bottom.svg", t("At the Page’s Foot")),
                         row("references.noteOptions", json!({"kind": "footnote", "pos": "beneathText"}), "icons/line-height.svg", t("Under the Text")),
@@ -502,7 +502,7 @@ impl WordPane {
             ]),
             under(Hue::Lay, vec![
                 menu("word-table-stand", "icons/align-center.svg", phrase("Table Alignment"), vec![stand("left", "icons/align-left.svg", phrase("Left")), stand("center", "icons/align-center.svg", phrase("Center")), stand("right", "icons/align-right.svg", phrase("Right"))]).short(phrase("Placement")),
-                menu("word-cell-turn", "icons/text-orientation.svg", phrase("Text Direction"), vec![turn("horizontal", "icons/text-direction-ltr.svg", phrase("Across")), turn("down", "icons/text-orientation.svg", phrase("Down the Page")), turn("up", "icons/text-orientation.svg", phrase("Up the Page"))]),
+                menu("word-cell-turn", "icons/text-orientation.svg", phrase("Text Direction"), vec![turn("horizontal", "icons/text-direction-ltr.svg", phrase("Across")), turn("down", "icons/arrow-down.svg", phrase("Down the Page")), turn("up", "icons/arrow-up.svg", phrase("Up the Page"))]),
                 menu(
                     "word-table-sum",
                     "icons/math-function.svg",
@@ -631,7 +631,7 @@ impl WordPane {
                         look(json!({"glow": 8}), "icons/sun.svg", phrase("Glow")),
                         look(json!({"softEdge": 5}), "icons/blur.svg", phrase("Soft Edges")),
                         Entry::Rule,
-                        look(json!({"shadow": null, "glow": null, "softEdge": null}), "icons/close.svg", phrase("None")),
+                        look(json!({"shadow": null, "glow": null, "softEdge": null}), "icons/ban.svg", phrase("None")),
                     ],
                 )
                 .short(phrase("Effects")),
@@ -641,7 +641,7 @@ impl WordPane {
                     phrase("Change Shape"),
                     vec![
                         become_("rectangle", "icons/square.svg", phrase("Rectangle")),
-                        become_("roundedRectangle", "icons/border-radius.svg", phrase("Rounded Rectangle")),
+                        become_("roundedRectangle", "icons/squircle.svg", phrase("Rounded Rectangle")),
                         become_("ellipse", "icons/circle.svg", phrase("Ellipse")),
                         become_("triangle", "icons/triangle.svg", phrase("Triangle")),
                         become_("diamond", "icons/square-rotated.svg", phrase("Diamond")),
@@ -671,7 +671,7 @@ impl WordPane {
                     "word-chart-legend",
                     "icons/list-details.svg",
                     phrase("Legend"),
-                    [("right", "icons/layout-align-right.svg", phrase("Right")), ("bottom", "icons/layout-align-bottom.svg", phrase("Bottom")), ("top", "icons/layout-align-top.svg", phrase("Top")), ("left", "icons/layout-align-left.svg", phrase("Left")), ("none", "icons/close.svg", phrase("None"))].into_iter().map(|(pos, icon, words)| row_on("chart.legend", json!({ "pos": pos }), icon, t(words), is("legend", pos))).collect(),
+                    [("right", "icons/layout-align-right.svg", phrase("Right")), ("bottom", "icons/layout-align-bottom.svg", phrase("Bottom")), ("top", "icons/layout-align-top.svg", phrase("Top")), ("left", "icons/layout-align-left.svg", phrase("Left")), ("none", "icons/ban.svg", phrase("None"))].into_iter().map(|(pos, icon, words)| row_on("chart.legend", json!({ "pos": pos }), icon, t(words), is("legend", pos))).collect(),
                 ),
                 does("word-chart-labels", "icons/tag.svg", phrase("Data Labels"), "chart.dataLabels", json!({})).lit(now["dataLabels"].as_bool().unwrap_or(false)),
             ]),
@@ -881,9 +881,9 @@ fn ink(c: wordcraft_doc::props::Rgb) -> Hsla {
 fn charts() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     [
         ("column", "icons/chart-bar.svg", phrase("Column")),
-        ("columnStacked", "icons/chart-histogram.svg", phrase("Stacked Column")),
-        ("bar", "icons/chart-bar.svg", phrase("Bar")),
-        ("barStacked", "icons/chart-histogram.svg", phrase("Stacked Bar")),
+        ("columnStacked", "icons/chart-column-stacked.svg", phrase("Stacked Column")),
+        ("bar", "icons/chart-bar-horizontal.svg", phrase("Bar")),
+        ("barStacked", "icons/chart-bar-stacked.svg", phrase("Stacked Bar")),
         ("line", "icons/chart-line.svg", phrase("Line")),
         ("area", "icons/chart-area.svg", phrase("Area")),
         ("pie", "icons/chart-pie.svg", phrase("Pie")),
@@ -895,14 +895,14 @@ fn charts() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> 
 
 fn diagrams() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     [
-        ("basicList", "icons/layout-grid.svg", phrase("List")),
+        ("basicList", "icons/list-details.svg", phrase("List")),
         ("process", "icons/arrow-right.svg", phrase("Process")),
         ("cycle", "icons/refresh.svg", phrase("Cycle")),
         ("hierarchy", "icons/sitemap.svg", phrase("Hierarchy")),
-        ("pyramid", "icons/triangle.svg", phrase("Pyramid")),
+        ("pyramid", "icons/pyramid.svg", phrase("Pyramid")),
         ("radial", "icons/sun.svg", phrase("Radial")),
-        ("matrix", "icons/border-all.svg", phrase("Matrix")),
-        ("venn", "icons/circles.svg", phrase("Overlapping Circles")),
+        ("matrix", "icons/layout-grid.svg", phrase("Matrix")),
+        ("venn", "icons/blend-mode.svg", phrase("Overlapping Circles")),
     ]
     .into_iter()
 }

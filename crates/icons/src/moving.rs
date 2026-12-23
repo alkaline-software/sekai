@@ -68,9 +68,86 @@ pub fn worn(icon: &'static str, on: bool) -> &'static str {
     if on { FILLED.get(icon).copied().unwrap_or(icon) } else { icon }
 }
 
+/// The icons a product's sources give a control that moves its icon, and that
+/// have nothing to play there: `buttons` are the functions whose icon moves
+/// under the pointer, `switches` the ones whose icon is filled in and moves as
+/// it is chosen. One of a row that stands still beside others that move reads
+/// as broken, so a test in the product holds this to be empty. A call given its
+/// icon by name is read from where the name was bound; one that maps a table is
+/// for a test beside the table (`plays`, `turns`).
+pub fn unmoved(src: impl Into<std::path::PathBuf>, buttons: &[&str], switches: &[&str]) -> Vec<String> {
+    let mut found = std::collections::BTreeSet::new();
+    crate::sources(src.into(), &mut |text| {
+        for (names, moves) in [(buttons, plays as fn(&str) -> bool), (switches, turns)] {
+            for name in names {
+                for (at, _) in text.match_indices(&format!("{name}(")) {
+                    let before = &text[..at];
+                    if before.ends_with("fn ") || before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                        continue;
+                    }
+                    let call = call(&text[at + name.len()..]);
+                    let mut icons = named(call);
+                    if icons.is_empty() {
+                        // `let (icon, words) = match …`, in the function this is in.
+                        let within = &before[before.rfind("fn ").unwrap_or(0)..];
+                        let bound = within.match_indices("let ").filter(|(i, _)| within[*i..].split('=').next().is_some_and(|l| l.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "icon"))).last();
+                        icons = bound.map_or_else(Vec::new, |(i, _)| named(within[i..].split(";\n").next().unwrap_or_default()));
+                    }
+                    found.extend(icons.into_iter().filter(|icon| !moves(icon)));
+                }
+            }
+        }
+    });
+    found.into_iter().collect()
+}
+
+/// Whether an icon has a motion to play.
+pub fn plays(icon: &str) -> bool {
+    name(icon).is_some()
+}
+
+/// Whether an icon is filled in while it is on, so that it is seen to be, and
+/// moves both ways. One of lines alone (a list) is the same filled in.
+pub fn turns(icon: &str) -> bool {
+    let on = icon.replacen("icons/", "icons/on/", 1);
+    plays(icon) && plays(&on) && crate::load(&on) != crate::load(icon)
+}
+
+/// What stands between a call's parentheses, the words in it passed over.
+fn call(text: &str) -> &str {
+    let (mut deep, mut words, mut escaped) = (0, false, false);
+    for (i, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => words = !words,
+            '(' if !words => deep += 1,
+            ')' if !words => deep -= 1,
+            _ => {}
+        }
+        if deep == 0 {
+            return &text[..i];
+        }
+    }
+    text
+}
+
+fn named(text: &str) -> Vec<String> {
+    text.split('"').filter(|w| w.starts_with("icons/") && w.ends_with(".svg") && !w.contains('{')).map(str::to_string).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_that_stands_still_among_the_moving_is_said() {
+        let dir = std::env::temp_dir().join(format!("icons-unmoved-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "fn pill(icon: &str) {}\nfn a() { pill(\"icons/settings.svg\", t(\"A (b\")); pill(\"icons/bold.svg\"); tool(\"icons/italic.svg\"); }\nfn b() { let (icon, words) = if x { (\"icons/underline.svg\", 1) } else { (\"icons/trash.svg\", 2) };\n pill(id, icon, words); }\nfn c() { ways(vec![(\"icons/moon.svg\", 1), (\"icons/trash.svg\", 2)]) }").unwrap();
+        assert_eq!(unmoved(&dir, &["pill"], &["ways"]), ["icons/bold.svg", "icons/trash.svg", "icons/underline.svg"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// Every frame of every motion fills all its blanks, is drawn by what
     /// draws the window's icons, and ends at the icon at rest.

@@ -45,13 +45,13 @@ const SHOWN_AS: [(&str, &str); 6] = [
 ];
 
 const TOTALS: [(&str, TotalsFn, &str, &str); 7] = [
-    ("none", TotalsFn::None, "icons/eye-off.svg", phrase("None")),
+    ("none", TotalsFn::None, "icons/ban.svg", phrase("None")),
     ("sum", TotalsFn::Sum, "icons/sum.svg", phrase("Sum")),
     ("average", TotalsFn::Average, "icons/math-avg.svg", phrase("Average")),
     ("count", TotalsFn::Count, "icons/hash.svg", phrase("Count")),
     ("max", TotalsFn::Max, "icons/math-max.svg", phrase("Largest")),
     ("min", TotalsFn::Min, "icons/arrow-down.svg", phrase("Smallest")),
-    ("stdDev", TotalsFn::StdDev, "icons/chart-histogram.svg", phrase("Spread")),
+    ("stdDev", TotalsFn::StdDev, "icons/chart-bell-curve.svg", phrase("Spread")),
 ];
 
 /// A table of figures about the chosen cells.
@@ -231,7 +231,7 @@ impl SheetPane {
                     "icons/box-align-top.svg",
                     phrase("Printed on Every Page"),
                     vec![
-                        row_on("pageLayout.printTitles", json!({}), "icons/eye-off.svg", t("None"), p.title_rows.is_none() && p.title_cols.is_none()),
+                        row_on("pageLayout.printTitles", json!({}), "icons/ban.svg", t("None"), p.title_rows.is_none() && p.title_cols.is_none()),
                         row_on("pageLayout.printTitles", json!({"rows": "1:1"}), "icons/box-align-top.svg", t("First Row"), p.title_rows == Some((0, 0)) && p.title_cols.is_none()),
                         row_on("pageLayout.printTitles", json!({"cols": "A:A"}), "icons/panel-left.svg", t("First Column"), p.title_cols == Some((0, 0)) && p.title_rows.is_none()),
                         row_on("pageLayout.printTitles", json!({"rows": "1:1", "cols": "A:A"}), "icons/insert-table.svg", t("First Row and Column"), p.title_cols == Some((0, 0)) && p.title_rows == Some((0, 0))),
@@ -240,7 +240,7 @@ impl SheetPane {
                 .lit(p.title_rows.is_some() || p.title_cols.is_some()),
                 does("sheet-print-lines", "icons/border-all.svg", phrase("Print Gridlines"), "pageLayout.printGridlines", json!({"on": !p.gridlines})).lit(p.gridlines),
                 does("sheet-print-names", "icons/hash.svg", phrase("Print Row and Column Names"), "pageLayout.printHeadings", json!({"on": !p.headings})).lit(p.headings),
-                call("sheet-page-ends", "icons/box-align-bottom.svg", phrase("Header and Footer…"), |this: &mut Self, w, cx| this.ask_for(Asked::Ends, "sheet-page-ends", w, cx)).lit(!p.header.is_empty() || !p.footer.is_empty()),
+                call("sheet-page-ends", "icons/box-align-top.svg", phrase("Header and Footer…"), |this: &mut Self, w, cx| this.ask_for(Asked::Ends, "sheet-page-ends", w, cx)).lit(!p.header.is_empty() || !p.footer.is_empty()),
             ]),
             under(Hue::Look, vec![
                 call("sheet-theme", "icons/palette.svg", phrase("Theme"), |this: &mut Self, w, cx| this.drop_themes("sheet-theme", w, cx)),
@@ -416,8 +416,8 @@ impl SheetPane {
         }
         vec![
             set(Hue::Put, vec![
-                call("sheet-pivot-rows", "icons/list-details.svg", phrase("Rows"), |this: &mut Self, _, cx| this.drop_fields("sheet-pivot-rows", "rows", cx)).short(phrase("Rows")),
-                call("sheet-pivot-cols", "icons/columns-3.svg", phrase("Columns"), |this: &mut Self, _, cx| this.drop_fields("sheet-pivot-cols", "columns", cx)).short(phrase("Columns")),
+                call("sheet-pivot-rows", "icons/layout-rows.svg", phrase("Rows"), |this: &mut Self, _, cx| this.drop_fields("sheet-pivot-rows", "rows", cx)).short(phrase("Rows")),
+                call("sheet-pivot-cols", "icons/layout-columns.svg", phrase("Columns"), |this: &mut Self, _, cx| this.drop_fields("sheet-pivot-cols", "columns", cx)).short(phrase("Columns")),
                 call("sheet-pivot-vals", "icons/sum.svg", phrase("Values"), |this: &mut Self, _, cx| this.drop_fields("sheet-pivot-vals", "values", cx)).short(phrase("Values")),
                 call("sheet-pivot-only", "icons/filter.svg", phrase("Filters"), |this: &mut Self, _, cx| this.drop_fields("sheet-pivot-only", "filters", cx)).short(phrase("Filters")),
             ]),
@@ -442,7 +442,7 @@ impl SheetPane {
                     "sheet-pivot-chart",
                     "icons/chart-bar.svg",
                     phrase("Chart of This Report"),
-                    [("column", "icons/chart-bar.svg", phrase("Column")), ("bar", "icons/chart-bar.svg", phrase("Bar")), ("line", "icons/chart-line.svg", phrase("Line")), ("pie", "icons/chart-pie.svg", phrase("Pie"))].into_iter().map(|(kind, icon, words)| row("insert.pivotChart", json!({ "type": kind }), icon, t(words))).collect(),
+                    [("column", "icons/chart-bar.svg", phrase("Column")), ("bar", "icons/chart-bar-horizontal.svg", phrase("Bar")), ("line", "icons/chart-line.svg", phrase("Line")), ("pie", "icons/chart-pie.svg", phrase("Pie"))].into_iter().map(|(kind, icon, words)| row("insert.pivotChart", json!({ "type": kind }), icon, t(words))).collect(),
                 ),
             ]),
         ]

@@ -22,6 +22,7 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use cursors::Cursor;
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
@@ -933,6 +934,11 @@ impl SheetPane {
         Hit::Cell(r, c)
     }
 
+    /// Whether a column or a row is chosen whole.
+    fn held_whole(&self, col: bool, line: u32) -> bool {
+        self.sel.ranges.iter().any(|g| if col { g.cols() && !g.rows() && (g.c0..=g.c1).contains(&line) } else { g.rows() && !g.cols() && (g.r0..=g.r1).contains(&line) })
+    }
+
     /// Whether a cell has the button that drops its column's filter: the
     /// columns' names of a text's table, and where a workbook has one.
     fn drops(&self, r: u32, c: u32) -> bool {
@@ -1252,7 +1258,7 @@ impl SheetPane {
             }
             Hit::Col(line) | Hit::Row(line) => {
                 let col = matches!(hit, Hit::Col(_));
-                let chosen = self.sel.ranges.iter().any(|g| if col { g.cols() && !g.rows() && (g.c0..=g.c1).contains(&line) } else { g.rows() && !g.cols() && (g.r0..=g.r1).contains(&line) });
+                let chosen = self.held_whole(col, line);
                 if e.modifiers.shift {
                     let anchor = self.sel.anchor;
                     if let Some(last) = self.sel.ranges.last_mut() {
@@ -1583,6 +1589,8 @@ impl Render for SheetPane {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::right_press))
             .on_mouse_move(cx.listener(Self::drag))
+            // ⌘ on a cell with a link makes a press open it.
+            .on_modifiers_changed(cx.listener(|this, _, _, cx| if matches!(this.hit, Hit::Cell(r, c) if this.link_at((r, c)).is_some()) { cx.notify() }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, window, cx| this.drop_grab(window, cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.drop_grab(window, cx)))
             .on_scroll_wheel(cx.listener(Self::wheeled))

@@ -417,6 +417,7 @@ fn main() {
     });
     // The app stays running with no window; a Dock click opens one.
     app.on_reopen(show_handed);
+    cursors::install();
     app.run(move |cx: &mut App| {
         timed("the app begins");
         gpui_component::init(cx);

@@ -167,7 +167,7 @@ impl Shell {
             })))
         });
         let update = self.update.found.clone().map(|version| {
-            choice_pill("home-update", "icons/arrow-down.svg", tf("Update to {version}", &[("version", &version)]), Press::Quiet, false, &theme).on_click(cx.listener(|this, _, window, cx| {
+            choice_pill("home-update", "icons/download.svg", tf("Update to {version}", &[("version", &version)]), Press::Quiet, false, &theme).on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
                 this.open_settings(Some("about"), window, cx)
             }))

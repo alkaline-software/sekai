@@ -24,6 +24,7 @@ use deckcraft_engine::{Clipboard, DocState, HistoryEntry, Mods, Selection, Sessi
 use deckcraft_model::{edit, Fill, Master, Presentation, Shape, ShapeId, ShapeKind, SlideId};
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use cursors::{Cursor, Pointer as _};
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_component::{h_flex, v_flex, ActiveTheme as _};
 use serde_json::{json, Value};
@@ -256,6 +257,8 @@ pub struct DeckPane {
     /// How far the wheel has been turned toward another slide.
     turned: (f32, Option<Instant>),
     pull: Option<slides::Pull>,
+    /// ⌥ held over the slide: a drag leaves the first where it was.
+    alt: bool,
     /// The slide a run of chosen slides is counted from.
     from_slide: Option<SlideId>,
     notes: Entity<TextareaState>,
@@ -375,6 +378,7 @@ impl DeckPane {
             focus: cx.focus_handle(),
             list_focus: cx.focus_handle(),
             side: Side::Stage,
+            alt: false,
             room: (0., 0.),
             zoom: 1.,
             magnet: Default::default(),
@@ -1635,7 +1639,7 @@ impl DeckPane {
             )
             .child(div().size_full().px(px(14.)).py(px(7.)).text_size(px(13.)).child(gpui_component::input::Textarea::new(&self.notes).appearance(false).bordered(false).h(relative(1.)).on_secondary_click(asked)))
             .child(
-                div().id("deck-notes-edge").absolute().top(px(-3.)).left_0().right_0().h(px(7.)).cursor(CursorStyle::ResizeUpDown).on_mouse_down(
+                div().id("deck-notes-edge").absolute().top(px(-3.)).left_0().right_0().h(px(7.)).pointer(Cursor::RowHeight).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, e: &MouseDownEvent, window, cx| {
                         window.prevent_default();
@@ -1656,19 +1660,19 @@ pub(crate) const MENU_WORDS: &[(&str, &str, &str)] = &[
     ("cut", "icons/scissors.svg", phrase("Cut")),
     ("copy", "icons/copy.svg", phrase("Copy")),
     ("paste", "icons/clipboard.svg", phrase("Paste")),
-    ("slide.new", "icons/plus.svg", phrase("New Slide")),
+    ("slide.new", "icons/slide-plus.svg", phrase("New Slide")),
     ("slide.duplicate", "icons/copy-plus.svg", phrase("Duplicate Slide")),
     ("slide.hide", "icons/eye-off.svg", phrase("Hide or Show Slide")),
     ("slide.reset", "icons/refresh.svg", phrase("Reset Slide")),
     ("slide.delete", "icons/trash.svg", phrase("Delete Slide")),
-    ("present", "icons/play.svg", phrase("Present from This Slide")),
+    ("present", "icons/player-skip-forward.svg", phrase("Present from This Slide")),
     ("edit.duplicate", "icons/copy-plus.svg", phrase("Duplicate")),
     ("arrange.bringToFront", "icons/bring-front.svg", phrase("Bring to Front")),
     ("arrange.bringForward", "icons/arrow-up.svg", phrase("Bring Forward")),
     ("arrange.sendBackward", "icons/arrow-down.svg", phrase("Send Backward")),
     ("arrange.sendToBack", "icons/send-back.svg", phrase("Send to Back")),
-    ("arrange.group", "icons/frame.svg", phrase("Group")),
-    ("arrange.ungroup", "icons/unfold.svg", phrase("Ungroup")),
+    ("arrange.group", "icons/group.svg", phrase("Group")),
+    ("arrange.ungroup", "icons/ungroup.svg", phrase("Ungroup")),
     ("table.insertRowAbove", "icons/row-insert-top.svg", phrase("Insert Row Above")),
     ("table.insertRowBelow", "icons/row-insert-bottom.svg", phrase("Insert Row Below")),
     ("table.insertColumnLeft", "icons/column-insert-left.svg", phrase("Insert Column Left")),

@@ -522,13 +522,17 @@ impl Pane {
         true
     }
 
+    /// The file's words, where a point is under the last of them and they can
+    /// be written in.
+    pub(crate) fn doc_under(&self, at: Point<Pixels>, cx: &App) -> Option<Entity<live::Editor>> {
+        let editor = self.doc_canvas.as_ref().filter(|_| self.doc_editable())?.editor.clone();
+        editor.read(cx).foot().is_some_and(|foot| at.y > foot).then_some(editor)
+    }
+
     /// A press on the pane under the file's last line: the caret at the
     /// file's end, as a press under a note's last line in Onyx.
     pub(crate) fn doc_pane_pressed(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editor) = self.doc_canvas.as_ref().filter(|_| self.doc_editable()).map(|c| c.editor.clone()) else { return };
-        if editor.read(cx).foot().is_none_or(|foot| at.y <= foot) {
-            return;
-        }
+        let Some(editor) = self.doc_under(at, cx) else { return };
         editor.update(cx, |e, cx| {
             window.focus(&e.focus_handle(cx), cx);
             e.move_to_end(cx);

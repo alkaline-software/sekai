@@ -67,14 +67,14 @@ impl WordPane {
             list.extend([
                 tool("word-wrap", "icons/text-wrap.svg", phrase("Wrap Text")),
                 Entry::choice("ask:size", "icons/dimensions.svg", t("Size…")),
-                Entry::choice("ask:alt", "icons/eye.svg", t("Description…")),
+                Entry::choice("ask:alt", "icons/accessibility.svg", t("Description…")),
                 Entry::choice("ask:caption:Figure", "icons/text-caption.svg", t("Caption")),
                 Entry::Rule,
                 row("text.delete", json!({}), "icons/trash.svg", t("Delete")),
             ]);
             return list;
         }
-        list.push(choice("paste-plain", "icons/clipboard.svg", phrase("Paste as Plain Text")));
+        list.push(choice("paste-plain", "icons/clipboard-text.svg", phrase("Paste as Plain Text")));
         if self.in_toc() {
             list.push(Entry::Rule);
             if self.link_here().is_some() {
