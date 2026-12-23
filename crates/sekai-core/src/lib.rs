@@ -29,6 +29,7 @@ pub mod typst_doc;
 pub mod update;
 pub mod watch;
 pub mod web;
+pub mod you;
 
 
 /// `read` on a thread of its own with a stack deep enough for a document

@@ -300,6 +300,10 @@ pub struct SheetPane {
     motion: Motion,
     bar_tall: bool,
     was_dirty: bool,
+    /// The table as last told of, and a workbook as last handed to the
+    /// drafts.
+    said: (u64, u64, usize),
+    kept: RefCell<Option<(Arc<gridcraft_model::Workbook>, Arc<crate::pane::Office>)>>,
     /// Something of the window's is over it: no key is its own.
     pub covered: bool,
     busy: u32,
@@ -348,6 +352,7 @@ impl SheetPane {
         if data.book().is_some() {
             crate::office_faces::read_in(cx);
         }
+        let here = window.window_handle();
         let field = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 8).soft_wrap(false));
         let ask_field = cx.new(|cx| InputState::new(window, cx));
         let name_field = cx.new(|cx| InputState::new(window, cx));
@@ -392,8 +397,9 @@ impl SheetPane {
                 }
                 _ => {}
             }),
+            // Heard for every window: another's keys are its own.
             cx.intercept_keystrokes(move |e, window, cx| {
-                if me.update(cx, |s, cx| s.key(&e.keystroke, window, cx)).unwrap_or(false) {
+                if window.window_handle() == here && me.update(cx, |s, cx| s.key(&e.keystroke, window, cx)).unwrap_or(false) {
                     cx.stop_propagation();
                 }
             }),
@@ -455,6 +461,8 @@ impl SheetPane {
             motion: Motion::default(),
             bar_tall: false,
             was_dirty: false,
+            said: Default::default(),
+            kept: Default::default(),
             covered: false,
             busy: 0,
             drafted: Default::default(),
@@ -578,8 +586,10 @@ impl SheetPane {
 
     /// After anything that changed the cells.
     fn after(&mut self, cx: &mut Context<Self>) {
-        if self.data.dirty() != self.was_dirty {
-            self.was_dirty = self.data.dirty();
+        // Each change is told, for the drafts to follow.
+        let key = self.data.key();
+        if self.data.dirty() != self.was_dirty || (self.data.dirty() && self.said != key) {
+            (self.was_dirty, self.said) = (self.data.dirty(), key);
             cx.emit(SheetEvent::Dirty);
         }
         self.find_again(cx);
@@ -592,20 +602,56 @@ impl SheetPane {
         cx.notify();
     }
 
+    /// Says, as it opens, that a file is not all here.
+    pub(crate) fn say_cut(&self, cx: &mut Context<Self>) {
+        if let Some(words) = self.data.text().and_then(|d| d.cut()) {
+            self.say(words, cx);
+        }
+    }
+
     fn say(&self, words: impl Into<String>, cx: &mut Context<Self>) {
         cx.emit(SheetEvent::Said(words.into()));
+    }
+
+    /// A workbook as it stands, for the drafts: its sheets are shared with
+    /// this one, and it is one thing until the next change.
+    pub(crate) fn draft(&self) -> Option<Arc<crate::pane::Office>> {
+        let wb = &self.data.book()?.doc().wb;
+        if let Some((of, kept)) = &*self.kept.borrow() {
+            if Arc::ptr_eq(of, wb) {
+                return Some(kept.clone());
+            }
+        }
+        let ext = self.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let ext = if matches!(ext.as_str(), "xlsm" | "xltm") { "xlsm" } else { "xlsx" };
+        let what = wb.clone();
+        let kept = crate::pane::Office::new(ext, true, move || gridcraft_engine::io::save_bytes(&what, &format!("a.{ext}")).map_err(|e| e.to_string()));
+        *self.kept.borrow_mut() = Some((wb.clone(), kept.clone()));
+        Some(kept)
+    }
+
+    /// What is here was read from a draft: it is still to be saved, over the
+    /// file as it was at `base`.
+    pub(crate) fn restored(&mut self, base: Option<std::time::SystemTime>, cx: &mut Context<Self>) {
+        if let Data::Book(b) = &mut self.data {
+            if let Some(d) = b.session.active_mut() {
+                d.saved = Arc::new((*d.wb).clone());
+            }
+        }
+        self.mtime = base;
+        self.after(cx);
     }
 
     // -- saving
 
     /// Written to its file. What went wrong, when something did.
     pub fn save(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
-        if !self.writes {
+        if !self.writes() {
             cx.emit(SheetEvent::SaveAs);
             return Err(String::new());
         }
         let path = self.path.clone();
-        self.write_to(&path)?;
+        self.write_to(&path, cx)?;
         match &mut self.data {
             Data::Text(d) => d.table.mark_saved(),
             Data::Book(b) => {
@@ -619,32 +665,59 @@ impl SheetPane {
         Ok(())
     }
 
+    /// Whether its file can be written over: a kind that is written, and
+    /// a Parquet file only with all of it here.
+    pub fn writes(&self) -> bool {
+        self.writes && self.data.text().and_then(|d| d.shape.as_ref()).is_none_or(|s| s.whole)
+    }
+
     /// Written to another path, which is its file from now on.
     pub fn save_as(&mut self, to: &Path, cx: &mut Context<Self>) -> Result<(), String> {
         let ext = to.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let same = data::is_book(&ext) == self.data.book().is_some();
         if opens(&ext) != Some(true) || !same {
             // Another kind of file: a copy, and this one stays what it is.
-            return self.write_to(to);
+            return self.write_to(to, cx);
         }
-        let sep = if ext == "csv" { ',' } else { '\t' };
+        let mut turned = false;
+        let mut shape = None;
         if let Some(d) = self.data.text_mut() {
             let was = self.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-            if was != ext {
-                d.table.set_sep(sep);
+            turned = was != ext;
+            if turned && ext != "parquet" {
+                d.table.set_sep(if ext == "csv" { ',' } else { '\t' });
+                shape = d.shape.take();
             }
         }
         let was = (std::mem::replace(&mut self.path, to.to_path_buf()), std::mem::replace(&mut self.writes, true));
         let saved = self.save(cx);
         if saved.is_err() {
             (self.path, self.writes) = was;
+            if let (Some(d), Some(shape)) = (self.data.text_mut(), shape) {
+                d.shape = Some(shape);
+            }
+        } else if turned && ext == "parquet" {
+            // Its columns have types from here on, and names.
+            if let Ok(Read::Table(table, coding, shape, text)) = data::read(to, None) {
+                match self.data.text_mut() {
+                    Some(d) if d.head == 1 => {
+                        d.table.rooted();
+                        (d.shape, d.coding) = (shape, coding);
+                        d.wide.clear();
+                        d.measure(None);
+                        d.look_again();
+                        self.after(cx);
+                    }
+                    _ => self.reload(Read::Table(table, coding, shape, text), cx),
+                }
+            }
         }
         saved
     }
 
     /// The table as the extension of `to` has it, written in place, so the
     /// file keeps its permissions and what else the system keeps of it.
-    fn write_to(&mut self, to: &Path) -> Result<(), String> {
+    fn write_to(&mut self, to: &Path, cx: &mut Context<Self>) -> Result<(), String> {
         use sekai_core::table::export::{self, As};
         let ext = to.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let name = to.to_string_lossy().to_string();
@@ -662,6 +735,7 @@ impl SheetPane {
                 }
             }
         };
+        let mut said = None;
         let bytes: Vec<u8> = match (ext.as_str(), &mut self.data) {
             ("md" | "markdown" | "qmd", data) => other(As::Markdown, data),
             ("html" | "htm", data) => other(As::Html, data),
@@ -678,6 +752,15 @@ impl SheetPane {
                 let _ = b.run("selection.set", serde_json::json!({ "cell": gridcraft_core::CellRef::new(at.0, at.1).a1() }));
                 gridcraft_engine::io::save_bytes(b.wb(), &name).map_err(|e| e.to_string())?
             }
+            ("parquet", Data::Text(d)) => {
+                let (bytes, words) = d.as_parquet()?;
+                said = words;
+                bytes
+            }
+            ("parquet", Data::Book(_)) => {
+                let text = String::from_utf8(other(As::Csv, &self.data)).map_err(|e| e.to_string())?;
+                sekai_core::parquet_file::write(&sekai_core::table::Table::new(text, ','), true, None)?.0
+            }
             ("csv", Data::Book(_)) => other(As::Csv, &self.data),
             ("tsv" | "tab", Data::Book(_)) => other(As::Tsv, &self.data),
             (ext, Data::Text(d)) if matches!(ext, "csv" | "tsv" | "tab" | "txt") => {
@@ -690,7 +773,11 @@ impl SheetPane {
             }
             _ => return Err(tf("a table is not written as .{ext}", &[("ext", &ext)])),
         };
-        std::fs::write(to, &bytes).map_err(|e| e.to_string())
+        std::fs::write(to, &bytes).map_err(|e| e.to_string())?;
+        if let Some(words) = said {
+            self.say(words, cx);
+        }
+        Ok(())
     }
 
     // -- where things are

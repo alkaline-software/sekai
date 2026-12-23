@@ -3581,15 +3581,6 @@
   "de": "Ignorieren",
   "es": "Ignorar"
  },
- "Images": {
-  "zh-Hans": "图片",
-  "zh-Hant": "圖片",
-  "ja": "画像",
-  "ko": "이미지",
-  "fr": "Images",
-  "de": "Bilder",
-  "es": "Imágenes"
- },
  "In": {
   "zh-Hans": "向内",
   "zh-Hant": "向內",
@@ -4319,15 +4310,6 @@
   "de": "Matrix",
   "es": "Matriz"
  },
- "Media": {
-  "zh-Hans": "媒体",
-  "zh-Hant": "媒體",
-  "ja": "メディア",
-  "ko": "미디어",
-  "fr": "Médias",
-  "de": "Medien",
-  "es": "Multimedia"
- },
  "Median": {
   "zh-Hans": "中位数",
   "zh-Hant": "中位數",
@@ -4669,6 +4651,15 @@
   "fr": "Nouveau fichier",
   "de": "Neue Datei",
   "es": "Nuevo archivo"
+ },
+ "New Tab": {
+  "zh-Hans": "新建标签页",
+  "zh-Hant": "新增標籤頁",
+  "ja": "新規タブ",
+  "ko": "새로운 탭",
+  "fr": "Nouvel onglet",
+  "de": "Neuer Tab",
+  "es": "Nueva pestaña"
  },
  "New Slide": {
   "zh-Hans": "新建幻灯片",
@@ -6345,13 +6336,13 @@
   "es": "Científico"
  },
  "Scripts": {
-  "zh-Hans": "上下标",
-  "zh-Hant": "上下標",
-  "ja": "上付き/下付き文字",
-  "ko": "첨자",
-  "fr": "Indices et exposants",
-  "de": "Hoch- und Tiefstellung",
-  "es": "Índices"
+  "zh-Hans": "脚本",
+  "zh-Hant": "指令碼",
+  "ja": "スクリプト",
+  "ko": "스크립트",
+  "fr": "Scripts",
+  "de": "Skripte",
+  "es": "Scripts"
  },
  "Search fonts": {
   "zh-Hans": "搜索字体",
@@ -12401,15 +12392,6 @@
   "de": "Sekai öffnet keine Ordner.",
   "es": "Sekai no abre carpetas."
  },
- "Sekai does not open pictures, videos or sounds.": {
-  "zh-Hans": "Sekai 不打开图片、视频和音频。",
-  "zh-Hant": "Sekai 不開啟圖片、影片和音訊。",
-  "ja": "Sekai は画像、動画、音声を開きません。",
-  "ko": "Sekai는 그림, 동영상, 소리를 열지 않습니다.",
-  "fr": "Sekai n’ouvre pas les images, les vidéos ni les sons.",
-  "de": "Sekai öffnet keine Bilder, Videos oder Töne.",
-  "es": "Sekai no abre imágenes, vídeos ni sonidos."
- },
  "Still up": {
   "zh-Hans": "还没睡",
   "zh-Hant": "還沒睡",
@@ -12508,5 +12490,302 @@
   "fr": "Ce document est protégé par un mot de passe.",
   "de": "Dieses Dokument ist mit einem Kennwort geschützt.",
   "es": "Este documento está protegido con contraseña."
+ },
+ "Avatar": {
+  "zh-Hans": "头像",
+  "zh-Hant": "頭像",
+  "ja": "アバター",
+  "ko": "아바타",
+  "fr": "Avatar",
+  "de": "Avatar",
+  "es": "Avatar"
+ },
+ "Choose…": {
+  "zh-Hans": "选择…",
+  "zh-Hant": "選擇…",
+  "ja": "選択…",
+  "ko": "선택…",
+  "fr": "Choisir…",
+  "de": "Auswählen…",
+  "es": "Elegir…"
+ },
+ "You": {
+  "zh-Hans": "个人",
+  "zh-Hant": "個人",
+  "ja": "プロフィール",
+  "ko": "프로필",
+  "fr": "Vous",
+  "de": "Du",
+  "es": "Tú"
+ },
+ "Your name": {
+  "zh-Hans": "你的名字",
+  "zh-Hant": "你的名字",
+  "ja": "あなたの名前",
+  "ko": "이름",
+  "fr": "Votre nom",
+  "de": "Dein Name",
+  "es": "Tu nombre"
+ },
+ "{part}, {name}": {
+  "zh-Hans": "{part}，{name}",
+  "zh-Hant": "{part}，{name}",
+  "ja": "{part}、{name}さん",
+  "ko": "{part}, {name}님",
+  "fr": "{part}, {name}",
+  "de": "{part}, {name}",
+  "es": "{part}, {name}"
+ },
+ "New Window": {
+  "zh-Hans": "新建窗口",
+  "zh-Hant": "新增視窗",
+  "ja": "新規ウインドウ",
+  "ko": "새로운 윈도우",
+  "fr": "Nouvelle fenêtre",
+  "de": "Neues Fenster",
+  "es": "Nueva ventana"
+ },
+ "About Sekai": {
+  "zh-Hans": "关于 Sekai",
+  "zh-Hant": "關於 Sekai",
+  "ja": "Sekai について",
+  "ko": "Sekai에 관하여",
+  "fr": "À propos de Sekai",
+  "de": "Über Sekai",
+  "es": "Acerca de Sekai"
+ },
+ "What was not saved in {name} could not be read back. It is kept at {path}": {
+  "zh-Hans": "无法读回 {name} 中未存储的改动。它们保留在 {path}",
+  "zh-Hant": "無法讀回 {name} 中未儲存的變更。它們保留在 {path}",
+  "ja": "{name} の未保存の変更を読み戻せませんでした。{path} に残してあります",
+  "ko": "{name}에서 저장하지 않은 변경 내용을 다시 읽을 수 없습니다. {path}에 보관되어 있습니다",
+  "fr": "Les modifications non enregistrées de {name} n’ont pas pu être relues. Elles sont conservées dans {path}",
+  "de": "Die nicht gesicherten Änderungen in {name} konnten nicht gelesen werden. Sie liegen unter {path}",
+  "es": "No se pudieron recuperar los cambios sin guardar de {name}. Se conservan en {path}"
+ },
+ "All…": {
+  "zh-Hans": "全部…",
+  "zh-Hant": "全部…",
+  "ja": "すべて…",
+  "ko": "모두…",
+  "fr": "Tout…",
+  "de": "Alle …",
+  "es": "Todos…"
+ },
+ "Web": {
+  "zh-Hans": "网页",
+  "zh-Hant": "網頁",
+  "ja": "ウェブ",
+  "ko": "웹",
+  "fr": "Web",
+  "de": "Web",
+  "es": "Web"
+ },
+ "Configuration": {
+  "zh-Hans": "配置",
+  "zh-Hant": "設定檔",
+  "ja": "設定ファイル",
+  "ko": "구성",
+  "fr": "Configuration",
+  "de": "Konfiguration",
+  "es": "Configuración"
+ },
+ "Document": {
+  "zh-Hans": "文稿",
+  "zh-Hant": "文件",
+  "ja": "書類",
+  "ko": "문서",
+  "fr": "Document",
+  "de": "Dokument",
+  "es": "Documento"
+ },
+ "Presentation": {
+  "zh-Hans": "演示文稿",
+  "zh-Hant": "簡報",
+  "ja": "プレゼンテーション",
+  "ko": "프레젠테이션",
+  "fr": "Présentation",
+  "de": "Präsentation",
+  "es": "Presentación"
+ },
+ "With Macros": {
+  "zh-Hans": "含宏",
+  "zh-Hant": "含巨集",
+  "ja": "マクロ付き",
+  "ko": "매크로 포함",
+  "fr": "Avec macros",
+  "de": "Mit Makros",
+  "es": "Con macros"
+ },
+ "Template": {
+  "zh-Hans": "模板",
+  "zh-Hant": "範本",
+  "ja": "テンプレート",
+  "ko": "서식 파일",
+  "fr": "Modèle",
+  "de": "Vorlage",
+  "es": "Plantilla"
+ },
+ "Template with Macros": {
+  "zh-Hans": "含宏的模板",
+  "zh-Hant": "含巨集的範本",
+  "ja": "マクロ付きテンプレート",
+  "ko": "매크로 포함 서식 파일",
+  "fr": "Modèle avec macros",
+  "de": "Vorlage mit Makros",
+  "es": "Plantilla con macros"
+ },
+ "Template 97–2003": {
+  "zh-Hans": "97–2003 模板",
+  "zh-Hant": "97–2003 範本",
+  "ja": "97–2003 テンプレート",
+  "ko": "97–2003 서식 파일",
+  "fr": "Modèle 97–2003",
+  "de": "Vorlage 97–2003",
+  "es": "Plantilla 97–2003"
+ },
+ "Binary Workbook": {
+  "zh-Hans": "二进制工作簿",
+  "zh-Hant": "二進位活頁簿",
+  "ja": "バイナリブック",
+  "ko": "이진 통합 문서",
+  "fr": "Classeur binaire",
+  "de": "Binärarbeitsmappe",
+  "es": "Libro binario"
+ },
+ "Slide Show 97–2003": {
+  "zh-Hans": "97–2003 放映文稿",
+  "zh-Hant": "97–2003 播放檔",
+  "ja": "97–2003 スライドショー",
+  "ko": "97–2003 슬라이드 쇼",
+  "fr": "Diaporama 97–2003",
+  "de": "Bildschirmpräsentation 97–2003",
+  "es": "Diapositivas 97–2003"
+ },
+ "Slide Show with Macros": {
+  "zh-Hans": "含宏的放映文稿",
+  "zh-Hant": "含巨集的播放檔",
+  "ja": "マクロ付きスライドショー",
+  "ko": "매크로 포함 슬라이드 쇼",
+  "fr": "Diaporama avec macros",
+  "de": "Bildschirmpräsentation mit Makros",
+  "es": "Diapositivas con macros"
+ },
+ "Opens, and is saved as .{ext}": {
+  "zh-Hans": "可以打开，存储为 .{ext}",
+  "zh-Hant": "可以開啟，儲存為 .{ext}",
+  "ja": "開けます。保存は .{ext} になります",
+  "ko": "열 수 있으며 .{ext}로 저장됩니다",
+  "fr": "S’ouvre, et s’enregistre en .{ext}",
+  "de": "Lässt sich öffnen, wird als .{ext} gesichert",
+  "es": "Se abre y se guarda como .{ext}"
+ },
+ "Only the first {n} of {all} rows are shown.": {
+  "zh-Hans": "只显示了前 {n} 行，共 {all} 行。",
+  "zh-Hant": "只顯示前 {n} 列，共 {all} 列。",
+  "ja": "{all} 行のうち最初の {n} 行だけを表示しています。",
+  "ko": "{all}개 행 중 처음 {n}개만 표시됩니다.",
+  "fr": "Seules les {n} premières lignes sur {all} sont affichées.",
+  "de": "Nur die ersten {n} von {all} Zeilen werden gezeigt.",
+  "es": "Solo se muestran las primeras {n} filas de {all}."
+ },
+ "The column {name} is now {now}: it was {was}, which cannot hold “{value}”.": {
+  "zh-Hans": "“{name}”列原来是 {was}，存不下“{value}”，现在改成了 {now}。",
+  "zh-Hant": "「{name}」欄原本是 {was}，存不下「{value}」，現在改成 {now}。",
+  "ja": "列「{name}」は {was} で「{value}」が入らないため、{now} に変えました。",
+  "ko": "‘{name}’ 열은 {was}이어서 ‘{value}’을(를) 담을 수 없어 {now}(으)로 바꿨습니다.",
+  "fr": "La colonne {name} est maintenant de type {now} : {was} ne peut pas contenir « {value} ».",
+  "de": "Die Spalte {name} ist jetzt {now}: {was} kann „{value}“ nicht aufnehmen.",
+  "es": "La columna {name} es ahora {now}: {was} no admite «{value}»."
+ },
+ "{n} column changed its type to hold what is in it.": {
+  "zh-Hans": "{n} 列改了类型，以存下其中的内容。",
+  "zh-Hant": "{n} 欄改了類型，以存下其中的內容。",
+  "ja": "{n} 列の型を、中身が入るものに変えました。",
+  "ko": "{n}개 열의 형식을 내용에 맞게 바꿨습니다.",
+  "fr": "{n} colonne a changé de type pour contenir ses valeurs.",
+  "de": "{n} Spalte hat für ihren Inhalt den Typ gewechselt.",
+  "es": "{n} columna cambió de tipo para admitir su contenido."
+ },
+ "{n} columns changed their types to hold what is in them.": {
+  "zh-Hans": "{n} 列改了类型，以存下其中的内容。",
+  "zh-Hant": "{n} 欄改了類型，以存下其中的內容。",
+  "ja": "{n} 列の型を、中身が入るものに変えました。",
+  "ko": "{n}개 열의 형식을 내용에 맞게 바꿨습니다.",
+  "fr": "{n} colonnes ont changé de type pour contenir leurs valeurs.",
+  "de": "{n} Spalten haben für ihren Inhalt den Typ gewechselt.",
+  "es": "{n} columnas cambiaron de tipo para admitir su contenido."
+ },
+ "Superscript and Subscript": {
+  "zh-Hans": "上下标",
+  "zh-Hant": "上下標",
+  "ja": "上付き/下付き文字",
+  "ko": "첨자",
+  "fr": "Indices et exposants",
+  "de": "Hoch- und Tiefstellung",
+  "es": "Índices"
+ },
+ "The System's": {
+  "zh-Hans": "系统",
+  "zh-Hant": "系統",
+  "ja": "システム",
+  "ko": "시스템",
+  "fr": "Celui du système",
+  "de": "Vom System",
+  "es": "El del sistema"
+ },
+ "Built-in": {
+  "zh-Hans": "内置",
+  "zh-Hant": "內建",
+  "ja": "内蔵",
+  "ko": "내장",
+  "fr": "Intégré",
+  "de": "Integriert",
+  "es": "Integrado"
+ },
+ "File browser": {
+  "zh-Hans": "文件浏览器",
+  "zh-Hant": "檔案瀏覽器",
+  "ja": "ファイルブラウザ",
+  "ko": "파일 브라우저",
+  "fr": "Navigateur de fichiers",
+  "de": "Dateibrowser",
+  "es": "Explorador de archivos"
+ },
+ "Open and save with": {
+  "zh-Hans": "打开和保存时使用",
+  "zh-Hant": "開啟和儲存時使用",
+  "ja": "開く・保存で使用",
+  "ko": "열기와 저장에 사용",
+  "fr": "Ouvrir et enregistrer avec",
+  "de": "Öffnen und sichern mit",
+  "es": "Abrir y guardar con"
+ },
+ "Pinned folders": {
+  "zh-Hans": "固定的文件夹",
+  "zh-Hant": "釘選的檔案夾",
+  "ja": "ピン留めしたフォルダ",
+  "ko": "고정한 폴더",
+  "fr": "Dossiers épinglés",
+  "de": "Angeheftete Ordner",
+  "es": "Carpetas fijadas"
+ },
+ "Save As": {
+  "zh-Hans": "存储为",
+  "zh-Hant": "另存新檔",
+  "ja": "別名で保存",
+  "ko": "다른 이름으로 저장",
+  "fr": "Enregistrer sous",
+  "de": "Sichern unter",
+  "es": "Guardar como"
+ },
+ "Reset": {
+  "zh-Hans": "重置",
+  "zh-Hant": "重設",
+  "ja": "リセット",
+  "ko": "재설정",
+  "fr": "Réinitialiser",
+  "de": "Zurücksetzen",
+  "es": "Restablecer"
  }
 }

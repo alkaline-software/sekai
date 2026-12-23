@@ -34,11 +34,12 @@ impl Pane {
             Some(_) => {}
             None => self.deck = DeckHere::default(),
         }
-        let path = path.to_path_buf();
+        let (path, copy) = (path.to_path_buf(), self.draft.as_ref().and_then(Draft::copy));
         cx.spawn(async move |this, cx| {
             let from = path.clone();
-            let got = cx.background_executor().spawn(async move { crate::deck::read(&from) }).await;
+            let (got, lost) = cx.background_executor().spawn(async move { drafted(copy, &from, crate::deck::read) }).await;
             let _ = this.update(cx, |this, cx| {
+                this.lost(&path, lost, cx);
                 if !this.view.as_ref().is_some_and(|v| v.path == path) {
                     return;
                 }
@@ -74,6 +75,9 @@ impl Pane {
                     })
                     .detach();
                     cx.observe(&pane, |_, _, cx| cx.notify()).detach();
+                    if let Some(draft) = self.draft.take() {
+                        pane.update(cx, |d, cx| d.restored(draft.base, matches!(draft.text, Typed::Copy(_, false)), cx));
+                    }
                     self.deck.pane = Some(pane);
                     self.focus_due = true;
                 }

@@ -19,27 +19,33 @@ pub struct Kind {
     pub ours: bool,
 }
 
+/// What a kind is for, in the order the menu for a new file and Settings
+/// have them. Code is what a program is written in; a script is what drives
+/// other programs; the web's pages and their dress stand together; what only
+/// sets something is configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
-    Text,
+    Office,
     Documents,
-    Code,
     Data,
-    Images,
-    Media,
+    Code,
+    Scripts,
+    Web,
+    Config,
 }
 
 impl Group {
-    pub const ALL: [Group; 6] = [Group::Text, Group::Documents, Group::Code, Group::Data, Group::Images, Group::Media];
+    pub const ALL: [Group; 7] = [Group::Office, Group::Documents, Group::Data, Group::Code, Group::Scripts, Group::Web, Group::Config];
 
     pub fn key(self) -> &'static str {
         match self {
-            Group::Text => "text",
+            Group::Office => "office",
             Group::Documents => "documents",
-            Group::Code => "code",
             Group::Data => "data",
-            Group::Images => "images",
-            Group::Media => "media",
+            Group::Code => "code",
+            Group::Scripts => "scripts",
+            Group::Web => "web",
+            Group::Config => "config",
         }
     }
 }
@@ -54,29 +60,30 @@ const fn other(group: Group, key: &'static str, name: &'static str, exts: &'stat
 }
 
 pub const KINDS: &[Kind] = &[
-    kind(Group::Text, "markdown", "Markdown", &["md", "markdown", "mdown", "mkd"]),
-    kind(Group::Text, "quarto", "Quarto", &["qmd"]),
-    kind(Group::Text, "rmarkdown", "R Markdown", &["rmd"]),
-    kind(Group::Text, "plain", "Plain Text", &["txt", "text", "log"]),
-    kind(Group::Text, "latex", "LaTeX", &["tex", "sty", "cls", "bib"]),
-    kind(Group::Text, "typst", "Typst", &["typ"]),
-    kind(Group::Documents, "word", "Word", &["docx", "docm", "dotx"]),
-    kind(Group::Documents, "word-97", "Word 97–2003", &["doc", "dot"]),
-    kind(Group::Documents, "rtf", "Rich Text", &["rtf"]),
-    kind(Group::Documents, "odt", "OpenDocument", &["odt"]),
-    kind(Group::Documents, "ods", "OpenDocument Spreadsheet", &["ods"]),
+    kind(Group::Documents, "markdown", "Markdown", &["md", "markdown", "mdown", "mkd"]),
+    kind(Group::Documents, "quarto", "Quarto", &["qmd"]),
+    kind(Group::Documents, "rmarkdown", "R Markdown", &["rmd"]),
+    kind(Group::Documents, "plain", "Plain Text", &["txt", "text", "log"]),
+    kind(Group::Documents, "latex", "LaTeX", &["tex", "sty", "cls", "bib"]),
+    kind(Group::Documents, "typst", "Typst", &["typ"]),
+    kind(Group::Office, "word", "Word", &["docx", "docm", "dotx"]),
+    kind(Group::Office, "word-97", "Word 97–2003", &["doc", "dot"]),
+    kind(Group::Office, "rtf", "Rich Text", &["rtf"]),
+    kind(Group::Office, "odt", "OpenDocument", &["odt"]),
+    kind(Group::Office, "ods", "OpenDocument Spreadsheet", &["ods"]),
     kind(Group::Documents, "pdf", "PDF", &["pdf"]),
-    kind(Group::Documents, "powerpoint", "PowerPoint", &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"]),
-    kind(Group::Documents, "powerpoint-97", "PowerPoint 97–2003", &["ppt", "pps", "pot"]),
-    kind(Group::Documents, "excel", "Excel", &["xlsx", "xlsm", "xls", "xlt", "xlsb", "xltx", "xltm"]),
-    kind(Group::Documents, "html", "HTML", &["html", "htm"]),
+    kind(Group::Office, "powerpoint", "PowerPoint", &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"]),
+    kind(Group::Office, "powerpoint-97", "PowerPoint 97–2003", &["ppt", "pps", "pot"]),
+    kind(Group::Office, "excel", "Excel", &["xlsx", "xlsm", "xls", "xlt", "xlsb", "xltx", "xltm"]),
+    kind(Group::Web, "html", "HTML", &["html", "htm"]),
     other(Group::Documents, "epub", "EPUB", &["epub"]),
     kind(Group::Code, "r", "R", &["r"]),
     kind(Group::Code, "python", "Python", &["py", "pyi"]),
     kind(Group::Code, "notebook", "Jupyter", &["ipynb"]),
     kind(Group::Code, "javascript", "JavaScript", &["js", "mjs", "cjs", "jsx"]),
     kind(Group::Code, "typescript", "TypeScript", &["ts", "mts", "cts", "tsx"]),
-    kind(Group::Code, "css", "CSS", &["css", "scss", "sass", "less"]),
+    kind(Group::Web, "css", "CSS", &["css"]),
+    kind(Group::Web, "scss", "SCSS", &["scss", "sass", "less"]),
     kind(Group::Code, "c", "C", &["c", "h"]),
     kind(Group::Code, "cpp", "C++", &["cpp", "cc", "cxx", "hpp", "hh", "hxx"]),
     kind(Group::Code, "csharp", "C#", &["cs"]),
@@ -92,37 +99,23 @@ pub const KINDS: &[Kind] = &[
     kind(Group::Code, "haskell", "Haskell", &["hs"]),
     kind(Group::Code, "ocaml", "OCaml", &["ml", "mli"]),
     kind(Group::Code, "dart", "Dart", &["dart"]),
-    kind(Group::Code, "nix", "Nix", &["nix"]),
+    kind(Group::Config, "nix", "Nix", &["nix"]),
     kind(Group::Code, "perl", "Perl", &["pl", "pm"]),
-    kind(Group::Code, "powershell", "PowerShell", &["ps1", "psm1", "psd1"]),
+    kind(Group::Scripts, "powershell", "PowerShell", &["ps1", "psm1", "psd1"]),
     kind(Group::Code, "matlab", "MATLAB", &["m"]),
     kind(Group::Code, "fortran", "Fortran", &["f90", "f95", "f03", "f08", "f", "for"]),
     kind(Group::Code, "objc", "Objective-C++", &["mm"]),
-    kind(Group::Code, "terraform", "Terraform", &["tf", "tfvars", "hcl"]),
-    kind(Group::Code, "sql", "SQL", &["sql"]),
-    kind(Group::Code, "shell", "Shell", &["sh", "bash", "zsh", "fish"]),
-    kind(Group::Data, "csv", "CSV", &["csv", "tsv", "tab"]),
+    kind(Group::Config, "terraform", "Terraform", &["tf", "tfvars", "hcl"]),
+    kind(Group::Scripts, "sql", "SQL", &["sql"]),
+    kind(Group::Scripts, "shell", "Shell", &["sh", "bash", "zsh", "fish"]),
+    kind(Group::Data, "csv", "CSV", &["csv"]),
+    kind(Group::Data, "tsv", "TSV", &["tsv", "tab"]),
     kind(Group::Data, "json", "JSON", &["json", "jsonl"]),
-    kind(Group::Data, "yaml", "YAML", &["yaml", "yml"]),
-    kind(Group::Data, "toml", "TOML", &["toml"]),
+    kind(Group::Config, "yaml", "YAML", &["yaml", "yml"]),
+    kind(Group::Config, "toml", "TOML", &["toml"]),
     kind(Group::Data, "xml", "XML", &["xml"]),
-    kind(Group::Data, "ini", "INI", &["ini", "cfg", "conf"]),
+    kind(Group::Config, "ini", "INI", &["ini", "cfg", "conf"]),
     kind(Group::Data, "parquet", "Parquet", &["parquet"]),
-    other(Group::Images, "png", "PNG", &["png"]),
-    other(Group::Images, "jpeg", "JPEG", &["jpg", "jpeg"]),
-    other(Group::Images, "gif", "GIF", &["gif"]),
-    other(Group::Images, "webp", "WebP", &["webp"]),
-    other(Group::Images, "svg", "SVG", &["svg"]),
-    other(Group::Images, "heic", "HEIC", &["heic", "heif"]),
-    other(Group::Images, "tiff", "TIFF", &["tiff", "tif"]),
-    other(Group::Images, "bmp", "BMP", &["bmp"]),
-    other(Group::Media, "mp4", "MP4", &["mp4", "m4v"]),
-    other(Group::Media, "mov", "QuickTime", &["mov"]),
-    other(Group::Media, "mp3", "MP3", &["mp3"]),
-    other(Group::Media, "wav", "WAV", &["wav"]),
-    other(Group::Media, "m4a", "AAC", &["m4a", "aac"]),
-    other(Group::Media, "mkv", "Matroska", &["mkv"]),
-    other(Group::Media, "flac", "FLAC", &["flac"]),
 ];
 
 /// The pictures, videos and sounds, by extension. Sekai is for what is
@@ -134,18 +127,141 @@ const MEDIA: &[&str] = &[
     "mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "wma", "mid", "midi",
 ];
 
+/// What is neither written nor shown here: archives, programs, databases,
+/// fonts, other apps' own documents.
+const CLOSED: &[&str] = &[
+    "zip", "tar", "gz", "tgz", "bz2", "xz", "zst", "7z", "rar", "dmg", "pkg", "iso", "img", "deb", "rpm", "apk", "ipa", "msi", "cab", //
+    "exe", "dll", "so", "dylib", "o", "a", "obj", "lib", "class", "jar", "war", "wasm", "pyc", "pyo", "node", "rlib", "rmeta", //
+    "db", "sqlite", "sqlite3", "mdb", "accdb", "rds", "rda", "rdata", "feather", "arrow", "h5", "hdf5", "npy", "npz", "sav", "dta", "xpt", //
+    "ttf", "otf", "ttc", "woff", "woff2", "eot", //
+    "epub", "mobi", "azw3", "pages", "numbers", "sketch", "xd", "ai", "indd", "blend", "xcf", "afdesign", "afphoto",
+];
+
 /// Whether a file is a picture, a video or a sound, by its name.
 pub fn is_media(path: &std::path::Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| MEDIA.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// Whether Sekai opens files of an extension, one not in the table too.
+/// Whether Sekai opens files of an extension (lowercase). One it has never
+/// heard of may be text, and is opened.
 pub fn opens(ext: &str) -> bool {
-    KINDS.iter().find(|k| k.exts.contains(&ext)).map_or(!MEDIA.contains(&ext), |k| k.ours)
+    !MEDIA.contains(&ext) && !CLOSED.contains(&ext)
+}
+
+/// The same by a file's name: what a panel for opening files lets be chosen.
+pub fn opens_name(name: &str) -> bool {
+    std::path::Path::new(name).extension().is_none_or(|e| opens(&e.to_string_lossy().to_ascii_lowercase()))
+}
+
+/// Every extension that is not Sekai's to open.
+pub fn closed() -> impl Iterator<Item = &'static str> {
+    MEDIA.iter().chain(CLOSED).copied()
 }
 
 pub fn of(group: Group) -> impl Iterator<Item = &'static Kind> {
     KINDS.iter().filter(move |k| k.group == group)
+}
+
+/// A type of file a new one is begun as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Type {
+    pub name: &'static str,
+    /// What the file is called: `*.py`, or all of its name (`Makefile`).
+    pub file: String,
+    /// Every extension it has, the first the one it is begun with.
+    pub exts: Vec<&'static str>,
+}
+
+/// Languages known by their files that no kind above has: what Settings
+/// does not list, the system having no app for them.
+const MORE: &[(Group, &str, &[&str])] = &[
+    (Group::Code, "Elixir", &["ex", "exs"]),
+    (Group::Code, "Scala", &["scala"]),
+    (Group::Code, "Zig", &["zig"]),
+    (Group::Data, "GraphQL", &["graphql", "gql"]),
+    (Group::Data, "Protocol Buffers", &["proto"]),
+    (Group::Data, "SVG", &["svg"]),
+    (Group::Documents, "Diff", &["diff", "patch"]),
+    (Group::Scripts, "CMake", &["cmake"]),
+    (Group::Scripts, "Vim Script", &["vim"]),
+    (Group::Web, "Astro", &["astro"]),
+    (Group::Web, "Svelte", &["svelte"]),
+];
+
+/// Those known by the whole of their names.
+const NAMED: &[(Group, &str, &str)] = &[(Group::Scripts, "Dockerfile", "Dockerfile"), (Group::Scripts, "Makefile", "Makefile")];
+
+/// The languages fetched as they are met that are something other than code,
+/// and those that are nobody's to begin (what a program writes for itself,
+/// or a part of another file).
+const FETCHED: &[(Group, &[&str])] = &[
+    (Group::Documents, &["bibtex", "djot", "gemini", "ledger", "beancount", "log", "mail", "markdoc", "mermaid", "org", "pod", "po", "rst", "todotxt", "xit", "edoc", "ink", "dot"]),
+    (Group::Data, &["json-ld", "json5", "textproto", "thrift", "capnp", "dbml", "dtd", "prisma", "esdl", "fidl", "smithy", "typespec", "ldif", "nestedtext", "ron", "pem", "haskell-persistent"]),
+    (Group::Scripts, &["awk", "fish", "elvish", "just", "earthfile", "gn", "gpr", "jq", "ld", "meson", "msbuild", "pkgbuild", "prql", "robot", "snakemake", "starlark", "task", "tcl", "vhs", "werk", "hurl", "gherkin", "dune", "bitbake", "regex", "tablegen", "yara", "docker-compose", "cylc"]),
+    (Group::Web, &["blade", "eex", "heex", "gjs", "gts", "pug", "templ", "tera", "twig", "vento", "vue", "webc"]),
+    (Group::Config, &["bicep", "caddyfile", "cel", "cpon", "cue", "devicetree", "dhall", "env", "fga", "git-attributes", "git-config", "git-ignore", "godot-resource", "gomod", "gowork", "jsonnet", "kdl", "nickel", "pkl", "properties", "rego", "spicedb", "systemd", "tfvars", "yuck"]),
+];
+const NOT_BEGUN: &[&str] = &["git-rebase", "passwd", "hosts", "strace", "lpf", "t32", "debian", "tsq", "dunstrc", "ghostty", "jjdescription", "xtc", "iex"];
+
+/// The extension a fetched language's file is begun with, where the first
+/// of its list is a rare one.
+const USUAL: &[(&str, &str)] = &[
+    ("beancount", "beancount"),
+    ("clojure", "clj"),
+    ("common-lisp", "lisp"),
+    ("devicetree", "dts"),
+    ("erlang", "erl"),
+    ("forth", "fth"),
+    ("fsharp", "fs"),
+    ("glsl", "glsl"),
+    ("godot-resource", "tres"),
+    ("ledger", "ledger"),
+    ("mermaid", "mmd"),
+    ("nasm", "asm"),
+    ("pascal", "pas"),
+    ("pem", "pem"),
+    ("properties", "properties"),
+    ("robot", "robot"),
+    ("scheme", "scm"),
+    ("sourcepawn", "sp"),
+    ("starlark", "bzl"),
+    ("supercollider", "scd"),
+    ("systemd", "service"),
+    ("textproto", "textproto"),
+    ("todotxt", "todotxt"),
+    ("verilog", "sv"),
+    ("vhdl", "vhdl"),
+];
+
+/// Every type of file in a group, by name. Office's are the app's to say:
+/// which of them it writes is its engines'.
+pub fn types(group: Group) -> Vec<Type> {
+    let mut out: Vec<Type> = Vec::new();
+    let mut had: std::collections::HashSet<&'static str> = KINDS.iter().flat_map(|k| k.exts).chain(MORE.iter().flat_map(|m| m.2)).copied().collect();
+    out.extend(of(group).filter(|k| k.ours && k.key != "pdf").map(|k| Type { name: k.name, file: format!("*.{}", k.exts[0]), exts: k.exts.to_vec() }));
+    out.extend(MORE.iter().filter(|m| m.0 == group).map(|m| Type { name: m.1, file: format!("*.{}", m.2[0]), exts: m.2.to_vec() }));
+    out.extend(NAMED.iter().filter(|m| m.0 == group).map(|m| Type { name: m.1, file: m.2.into(), exts: Vec::new() }));
+    for g in crate::grammar_packs::GRAMMARS.iter().filter(|g| !NOT_BEGUN.contains(&g.key)) {
+        let mut exts: Vec<&'static str> = g.extensions.iter().copied().filter(|e| e.is_ascii() && !had.contains(e) && opens(e)).collect();
+        // Two that share an extension: the first has it, as a file's name does.
+        had.extend(&exts);
+        let is = FETCHED.iter().find(|(_, keys)| keys.contains(&g.key)).map_or(Group::Code, |f| f.0);
+        if is != group {
+            continue;
+        }
+        if let Some(at) = USUAL.iter().find(|u| u.0 == g.key).and_then(|u| exts.iter().position(|e| *e == u.1)) {
+            exts[..=at].rotate_right(1);
+        }
+        let whole = g.globs.iter().find(|n| !n.contains(['*', '/', '{']));
+        let file = match (exts.first(), whole) {
+            (Some(e), _) => format!("*.{e}"),
+            (None, Some(n)) => n.to_string(),
+            _ => continue,
+        };
+        out.push(Type { name: g.name, file, exts });
+    }
+    out.sort_by_cached_key(|t| (t.name.trim_start_matches('.').to_lowercase(), t.file.clone()));
+    out
 }
 
 pub fn named(key: &str) -> Option<&'static Kind> {
@@ -156,31 +272,56 @@ pub fn named(key: &str) -> Option<&'static Kind> {
 mod tests {
     use super::*;
 
-    /// No picture, video or sound is Sekai's to open, listed or not; what is
-    /// written is.
+    /// No picture, video or sound is Sekai's to open, nor an archive or a
+    /// program; whatever is listed, or colored as a language, is.
     #[test]
-    fn pictures_and_media_are_not_opened() {
+    fn what_is_not_written_is_not_opened() {
+        for name in ["a.png", "b.HEIC", "c.mp4", "d.flac", "e.zip", "f.dmg", "g.sqlite", "h.woff2"] {
+            assert!(!opens_name(name), "{name}");
+        }
+        for name in ["a.svg", "b", "Makefile", ".env", "c.zzz", "d.parquet", "e.key"] {
+            assert!(opens_name(name), "{name}");
+        }
         for k in KINDS {
-            let media = matches!(k.group, Group::Images | Group::Media);
-            assert!(!(media && k.ours), "{}", k.key);
             for e in k.exts {
-                assert_eq!(is_media(std::path::Path::new(&format!("a.{e}"))), media && *e != "svg", "{e}");
                 assert_eq!(opens(e), k.ours, "{e}");
             }
         }
-        assert!(!opens("avif") && !opens("ogg") && opens("zzz"));
-        assert!(is_media(std::path::Path::new("/a/B.JPG")));
+        for e in closed() {
+            assert!(crate::files::lang_for_path(&format!("x.{e}")).is_empty() || e == "o" || e == "a", "{e} is a language's");
+        }
+    }
+
+    /// Every type stands in one group, under a name of its own, and its file
+    /// is one Sekai knows.
+    #[test]
+    fn every_type_is_listed_once() {
+        let mut files = std::collections::HashSet::new();
+        for g in Group::ALL {
+            let types = types(g);
+            assert!(types.len() >= 5, "{g:?}");
+            for t in types {
+                assert!(files.insert(t.file.clone()), "{} twice", t.file);
+                let name = t.file.replace('*', "a");
+                assert!(KINDS.iter().any(|k| k.exts.contains(&t.exts.first().copied().unwrap_or("-"))) || !crate::files::lang_for_path(&name).is_empty(), "{name} is no language");
+            }
+        }
+        for (_, keys) in FETCHED {
+            for key in *keys {
+                assert!(crate::grammars::named(key).is_some(), "{key}");
+            }
+        }
+        for key in NOT_BEGUN.iter().chain(USUAL.iter().map(|(k, _)| k)) {
+            assert!(crate::grammars::named(key).is_some(), "{key}");
+        }
     }
 
     #[test]
     fn an_extension_is_one_kinds() {
         let mut seen = std::collections::HashSet::new();
-        for k in KINDS {
-            assert!(!k.exts.is_empty(), "{}", k.key);
-            for e in k.exts {
-                assert!(seen.insert(*e), "{e} is in two kinds");
-                assert_eq!(*e, e.to_ascii_lowercase());
-            }
+        for e in KINDS.iter().flat_map(|k| k.exts).chain(MORE.iter().flat_map(|m| m.2)) {
+            assert!(seen.insert(*e), "{e} is in two kinds");
+            assert_eq!(*e, e.to_ascii_lowercase());
         }
     }
 }

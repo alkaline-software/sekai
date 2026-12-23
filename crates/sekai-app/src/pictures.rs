@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use futures::FutureExt as _;
+use futures::future::{FutureExt as _, Shared};
 use futures::channel::{mpsc, oneshot};
-use gpui::{App, AppContext as _, Asset as _, Context, Entity, EntityId, Hsla, ImageCache, ImageCacheError, ImageCacheItem, ImageSource, IntoElement, ParentElement, RenderImage, Resource, Styled, Task, Window, div, px, rgb};
+use gpui::{App, AppContext as _, Asset as _, Context, Entity, EntityId, Hsla, ImageCache, ImageCacheError, ImageSource, IntoElement, ParentElement, RenderImage, Resource, Styled, Task, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 
 use crate::pane::Pane;
@@ -228,9 +228,28 @@ pub struct Kept {
     held: HashMap<(u64, u32), Held>,
 }
 
+/// A picture on its way, or here: gpui's own cache entry starts the load
+/// itself, and cannot be given a frame.
+enum Item {
+    Loading(Shared<Task<Result<Arc<RenderImage>, ImageCacheError>>>),
+    Loaded(Result<Arc<RenderImage>, ImageCacheError>),
+}
+
+impl Item {
+    fn get(&mut self) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+        if let Item::Loading(task) = self {
+            *self = Item::Loaded(task.now_or_never()?);
+        }
+        match self {
+            Item::Loaded(got) => Some(got.clone()),
+            Item::Loading(_) => None,
+        }
+    }
+}
+
 struct Held {
     /// The picture, or the frame of a moving one showing now.
-    item: ImageCacheItem,
+    item: Item,
     /// The bytes a picture was decoded from, for one that came as bytes.
     bytes: Option<Weak<gpui::Image>>,
     /// A picture that may move: its next frames, as they are decoded.
@@ -255,6 +274,11 @@ struct Moving {
 }
 
 impl Kept {
+    /// Whether none was drawn yet.
+    pub fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+
     pub fn new(cx: &mut App) -> Entity<Self> {
         let kept = cx.new(|_| Kept { held: HashMap::new() });
         cx.observe_release(&kept, |kept, cx| {
@@ -285,7 +309,7 @@ impl Kept {
         let (task, ahead) = start(cx);
         let task = task.shared();
         let moving = ahead.map(|ahead| Moving { ahead, due: None, wake: None });
-        self.held.insert(key, Held { item: ImageCacheItem::Loading(task.clone()), bytes, moving });
+        self.held.insert(key, Held { item: Item::Loading(task.clone()), bytes, moving });
         let view = window.current_view();
         window
             .spawn(cx, async move |cx| {
@@ -437,7 +461,7 @@ fn advance(held: &mut Held, shown: Arc<RenderImage>, window: &mut Window, cx: &m
                 let delay = shows_for(&next);
                 at = if now - due < delay { due + delay } else { now + delay };
                 moving.due = Some(at);
-                if let ImageCacheItem::Loaded(Ok(old)) = std::mem::replace(&mut held.item, ImageCacheItem::Loaded(Ok(next.clone()))) {
+                if let Item::Loaded(Ok(old)) = std::mem::replace(&mut held.item, Item::Loaded(Ok(next.clone()))) {
                     cx.defer(move |cx| cx.drop_image(old, None));
                 }
                 shown = next;

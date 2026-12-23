@@ -82,24 +82,16 @@ pub(crate) struct State {
     shortcut_rec: Option<&'static str>,
     shortcut_held: Modifiers,
     shortcut_refused: Option<(&'static str, String, Instant)>,
+    /// The person's name, as it is typed, and why the picture last chosen
+    /// was not taken.
+    pub(crate) name: Option<Entity<gpui_component::input::InputState>>,
+    pub(crate) picture_bad: Option<String>,
+    pub(crate) picture_said: Cell<Said>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { focus: None, fonts: Default::default(), formatters: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Text, keys_editor: false, shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None }
-    }
-}
-
-/// The name of a group of kinds.
-fn group_name(group: sekai_core::kinds::Group) -> &'static str {
-    use sekai_core::kinds::Group;
-    match group {
-        Group::Text => phrase("Text"),
-        Group::Documents => phrase("Documents"),
-        Group::Code => phrase("Code"),
-        Group::Data => phrase("Data"),
-        Group::Images => phrase("Images"),
-        Group::Media => phrase("Media"),
+        Self { focus: None, fonts: Default::default(), formatters: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None, picture_bad: None, picture_said: Default::default() }
     }
 }
 
@@ -127,6 +119,7 @@ pub struct SettingsView {
 
 impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::widgets::drawing(window);
         let focus = self.focus.clone();
         match self.shell.upgrade() {
             Some(s) => s.update(cx, |s, cx| s.render_settings(focus, window, cx)),
@@ -135,10 +128,44 @@ impl Render for SettingsView {
     }
 }
 
-/// Show the settings: the window comes forward, or opens, centered as a
-/// Mac's settings window opens.
-pub fn open(shell: WeakEntity<Shell>, cx: &mut App) {
-    let Some(s) = shell.upgrade() else { return };
+impl SettingsView {
+    /// Draws this window's settings from now on, and the next one's when it
+    /// is closed: the settings are the app's, and go with its last window.
+    fn take(&mut self, s: &Entity<Shell>, window: &mut Window, cx: &mut Context<Self>) {
+        self.shell = s.downgrade();
+        cx.observe(s, |_, _, cx| cx.notify()).detach();
+        let (focus, handle) = (self.focus.clone(), window.window_handle());
+        s.update(cx, |s, cx| {
+            s.settings = Some(handle);
+            s.set.focus = Some(focus);
+            s.settings_inputs(window, cx);
+            s.apps_due(cx);
+            s.formatters_due(cx);
+        });
+        cx.observe_release_in(s, window, |this, was, window, cx| match crate::windows::latest(cx) {
+            Some((next, _)) => {
+                next.update(cx, |s, _| s.settings_section = was.settings_section);
+                this.take(&next, window, cx);
+                cx.notify();
+            }
+            None => window.remove_window(),
+        })
+        .detach();
+    }
+}
+
+/// Show the settings, at a section or where they were left: the window
+/// comes forward, or opens, centered as a Mac's settings window opens. There
+/// is one for the whole app, whichever window asks.
+pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut App) {
+    let there = crate::windows::all(cx).into_iter().map(|(s, _)| s).find(|s| s.read(cx).settings.is_some_and(|w| cx.windows().contains(&w)));
+    let Some(s) = there.or_else(|| shell.upgrade()) else { return };
+    if let Some(section) = section {
+        s.update(cx, |s, cx| {
+            s.settings_section = section;
+            cx.notify();
+        });
+    }
     if let Some(handle) = s.read(cx).settings {
         if handle.update(cx, |_, window, _| window.activate_window()).is_ok() {
             // The section asked for may be another, and the window may
@@ -156,7 +183,7 @@ pub fn open(shell: WeakEntity<Shell>, cx: &mut App) {
     } else {
         TitlebarOptions { title: Some(t("Settings").into()), appears_transparent: false, traffic_light_position: None }
     };
-    let weak = shell.clone();
+    let weak = s.downgrade();
     let opened = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -172,15 +199,6 @@ pub fn open(shell: WeakEntity<Shell>, cx: &mut App) {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
             let view = cx.new(|cx| {
-                if let Some(s) = weak.upgrade() {
-                    cx.observe(&s, |_, _, cx| cx.notify()).detach();
-                    s.update(cx, |s, cx| {
-                        s.set.focus = Some(focus.clone());
-                        s.settings_inputs(window, cx);
-                        s.apps_due(cx);
-                        s.formatters_due(cx);
-                    });
-                }
                 // The system's own settings may have changed an app while
                 // another window was in front.
                 cx.observe_window_activation(window, |this: &mut SettingsView, window, cx| {
@@ -192,14 +210,17 @@ pub fn open(shell: WeakEntity<Shell>, cx: &mut App) {
                     }
                 })
                 .detach();
-                SettingsView { shell: weak.clone(), focus }
+                let mut view = SettingsView { shell: weak.clone(), focus };
+                if let Some(s) = weak.upgrade() {
+                    view.take(&s, window, cx);
+                }
+                view
             });
             cx.new(|cx| gpui_component::Root::new(view, window, cx))
         },
     );
     match opened {
         Ok(handle) => {
-            s.update(cx, |s, _| s.settings = Some(handle.into()));
             let _ = handle.update(cx, |_, window, _| {
                 if std::env::var_os("SEKAI_GO").is_some() {
                     crate::sys::keep_on_top(window);
@@ -364,7 +385,7 @@ impl Shell {
             )),
             "apps" if crate::defaults::CAN_SET => Some(self.motion.segmented(
                 "apps-of",
-                sekai_core::kinds::Group::ALL.iter().map(|g| (g.key(), "", t(group_name(*g)).into())).collect(),
+                sekai_core::kinds::Group::ALL.iter().map(|g| (g.key(), "", t(crate::begin::group_name(*g)).into())).collect(),
                 self.set.apps_group.key(),
                 false,
                 Rc::new(|this: &mut Self, key, _, cx| {
@@ -550,7 +571,29 @@ impl Shell {
                 }))
         }));
         let accent_name = t(crate::look::accent(&self.cfg.app.accent).name);
-        vec![group(
+        let face = h_flex()
+            .gap(px(8.))
+            .items_center()
+            .child(self.me.face(28., &theme))
+            .child(small_pill("picture-choose", "icons/photo.svg", t("Choose…"), Press::Quiet, false, &theme).h(CONTROL_H).on_click(cx.listener(|this, _, _, cx| this.pick_picture(cx))))
+            .when(self.me.you.picture.is_some(), |d| d.child(small_pill("picture-remove", "icons/trash.svg", t("Remove"), Press::Danger, false, &theme).h(CONTROL_H).on_click(cx.listener(|this, _, _, cx| this.use_picture(None, cx)))));
+        let bad = self.set.picture_bad.clone().and_then(|why| {
+            let words = div().id("picture-bad").min_w_0().truncate().text_color(theme.danger).managed_tooltip(move |window, cx| tip(why.clone(), window, cx)).child(t("This picture could not be read."));
+            passing("picture-note", words, &self.set.picture_said, cx)
+        });
+        let name = div()
+            .w(px(220.))
+            .h(CONTROL_H)
+            .flex()
+            .items_center()
+            .rounded(px(7.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(if dark { theme.muted } else { theme.popover })
+            .text_size(px(13.))
+            .children(self.set.name.as_ref().map(|i| gpui_component::input::Input::new(i).appearance(false).bordered(false)));
+        let you = vec![line_noted(t("Avatar").into(), bad, face.into_any_element(), &theme), line(t("Your name").into(), None, name.into_any_element(), &theme)];
+        vec![group(Some(t("You").into()), None, you, &theme), group(
             None,
             None,
             vec![line(t("Appearance").into(), None, looks.into_any_element(), &theme), line(t("Accent").into(), Some(accent_name.into()), swatches.into_any_element(), &theme)],
@@ -719,6 +762,7 @@ impl Shell {
     fn settings_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.make_font_query(window, cx);
         self.make_any_input(window, cx);
+        self.make_name(window, cx);
     }
 
     /// A control that shows a choice and drops the others under it.
@@ -771,7 +815,7 @@ impl Shell {
             // System Settings writes too.
             crate::sys::set_own_language(if code == "system" { None } else { crate::i18n::LANGS.iter().find(|(c, _, _)| *c == code).map(|(_, _, bundle)| *bundle).or(Some("en")) });
             crate::i18n::set(&code);
-            cx.set_menus(crate::app_menus());
+            crate::set_menus(cx);
             self.lang_at = Some(Instant::now());
         }
         self.menus.close(cx);

@@ -20,8 +20,11 @@
 //! under the database). `rust` and `rust-config` are changed: Rust's own
 //! mark, its sprocket with its R, in the theme's line and its peach, where
 //! the theme draws the crab, which read as a creature with eyes among the
-//! letters and signs of the other languages. The theme's folders are left
-//! out, since nothing here lists one.
+//! letters and signs of the other languages. The folders, which the file
+//! browser draws, have some of ours too, with a mark at their lower right
+//! as the theme's have: `folder_quarto`, `folder_claude`, `folder_codex`,
+//! `folder_gemini`, `folder_agents` and `folder_r`; and `folder_github`'s
+//! mark is GitHub's orchid, where the theme's is gray.
 //! The icons carry their own colors, so they are drawn as
 //! pictures (`img`), not as the one-color masks the window's other
 //! icons are.
@@ -42,8 +45,12 @@ pub const PREFIX: &str = "catppuccin/";
 #[serde(rename_all = "camelCase")]
 struct Table {
     file: String,
+    folder: String,
+    folder_expanded: String,
     file_extensions: HashMap<String, String>,
     file_names: HashMap<String, String>,
+    folder_names: HashMap<String, String>,
+    folder_names_expanded: HashMap<String, String>,
 }
 
 static TABLE: LazyLock<Table> = LazyLock::new(|| {
@@ -81,6 +88,18 @@ pub fn path(name: &str, dark: bool) -> SharedString {
     format!("{PREFIX}{}/{id}.svg", if dark { "mocha" } else { "latte" }).into()
 }
 
+/// The one a folder of this name wears, open or shut.
+pub fn folder(name: &str, open: bool, dark: bool) -> SharedString {
+    let id = folder_id(name, open);
+    format!("{PREFIX}{}/{id}.svg", if dark { "mocha" } else { "latte" }).into()
+}
+
+fn folder_id(name: &str, open: bool) -> &'static str {
+    let t = &*TABLE;
+    let (names, plain) = if open { (&t.folder_names_expanded, &t.folder_expanded) } else { (&t.folder_names, &t.folder) };
+    named(names, name).unwrap_or(plain)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,9 +125,11 @@ mod tests {
         assert_eq!(file_id("AGENTS.md"), "agents");
         // YAML is YAML's whatever it is for, Quarto's own config too.
         assert_eq!(file_id("_quarto.yml"), "yaml");
+        assert_eq!((folder_id("scripts", false), folder_id("scripts", true)), ("folder_scripts", "folder_scripts_open"));
+        assert_eq!(folder_id("whatever", false), "_folder");
         // Every icon the table names is there, in both flavors.
         let t = &*TABLE;
-        let ids = t.file_extensions.values().chain(t.file_names.values()).chain([&t.file]);
+        let ids = t.file_extensions.values().chain(t.file_names.values()).chain(t.folder_names.values()).chain(t.folder_names_expanded.values()).chain([&t.file, &t.folder, &t.folder_expanded]);
         for id in ids {
             for flavor in ["latte", "mocha"] {
                 assert!(crate::assets::Own::get(&format!("{PREFIX}{flavor}/{id}.svg")).is_some(), "{flavor}/{id}");

@@ -29,7 +29,8 @@ use crate::panel::{Beside, Panel, Paneled};
 use crate::scroll::Scrollers;
 use crate::settings::Said;
 use crate::tabs::{Item, TabHost, Tabs};
-use crate::ui_state::{Rect, UiState};
+use crate::ui_state::{Kept, Rect, UiState};
+use crate::windows;
 use crate::widgets::{choice_pill, float_shadow, swallow_click, tip, Fig, Motion, Press};
 
 mod begin;
@@ -39,11 +40,14 @@ mod globe;
 mod home;
 mod probe;
 mod tools;
+mod you;
+
+pub(crate) use you::Me;
 
 actions!(
     sekai,
     [
-        OpenSettings, Escape, NewFile, OpenFile, Save, SaveAs, CloseTab, ReopenTab, ToggleRaw, ToggleContents, ZoomIn, ZoomOut, ZoomReset, NextTab, PreviousTab, FindHere, ReplaceHere, Tab1, Tab2, Tab3, Tab4, Tab5,
+        OpenSettings, Escape, NewFile, OpenFile, Save, SaveAs, NewTab, CloseTab, ReopenTab, ToggleRaw, ToggleContents, ZoomIn, ZoomOut, ZoomReset, NextTab, PreviousTab, FindHere, ReplaceHere, Tab1, Tab2, Tab3, Tab4, Tab5,
         Tab6, Tab7, Tab8, Tab9
     ]
 );
@@ -132,18 +136,17 @@ pub struct Shell {
     // -- the files
     tabs: Vec<Tab>,
     tabs_row: Tabs,
-    /// The tab showing; none is the first page.
+    /// The tab showing; none is the first page, which is a tab of its own at
+    /// the row's end while files are open and gone once one of them shows.
     shown: Option<EntityId>,
     /// The tabs in the order they last showed, the newest last.
     trail: Vec<EntityId>,
-    /// Where each tab's file is, in order, for the next launch.
-    paths: Vec<PathBuf>,
     closed: Vec<PathBuf>,
     recent: Vec<PathBuf>,
-    /// The drafts as last written, and the turn they were written in.
-    drafts_kept: (u64, HashMap<PathBuf, Draft>),
     /// The drafts are to be written a moment from now.
     drafts_due: bool,
+    /// And whether an Office file's next one waits for its rest to end.
+    drafts_rest: bool,
     /// Tells of a change to the file showing (`look`).
     watch: Option<Watch>,
     /// The headings of a text, beside it. A PDF, a Word document and a deck
@@ -167,8 +170,16 @@ pub struct Shell {
     asks: u64,
     /// The frames drawn so far, while they are timed (`probe.rs`).
     frames: u32,
-    /// When the window's bounds were last written.
+    /// When the window's bounds were last written, and where they were.
     bounds_saved: Option<Instant>,
+    stood: Cell<Option<Rect>>,
+    /// The window's own name in the system's lists of windows, as last set.
+    title: String,
+    /// The window may go, and is about to.
+    going: bool,
+    /// The window this is the view of.
+    pub(crate) window: AnyWindowHandle,
+    pub(crate) me: Me,
     // -- the settings
     pub(crate) settings: Option<AnyWindowHandle>,
     pub(crate) settings_section: &'static str,
@@ -208,35 +219,59 @@ pub(crate) enum Outcome {
     InstallFailed(String),
 }
 
-/// The main window's view, for what reaches no view: a link in a file's
-/// words, a file the system hands the app.
-static MAIN: std::sync::Mutex<Option<WeakEntity<Shell>>> = std::sync::Mutex::new(None);
-
-fn main_shell() -> Option<Entity<Shell>> {
-    MAIN.lock().unwrap_or_else(|p| p.into_inner()).as_ref()?.upgrade()
+/// Where a window stands, or stood before it filled its screen:
+/// `window_bounds()`, never `bounds()` (`ui_state.rs`).
+fn rect_of(window: &Window) -> Option<Rect> {
+    let WindowBounds::Windowed(b) = window.window_bounds() else { return None };
+    Some(Rect { x: f32::from(b.origin.x), y: f32::from(b.origin.y), w: f32::from(b.size.width), h: f32::from(b.size.height) })
 }
 
-/// A link followed from the file showing. False with no window to follow
-/// it.
+/// What a window begins with.
+pub enum Opens {
+    /// The app's first window, or the first after the last was closed: what
+    /// was typed and not saved, last time's tabs where the settings say so,
+    /// and the files handed over.
+    First(Vec<PathBuf>, HashMap<PathBuf, Draft>),
+    /// Another of last time's windows, with its tabs and what was typed in
+    /// them.
+    Again(Vec<PathBuf>, HashMap<PathBuf, Draft>),
+    /// One of its own, on the first page.
+    New,
+}
+
+/// A link followed from the file showing in a window. False with no view to
+/// follow it.
 pub(crate) fn follow(url: &str, window: &mut Window, cx: &mut App) -> bool {
-    let Some(pane) = main_shell().and_then(|s| s.read(cx).shown_pane()) else { return false };
+    let Some(pane) = windows::of(window.window_handle(), cx).and_then(|s| s.read(cx).shown_pane()) else { return false };
     pane.update(cx, |p, cx| p.open_link(url, window, cx));
     true
 }
 
+/// Whether Sekai opens this file: what is not is dimmed in the panel for
+/// opening, and one dropped or handed over is let be.
+pub(crate) fn openable(path: &Path) -> bool {
+    path.file_name().is_none_or(|n| kinds::opens_name(&n.to_string_lossy()))
+}
+
 impl Shell {
-    pub fn new(files: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(opens: Opens, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let ui = UiState::load();
+        let here = window.window_handle();
         // The bounds are written as they change, at most every two seconds.
-        cx.observe_window_bounds(window, |this, window, _| {
+        cx.observe_window_bounds(window, |this, window, cx| {
             if this.bounds_saved.is_none_or(|at| at.elapsed() > Duration::from_secs(2)) {
                 this.bounds_saved = Some(Instant::now());
-                this.save_ui(window);
+                this.save_ui(window, cx);
             }
         })
         .detach();
-        *MAIN.lock().unwrap_or_else(|p| p.into_inner()) = Some(cx.entity().downgrade());
-        let cfg = Config::load();
+        // One beside others is as they are.
+        let shared = windows::shared(cx);
+        windows::add(cx.weak_entity(), here, cx);
+        let (cfg, recent, me, found) = match shared {
+            Some(s) => (s.cfg, s.recent, s.you, s.found),
+            None => (Config::load(), recent::load().into_iter().filter(|p| openable(p)).collect(), sekai_core::you::read(), None),
+        };
         crate::proof::follow(&cfg, cx);
         let filter = cx.new(|cx| gpui_component::input::InputState::new(window, cx).placeholder(t("Filter")));
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
@@ -262,11 +297,10 @@ impl Shell {
             tabs_row: Tabs::default(),
             shown: None,
             trail: Vec::new(),
-            paths: Vec::new(),
             closed: Vec::new(),
-            recent: recent::load().into_iter().filter(|p| !kinds::is_media(p)).collect(),
-            drafts_kept: Default::default(),
+            recent,
             drafts_due: false,
+            drafts_rest: false,
             watch: None,
             heads,
             heads_of: None,
@@ -283,19 +317,26 @@ impl Shell {
             asks: 0,
             frames: 0,
             bounds_saved: None,
+            stood: Cell::new(rect_of(window)),
+            title: String::new(),
+            going: false,
+            window: here,
+            me: Me::of(me),
             settings: None,
             settings_section: crate::settings::section_named(ui.settings_section.as_deref().unwrap_or("appearance")),
             settings_scroll: ScrollHandle::new(),
             set: Default::default(),
             lang_at: None,
-            update: UpdateRow::default(),
+            update: UpdateRow { found, ..Default::default() },
         };
         // Keys pressed while a command in Settings, Shortcuts, waits for its
         // new ones are its own, before any binding hears them.
         Self::serve_fields(cx);
         let me = cx.weak_entity();
         cx.intercept_keystrokes(move |e, window, cx| {
-            if me.update(cx, |s, cx| s.shortcut_key(&e.keystroke, window, cx) || s.begin_key(&e.keystroke, window, cx) || s.escape_menu(&e.keystroke, cx)).unwrap_or(false) {
+            // Heard for every window: another's keys are its own.
+            let at = window.window_handle();
+            if me.update(cx, |s, cx| (at == here || s.settings == Some(at)) && (s.shortcut_key(&e.keystroke, window, cx) || s.begin_key(&e.keystroke, window, cx) || s.escape_menu(&e.keystroke, cx))).unwrap_or(false) {
                 cx.stop_propagation();
             }
         })
@@ -303,18 +344,21 @@ impl Shell {
         shell.fetch_chosen(cx);
         // What was typed and not saved in a run that ended with no moment
         // to ask is back in its tab.
-        let mut drafts = crate::pane::load_drafts();
-        if shell.cfg.app.reopen && files.is_empty() {
-            for path in ui.tabs.iter().filter(|p| p.is_file() && !kinds::is_media(p)) {
+        let (first, files, again, mut drafts) = match opens {
+            Opens::First(files, drafts) => {
+                let again = if shell.cfg.app.reopen && files.is_empty() { ui.tabs } else { Vec::new() };
+                (true, files, again, drafts)
+            }
+            Opens::Again(tabs, drafts) => (false, Vec::new(), tabs, drafts),
+            Opens::New => (false, Vec::new(), Vec::new(), HashMap::new()),
+        };
+        for path in again.iter().filter(|p| p.is_file() && openable(p)) {
+            if shell.held_elsewhere(path, cx).is_none() {
                 shell.add_tab(path, drafts.remove(path), window, cx);
             }
         }
-        let mut left: Vec<(PathBuf, Draft)> = drafts.drain().filter(|(p, _)| !files.contains(p)).collect();
-        left.sort_by(|a, b| a.0.cmp(&b.0));
-        for (path, draft) in left {
-            let pane = shell.add_tab(&path, Some(draft), window, cx);
-            shell.show(Some(pane.entity_id()), window, cx);
-        }
+        drafts.retain(|p, _| !files.contains(p));
+        shell.take_drafts(drafts, window, cx);
         for path in &files {
             shell.open_path(path, window, cx);
         }
@@ -334,20 +378,71 @@ impl Shell {
         // A change made on another machine's disk is told by nobody.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
+                windows::front(window.window_handle(), cx);
                 this.look(cx);
+                this.read_you(cx);
             }
         })
         .detach();
+        cx.observe_self(|this, cx| {
+            let me = cx.entity_id();
+            windows::tell(this, me, cx);
+        })
+        .detach();
+        windows::tell(&shell, cx.entity_id(), cx);
         // Those taken up are this launch's now, and written as its own.
         shell.drafts_soon(cx);
-        if shell.cfg.app.check_updates {
+        if first && shell.cfg.app.check_updates {
             shell.check_updates_later(cx);
         }
         shell
     }
 
+    /// Files with what was typed in them the last time, each in a tab.
+    pub(crate) fn take_drafts(&mut self, drafts: HashMap<PathBuf, Draft>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut left: Vec<(PathBuf, Draft)> = drafts.into_iter().collect();
+        left.sort_by(|a, b| a.0.cmp(&b.0));
+        for (path, draft) in left {
+            let pane = self.add_tab(&path, Some(draft), window, cx);
+            self.show(Some(pane.entity_id()), window, cx);
+        }
+    }
+
     pub fn focus_handle(&self) -> &FocusHandle {
         &self.focus
+    }
+
+    /// Whether what this window has is what every window shows.
+    pub(crate) fn shares(&self, s: &windows::Shared) -> bool {
+        self.cfg == s.cfg && self.recent == s.recent && self.me.you == s.you && self.update.found == s.found
+    }
+
+    pub(crate) fn to_share(&self) -> windows::Shared {
+        windows::Shared { cfg: self.cfg.clone(), recent: self.recent.clone(), you: self.me.you.clone(), found: self.update.found.clone() }
+    }
+
+    /// What another window changed of it.
+    pub(crate) fn take_shared(&mut self, s: &windows::Shared, cx: &mut Context<Self>) {
+        self.recent = s.recent.clone();
+        self.update.found = s.found.clone();
+        if self.me.you != s.you {
+            self.take_you(s.you.clone(), cx);
+        }
+        if self.cfg != s.cfg {
+            self.cfg = s.cfg.clone();
+            self.share_cfg(cx);
+        }
+        cx.notify();
+    }
+
+    /// The settings as they are now, handed to every open file.
+    fn share_cfg(&mut self, cx: &mut Context<Self>) {
+        self.shared = Rc::new(self.cfg.clone());
+        crate::browser::take(&self.cfg.app.file_browser);
+        for tab in &self.tabs {
+            let cfg = self.shared.clone();
+            tab.pane.update(cx, |p, cx| p.set_cfg(cfg, cx));
+        }
     }
 
     /// The file showing looked at on the disk.
@@ -370,12 +465,8 @@ impl Shell {
         if let Err(e) = Config::edit(|c| change(c)) {
             self.say(tf("The settings could not be written: {e}", &[("e", &e)]), true, cx);
         }
-        self.shared = Rc::new(self.cfg.clone());
         crate::proof::follow(&self.cfg, cx);
-        for tab in &self.tabs {
-            let cfg = self.shared.clone();
-            tab.pane.update(cx, |p, cx| p.set_cfg(cfg, cx));
-        }
+        self.share_cfg(cx);
         cx.notify();
     }
 
@@ -392,16 +483,27 @@ impl Shell {
         .detach();
     }
 
-    /// What the window remembers, written now.
-    pub fn save_ui(&self, window: &Window) {
+    /// What the window remembers, written now, with where every other window
+    /// stands and what it has open. One about to go is left out while there
+    /// are others; the last to go is there again at the next launch.
+    pub fn save_ui(&self, window: &Window, cx: &Context<Self>) {
         let mut ui = UiState::load();
-        // `window_bounds()`, never `bounds()` (`ui_state.rs`).
-        if let WindowBounds::Windowed(b) = window.window_bounds() {
-            ui.window = Some(Rect { x: f32::from(b.origin.x), y: f32::from(b.origin.y), w: f32::from(b.size.width), h: f32::from(b.size.height) });
+        if let Some(at) = rect_of(window) {
+            self.stood.set(Some(at));
         }
+        let me = cx.entity_id();
+        let kept = |s: &Shell| (s.going, Kept { window: s.stood.get(), tabs: s.files(cx) });
+        let mut all: Vec<(bool, Kept)> = windows::all(cx).iter().map(|(s, _)| if s.entity_id() == me { kept(self) } else { kept(s.read(cx)) }).collect();
+        if all.iter().any(|(going, _)| !going) {
+            all.retain(|(going, _)| !going);
+        }
+        let mut all = all.into_iter().map(|(_, k)| k);
+        let first = all.next().unwrap_or_else(|| kept(self).1);
+        ui.window = first.window.or(ui.window);
+        ui.tabs = first.tabs;
+        ui.others = all.collect();
         ui.contents = Some(self.heads.is_out());
         ui.settings_section = Some(self.settings_section.to_string());
-        ui.tabs = self.paths.clone();
         ui.save();
     }
 
@@ -416,8 +518,31 @@ impl Shell {
         self.shown_tab().map(|t| t.pane.clone())
     }
 
+    /// Whether the first page is a tab beside the files' now.
+    fn first_is_tab(&self) -> bool {
+        self.shown_tab().is_none() && !self.tabs.is_empty()
+    }
+
+    /// The file that comes forward when the tab showing goes: the one shown
+    /// last, or, where none has been yet (files opened again at launch), the
+    /// one now at the place `ix` in the row, or its last. None only with no
+    /// file open.
+    fn latest(&self, ix: usize) -> Option<EntityId> {
+        self.trail.last().copied().or_else(|| self.tabs.get(ix).or(self.tabs.last()).map(|t| t.pane.entity_id()))
+    }
+
     fn pane_at(&self, path: &Path, cx: &App) -> Option<Entity<Pane>> {
         self.tabs.iter().map(|t| &t.pane).find(|p| p.read(cx).path == path).cloned()
+    }
+
+    /// The other window that has this file open.
+    fn held_elsewhere(&self, path: &Path, cx: &Context<Self>) -> Option<(Entity<Shell>, AnyWindowHandle)> {
+        windows::others(cx.entity_id(), cx).into_iter().find(|(s, _)| s.read(cx).pane_at(path, cx).is_some())
+    }
+
+    /// The files with a tab here, in their order.
+    fn files(&self, cx: &App) -> Vec<PathBuf> {
+        self.tabs.iter().map(|t| t.pane.read(cx)).filter(|p| p.untitled.is_none()).map(|p| p.path.clone()).collect()
     }
 
     fn add_tab(&mut self, path: &Path, draft: Option<Draft>, window: &mut Window, cx: &mut Context<Self>) -> Entity<Pane> {
@@ -425,18 +550,23 @@ impl Shell {
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let untitled = *path == crate::pane::untitled_path(&name);
         let pane = cx.new(|cx| if untitled { Pane::untitled(&name, cfg, scrollers, draft.map(|d| d.text.to_string()).unwrap_or_default(), window, cx) } else { Pane::open(path, cfg, scrollers, draft, window, cx) });
-        self.take_in(pane.clone(), window, cx);
+        self.take_in(pane.clone(), cx);
         pane
     }
 
-    fn take_in(&mut self, pane: Entity<Pane>, window: &mut Window, cx: &mut Context<Self>) {
-        let subs = [cx.subscribe_in(&pane, window, Self::heard), cx.observe(&pane, |_, _, cx| cx.notify())];
+    fn take_in(&mut self, pane: Entity<Pane>, cx: &mut Context<Self>) {
+        let me = cx.weak_entity();
+        let told = App::subscribe(cx, &pane, move |pane, ev: &PaneEvent, cx| {
+            windows::at_home(&me, cx, |s, window, cx| s.heard(&pane, ev, window, cx));
+        });
+        let subs = [told, cx.observe(&pane, |_, _, cx| cx.notify())];
         self.tabs.push(Tab { pane, _subs: subs });
     }
 
     /// A file shown: in its tab where it has one, else in a new one. Sekai
     /// is for what is written: a picture, a video or a sound shows where a
-    /// file holds it, and is not opened as a file of its own.
+    /// file holds it, and is not opened as a file of its own. A file open in
+    /// another window is shown there.
     pub(crate) fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         if path.is_dir() {
@@ -447,11 +577,29 @@ impl Shell {
             self.say(tf("There is no file at {path}", &[("path", &path.display())]), true, cx);
             return;
         }
-        if kinds::is_media(&path) {
-            self.say(t("Sekai does not open pictures, videos or sounds.").into(), true, cx);
+        if !openable(&path) {
             return;
         }
-        let pane = self.pane_at(&path, cx).unwrap_or_else(|| self.add_tab(&path, None, window, cx));
+        if self.pane_at(&path, cx).is_none() {
+            if let Some((shell, there)) = self.held_elsewhere(&path, cx) {
+                self.begin_away(cx);
+                cx.defer(move |cx| {
+                    let _ = there.update(cx, |_, window, cx| {
+                        shell.update(cx, |s, cx| s.open_path(&path, window, cx));
+                        window.activate_window();
+                    });
+                });
+                return;
+            }
+        }
+        let pane = match self.pane_at(&path, cx) {
+            Some(pane) => pane,
+            None => {
+                let pane = self.add_tab(&path, None, window, cx);
+                self.save_ui(window, cx);
+                pane
+            }
+        };
         self.remember(&path, cx);
         self.show(Some(pane.entity_id()), window, cx);
     }
@@ -508,12 +656,12 @@ impl Shell {
         cx.notify();
     }
 
-    /// The system's panel for a file.
+    /// The file browser, for files to open.
     pub(super) fn ask_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
+        let ask = crate::browser::open(cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = ask.await else { return };
-            let _ = this.update_in(cx, |this, window, cx| {
+            let Some(paths) = ask.await else { return };
+            windows::back_home(&this, cx, |this, window, cx| {
                 for path in &paths {
                     this.open_path(path, window, cx);
                 }
@@ -535,8 +683,8 @@ impl Shell {
                 self.doing = items.clone();
                 self.doing_for = Some(pane.downgrade());
             }
-            // A link to a picture or a video goes to the app that has them.
-            PaneEvent::Open(path) if kinds::is_media(path) => crate::sys::open_elsewhere(path),
+            // A link to a picture or an archive goes to the app that has it.
+            PaneEvent::Open(path) if !openable(path) => crate::sys::open_elsewhere(path),
             PaneEvent::Open(path) => self.open_path(path, window, cx),
             PaneEvent::Moved { to } => {
                 self.remember(to, cx);
@@ -558,15 +706,23 @@ impl Shell {
                 }
             }
             PaneEvent::Colored(key) => {
-                for tab in &self.tabs {
-                    tab.pane.update(cx, |p, cx| p.grammar_ready(key, cx));
+                self.colored(key, cx);
+                for (other, _) in windows::others(cx.entity_id(), cx) {
+                    other.update(cx, |s, cx| s.colored(key, cx));
                 }
             }
         }
         cx.notify();
     }
 
-    /// Where a file is to be written, asked of the system, and then what
+    /// A language's grammar came: the files in it are colored.
+    fn colored(&mut self, key: &'static str, cx: &mut Context<Self>) {
+        for tab in &self.tabs {
+            tab.pane.update(cx, |p, cx| p.grammar_ready(key, cx));
+        }
+    }
+
+    /// Where a file is to be written, asked in the file browser, and then what
     /// was being done when it had no place.
     fn ask_save_as(&mut self, pane: Entity<Pane>, then: Option<Then>, window: &mut Window, cx: &mut Context<Self>) {
         let (dir, name) = {
@@ -574,10 +730,10 @@ impl Shell {
             let home = self.recent.first().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| sekai_core::paths::home().join("Documents"));
             (if p.untitled.is_some() { home } else { p.path.parent().map(Path::to_path_buf).unwrap_or(home) }, p.name_to_save(cx))
         };
-        let ask = cx.prompt_for_new_path(&dir, Some(&name));
+        let ask = crate::browser::save(dir, &name, sekai_core::kinds::opens_name, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(to))) = ask.await else { return };
-            let _ = this.update_in(cx, |this, window, cx| {
+            let Some(to) = ask.await else { return };
+            windows::back_home(&this, cx, |this, window, cx| {
                 if pane.update(cx, |p, cx| p.save_as(&to, cx)) {
                     this.remember(&to, cx);
                     if let Some(then) = then {
@@ -622,10 +778,9 @@ impl Shell {
         }
         self.trail.retain(|t| *t != id);
         if self.shown == Some(id) {
-            let next = self.trail.last().copied();
-            self.show(next, window, cx);
+            self.show(self.latest(ix), window, cx);
         }
-        self.save_ui(window);
+        self.save_ui(window, cx);
         self.drafts_soon(cx);
         cx.notify();
     }
@@ -640,13 +795,26 @@ impl Shell {
     }
 
     /// Whether the window may go: with a file not saved in the way it may
-    /// not, and the question is asked of each, one after another.
+    /// not, and the question is asked of each, one after another. What is
+    /// typed in the other windows stays written down.
     pub(crate) fn may_go(&mut self, quit: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.save_ui(window);
+        self.save_ui(window, cx);
         let Some(pane) = self.tabs.iter().map(|t| &t.pane).find(|p| p.read(cx).dirty(cx)).cloned() else {
-            let turn = crate::pane::drafts_turn();
-            let _ = crate::pane::write_drafts(turn, &HashMap::new());
-            self.drafts_kept = (turn, HashMap::new());
+            // Written here and now, as the app may be about to end: an Office
+            // file of another window's stays as it was last written, and is
+            // written again after.
+            let (turn, mut left) = (crate::pane::drafts_turn(), self.drafts_elsewhere(cx));
+            let last = &cx.default_global::<windows::Windows>().drafts.1;
+            left.retain(|path, d| d.written_or(last.get(path)));
+            let _ = crate::pane::write_drafts(turn, &left);
+            cx.default_global::<windows::Windows>().drafts = (turn, left);
+            if let Some((other, _)) = windows::others(cx.entity_id(), cx).into_iter().next() {
+                other.update(cx, |s, cx| s.drafts_soon(cx));
+            }
+            if !quit {
+                self.going = true;
+                self.save_ui(window, cx);
+            }
             return true;
         };
         self.show(Some(pane.entity_id()), window, cx);
@@ -694,11 +862,8 @@ impl Shell {
                     window.remove_window();
                 }
             }
-            Then::Quit => {
-                if self.may_go(true, window, cx) {
-                    cx.quit();
-                }
-            }
+            // Every file is asked about again, and every window.
+            Then::Quit => crate::quit(cx),
         }
     }
 
@@ -714,22 +879,68 @@ impl Shell {
             let Ok(Some((turn, all))) = this.update(cx, |this, cx| this.drafts_now(cx)) else { return };
             let kept = all.clone();
             let wrote = cx.background_executor().spawn(async move { crate::pane::write_drafts(turn, &all) }).await;
-            let _ = this.update(cx, |this, cx| match wrote {
-                Ok(()) if turn > this.drafts_kept.0 => this.drafts_kept = (turn, kept),
-                Ok(()) => {}
+            // The app's to end, since the window may have gone meanwhile.
+            let again = cx.update(|cx| {
+                let all = cx.default_global::<windows::Windows>();
+                all.writing = false;
+                if wrote.is_ok() && turn > all.drafts.0 {
+                    all.drafts = (turn, kept);
+                }
                 // A full disk may have room again.
-                Err(_) => this.drafts_soon(cx),
+                std::mem::take(&mut all.again) || wrote.is_err()
             });
+            if again {
+                cx.update(|cx| {
+                    if let Some((shell, _)) = windows::latest(cx) {
+                        shell.update(cx, |s, cx| s.drafts_soon(cx));
+                    }
+                });
+            }
         })
         .detach();
     }
 
-    /// The drafts as they are, where they are not the ones written last.
+    /// What is typed and not saved in this window's files.
+    fn drafts_here(&self, cx: &App) -> impl Iterator<Item = (PathBuf, Draft)> {
+        self.tabs.iter().filter_map(|t| t.pane.read(cx).unsaved(cx).map(|d| (t.pane.read(cx).path.clone(), d))).collect::<Vec<_>>().into_iter()
+    }
+
+    /// And in every other window's.
+    fn drafts_elsewhere(&self, cx: &Context<Self>) -> HashMap<PathBuf, Draft> {
+        windows::others(cx.entity_id(), cx).iter().flat_map(|(s, _)| s.read(cx).drafts_here(cx)).collect()
+    }
+
+    /// The drafts as they are, every window's since they are one file, where
+    /// they are not the ones written last. One writing at a time, and an
+    /// Office file that took a while to write stays as it was written until
+    /// its rest is over (`Office::settled`).
     fn drafts_now(&mut self, cx: &mut Context<Self>) -> Option<(u64, HashMap<PathBuf, Draft>)> {
         self.drafts_due = false;
-        let all: HashMap<PathBuf, Draft> = self.tabs.iter().filter_map(|t| t.pane.read(cx).unsaved(cx).map(|d| (t.pane.read(cx).path.clone(), d))).collect();
-        let same = all.len() == self.drafts_kept.1.len() && all.iter().all(|(path, d)| self.drafts_kept.1.get(path).is_some_and(|k| k.is(d)));
-        (!same).then(|| (crate::pane::drafts_turn(), all))
+        if cx.default_global::<windows::Windows>().writing {
+            cx.default_global::<windows::Windows>().again = true;
+            return None;
+        }
+        let mut all = self.drafts_elsewhere(cx);
+        all.extend(self.drafts_here(cx));
+        let last = &cx.default_global::<windows::Windows>().drafts.1;
+        let rest = all.iter_mut().filter_map(|(path, d)| d.held_by(last.get(path)?)).min();
+        let same = all.len() == last.len() && all.iter().all(|(path, d)| last.get(path).is_some_and(|k| k.is(d)));
+        // The rest is that file's alone: what is typed in another meanwhile
+        // is written down as ever.
+        if let Some(rest) = rest.filter(|_| !std::mem::replace(&mut self.drafts_rest, true)) {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(rest).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.drafts_rest = false;
+                    this.drafts_soon(cx);
+                });
+            })
+            .detach();
+        }
+        (!same).then(|| {
+            cx.default_global::<windows::Windows>().writing = true;
+            (crate::pane::drafts_turn(), all)
+        })
     }
 
     // -- menus ------------------------------------------------------------------
@@ -773,6 +984,7 @@ impl Shell {
                 }
             }
             "tools" => self.tool_pick(&id, window, cx),
+            "you" => self.you_pick(&id, window, cx),
             "file" => {
                 let Some(path) = self.menu_path.take() else { return };
                 match id.as_ref() {
@@ -838,13 +1050,9 @@ impl Shell {
     // -- the settings and updates ------------------------------------------------
 
     pub fn open_settings(&mut self, section: Option<&'static str>, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(s) = section {
-            self.settings_section = s;
-        }
         // After this update: opening reads the view this call is inside.
         let weak = cx.entity().downgrade();
-        cx.defer(move |cx| crate::settings::open(weak, cx));
-        cx.notify();
+        cx.defer(move |cx| crate::settings::open(weak, section, cx));
     }
 
     fn check_updates_later(&self, cx: &mut Context<Self>) {
@@ -936,7 +1144,7 @@ impl Shell {
                 this.update.installing = false;
                 this.update.progress = None;
                 match done {
-                    Ok(()) => cx.quit(),
+                    Ok(()) => crate::quit(cx),
                     Err(e) => this.update.outcome = Some(Outcome::InstallFailed(tf("The update did not go through: {e}", &[("e", &e)]))),
                 }
                 this.update.said.set(Said::New);

@@ -5,6 +5,7 @@ mod ambient;
 mod asking;
 mod assets;
 mod begin;
+mod browser;
 mod csd;
 mod deck;
 mod defaults;
@@ -44,8 +45,10 @@ mod ui_state;
 mod widgets;
 mod sheet;
 mod word;
+mod windows;
 mod words;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui::*;
@@ -53,9 +56,10 @@ use gpui_component::Root;
 
 use i18n::t;
 use sekai_core::config::Config;
-use shell::{Shell, MIN_H, MIN_W};
+use shell::{Opens, Shell, MIN_H, MIN_W};
+use ui_state::{Rect, UiState};
 
-actions!(sekai_app, [Quit, CloseWindow, Hide, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen]);
+actions!(sekai_app, [Quit, NewWindow, CloseWindow, Hide, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen]);
 
 /// A shortcut is named as the Mac has it and bound as `secondary-<key>`,
 /// which gpui makes ⌘ on a Mac and Ctrl elsewhere.
@@ -121,6 +125,8 @@ pub(crate) fn app_menus() -> Vec<Menu> {
             vec![
                 MenuItem::action(t("New File"), NewFile),
                 MenuItem::action(t("Open File…"), OpenFile),
+                MenuItem::action(t("New Tab"), NewTab),
+                MenuItem::action(t("New Window"), NewWindow),
                 MenuItem::separator(),
                 MenuItem::action(t("Save"), Save),
                 MenuItem::action(t("Save As…"), SaveAs),
@@ -163,10 +169,12 @@ pub(crate) fn app_menus() -> Vec<Menu> {
     ]
 }
 
-/// The main window's view, for an action that reaches no view.
-struct MainShell(WeakEntity<Shell>, AnyWindowHandle);
-
-impl Global for MainShell {}
+/// The menus put in place, and the Window menu named to the system, which
+/// lists the open windows in it.
+pub(crate) fn set_menus(cx: &mut App) {
+    cx.set_menus(app_menus());
+    sys::name_window_menu(t("Window"));
+}
 
 fn with_active_window(cx: &mut App, f: impl FnOnce(&mut Window, &mut App) + 'static) {
     let Some(w) = cx.active_window() else { return };
@@ -178,8 +186,8 @@ fn with_active_window(cx: &mut App, f: impl FnOnce(&mut Window, &mut App) + 'sta
 /// The remembered bounds, when their center is still on a screen, with an
 /// edge within two points of the screen's usable area taken to it: a
 /// window a point short of the screen showed the window behind it there.
-fn remembered_bounds(cx: &App) -> Option<Bounds<Pixels>> {
-    let r = ui_state::UiState::load().window?;
+fn remembered_bounds(r: Option<Rect>, cx: &App) -> Option<Bounds<Pixels>> {
+    let r = r?;
     let b = Bounds { origin: point(px(r.x), px(r.y)), size: size(px(r.w).max(MIN_W), px(r.h).max(MIN_H)) };
     let center = point(b.origin.x + b.size.width / 2., b.origin.y + b.size.height / 2.);
     let display = cx.displays().into_iter().find(|d| d.bounds().contains(&center))?;
@@ -201,8 +209,59 @@ fn remembered_bounds(cx: &App) -> Option<Bounds<Pixels>> {
     Some(Bounds::from_corners(point(l, tp), point(r2, bt)))
 }
 
-fn open_main_window(files: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<WindowHandle<Root>> {
-    let bounds = remembered_bounds(cx).unwrap_or_else(|| Bounds::centered(None, size(px(1120.), px(780.)), cx));
+const WINDOW: Size<Pixels> = Size { width: px(1120.), height: px(780.) };
+
+/// The first window, with the files handed over, and behind it last time's
+/// others where the settings have files opened again.
+fn open_first(files: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<()> {
+    let ui = UiState::load();
+    let mut drafts = pane::load_drafts();
+    let mut others = if files.is_empty() && Config::load().app.reopen { ui.others } else { Vec::new() };
+    others.retain(|k| k.tabs.iter().any(|p| p.is_file()));
+    // What was typed in another window is typed in it again; the rest, and
+    // all of it where the others are not opened, is the first's.
+    let typed: Vec<HashMap<PathBuf, pane::Draft>> = others.iter().map(|k| k.tabs.iter().filter(|p| p.is_file() && !ui.tabs.contains(p)).filter_map(|p| Some((p.clone(), drafts.remove(p)?))).collect()).collect();
+    let first = open_window(Opens::First(files, drafts), remembered_bounds(ui.window, cx), true, cx)?;
+    if !others.is_empty() {
+        for (kept, typed) in others.into_iter().zip(typed) {
+            if let Err(e) = open_window(Opens::Again(kept.tabs, typed.clone()), remembered_bounds(kept.window, cx), false, cx) {
+                eprintln!("sekai: could not open a window: {e}");
+                let _ = first.update(cx, |_, window, cx| {
+                    if let Some(shell) = windows::of(window.window_handle(), cx) {
+                        shell.update(cx, |s, cx| s.take_drafts(typed, window, cx));
+                    }
+                });
+            }
+        }
+        windows::front(first.into(), cx);
+        let _ = first.update(cx, |_, window, _| window.activate_window());
+    }
+    Ok(())
+}
+
+/// ⌘⇧N: one more window, a step from the one in front.
+fn open_new(cx: &mut App) {
+    cx.defer(|cx| {
+        let from = windows::latest(cx).and_then(|(_, w)| {
+            w.update(cx, |_, window, cx| {
+                let screen = window.display(cx)?.visible_bounds();
+                Some(windows::beside(window.window_bounds().get_bounds(), screen, WINDOW))
+            })
+            .ok()
+            .flatten()
+        });
+        let bounds = from.or_else(|| remembered_bounds(UiState::load().window, cx));
+        if let Err(e) = open_window(Opens::New, bounds, true, cx) {
+            eprintln!("sekai: could not open a window: {e}");
+        }
+        cx.activate(true);
+    });
+}
+
+fn open_window(opens: Opens, bounds: Option<Bounds<Pixels>>, focus: bool, cx: &mut App) -> anyhow::Result<WindowHandle<Root>> {
+    let bounds = bounds.unwrap_or_else(|| Bounds::centered(None, WINDOW, cx));
+    // A script's steps are the first window's.
+    let scripted = matches!(opens, Opens::First(..));
     let titlebar = if cfg!(target_os = "macos") {
         TitlebarOptions { title: None, appears_transparent: true, traffic_light_position: Some(point(px(sys::LIGHTS_ROW.0), px(sys::LIGHTS_ROW.1))) }
     } else {
@@ -216,6 +275,7 @@ fn open_main_window(files: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<WindowH
             // The desktop file's name, or a Linux shell shows a blank icon.
             app_id: Some("Sekai".into()),
             app_owns_titlebar_drag: true,
+            focus,
             ..Default::default()
         },
         |window, cx| {
@@ -227,7 +287,7 @@ fn open_main_window(files: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<WindowH
                 .detach();
             look::apply(&Config::load().app.appearance, Some(window), cx);
             timed("window made");
-            let shell = cx.new(|cx| Shell::new(files, window, cx));
+            let shell = cx.new(|cx| Shell::new(opens, window, cx));
             timed("view made");
             let focus = shell.read(cx).focus_handle().clone();
             window.focus(&focus, cx);
@@ -236,14 +296,16 @@ fn open_main_window(files: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<WindowH
             // closing it ends the app with no quit to save at.
             let asked = shell.downgrade();
             window.on_window_should_close(cx, move |window, cx| asked.update(cx, |s, cx| s.may_go(false, window, cx)).unwrap_or(true));
-            cx.set_global(MainShell(shell.downgrade(), window.window_handle()));
             // For a script: steps, a section of the settings, a picture.
-            let go = std::env::var("SEKAI_GO").ok();
-            let section = std::env::var("SEKAI_SETTINGS").ok();
-            let shot = std::env::var_os("SEKAI_SHOT").filter(|p| !p.is_empty());
+            let of = |name: &str| std::env::var(name).ok().filter(|_| scripted);
+            let go = of("SEKAI_GO");
+            let section = of("SEKAI_SETTINGS");
+            let shot = std::env::var_os("SEKAI_SHOT").filter(|p| scripted && !p.is_empty());
             shell.update(cx, |s, cx| {
-                if let Some(steps) = go.as_deref() {
+                if std::env::var_os("SEKAI_GO").is_some() {
                     sys::keep_on_top(window);
+                }
+                if let Some(steps) = go.as_deref() {
                     s.go(steps, window, cx);
                 }
                 if let Some(section) = section.as_deref() {
@@ -280,27 +342,26 @@ fn path_of(url: &str) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// The files handed to the app shown in its window, which opens for them
-/// where there is none.
+/// The files handed to the app shown in the window last in front, and one
+/// opened for them where there is none.
 fn show_handed(cx: &mut App) {
-    let main = cx.try_global::<MainShell>().map(|m| (m.0.clone(), m.1)).filter(|(_, h)| cx.windows().contains(h));
-    match main {
+    match windows::latest(cx) {
         Some((shell, window)) => {
             let files = handed();
             if files.is_empty() {
                 return;
             }
             let _ = window.update(cx, |_, window, cx| {
-                let _ = shell.update(cx, |s, cx| {
+                window.activate_window();
+                shell.update(cx, |s, cx| {
                     for file in &files {
                         s.open_path(file, window, cx);
                     }
                 });
-                window.activate_window();
             });
         }
         None => {
-            if let Err(e) = open_main_window(handed(), cx) {
+            if let Err(e) = open_first(handed(), cx) {
                 eprintln!("sekai: could not open a window: {e}");
             }
         }
@@ -308,21 +369,23 @@ fn show_handed(cx: &mut App) {
     cx.activate(true);
 }
 
-/// Quit, once no file has changes not saved.
-fn quit(cx: &mut App) {
-    let main = cx.try_global::<MainShell>().map(|m| (m.0.clone(), m.1));
-    let Some((shell, window)) = main else { return cx.quit() };
-    cx.defer(move |cx| {
-        let may = window.update(cx, |_, window, cx| {
-            let may = shell.update(cx, |s, cx| s.may_go(true, window, cx)).unwrap_or(true);
-            if !may {
-                window.activate_window();
+/// Quit, once no file in any window has changes not saved: the first window
+/// that has one comes forward and asks, and its answer comes back here.
+pub(crate) fn quit(cx: &mut App) {
+    cx.defer(|cx| {
+        for (shell, window) in windows::all(cx) {
+            let may = window.update(cx, |_, window, cx| {
+                let may = shell.update(cx, |s, cx| s.may_go(true, window, cx));
+                if !may {
+                    window.activate_window();
+                }
+                may
+            });
+            if !may.unwrap_or(true) {
+                return;
             }
-            may
-        });
-        if may.unwrap_or(true) {
-            cx.quit();
         }
+        cx.quit();
     });
 }
 
@@ -375,11 +438,11 @@ fn main() {
         shortcuts::set_chosen(&cfg.app.shortcuts);
 
         cx.on_action(|_: &Quit, cx| quit(cx));
+        cx.on_action(|_: &NewWindow, cx| open_new(cx));
         cx.on_action(|_: &CloseWindow, cx| {
-            let main = cx.try_global::<MainShell>().map(|m| (m.0.clone(), m.1));
             with_active_window(cx, move |w, cx| {
-                let may = match main.filter(|(_, h)| *h == w.window_handle()) {
-                    Some((shell, _)) => shell.update(cx, |s, cx| s.may_go(false, w, cx)).unwrap_or(true),
+                let may = match windows::all(cx).into_iter().find(|(_, h)| *h == w.window_handle()) {
+                    Some((shell, _)) => shell.update(cx, |s, cx| s.may_go(false, w, cx)),
                     None => true,
                 };
                 if may {
@@ -394,8 +457,11 @@ fn main() {
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
         cx.on_action(|_: &shell::OpenSettings, cx| {
-            let Some(shell) = cx.try_global::<MainShell>().map(|m| m.0.clone()) else { return };
-            cx.defer(move |cx| settings::open(shell, cx));
+            cx.defer(move |cx| {
+                if let Some((shell, _)) = windows::latest(cx) {
+                    settings::open(shell.downgrade(), None, cx);
+                }
+            });
         });
 
         // For a picture a file shows from an address (`fetch.rs`).
@@ -406,10 +472,12 @@ fn main() {
         asking::bind_keys(cx);
         office_ui::bind_keys(cx);
         reader::bind_keys(cx);
-        cx.set_menus(app_menus());
+        browser::take(&cfg.app.file_browser);
+        browser::install(cx);
+        set_menus(cx);
 
         timed("menus");
-        if let Err(e) = open_main_window(handed(), cx) {
+        if let Err(e) = open_first(handed(), cx) {
             eprintln!("sekai: could not open a window: {e}");
             std::process::exit(1);
         }

@@ -24,6 +24,8 @@ encoding_rs = "0.8"
 # The table's index of a file (`table.rs`) looks for a separator, a quote or
 # a line break many bytes at a time.
 memchr = "2"
+# The person's picture, cut and scaled for every app of the studio (`you.rs`).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp"] }
 # English grammar and spelling for the editor, offline and in process.
 harper-core = { version = "2.11", default-features = false, features = ["concurrent"] }
 
@@ -53,10 +55,15 @@ dprint-plugin-json = "0.25"
 dprint-plugin-markdown = "0.26"
 dprint-plugin-toml = "0.9"
 
-# A Parquet file's columns and first rows for the file's pane: Apache's
-# own reader, by rows, without Arrow. The codecs are the ones files are
-# written with; all but zstd are Rust.
-parquet = { version = "60", default-features = false, features = ["snap", "flate2", "flate2-rust_backened", "lz4", "zstd", "brotli"] }
+# A Parquet file read into a table's cells and written back with the types
+# it had (`parquet_file.rs`): Apache's own reader and writer, with the parts
+# of Arrow that turn a value into words and back. The codecs are the ones
+# files are written with; all but zstd are Rust.
+parquet = { version = "60", default-features = false, features = ["arrow", "arrow_canonical_extension_types", "snap", "flate2", "flate2-rust_backened", "lz4", "zstd", "brotli"] }
+arrow-array = { version = "60", default-features = false, features = ["chrono-tz"] }
+arrow-cast = { version = "60", default-features = false }
+arrow-json = { version = "60", default-features = false }
+arrow-schema = { version = "60", default-features = false }
 
 # Math in a document set as Typst sets it (`math.rs`): Typst's own
 # compiler and its SVG export, and MiTeX, which writes LaTeX math as
@@ -84,6 +91,7 @@ velopack = "=1.2.161"
 
 [dev-dependencies]
 tempfile = "3"
+bytes = "1"
 # Grammars to try the indent queries on (`editing.rs`).
 tree-sitter-rust = "0.24"
 tree-sitter-python = "0.23"

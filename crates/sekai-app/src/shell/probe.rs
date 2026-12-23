@@ -11,7 +11,7 @@ impl Shell {
         let wait = std::env::var("SEKAI_SHOT_WAIT").ok().and_then(|w| w.parse::<u64>().ok()).unwrap_or(900);
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(wait)).await;
-            let settings = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
+            let settings = this.update(cx, |s, cx| s.probed(cx)).ok().flatten();
             let _ = cx.update(|window, cx| {
                 let shot = match settings {
                     Some(h) => h.update(cx, |_, w, _| crate::sys::shoot_window(w, &path)).unwrap_or_else(|e| Err(e.to_string())),
@@ -24,6 +24,12 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    /// The window a script's steps are for while one stands over this one:
+    /// the file browser, the settings, a show.
+    fn probed(&self, cx: &App) -> Option<gpui::AnyWindowHandle> {
+        file_browser::browser(cx).and_then(|b| b.read(cx).window()).or(self.settings.map(Into::into)).or_else(|| crate::deck::show_window().map(Into::into))
     }
 
     /// With `SEKAI_TIMING` set, prints how long after the process began each
@@ -42,12 +48,13 @@ impl Shell {
     pub fn go(&mut self, steps: &str, window: &mut Window, cx: &mut Context<Self>) {
         let steps: Vec<String> = steps.split(';').map(str::to_string).collect();
         cx.spawn_in(window, async move |this, cx| {
-            for step in steps {
+            let mut steps = steps.into_iter();
+            while let Some(step) = steps.next() {
                 let (what, with) = step.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((step.clone(), String::new()));
-                if ["click", "double", "right", "wheel", "zoomwheel", "pinch", "press", "move", "release", "hover", "drag"].contains(&what.as_str()) {
+                if ["click", "double", "right", "wheel", "zoomwheel", "pinch", "press", "move", "release", "hover", "drag", "hold"].contains(&what.as_str()) {
                     // In the settings window while it is open, else this one,
                     // and after this view's own update.
-                    let target = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
+                    let target = this.update(cx, |s, cx| s.probed(cx)).ok().flatten();
                     let n: Vec<f32> = with.split(',').filter_map(|n| n.trim().parse().ok()).collect();
                     let _ = cx.update(|window, cx| {
                         let handle = target.unwrap_or_else(|| window.window_handle());
@@ -56,7 +63,7 @@ impl Shell {
                         });
                     });
                 } else if what == "key" {
-                    let target = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
+                    let target = this.update(cx, |s, cx| s.probed(cx)).ok().flatten();
                     let _ = cx.update(|window, cx| {
                         let handle = target.unwrap_or_else(|| window.window_handle());
                         cx.defer(move |cx| {
@@ -70,7 +77,7 @@ impl Shell {
                 } else if what == "shot" {
                     // A picture there and then, the window left open: a
                     // motion looked at part way.
-                    let target = this.update(cx, |s, _| s.settings).ok().flatten().or_else(crate::deck::show_window);
+                    let target = this.update(cx, |s, cx| s.probed(cx)).ok().flatten();
                     let _ = cx.update(|window, cx| {
                         let handle = target.unwrap_or_else(|| window.window_handle());
                         cx.defer(move |cx| {
@@ -80,9 +87,54 @@ impl Shell {
                             }
                         });
                     });
+                } else if what == "window" {
+                    // The rest of the steps are for another window, by the
+                    // order they were last in front: 1 is the one in front.
+                    // It comes forward. Asked of the app, since the window
+                    // the steps were for may have been closed by one.
+                    let rest = steps.collect::<Vec<_>>().join(";");
+                    let app: &mut AsyncApp = cx;
+                    app.update(|cx| {
+                        cx.defer(move |cx| {
+                            let at = with.parse::<usize>().unwrap_or(1).max(1) - 1;
+                            match windows::all(cx).get(at).cloned() {
+                                Some((shell, handle)) => {
+                                    let _ = handle.update(cx, |_, window, cx| {
+                                        window.activate_window();
+                                        shell.update(cx, |s, cx| s.go(&rest, window, cx))
+                                    });
+                                }
+                                None => eprintln!("sekai: SEKAI_GO: no window {with}"),
+                            }
+                        });
+                    });
+                    return;
+                } else if what == "closewindow" {
+                    // This window's red light, whichever is in front. What a
+                    // window runs ends with it, so the steps left are run by
+                    // the app, a moment later and in the window left.
+                    let rest = steps.collect::<Vec<_>>().join(";");
+                    let app: &mut AsyncApp = cx;
+                    app.update(|cx| {
+                        cx.spawn(async move |cx| {
+                            cx.background_executor().timer(Duration::from_millis(600)).await;
+                            cx.update(|cx| {
+                                if let Some((shell, handle)) = windows::latest(cx) {
+                                    let _ = handle.update(cx, |_, window, cx| shell.update(cx, |s, cx| s.go(&rest, window, cx)));
+                                }
+                            });
+                        })
+                        .detach();
+                    });
+                    windows::back_home(&this, cx, |this, window, cx| {
+                        if this.may_go(false, window, cx) {
+                            window.remove_window();
+                        }
+                    });
+                    return;
                 } else if what == "wait" {
                     cx.background_executor().timer(Duration::from_millis(with.parse().unwrap_or(200))).await;
-                } else if this.update_in(cx, |this, window, cx| this.step(&what, &with, window, cx)).is_err() {
+                } else if windows::back_home(&this, cx, |this, window, cx| this.step(&what, &with, window, cx)).is_none() {
                     return;
                 }
             }
@@ -95,6 +147,23 @@ impl Shell {
         match what {
             "new" => self.begin_at(PathBuf::from(with), window, cx),
             "begin" => self.begin_here(window, cx),
+            // All the kinds of a group: `every=code`.
+            // The file browser: `browse` as ⌘O asks, `place=<name>` for a new file's place;
+            // and a step in its window, after a colon (`panel=panelgo:/tmp`).
+            "browse" => self.ask_open(window, cx),
+            "place" => self.begin_named(with, window, cx),
+            "panel" => {
+                if let Some(b) = file_browser::browser(cx) {
+                    let step = with.to_string();
+                    b.update(cx, |b, cx| b.probe(&step, cx));
+                }
+            }
+            "every" => {
+                self.begin_here(window, cx);
+                if let Some(g) = sekai_core::kinds::Group::ALL.into_iter().find(|g| g.key() == with) {
+                    self.begin_every(g, cx);
+                }
+            }
             "home" => self.show(None, window, cx),
             "open" => self.open_path(Path::new(with), window, cx),
             "contents" => self.toggle_contents(window, cx),
@@ -179,11 +248,9 @@ impl Shell {
                 self.update.found = Some("9.9.9".into());
                 self.update.outcome = Some(Outcome::InstallFailed(tf("The update did not go through: {e}", &[("e", &"the disk image could not be opened")])));
             }
-            "quit" => {
-                if self.may_go(true, window, cx) {
-                    cx.quit();
-                }
-            }
+            "quit" => crate::quit(cx),
+            // The person's picture, from a file, with no panel asked.
+            "picture" => self.use_picture((!with.is_empty()).then(|| PathBuf::from(with)), cx),
             "" => {}
             _ => eprintln!("sekai: SEKAI_GO: no step named {what}"),
         }
@@ -195,6 +262,12 @@ impl Shell {
 /// one of the right button, or the wheel (`wheel=x,y,by`), with ⌘ held for
 /// `zoomwheel`.
 fn press(what: &str, n: &[f32], window: &mut Window, cx: &mut App) {
+    // ⌘ alone held down, till a key is pressed or it is let go (`hold=0`).
+    if what == "hold" {
+        let modifiers = if n.first() == Some(&0.) { Modifiers::default() } else { Modifiers::secondary_key() };
+        window.dispatch_event(PlatformInput::ModifiersChanged(ModifiersChangedEvent { modifiers, ..Default::default() }), cx);
+        return;
+    }
     let &[x, y, ..] = n else { return };
     let position = point(px(x), px(y));
     if !["move", "release"].contains(&what) {

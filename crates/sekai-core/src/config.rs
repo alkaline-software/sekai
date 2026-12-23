@@ -52,6 +52,9 @@ pub struct AppConfig {
     pub format_langs: Vec<String>,
     /// The files open when the app was quit are open at the next launch.
     pub reopen: bool,
+    /// What asks for files and places: Sekai's own browser (`builtin`) or
+    /// the system's dialog (`system`).
+    pub file_browser: String,
     /// The keys chosen for the commands in place of their own, by the
     /// command (`shortcuts.rs` in the app), each as gpui writes a
     /// keystroke (`cmd-shift-s`). A command not named has its own.
@@ -78,6 +81,7 @@ impl Default for AppConfig {
             format_on_save: false,
             format_langs: crate::format::all_keys(),
             reopen: false,
+            file_browser: "builtin".into(),
             shortcuts: Default::default(),
         }
     }

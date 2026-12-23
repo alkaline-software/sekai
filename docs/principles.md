@@ -19,4 +19,4 @@ What the product stands on, the bar every change meets, and the rules that hold 
 - **A key is drawn on caps** through `key_text`, `kbd_hint` or `tip`, named as the Mac has it and bound as `secondary-<key>`.
 - **Every child process starts through `sekai_core::process::command`**, never `Command::new`.
 - **Per-system calls live in `sys.rs`**, each with a body for every system.
-- **One copy of gpui.** The pin is in `Cargo.lock`. Changes to the toolkit go in `vendor/gpui-component/`, marked `(Studio addition.)` and listed in its `UPSTREAM.md`. Build from the root, never inside `vendor/`.
+- **One copy of gpui.** The pin is in `Cargo.lock`. It is at zed `0eda7703` or later: before it a closed window was never freed, and each opening of the settings left some 24 MB (December 2026). Changes to the toolkit go in `vendor/gpui-component/` or `vendor/gpui/`, marked `(Studio addition.)` and listed in the folder's `UPSTREAM.md`; `vendor/gpui/` is the standards' copy, byte for byte. Build from the root, never inside `vendor/`.

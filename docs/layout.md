@@ -10,22 +10,27 @@ crates/sekai-core/         everything without a window
   src/table.rs table/        a text file as a table: rows as places in it, undo; sorting, filters, figures, finding; changes to words, fills; writing it as other things (`docs/sheet.md`)
   src/latex.rs typst_doc.rs quarto.rs  each read as Quarto markdown, for the rendered view
   src/math.rs mitex/         formulas set by Typst; LaTeX's math written as Typst's
-  src/parquet_file.rs        a Parquet file as rows
+  src/parquet_file.rs        a Parquet file read into a table's cells and written back
   src/doc_edit.rs            the rendered editor's text work
   src/editing.rs editing/    the code editor's Enter, pairs and comments, and the studio's formatters, from the standards (`docs/editor.md`)
   src/formatters.rs formatter_packs.rs  a formatter's program fetched from its own release
   src/format.rs check.rs     formatters for a save; spelling and grammar
   src/git.rs follow.rs watch.rs  what git has of a file; a file found again when it is moved; the system's word of a change on the disk
   src/config.rs recent.rs    the settings; the files opened lately
+  src/you.rs                 the person's name and picture, one for all of the studio's apps
   src/paths.rs process.rs update.rs faces.rs packs.rs  the studio's
   src/grammars.rs grammar_packs.rs  the grammars fetched for the languages the app does not carry, by the standards' list
+crates/file-browser/       the panel files, folders and places are asked for in, the same crate in every product of the studio (`docs/window.md`, The file browser)
 crates/sekai-app/          the window
-  src/main.rs                menus, key bindings, the main window, files handed by the system
+  src/main.rs                menus, key bindings, opening the windows, files handed by the system
+  src/windows.rs             the windows open, and what they are one in
   src/shell.rs               the main view: its state, files opened and closed, drafts, menus, updates
   src/shell/frame.rs         what the view is drawn as: the panel of headings, sheet, notice, question, Render
   src/shell/home.rs          the first page: greeting, the files opened lately, New File and Open File
-  src/shell/begin.rs globe.rs  the card a new file is begun from; the drawing over the first page (written by `scripts/globe.R`)
+  src/shell/begin.rs globe.rs  the card a new file is begun from, and the card of every kind; the drawing over the first page (written by `scripts/globe.R`)
+  src/browser.rs             Sekai's side of the file browser, and the asking for files, pictures and places
   src/begin.rs               the kinds of new file, which names can be begun, and what an empty file of each kind holds
+  src/shell/you.rs           the person: the picture in the strip, its menu, the rows in the settings
   src/shell/tools.rs         the tools' row, the panel's button and Rendered and Raw at its ends
   src/shell/probe.rs         steps and pictures for a script
   src/tabs.rs                the tabs and the plus after them

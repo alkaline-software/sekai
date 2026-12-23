@@ -33,7 +33,20 @@ pub struct UiState {
     pub ruler: Option<bool>,
     /// A deck's notes show under its slide.
     pub notes: Option<bool>,
-    /// The files open, in the tabs' order.
+    /// The file browser as it was left: its view, its columns, its places.
+    pub browser: file_browser::Kept,
+    /// The files open, in the tabs' order, in the window last in front,
+    /// whose bounds `window` has.
+    pub tabs: Vec<std::path::PathBuf>,
+    /// The other windows.
+    pub others: Vec<Kept>,
+}
+
+/// One of the other windows: where it stands, and its files.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Kept {
+    pub window: Option<Rect>,
     pub tabs: Vec<std::path::PathBuf>,
 }
 

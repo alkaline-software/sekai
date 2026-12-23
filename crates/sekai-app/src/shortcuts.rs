@@ -49,9 +49,11 @@ pub(crate) static WINDOW: [Group; 3] = [
     (
         phrase("Files"),
         &[
-            Command { id: "new", name: phrase("New File"), keys: "secondary-n", aliases: &["secondary-t"], editor: false, action: || Box::new(shell::NewFile) },
+            Command { id: "new", name: phrase("New File"), keys: "secondary-n", aliases: &[], editor: false, action: || Box::new(shell::NewFile) },
             Command { id: "open", name: phrase("Open File…"), keys: "secondary-o", aliases: &[], editor: false, action: || Box::new(shell::OpenFile) },
             Command { id: "save-as", name: phrase("Save As…"), keys: "secondary-shift-s", aliases: &[], editor: false, action: || Box::new(shell::SaveAs) },
+            Command { id: "new-tab", name: phrase("New Tab"), keys: "secondary-t", aliases: &[], editor: false, action: || Box::new(shell::NewTab) },
+            Command { id: "new-window", name: phrase("New Window"), keys: "secondary-shift-n", aliases: &[], editor: false, action: || Box::new(crate::NewWindow) },
             Command { id: "reopen-tab", name: phrase("Reopen Tab"), keys: "secondary-shift-t", aliases: &[], editor: false, action: || Box::new(shell::ReopenTab) },
             Command { id: "next-tab", name: phrase("Next Tab"), keys: "ctrl-tab", aliases: &["secondary-shift-]", "secondary-}"], editor: false, action: || Box::new(shell::NextTab) },
             Command { id: "previous-tab", name: phrase("Previous Tab"), keys: "ctrl-shift-tab", aliases: &["secondary-shift-[", "secondary-{"], editor: false, action: || Box::new(shell::PreviousTab) },
@@ -304,7 +306,7 @@ pub(crate) fn rebind(cx: &mut App) {
     }
     cx.clear_key_bindings();
     cx.bind_keys(new);
-    cx.set_menus(crate::app_menus());
+    crate::set_menus(cx);
 }
 
 /// Keys as the signs and the key a person reads, in the order the

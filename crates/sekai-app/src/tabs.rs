@@ -1,7 +1,8 @@
 //! The tabs in the strip: one per open file, from the left in the order a
 //! person gave them, the file showing on a raised plate, and after the last
-//! of them a plus, a tab of its own that goes to the first page. Every width
-//! here is ours, so the plate is placed by sum and never measured, and a
+//! of them a plus. While files are open and the first page shows, the plus is
+//! the first page's tab, the last in the row, and it is there no longer than
+//! that page shows. Every width here is ours, so the plate is placed by sum and never measured, and a
 //! change in how many tabs there are is a move, not a jump: a new tab grows
 //! in from nothing while the others give way, and a closed one's room is
 //! taken up the same way.
@@ -74,6 +75,17 @@ const EDGE: f32 = 4.;
 /// and by how much a frame.
 const PULL_ROOM: f32 = 36.;
 const PULL: f32 = 9.;
+/// The number ⌘ goes to the tab at `ix` of `all` with: the first eight by
+/// their place, and 9 the last, as a browser has it.
+pub fn number(ix: usize, all: usize) -> Option<usize> {
+    if ix < 8 { Some(ix + 1) } else { (ix + 1 == all).then_some(9) }
+}
+
+/// The tab of `all` that ⌘ and a digit go to.
+pub fn numbered(n: usize, all: usize) -> Option<usize> {
+    if n == 9 { all.checked_sub(1) } else { (1..=all).contains(&n).then(|| n - 1) }
+}
+
 /// How long ⌘ (Ctrl elsewhere) is held, alone, before every tab shows
 /// the number that goes to it.
 const HINT_HOLD: Duration = Duration::from_millis(500);
@@ -471,6 +483,9 @@ impl Tabs {
             let plate = div().relative().left(px(x)).w(px(w)).h(px(TAB_H)).flex_shrink_0().rounded(px(TAB_ROUND)).bg(plate_bg).shadow_sm();
             div().absolute().top_0().bottom_0().left_0().w(px(cut)).overflow_hidden().flex().items_center().child(plate)
         });
+        // The first page is a tab as the files are while it shows.
+        let first = self.plate.to == Some(Stop::Plus);
+        let all = items.len() + first as usize;
         let mut tabs = h_flex().relative().flex_shrink_0().h(px(TAB_H)).gap(px(TAB_GAP));
         for (ix, item) in items.iter().enumerate() {
             let (key, width, shift) = (&item.path, widths[ix], shifts[ix]);
@@ -552,10 +567,9 @@ impl Tabs {
                         .child(div().flex().when(dirty, |d| d.opacity(over)).child(cross))
                         .when(dirty, |d| d.child(div().absolute().inset_0().flex().items_center().justify_center().opacity(1. - over).child(div().size(px(7.)).rounded_full().bg(theme.primary))))
                 });
-            // The number ⌘ goes to this tab with (`go_tab`): the first
-            // nine, in the row's order. The tab clips what it holds,
-            // so the plate is beside it in a box of the tab's size.
-            let number = (ix < 9).then_some(ix + 1).filter(|_| hints).map(|n| hint_plate(n, &theme));
+            // The number ⌘ goes to this tab with. The tab clips what it
+            // holds, so the plate is beside it in a box of the tab's size.
+            let number = number(ix, all).filter(|_| hints).map(|n| hint_plate(n, &theme));
             // The width is read off the clock the plate reads, so the two
             // never part by a frame. One that has just come fades in as it
             // grows, and only then is it narrower than a tab is.
@@ -587,23 +601,26 @@ impl Tabs {
         let plus = div()
             .id("tab-new")
             .relative()
-            .flex_shrink_0()
-            .ml(px(TAB_GAP))
             .size(px(TAB_H))
             .flex()
             .items_center()
             .justify_center()
             .rounded(px(TAB_ROUND))
+            .border_1()
+            .border_color(if hints && first { theme.border } else { gpui::transparent_black() })
             .cursor_pointer()
             .bg(hover_bg.opacity(over * (1. - there)))
             .child(hover_layer("tab-new"))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.tab_press()))
-            .managed_tooltip(|window, cx| tip(crate::shortcuts::keyed(t("New File"), "new"), window, cx))
+            .managed_tooltip(|window, cx| tip(crate::shortcuts::keyed(t("New Tab"), "new-tab"), window, cx))
             .on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
                 this.tab_new(window, cx);
             }))
             .child(div().relative().child(Icon::default().path("icons/plus.svg").with_size(px(15.)).text_color(mix(theme.muted_foreground, theme.foreground, there.max(over)))));
+        // Its number beside it, as a tab's is: in it, its border crosses it.
+        let number = number(items.len(), all).filter(|_| hints && first).map(|n| hint_plate(n, &theme));
+        let plus = div().relative().flex_shrink_0().ml(px(TAB_GAP)).child(plus).children(number);
         h_flex()
             .relative()
             .flex_1()
@@ -660,7 +677,7 @@ pub(crate) fn side_fade(handle: &ScrollHandle, ground: Hsla, left: bool) -> AnyE
     .into_any_element()
 }
 
-/// The number ⌘ and a digit goes to a tab with (`go_tab`), on a small
+/// The number ⌘ and a digit goes to a tab with (`number`), on a small
 /// plate set half over the tab's lower edge while ⌘ is held.
 fn hint_plate(n: usize, theme: &gpui_component::Theme) -> Div {
     div().absolute().left_0().right_0().bottom(px(-8.)).flex().justify_center().child(
@@ -687,7 +704,7 @@ fn hint_plate(n: usize, theme: &gpui_component::Theme) -> Div {
 #[cfg(test)]
 mod tests {
     // Named, not `super::*`: gpui's glob carries a `test` macro of its own.
-    use super::{going, length, Plate, Stop, Tabs, TAB_MIN};
+    use super::{going, length, number, numbered, Plate, Stop, Tabs, TAB_MIN};
     use gpui::px;
     use std::path::PathBuf;
 
@@ -726,6 +743,22 @@ mod tests {
         assert!((after.0 - seen.0).abs() < 20. && after.0 > tab.0, "{seen:?} {after:?}");
         tabs.plate.from = Some((seen.0, seen.1, length(1.)));
         assert_eq!(tabs.plate_now(), Some(tab));
+    }
+
+    /// The number a tab wears is the one that goes to it, whatever there is
+    /// of them.
+    #[test]
+    fn a_tabs_number_goes_to_it() {
+        assert_eq!(numbered(3, 2), None);
+        for all in 0..14 {
+            for ix in 0..all {
+                match number(ix, all) {
+                    Some(n) => assert_eq!(numbered(n, all), Some(ix), "{ix} of {all}"),
+                    None => assert!(ix >= 8 && ix + 1 < all, "{ix} of {all}"),
+                }
+            }
+            assert_eq!(numbered(9, all), all.checked_sub(1));
+        }
     }
 
     /// The widest tabs give way first, the narrow keep their width, and

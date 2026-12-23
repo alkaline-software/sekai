@@ -539,7 +539,7 @@ impl WordPane {
         vec![
             set(Hue::Put, parts![
                     ("word-eq-fraction", "math-x-divide-y", phrase("Fraction"), "fraction"),
-                    ("word-eq-script", "superscript", phrase("Scripts"), "script"),
+                    ("word-eq-script", "superscript", phrase("Superscript and Subscript"), "script"),
                     ("word-eq-radical", "square-root-2", phrase("Radical"), "radical"),
                     ("word-eq-sum", "sum", phrase("Sums and Products"), "largeOperator"),
                     ("word-eq-integral", "math-integral", phrase("Integral"), "integral"),

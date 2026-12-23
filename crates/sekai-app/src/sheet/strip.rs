@@ -138,7 +138,10 @@ impl SheetPane {
                 list.extend([one("text", "icons/transform.svg", phrase("Change Text…")), one("repeated", "icons/copy-minus.svg", phrase("Remove Repeated Rows"))]);
                 if let Some(d) = self.data.text() {
                     list.push(one("transpose", "icons/rotate.svg", phrase("Swap Rows and Columns")));
-                    list.push(Entry::Choice { id: "head".into(), icon: "icons/heading.svg", label: t("First Row Is Names").into(), picture: false, chosen: d.head > 0 });
+                    // A Parquet file's columns have names whatever is in them.
+                    if d.shape.is_none() {
+                        list.push(Entry::Choice { id: "head".into(), icon: "icons/heading.svg", label: t("First Row Is Names").into(), picture: false, chosen: d.head > 0 });
+                    }
                 }
                 self.drop_under("more", list, cx);
             }
@@ -473,7 +476,7 @@ impl SheetPane {
             );
         }
         row = row.child(div().flex_1().min_w(px(8.))).child(h_flex().id("sheet-figures").min_w_0().overflow_hidden().gap(px(2.)).children(words));
-        if let Some(d) = self.data.text().filter(|_| !self.path.extension().is_some_and(|e| e == "parquet")) {
+        if let Some(d) = self.data.text().filter(|d| d.shape.is_none()) {
             let sep = d.table.sep();
             let name = |s: char| match s { '\t' => t("Tab"), ';' => t("Semicolon"), '|' => t("Pipe"), _ => t("Comma") };
             row = row.child(press("sheet-sep", name(sep).into()).on_click(cx.listener(move |this, _, window, cx| {

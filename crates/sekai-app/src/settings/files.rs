@@ -35,6 +35,21 @@ impl Shell {
             Rc::new(|this: &mut Self, key, _, cx| this.change(|c| c.app.file_view = key.to_string(), cx)),
             cx,
         ));
+        let browser = div().w(CONTROL_W).child(self.motion.segmented(
+            "file-browser",
+            vec![("builtin", "icons/folder-open.svg", t("Built-in").into()), (crate::browser::SYSTEM, "icons/device-desktop.svg", t("The System's").into())],
+            if app.file_browser == crate::browser::SYSTEM { crate::browser::SYSTEM } else { "builtin" },
+            true,
+            Rc::new(|this: &mut Self, key, _, cx| this.change(|c| c.app.file_browser = key.to_string(), cx)),
+            cx,
+        ));
+        let made = file_browser::places_made(cx);
+        let places = choice_pill("places-reset", "icons/rotate.svg", t("Reset"), Press::Quiet, !made, &theme).when(made, |d| {
+            d.on_click(cx.listener(|_, _, _, cx| {
+                file_browser::places_reset(cx);
+                cx.notify();
+            }))
+        });
         let reopen = self.motion.switch("reopen", app.reopen, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.reopen = on, cx)), cx);
         let checks = self.motion.switch("check-writing", app.check_writing, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.check_writing = on, cx)), cx);
         let formats = self.motion.switch("format-on-save", app.format_on_save, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.format_on_save = on, cx)), cx);
@@ -94,6 +109,7 @@ impl Shell {
             .collect();
         vec![
             group(None, None, vec![line(t("Open as").into(), None, opens.into_any_element(), &theme), line(t("Reopen files from last time").into(), None, reopen, &theme)], &theme),
+            group(Some(t("File browser").into()), None, vec![line(t("Open and save with").into(), None, browser.into_any_element(), &theme), line(t("Pinned folders").into(), None, places.into_any_element(), &theme)], &theme),
             group(Some(t("Writing").into()), None, vec![line(t("Check spelling and grammar").into(), None, checks, &theme), line(t("Language").into(), None, language, &theme)], &theme),
             div().child(group(Some(t("Format on save").into()), Some(formats), languages, &theme)).when(!app.format_on_save, |d| d.child(div())).opacity(if app.format_on_save { 1. } else { 0.75 }).into_any_element(),
         ]

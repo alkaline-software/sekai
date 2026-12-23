@@ -27,6 +27,14 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 
 Newest first.
 
+### Toward v0.1.1, 2026-12-23
+
+No pass, one thing left for later by the last and one met on the way. Sixty keys in the middle of the file, a release build beside v0.1.0's, medians in milliseconds.
+
+- A key in a line of 2 MB: 17 → 0.2, and 1.8 for the frame after it. The line is wrapped from the row before the one written in until its rows are the old ones again (`rewrap` in the toolkit's `text_wrapper.rs`, `wrap_line_after` in gpui's `line_wrapper.rs`), and a test holds that alike with wrapping it whole.
+- The settings opened and closed twenty times: the footprint went from 251 to 738 MB, and now from 314 to 289. gpui before zed `0eda7703` never freed a closed window (`docs/principles.md`, One copy of gpui), and v0.1.0 has it.
+- A key in a Word document of 300 pages with its draft written beside it (`docs/files.md`): 3.2 and 7.5, as before.
+
 ### v0.1.0, 2026-12-23
 
 Covers everything up to the commit that adds this entry; the first pass. Timed on an M-series Mac in a release build, eleven files opened in a copy: sixty frames drawn, sixty turns of the wheel down the page, thirty keys, then twelve seconds at rest. A frame is the median and the 95th of a hundred, in milliseconds, with what the key itself does added for a key; memory is what `top` gives after that.
@@ -70,5 +78,4 @@ At rest the first page takes 0.4% of a core and a file with a caret 0.4 to 1.1% 
 
 **For later**
 
-- A key in a line of 2 MB: 17 ms, all of it wrapping the whole line anew. It could begin at the row written in and stop where the breaks agree again.
 - A key in a Word document of 300 pages: 3 to 4 ms of layout, a pass over every page, and about 7 ms of drawing, half of it the page's picture made on the main thread.

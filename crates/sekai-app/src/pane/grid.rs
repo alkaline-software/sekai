@@ -38,12 +38,16 @@ impl Pane {
                     })
                     .detach();
                     cx.observe(&sheet, |_, _, cx| cx.notify()).detach();
+                    sheet.update(cx, |s, cx| s.say_cut(cx));
                     // What was typed and not saved is back.
                     if !self.raw {
                         if let Some(draft) = self.draft.take() {
-                            sheet.update(cx, |s, cx| {
-                                s.retext(&draft.text.to_string(), cx);
-                                s.mtime = draft.base;
+                            sheet.update(cx, |s, cx| match &draft.text {
+                                Typed::Copy(..) => s.restored(draft.base, cx),
+                                text => {
+                                    s.retext(&text.to_string(), cx);
+                                    s.mtime = draft.base;
+                                }
                             });
                         }
                     }
@@ -137,6 +141,7 @@ impl Pane {
                 let Some(v) = this.view.as_mut().filter(|v| v.path == path && matches!(v.body, FileBody::Locked(_))) else { return };
                 match got {
                     Ok(read) => {
+                        this.secret = true;
                         v.body = FileBody::Grid(Arc::new(std::sync::Mutex::new(Some(read))));
                         cx.emit(PaneEvent::Bad(t("Saved here, this workbook no longer asks for its password.").into()));
                     }

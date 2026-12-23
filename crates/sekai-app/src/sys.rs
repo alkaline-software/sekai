@@ -82,6 +82,30 @@ pub fn install_dock_icon() {
 #[cfg(not(target_os = "macos"))]
 pub fn install_dock_icon() {}
 
+/// The menu of that name is the one the system lists the open windows in.
+/// gpui names it by the English word alone.
+#[cfg(target_os = "macos")]
+pub fn name_window_menu(name: &str) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    let menu = app.mainMenu().and_then(|m| m.itemWithTitle(&objc2_foundation::NSString::from_str(name))).and_then(|i| i.submenu());
+    if let Some(menu) = menu {
+        app.setWindowsMenu(Some(&menu));
+    }
+}
+#[cfg(not(target_os = "macos"))]
+pub fn name_window_menu(_: &str) {}
+
+/// The account's first name, else the login name, capitalized.
+pub fn user_first_name() -> String {
+    let full = whoami::fallible::realname().unwrap_or_default();
+    let name = full.split_whitespace().next().map(str::to_string).or_else(|| whoami::fallible::username().ok()).unwrap_or_default();
+    let mut chars = name.chars();
+    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+}
+
 /// Where Office for the Mac keeps its own faces: inside each of its apps, where no other app finds them. The first of them that is installed. On Windows Office installs them for everyone, and there is no Office elsewhere.
 #[cfg(target_os = "macos")]
 pub fn office_fonts() -> Option<std::path::PathBuf> {

@@ -5,24 +5,91 @@
 
 use std::path::Path;
 
-use sekai_core::kinds;
+use sekai_core::kinds::{self, Group};
 
 use crate::i18n::{phrase, t};
 
-/// A group of kinds, as the menu for a new file has them: its name, its
-/// icon, and each kind's name and extension.
-pub struct Group {
-    pub name: &'static str,
+/// A group of kinds, as the menu for a new file has them: which it is, its
+/// icon, and those begun most, each its name and what its file is called
+/// (`*.py`, or the whole of a name). All of a group are in the card its last
+/// row opens (`every`).
+pub struct Menu {
+    pub group: Group,
     pub icon: &'static str,
     pub kinds: &'static [(&'static str, &'static str)],
 }
 
-pub const GROUPS: &[Group] = &[
-    Group { name: "Office", icon: "icons/file.svg", kinds: &[("Word", "docx"), ("Excel", "xlsx"), ("PowerPoint", "pptx")] },
-    Group { name: phrase("Documents"), icon: "icons/file-text.svg", kinds: &[("Markdown", "md"), ("Quarto", "qmd"), ("LaTeX", "tex"), ("Typst", "typ"), (phrase("Plain Text"), "txt")] },
-    Group { name: phrase("Data"), icon: "icons/file-table.svg", kinds: &[(phrase("Table"), "csv"), ("JSON", "json")] },
-    Group { name: phrase("Code"), icon: "icons/file-code.svg", kinds: &[("HTML", "html"), ("R", "R"), ("Python", "py")] },
+pub const MENUS: &[Menu] = &[
+    Menu { group: Group::Office, icon: "icons/file.svg", kinds: &[("Word", "*.docx"), ("Excel", "*.xlsx"), ("PowerPoint", "*.pptx")] },
+    Menu { group: Group::Documents, icon: "icons/file-text.svg", kinds: &[("Markdown", "*.md"), (phrase("Plain Text"), "*.txt"), ("LaTeX", "*.tex"), ("Quarto", "*.qmd"), ("Typst", "*.typ")] },
+    Menu { group: Group::Data, icon: "icons/file-table.svg", kinds: &[("CSV", "*.csv"), ("JSON", "*.json"), ("XML", "*.xml"), ("Parquet", "*.parquet"), ("TSV", "*.tsv")] },
+    Menu { group: Group::Code, icon: "icons/file-code.svg", kinds: &[("Python", "*.py"), ("JavaScript", "*.js"), ("TypeScript", "*.ts"), ("Java", "*.java"), ("R", "*.R")] },
+    Menu { group: Group::Scripts, icon: "icons/terminal.svg", kinds: &[("Shell", "*.sh"), ("SQL", "*.sql"), ("PowerShell", "*.ps1"), ("Makefile", "Makefile"), ("Dockerfile", "Dockerfile")] },
+    Menu { group: Group::Web, icon: "icons/globe.svg", kinds: &[("HTML", "*.html"), ("CSS", "*.css"), ("SCSS", "*.scss"), ("Vue", "*.vue"), ("Svelte", "*.svelte")] },
+    Menu { group: Group::Config, icon: "icons/adjustments-horizontal.svg", kinds: &[("YAML", "*.yaml"), ("TOML", "*.toml"), ("INI", "*.ini"), (".env", ".env"), ("Terraform", "*.tf")] },
 ];
+
+/// The name of a group of kinds.
+pub fn group_name(group: Group) -> &'static str {
+    match group {
+        Group::Office => "Office",
+        Group::Documents => phrase("Documents"),
+        Group::Data => phrase("Data"),
+        Group::Code => phrase("Code"),
+        Group::Scripts => phrase("Scripts"),
+        Group::Web => phrase("Web"),
+        Group::Config => phrase("Configuration"),
+    }
+}
+
+/// Office's kinds, each program's own first and the rest by their letters.
+const WORD: &[&str] = &["docx", "doc", "docm", "dotm", "dotx", "odt", "rtf"];
+const EXCEL: &[&str] = &["xlsx", "xls", "ods", "xlsb", "xlsm", "xlt", "xltm", "xltx"];
+const POWERPOINT: &[&str] = &["pptx", "ppt", "potm", "potx", "pps", "ppsm", "ppsx", "pptm"];
+
+/// A tile of the card of all kinds.
+pub struct Tile {
+    pub name: &'static str,
+    pub file: String,
+    /// What is under its name: its extensions.
+    pub exts: String,
+    /// What it is saved as, for a kind that is read and not written: there
+    /// is no beginning one.
+    pub instead: Option<&'static str>,
+}
+
+/// Every type of a group, under a heading where it has several parts.
+pub fn every(group: Group) -> Vec<(Option<&'static str>, Vec<Tile>)> {
+    if group == Group::Office {
+        let part = |name: &'static str, exts: &[&'static str], opens: fn(&str) -> Option<bool>| {
+            let tile = |e: &&'static str| Tile { name: office_name(e), file: format!("*.{e}"), exts: format!(".{e}"), instead: (opens(e) != Some(true)).then(|| exts[0]) };
+            (Some(name), exts.iter().map(tile).collect())
+        };
+        return vec![part("Word", WORD, crate::word::opens), part("Excel", EXCEL, crate::sheet::opens), part("PowerPoint", POWERPOINT, crate::deck::opens)];
+    }
+    let tile = |t: kinds::Type| Tile { name: t.name, exts: if t.exts.is_empty() { t.file.clone() } else { t.exts.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(" ") }, file: t.file, instead: None };
+    vec![(None, kinds::types(group).into_iter().map(tile).collect())]
+}
+
+/// What a file of Office's is, by its extension.
+fn office_name(ext: &str) -> &'static str {
+    match ext {
+        "docx" => phrase("Document"),
+        "xlsx" => phrase("Workbook"),
+        "pptx" => phrase("Presentation"),
+        "doc" | "xls" | "ppt" => "97–2003",
+        "docm" | "xlsm" | "pptm" => phrase("With Macros"),
+        "dotx" | "xltx" | "potx" => phrase("Template"),
+        "dotm" | "xltm" | "potm" => phrase("Template with Macros"),
+        "xlt" => phrase("Template 97–2003"),
+        "xlsb" => phrase("Binary Workbook"),
+        "ppsx" => phrase("Slide Show"),
+        "pps" => phrase("Slide Show 97–2003"),
+        "ppsm" => phrase("Slide Show with Macros"),
+        "rtf" => phrase("Rich Text"),
+        _ => "OpenDocument",
+    }
+}
 
 fn ext(name: &str) -> String {
     Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
@@ -33,7 +100,7 @@ fn ext(name: &str) -> String {
 pub fn can(name: &str) -> bool {
     let name = name.trim();
     let ext = ext(name);
-    if name.contains(['/', '\\', ':']) || kinds::is_media(Path::new(name)) {
+    if name.contains(['/', '\\', ':']) || !kinds::opens_name(name) {
         return false;
     }
     if let Some(writes) = crate::word::opens(&ext).or(crate::sheet::opens(&ext)).or(crate::deck::opens(&ext)) {
@@ -53,6 +120,9 @@ fn blank(name: &str) -> Result<Vec<u8>, String> {
     }
     if crate::deck::opens(&ext).is_some() {
         return crate::deck::blank(&ext);
+    }
+    if ext == "parquet" {
+        return Ok(sekai_core::parquet_file::write(&sekai_core::table::Table::new("", ','), true, None)?.0);
     }
     if ext == "ipynb" {
         return Ok(b"{\n \"cells\": [],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n".to_vec());
@@ -76,9 +146,16 @@ mod tests {
     /// kind Sekai does not write cannot.
     #[test]
     fn a_name_says_whether_it_can_be_begun() {
-        for (_, ext) in GROUPS.iter().flat_map(|g| g.kinds) {
-            assert!(can(&format!("a.{ext}")), "{ext}");
+        for m in MENUS {
+            let all: Vec<String> = every(m.group).into_iter().flat_map(|p| p.1).filter(|t| t.instead.is_none()).map(|t| t.file).collect();
+            for (_, file) in m.kinds {
+                assert!(all.iter().any(|f| f.eq_ignore_ascii_case(file)), "{file} is not among all of its group");
+            }
+            for file in all {
+                assert!(can(&file.replace('*', "a")), "{file}");
+            }
         }
+        assert_eq!(MENUS.iter().map(|m| m.group).collect::<Vec<_>>(), Group::ALL);
         for name in ["budget.py", "Notes.MD", "a.b.toml", "Makefile", "talk.ppsx", "a.odt", "x.ipynb", "x.svg"] {
             assert!(can(name), "{name}");
         }
@@ -87,12 +164,25 @@ mod tests {
         }
     }
 
+    /// The card has every kind of Office's file there is to open, each
+    /// program's own first and the rest by their letters.
+    #[test]
+    fn offices_kinds_are_all_there() {
+        for (list, opens, first) in [(WORD, crate::word::opens as fn(&str) -> Option<bool>, 2), (EXCEL, crate::sheet::opens, 2), (POWERPOINT, crate::deck::opens, 2)] {
+            assert!(list[first..].is_sorted(), "{list:?}");
+            assert!(list.iter().all(|e| opens(e).is_some()), "{list:?}");
+            for k in kinds::KINDS.iter().filter(|k| k.group == Group::Office) {
+                assert!(k.exts.iter().all(|e| opens(e).is_none() || list.contains(e)), "{} of {list:?}", k.key);
+            }
+        }
+    }
+
     /// An empty file of each kind is one that opens as that kind.
     #[test]
     fn what_is_begun_opens() {
         let dir = std::env::temp_dir().join(format!("sekai-begin-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        for ext in ["docx", "docm", "rtf", "odt", "xlsx", "xlsm", "pptx", "ppsx", "potx", "csv", "md", "ipynb", "py"] {
+        for ext in ["docx", "docm", "rtf", "odt", "xlsx", "xlsm", "pptx", "ppsx", "potx", "csv", "parquet", "md", "ipynb", "py"] {
             let to = dir.join(format!("a.{ext}"));
             make(&to).unwrap_or_else(|e| panic!("{ext}: {e}"));
             if crate::word::opens(ext).is_some() {

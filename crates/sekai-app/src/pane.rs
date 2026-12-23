@@ -140,6 +140,8 @@ pub(crate) struct Pane {
     word_scroll: Option<ScrollHandle>,
     /// A document read and not yet given its view.
     word_due: Option<(PathBuf, wordcraft_doc::Document)>,
+    /// The workbook showing opened with a password.
+    secret: bool,
     // -- a deck
     deck: deck::DeckHere,
     /// The window is about to close on the file: a save of it is waited
@@ -277,6 +279,7 @@ impl Pane {
             word: None,
             word_scroll: None,
             word_due: None,
+            secret: false,
             deck: Default::default(),
             closing: false,
             formatting: false,
@@ -333,7 +336,10 @@ impl Pane {
         let (written, to) = match self.view.as_ref()?.body {
             FileBody::Word => (crate::word::opens(&ext), "docx"),
             FileBody::Deck => (crate::deck::opens(&ext), "pptx"),
-            _ => (crate::sheet::opens(&ext), if self.grid()?.read(cx).data.book().is_some() { "xlsx" } else { "csv" }),
+            _ => {
+                let grid = self.grid()?.read(cx);
+                (Some(grid.writes()), if grid.data.book().is_some() { "xlsx" } else { "csv" })
+            }
         };
         (written != Some(true)).then_some(to)
     }
@@ -412,6 +418,9 @@ impl Pane {
         self.grid_sync(window, cx);
         if let Some((path, doc)) = self.word_due.take().filter(|(path, _)| self.view.as_ref().is_some_and(|v| v.path == *path)) {
             self.take_word(&path, doc, window, cx);
+            if let (Some(word), Some(draft)) = (&self.word, self.draft.take()) {
+                word.update(cx, |w, cx| w.restored(draft.base, cx));
+            }
         }
         if let Some(word) = self.word_here() {
             let room = self.room;
@@ -635,11 +644,12 @@ impl Pane {
                 self.word_scroll = None;
             }
         }
-        let path = path.to_path_buf();
+        let (path, copy) = (path.to_path_buf(), self.draft.as_ref().and_then(Draft::copy));
         cx.spawn(async move |this, cx| {
             let from = path.clone();
-            let got = cx.background_executor().spawn(async move { crate::word::read(&from) }).await;
+            let (got, lost) = cx.background_executor().spawn(async move { drafted(copy, &from, crate::word::read) }).await;
             let _ = this.update(cx, |this, cx| {
+                this.lost(&path, lost, cx);
                 if !this.view.as_ref().is_some_and(|v| v.path == path) {
                     return;
                 }
@@ -725,11 +735,12 @@ impl Pane {
     fn read(&mut self, path: &Path, cx: &mut Context<Self>) {
         self.reads += 1;
         let serial = self.reads;
-        let from = path.to_path_buf();
-        let task = cx.background_executor().spawn(async move { read_file_safe(&from) });
+        let (from, copy) = (path.to_path_buf(), self.draft.as_ref().and_then(Draft::copy));
+        let task = cx.background_executor().spawn(async move { read_drafted(&from, copy) });
         match cx.foreground_executor().block_with_timeout(READ_WAIT, task) {
-            Ok(view) => {
+            Ok((view, lost)) => {
                 self.reading = false;
+                self.lost(path, lost, cx);
                 self.put(view, cx);
             }
             Err(rest) => {
@@ -738,12 +749,13 @@ impl Pane {
                     self.view = Some(FileView { path: path.to_path_buf(), mtime: None, body: FileBody::Reading, source: None, coding: Default::default() });
                 }
                 cx.spawn(async move |this, cx| {
-                    let view = rest.await;
+                    let (view, lost) = rest.await;
                     let _ = this.update(cx, |this, cx| {
                         if this.reads != serial {
                             return;
                         }
                         this.reading = false;
+                        this.lost(&view.path, lost, cx);
                         // What shows fades in, as another file does.
                         if this.view.as_ref().is_some_and(|v| matches!(v.body, FileBody::Reading)) {
                             this.serial += 1;
@@ -757,6 +769,15 @@ impl Pane {
                 .detach();
             }
         }
+    }
+
+    /// What was typed and not saved could not be read back: the file shows
+    /// as it is, and the person is told where the rest was left.
+    pub(crate) fn lost(&mut self, path: &Path, left: Option<PathBuf>, cx: &mut Context<Self>) {
+        let Some(left) = left else { return };
+        self.draft = None;
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        cx.emit(PaneEvent::Bad(tf("What was not saved in {name} could not be read back. It is kept at {path}", &[("name", &name), ("path", &left.display())])));
     }
 
     /// The file read, put in its place.
@@ -1393,7 +1414,7 @@ impl Pane {
             let ground = crate::look::sheet_ground(&theme);
             [true, false].map(|top| {
                 let state = ed.state.downgrade();
-                crate::look::edge_fade_by(move |cx| state.upgrade().map_or((px(0.), px(0.)), |s| s.read(cx).scroll_room()), ground, top).right(px(EDITOR_RULER))
+                crate::look::edge_fade_by(move |cx| state.upgrade().map_or((px(0.), px(0.)), |s| s.read(cx).scroll_room()), ground, top, px(0.)).right(px(EDITOR_RULER))
             })
         });
         let editor_fades = editor_fades.into_iter().flatten();

@@ -231,9 +231,9 @@ impl WordPane {
     }
 
     pub(super) fn ask_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some(t("Insert").into()) });
+        let ask = crate::browser::pictures(true, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(files))) = ask.await else { return };
+            let Some(files) = ask.await else { return };
             let _ = this.update(cx, |this, cx| this.put_files(&files, cx));
         })
         .detach();

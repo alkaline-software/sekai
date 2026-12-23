@@ -1004,9 +1004,9 @@ impl SheetPane {
     }
 
     fn choose_file(&mut self, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, Vec<u8>, &mut Context<Self>) + 'static) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Open").into()) });
+        let ask = crate::browser::pictures(false, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(files))) = ask.await else { return };
+            let Some(files) = ask.await else { return };
             let read = cx.background_executor().spawn(async move { files.first().and_then(|f| std::fs::read(f).ok()) }).await;
             let _ = this.update(cx, |this, cx| match read {
                 Some(bytes) => then(this, bytes, cx),

@@ -99,7 +99,7 @@ impl Shell {
                 })
                 .into_any_element()
         });
-        out.push(group(Some(t(group_name(of)).into()), all, rows, &theme));
+        out.push(group(Some(t(crate::begin::group_name(of)).into()), all, rows, &theme));
         out
     }
 

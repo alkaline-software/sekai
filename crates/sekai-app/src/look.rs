@@ -200,13 +200,19 @@ pub(crate) fn fade_strength(room: f32) -> f32 {
 /// editor's ruler).
 pub fn edge_fade(handle: &gpui::ScrollHandle, ground: gpui::Hsla, top: bool) -> gpui::Div {
     let handle = handle.clone();
-    edge_fade_by(move |_| (-handle.offset().y, handle.max_offset().y), ground, top)
+    edge_fade_by(move |_| (-handle.offset().y, handle.max_offset().y), ground, top, gpui::px(0.))
+}
+
+/// The same at the foot of a card, whose corners it keeps.
+pub fn foot_fade(handle: &gpui::ScrollHandle, ground: gpui::Hsla, round: gpui::Pixels) -> gpui::Div {
+    let handle = handle.clone();
+    edge_fade_by(move |_| (-handle.offset().y, handle.max_offset().y), ground, false, round)
 }
 
 /// An edge's fade over what keeps its own offset (the conversation's
 /// list, the code editor): `room` says how far it is scrolled down and
 /// how far it can go.
-pub fn edge_fade_by(room: impl Fn(&App) -> (gpui::Pixels, gpui::Pixels) + 'static, ground: gpui::Hsla, top: bool) -> gpui::Div {
+pub fn edge_fade_by(room: impl Fn(&App) -> (gpui::Pixels, gpui::Pixels) + 'static, ground: gpui::Hsla, top: bool, round: gpui::Pixels) -> gpui::Div {
     use gpui::{canvas, div, fill, linear_color_stop, linear_gradient, px, ParentElement as _, Styled as _};
     let paint = canvas(
         move |_, _, cx| {
@@ -218,7 +224,8 @@ pub fn edge_fade_by(room: impl Fn(&App) -> (gpui::Pixels, gpui::Pixels) + 'stati
                 return;
             }
             let (from, to) = if top { (ground.opacity(strength), ground.opacity(0.)) } else { (ground.opacity(0.), ground.opacity(strength)) };
-            window.paint_quad(fill(bounds, linear_gradient(180., linear_color_stop(from, 0.), linear_color_stop(to, 1.))));
+            let corners = gpui::Corners { bottom_left: round, bottom_right: round, ..Default::default() };
+            window.paint_quad(fill(bounds, linear_gradient(180., linear_color_stop(from, 0.), linear_color_stop(to, 1.))).corner_radii(corners));
         },
     )
     .size_full();

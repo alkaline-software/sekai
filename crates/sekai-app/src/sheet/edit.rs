@@ -787,7 +787,11 @@ impl SheetPane {
                         f.col -= gone.iter().filter(|c| **c < f.col).count();
                     }
                 } else {
-                    let gone: Vec<usize> = lines.iter().map(|r| d.row(*r)).collect();
+                    // The names of a Parquet file's columns stay.
+                    let gone: Vec<usize> = lines.iter().map(|r| d.row(*r)).filter(|r| d.shape.is_none() || *r >= d.head as usize).collect();
+                    if gone.is_empty() {
+                        return;
+                    }
                     let names = gone.iter().filter(|r| **r < d.head as usize).count() as u32;
                     d.table.delete_rows(&gone);
                     d.head -= names.min(d.head);

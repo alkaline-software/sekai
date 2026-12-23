@@ -981,7 +981,7 @@ impl SheetPane {
                 let _ = set.paint(at, px(15.), TextAlign::Left, None, window, cx);
             });
         };
-        let types = self.data.text().map(|d| &d.types);
+        let typed = self.data.text();
         let x0 = b.left() + px(geo.num_w);
         for (cols, off, from) in [(cols, -sx, x0 + px(held.0 as f32)), (0..geo.held.1, band.0, x0)] {
             window.with_content_mask(Some(ContentMask { bounds: Bounds::from_corners(point(from, b.top()), point(b.right(), b.top() + px(geo.head_h))) }), |window| {
@@ -992,7 +992,7 @@ impl SheetPane {
                     }
                     let p = Bounds::from_corners(point(l, b.top()), point(r, b.top() + px(geo.head_h)));
                     let here = chosen.iter().any(|g| (g.c0..=g.c1).contains(&c));
-                    let words = types.and_then(|t| t.get(c as usize)).filter(|t| !t.is_empty()).cloned().unwrap_or_else(|| gridcraft_core::col_to_letters(c));
+                    let words = typed.and_then(|d| d.holds(c)).map(str::to_string).unwrap_or_else(|| gridcraft_core::col_to_letters(c));
                     label(words, p, here, window, cx);
                     window.paint_quad(fill(Bounds::new(point(r - px(1.), b.top()), size(px(1.), px(geo.head_h))), line));
                 }

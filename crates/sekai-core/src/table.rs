@@ -58,6 +58,8 @@ struct Change {
     rev: u64,
     /// What stood before the first row, where that is another.
     lead: Option<Arc<str>>,
+    /// Which of the file's columns each was.
+    from: Arc<[Option<u32>]>,
 }
 
 #[derive(Clone)]
@@ -70,6 +72,10 @@ pub struct Table {
     /// How a line ends where one has to be ended.
     line: &'static str,
     cols: usize,
+    /// Which column of the file as it was read each one is, for a file
+    /// whose columns have types of their own. One put in here is none of
+    /// them, and one past the end of this neither.
+    from: Arc<[Option<u32>]>,
     undo: Vec<Change>,
     redo: Vec<Change>,
     rev: u64,
@@ -200,7 +206,7 @@ impl Table {
             _ => "\n",
         };
         let lead = text[..lead].into();
-        Table { bufs: vec![text], rows, lead, sep: sep as u8, line, cols, undo: Vec::new(), redo: Vec::new(), rev: 0, next: 1, saved: 0, gathering: false }
+        Table { bufs: vec![text], rows, lead, sep: sep as u8, line, cols, from: (0..cols as u32).map(Some).collect(), undo: Vec::new(), redo: Vec::new(), rev: 0, next: 1, saved: 0, gathering: false }
     }
 
     /// A table made of `rows`, each cell quoted only where it must be.
@@ -223,6 +229,21 @@ impl Table {
 
     pub fn sep(&self) -> char {
         self.sep as char
+    }
+
+    /// Which column of the file as it was read a column is.
+    pub fn origin(&self, col: usize) -> Option<u32> {
+        self.from.get(col).copied().flatten()
+    }
+
+    /// From here on its columns are the file's, as they stand: it was
+    /// written as another kind of file.
+    pub fn rooted(&mut self) {
+        self.from = (0..self.cols as u32).map(Some).collect();
+    }
+
+    fn origins(&self) -> Vec<Option<u32>> {
+        (0..self.cols).map(|c| self.origin(c)).collect()
     }
 
     /// How its lines end.
@@ -259,6 +280,17 @@ impl Table {
             return Vec::new();
         }
         spans(text, self.sep).into_iter().map(|s| said(&text[s])).collect()
+    }
+
+    /// A row's cells, each with whether it is written in quotes: where a
+    /// file has both, nothing at all is a missing value and `""` an empty
+    /// text.
+    pub fn row_quoted(&self, row: usize) -> Vec<(Cow<'_, str>, bool)> {
+        let text = self.row_text(row);
+        if text.is_empty() {
+            return Vec::new();
+        }
+        spans(text, self.sep).into_iter().map(|s| (said(&text[s.clone()]), text[s].starts_with('"'))).collect()
     }
 
     /// What a cell says; nothing where its row ends before it.
@@ -328,7 +360,7 @@ impl Table {
 
     fn push(&mut self, step: Step, cols: usize, at: (usize, usize)) {
         self.redo.clear();
-        self.undo.push(Change { step, cols, at, rev: self.rev, lead: None });
+        self.undo.push(Change { step, cols, at, rev: self.rev, lead: None, from: self.from.clone() });
         self.rev = self.next;
         self.next += 1;
         fn weigh(step: &Step) -> usize {
@@ -356,14 +388,15 @@ impl Table {
         if std::mem::replace(&mut self.gathering, true) {
             return work(self);
         }
-        let from = self.undo.len();
+        let first = self.undo.len();
         let out = work(self);
         self.gathering = false;
-        if self.undo.len() > from + 1 {
-            let made: Vec<Change> = self.undo.drain(from..).collect();
+        if self.undo.len() > first + 1 {
+            let made: Vec<Change> = self.undo.drain(first..).collect();
             let (cols, at, rev) = (made[0].cols, made[0].at, made[0].rev);
             let lead = made.iter().find_map(|c| c.lead.clone());
-            self.undo.push(Change { step: Step::Many(made.into_iter().rev().map(|c| c.step).collect()), cols, at, rev, lead });
+            let from = made[0].from.clone();
+            self.undo.push(Change { step: Step::Many(made.into_iter().rev().map(|c| c.step).collect()), cols, at, rev, lead, from });
         }
         out
     }
@@ -374,12 +407,15 @@ impl Table {
         let text: Arc<str> = text.into();
         let buf = self.bufs.len() as u32;
         let (rows, lead, cols) = index(&text, self.sep, buf, usize::MAX);
+        let names: Vec<String> = self.row(0).into_iter().map(|c| c.into_owned()).collect();
         let before = std::mem::replace(&mut self.lead, text[..lead].into());
         self.bufs.push(text);
         let was = self.cols;
         let back = self.turn(Step::All(rows));
         self.push(back, was, (0, 0));
         self.undo.last_mut().expect("just pushed").lead = Some(before);
+        let now: Vec<String> = self.row(0).into_iter().map(|c| c.into_owned()).collect();
+        self.from = realigned(&self.from, &names, &now).into();
         self.cols = cols;
     }
 
@@ -415,7 +451,7 @@ impl Table {
         let (rev, cols, at) = (change.rev, change.cols, change.at);
         let step = self.turn(change.step);
         let lead = change.lead.map(|l| std::mem::replace(&mut self.lead, l));
-        let back = Change { step, cols: std::mem::replace(&mut self.cols, cols), at, rev: std::mem::replace(&mut self.rev, rev), lead };
+        let back = Change { step, cols: std::mem::replace(&mut self.cols, cols), at, rev: std::mem::replace(&mut self.rev, rev), lead, from: std::mem::replace(&mut self.from, change.from) };
         if forward { self.undo.push(back) } else { self.redo.push(back) }
         Some(at)
     }
@@ -583,7 +619,7 @@ impl Table {
     }
 
     /// Every row's cells as they are written, made into others.
-    fn columns(&mut self, at: (usize, usize), cols: usize, mut with: impl FnMut(usize, Vec<&str>) -> Option<Vec<String>>) {
+    fn columns(&mut self, at: (usize, usize), cols: usize, origins: Vec<Option<u32>>, mut with: impl FnMut(usize, Vec<&str>) -> Option<Vec<String>>) {
         let was = self.cols;
         let made = self.rewritten(0..self.rows.len(), |ix, cells| with(ix, cells));
         if made.is_empty() {
@@ -592,6 +628,7 @@ impl Table {
         let back = self.turn(Step::Rows(made));
         self.push(back, was, at);
         self.cols = cols;
+        self.from = origins.into();
     }
 
     /// Columns put in before `at`: `values` says what each row has in them,
@@ -601,7 +638,9 @@ impl Table {
             return;
         }
         let (sep, cols) = (self.sep as char, self.cols);
-        self.columns((0, at), cols + count, |ix, cells| {
+        let mut origins = self.origins();
+        origins.splice(at.min(cols)..at.min(cols), std::iter::repeat_n(None, count));
+        self.columns((0, at), cols + count, origins, |ix, cells| {
             let mut now: Vec<String> = cells.iter().map(|c| c.to_string()).collect();
             // A row that ends before the column is made to reach it.
             now.resize(now.len().max(at), String::new());
@@ -618,7 +657,8 @@ impl Table {
             return;
         }
         let first = gone.iter().min().copied().unwrap_or(0);
-        self.columns((0, first), self.cols - gone.len(), |_, cells| cells.iter().enumerate().any(|(c, _)| gone.contains(&c)).then(|| cells.iter().enumerate().filter(|(c, _)| !gone.contains(c)).map(|(_, v)| v.to_string()).collect()));
+        let origins = self.origins().into_iter().enumerate().filter(|(c, _)| !gone.contains(c)).map(|(_, o)| o).collect();
+        self.columns((0, first), self.cols - gone.len(), origins, |_, cells| cells.iter().enumerate().any(|(c, _)| gone.contains(&c)).then(|| cells.iter().enumerate().filter(|(c, _)| !gone.contains(c)).map(|(_, v)| v.to_string()).collect()));
     }
 
     /// The columns put where `order` says, as `reorder` puts rows.
@@ -627,7 +667,8 @@ impl Table {
         if order.len() != self.cols || !order.iter().all(|i| seen.get_mut(*i).is_some_and(|s| !std::mem::replace(s, true))) {
             return;
         }
-        self.columns((0, 0), self.cols, |_, cells| {
+        let origins = order.iter().map(|c| self.origin(*c)).collect();
+        self.columns((0, 0), self.cols, origins, |_, cells| {
             let mut now: Vec<String> = order.iter().map(|c| cells.get(*c).map(|v| v.to_string()).unwrap_or_default()).collect();
             // A short row stays no longer than it has to be.
             while now.len() > cells.len() && now.last().is_some_and(String::is_empty) {
@@ -653,6 +694,7 @@ impl Table {
         let back = self.turn(Step::All(made));
         self.push(back, was, (0, 0));
         self.cols = rows.iter().map(Vec::len).max().unwrap_or(0);
+        self.from = Arc::new([]);
     }
 
     /// The same cells written with another separator, as one step. The
@@ -692,6 +734,27 @@ impl Table {
         (again.rev, again.next, again.saved) = (self.rev, self.next, self.saved);
         again
     }
+}
+
+/// Which of the file's columns each is in a text written anew, by the
+/// columns' names: `was` in the text before and `now` in this one. One
+/// whose name is another, with as many columns as there were, is the one
+/// that stood in its place.
+fn realigned(from: &[Option<u32>], was: &[String], now: &[String]) -> Vec<Option<u32>> {
+    let only = |all: &[String], name: &str| {
+        let mut at = all.iter().enumerate().filter(|(_, n)| *n == name).map(|(c, _)| c);
+        at.next().filter(|_| at.next().is_none())
+    };
+    (0..now.len())
+        .map(|c| {
+            let old = if was.get(c) == Some(&now[c]) {
+                Some(c)
+            } else {
+                only(was, &now[c]).filter(|_| only(now, &now[c]).is_some()).or_else(|| (was.len() == now.len() && !now.contains(&was[c])).then_some(c))
+            };
+            old.and_then(|c| from.get(c).copied().flatten())
+        })
+        .collect()
 }
 
 fn write_row(out: &mut String, cells: impl Iterator<Item = String>, sep: u8) {
@@ -780,6 +843,31 @@ mod tests {
             assert_eq!((t.text(), t.cols()), *now);
         }
         assert!(!t.can_redo());
+    }
+
+    /// A column is known for the one it was in the file, however it was
+    /// moved, and again once that is taken back.
+    #[test]
+    fn a_column_is_known_wherever_it_goes() {
+        let from = |t: &Table| (0..t.cols()).map(|c| t.origin(c)).collect::<Vec<_>>();
+        let mut t = Table::new("a,b,c\n1,2,3\n", ',');
+        t.insert_cols(1, 1, |_| vec!["n".into()]);
+        assert_eq!(from(&t), [Some(0), None, Some(1), Some(2)]);
+        t.reorder_cols(&[3, 2, 1, 0]);
+        t.delete_cols(&[1]);
+        assert_eq!(from(&t), [Some(2), None, Some(0)]);
+        t.set(vec![(0, 4, "far".into())]);
+        assert_eq!(from(&t), [Some(2), None, Some(0), None, None]);
+        t.retext("x,a,new\n1,2,3\n");
+        assert_eq!(from(&t), [None, Some(0), None]);
+        for _ in 0..5 {
+            t.undo();
+        }
+        assert_eq!(from(&t), [Some(0), Some(1), Some(2)]);
+        t.retext("a,renamed,c\n");
+        assert_eq!(from(&t), [Some(0), Some(1), Some(2)]);
+        t.retext("c,b,a\n");
+        assert_eq!(from(&t), [Some(2), Some(1), Some(0)]);
     }
 
     #[test]

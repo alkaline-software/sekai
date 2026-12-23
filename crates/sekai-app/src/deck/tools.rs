@@ -719,9 +719,9 @@ impl DeckPane {
     }
 
     fn ask_swap(&mut self, cx: &mut Context<Self>) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Open").into()) });
+        let ask = crate::browser::pictures(false, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(files))) = ask.await else { return };
+            let Some(files) = ask.await else { return };
             let Some(bytes) = files.first().and_then(|f| std::fs::read(f).ok()) else { return };
             let _ = this.update(cx, |this, cx| {
                 if !this.run("picture.change", json!({"data": deckcraft_engine::cmd::base64_encode(&bytes)}), cx) {

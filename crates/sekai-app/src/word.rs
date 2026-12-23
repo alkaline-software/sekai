@@ -139,6 +139,9 @@ pub struct WordPane {
     composing: Option<(EditSnapshot, Option<wordcraft_engine::MathEdit>, String)>,
     blink: crate::ambient::Blink,
     was_dirty: bool,
+    /// The document as last told of, and as last handed to the drafts.
+    told: u64,
+    drafted: RefCell<Option<(u64, Arc<crate::pane::Office>)>>,
     zoom: Zoom,
     /// How tall the pages' room is.
     tall: Rc<Cell<f32>>,
@@ -274,6 +277,8 @@ impl WordPane {
             composing: None,
             blink: Default::default(),
             was_dirty: false,
+            told: 0,
+            drafted: Default::default(),
         };
         if let Some(place) = crate::reader::places::kept().of(path) {
             me.side.panel.set(place.beside);
@@ -289,6 +294,32 @@ impl WordPane {
 
     pub fn dirty(&self) -> bool {
         self.session.dirty
+    }
+
+    /// The document as it stands, for the drafts: its paragraphs are shared
+    /// with this one, and it is one thing until the next change.
+    pub(crate) fn draft(&self) -> Arc<crate::pane::Office> {
+        let rev = self.session.rev();
+        if let Some((r, kept)) = &*self.drafted.borrow() {
+            if *r == rev {
+                return kept.clone();
+            }
+        }
+        let ext = self.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        // The fullest of the kinds, whichever the file is.
+        let ext = if matches!(ext.as_str(), "docm" | "dotm") { "docm" } else { "docx" };
+        let doc = self.session.doc.clone();
+        let kept = crate::pane::Office::new(ext, true, move || wordcraft_engine::io::save_bytes(&format!("a.{ext}"), &doc));
+        *self.drafted.borrow_mut() = Some((rev, kept.clone()));
+        kept
+    }
+
+    /// What is here was read from a draft: it is still to be saved, over the
+    /// file as it was at `base`.
+    pub(crate) fn restored(&mut self, base: Option<std::time::SystemTime>, cx: &mut Context<Self>) {
+        self.session.dirty = true;
+        self.mtime = base;
+        self.after(cx);
     }
 
     /// The document as the disk now has it, in place of the one here.
@@ -339,8 +370,9 @@ impl WordPane {
         self.caret_in_view();
         self.follow();
         self.show_comment();
-        if self.session.dirty != self.was_dirty {
-            self.was_dirty = self.session.dirty;
+        // Each change is told, for the drafts to follow.
+        if self.session.dirty != self.was_dirty || (self.session.dirty && self.session.rev() != self.told) {
+            (self.was_dirty, self.told) = (self.session.dirty, self.session.rev());
             cx.emit(WordEvent::Dirty);
         }
         cx.notify();

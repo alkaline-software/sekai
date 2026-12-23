@@ -41,7 +41,7 @@ impl Shell {
             Some(BesideOf::Deck(Some(deck))) => deck.update(cx, |d, cx| d.toggle_side(cx)),
             Some(BesideOf::Text) => {
                 self.heads.turn(if self.heads.is_out() { Beside::None } else { Beside::Contents });
-                self.save_ui(window);
+                self.save_ui(window, cx);
             }
             _ => return,
         }
@@ -287,11 +287,28 @@ impl Shell {
         self.show(Some(self.tabs[to].pane.entity_id()), window, cx);
     }
 
-    /// The `n`th tab, from 1; the 9th is the last, as a browser has it.
+    /// The `n`th tab, from 1; the 9th is the last, as a browser has it. The
+    /// first page is the last of them while it shows, and going to it then
+    /// is staying.
     pub(super) fn tab_at(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let ix = if n == 9 { self.tabs.len().checked_sub(1) } else { (n <= self.tabs.len()).then(|| n - 1) };
-        if let Some(ix) = ix {
-            self.show(Some(self.tabs[ix].pane.entity_id()), window, cx);
+        let all = self.tabs.len() + self.first_is_tab() as usize;
+        if let Some(tab) = crate::tabs::numbered(n, all).and_then(|ix| self.tabs.get(ix)) {
+            self.show(Some(tab.pane.entity_id()), window, cx);
+        }
+    }
+
+    /// ⌘W: the tab showing goes, a file's or the first page's, and the one
+    /// shown before it comes forward. The window goes only where the first
+    /// page is all there is in it.
+    pub(super) fn close_showing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match (self.shown_pane(), self.latest(self.tabs.len())) {
+            (Some(pane), _) => self.close(pane, window, cx),
+            (None, Some(before)) => self.show(Some(before), window, cx),
+            (None, None) => {
+                if self.may_go(false, window, cx) {
+                    window.remove_window();
+                }
+            }
         }
     }
 }
@@ -307,7 +324,7 @@ impl TabHost for Shell {
 
     fn tabs_reorder(&mut self, order: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.sort_by_key(|t| order.iter().position(|p| *p == t.pane.read(cx).path).unwrap_or(usize::MAX));
-        self.save_ui(window);
+        self.save_ui(window, cx);
         cx.notify();
     }
 
@@ -358,6 +375,7 @@ impl Focusable for Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::widgets::drawing(window);
         self.scrollers.begin();
         self.timed(window);
         let theme = cx.theme().clone();
@@ -389,13 +407,18 @@ impl Render for Shell {
             .map(|p| Item { path: p.path.clone(), title: p.name(), folder: p.path.parent().filter(|_| p.untitled.is_none()).map(Path::to_path_buf), dirty: p.dirty(cx) })
             .collect();
         let shown = self.shown_pane().map(|p| p.read(cx).path.clone());
-        self.paths = self.tabs.iter().map(|t| t.pane.read(cx)).filter(|p| p.untitled.is_none()).map(|p| p.path.clone()).collect();
+        // What the system's lists of windows call it.
+        let title = self.shown_pane().map(|p| p.read(cx).name()).unwrap_or_else(|| "Sekai".into());
+        if title != self.title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         let (before, controls) = crate::csd::room(window, cx);
         // The strip begins after the window's own buttons. A Mac's window
         // that fills the screen has no lights.
         let lead = if !cfg!(target_os = "macos") { f32::from(before) } else if window.is_fullscreen() { 0. } else { TRAFFIC_W };
         let controls = f32::from(controls);
-        self.tabs_row.sync(card_w - STRIP_PAD * 2. - lead - controls, &items, shown.as_deref(), window, cx);
+        self.tabs_row.sync(card_w - STRIP_PAD * 2. - lead - controls - you::YOU_ROOM, &items, shown.as_deref(), window, cx);
         if self.tabs_row.moving() {
             window.request_animation_frame();
         }
@@ -408,7 +431,11 @@ impl Render for Shell {
             .bg(theme.background)
             .text_color(theme.foreground)
             .overflow_hidden()
-            .child(self.strip_drag(h_flex().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls)).items_center(), cx).child(tabs))
+            .child(
+                self.strip_drag(h_flex().relative().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls + you::YOU_ROOM)).items_center(), cx)
+                    .child(tabs)
+                    .child(h_flex().absolute().top_0().bottom_0().right(px(controls + you::YOU_END)).items_center().child(self.render_you(cx))),
+            )
             .child(div().relative().flex_1().min_h_0().child(body).children(notice));
         let pick = Rc::new(|this: &mut Self, what: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>| this.menu_pick(what, id, window, cx));
         let close = Rc::new(|this: &mut Self, cx: &mut Context<Self>| {
@@ -416,7 +443,7 @@ impl Render for Shell {
             cx.notify();
         });
         // The settings window's are drawn there.
-        let ours = |m: &crate::menu::Menu| ["doing", "tools", "file"].contains(&m.what);
+        let ours = |m: &crate::menu::Menu| ["doing", "tools", "file", "you"].contains(&m.what);
         let menu = if self.menus.open.as_ref().is_some_and(ours) || (self.menus.open.is_none() && self.menus.gone.as_ref().is_some_and(|(m, _)| ours(m))) { self.menus.render(pick, close, cx) } else { None };
         let ask = self.render_ask(window, cx);
         let fields = self.render_field_menu(window, cx);
@@ -435,6 +462,7 @@ impl Render for Shell {
         if grid.is_some_and(|s| s.read(cx).is_over(cx)) || word.is_some_and(|w| w.read(cx).is_over(cx)) || deck.is_some_and(|d| d.read(cx).is_over(cx)) || ask.is_some() || self.menus.open.as_ref().is_some_and(ours) || self.field_menu_open() || self.begin.open() {
             self.scrollers.over();
         }
+        let every = self.render_every(window, cx);
         let this = cx.entity().downgrade();
         let ambient = self.ambient.clone();
         div()
@@ -463,15 +491,8 @@ impl Render for Shell {
                     this.ask_save_as(pane, None, window, cx);
                 }
             }))
-            // ⌘W closes the tab showing, then the window.
-            .on_action(cx.listener(|this, _: &CloseTab, window, cx| match this.shown_pane() {
-                Some(pane) => this.close(pane, window, cx),
-                None => {
-                    if this.may_go(false, window, cx) {
-                        window.remove_window();
-                    }
-                }
-            }))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_showing(window, cx)))
+            .on_action(cx.listener(|this, _: &NewTab, window, cx| this.show(None, window, cx)))
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleRaw, _, cx| this.toggle_raw(cx)))
             .on_action(cx.listener(|this, _: &ToggleContents, window, cx| this.toggle_contents(window, cx)))
@@ -546,6 +567,7 @@ impl Render for Shell {
             .children(deck_over)
             .children(sheet_over)
             .children(self.begin_off(cx))
+            .children(every)
             .children(menu)
             .children(ask)
             .children(fields)

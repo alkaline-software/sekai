@@ -16,21 +16,22 @@ pub(crate) struct Fields {
 }
 
 impl Shell {
-    /// Has every field hand its right click here.
+    /// Has every field hand its right click here, to the view its window
+    /// belongs to.
     pub(super) fn serve_fields(cx: &mut Context<Self>) {
-        let me = cx.weak_entity();
         cx.set_global(gpui_component::input::FieldMenu(Rc::new(move |can, focus, at, window, cx| {
             if can.is_disabled() {
                 return;
             }
-            let (me, writes, selection) = (me.clone(), !can.is_readonly(), can.has_selection());
+            let (writes, selection) = (!can.is_readonly(), can.has_selection());
             // Asked from inside the field's own update.
             window.defer(cx, move |window, cx| {
+                let Some(shell) = windows::of(window.window_handle(), cx) else { return };
                 let mut items = crate::pane::edit_items(selection, focus, cx);
                 if !writes {
                     items.retain(|(_, what)| !matches!(what, MenuDo::Edit(EditDo::Cut | EditDo::Paste, _)));
                 }
-                let _ = me.update(cx, |this, cx| {
+                shell.update(cx, |this, cx| {
                     this.fields.menus.show("field", at, MenuDo::entries(&items));
                     this.fields.items = items;
                     this.fields.window = Some(window.window_handle());

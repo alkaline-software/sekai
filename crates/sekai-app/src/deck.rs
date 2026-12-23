@@ -14,7 +14,7 @@
 //!
 //! The traps of it are in `docs/deck.md`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -278,6 +278,9 @@ pub struct DeckPane {
     show: Option<Entity<show::Show>>,
     blink: crate::ambient::Blink,
     was_dirty: bool,
+    /// The deck as last told of, and as last handed to the drafts.
+    said: Option<Arc<Presentation>>,
+    drafted: RefCell<Option<(Arc<Presentation>, Arc<crate::pane::Office>)>>,
     saving: bool,
     _subs: Vec<Subscription>,
 }
@@ -407,6 +410,8 @@ impl DeckPane {
             show: None,
             blink: Default::default(),
             was_dirty: false,
+            said: None,
+            drafted: Default::default(),
             saving: false,
             _subs: subs,
         };
@@ -455,6 +460,42 @@ impl DeckPane {
         self.state().is_some_and(|d| d.is_dirty())
     }
 
+    /// The deck as it stands, for the drafts: its slides are shared with this
+    /// one, and it is one thing until the next change.
+    pub(crate) fn draft(&self) -> Option<Arc<crate::pane::Office>> {
+        let deck = self.deck()?;
+        if let Some((of, kept)) = &*self.drafted.borrow() {
+            if Arc::ptr_eq(of, deck) {
+                return Some(kept.clone());
+            }
+        }
+        let own = ext(&self.path);
+        let own = if opens(&own) == Some(true) { own } else { "pptx".into() };
+        let base = match &self.kept {
+            Kept::File(base) => Some((**base).clone()),
+            Kept::New | Kept::Apart => None,
+        };
+        let (what, born, masters, as_) = (deck.clone(), self.born.clone(), self.masters.clone(), own.clone());
+        let kept = crate::pane::Office::new(&own, !matches!(self.kept, Kept::Apart), move || file_of(what.clone(), base.as_ref(), &born, &masters, &as_).map(|(bytes, _)| bytes));
+        *self.drafted.borrow_mut() = Some((deck.clone(), kept.clone()));
+        Some(kept)
+    }
+
+    /// What is here was read from a draft: it is still to be saved, over the
+    /// file as it was at `base`. A file whose parts could not be told apart
+    /// still cannot be written over: its draft has what the engine knows of
+    /// it, and no more.
+    pub(crate) fn restored(&mut self, base: Option<std::time::SystemTime>, apart: bool, cx: &mut Context<Self>) {
+        if let Ok(st) = self.session.doc_mut() {
+            st.saved_doc = Arc::new((*st.doc).clone());
+        }
+        if apart {
+            self.kept = Kept::Apart;
+        }
+        self.mtime = base;
+        self.after(cx);
+    }
+
     // -- the file -----------------------------------------------------------------
 
     /// Written to its file, off the main thread. It is waited on for a
@@ -491,18 +532,7 @@ impl DeckPane {
         let (born, path, what, masters) = (self.born.clone(), to.to_path_buf(), deck.clone(), self.masters.clone());
         let task = cx.background_executor().spawn(async move {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let (bytes, base) = match base {
-                    Some(base) => base.write(&what, &born, &ext(&path)).map(|(bytes, base)| (bytes, Some(base)))?,
-                    None => {
-                        let mut what = what;
-                        let slides = what.slides.iter().map(|s| Arc::new(keep::fitted(&what, s, None))).collect();
-                        Arc::make_mut(&mut what).slides = slides;
-                        let what = undressed(&what, &masters);
-                        let bytes = deckcraft_pptx::export(&what).map_err(|e| e.to_string())?;
-                        let base = keep::Base::of(Arc::new(bytes.clone()), &what);
-                        (bytes, base)
-                    }
-                };
+                let (bytes, base) = file_of(what, base.as_ref(), &born, &masters, &ext(&path))?;
                 put_file(&path, &bytes).map_err(|e| e.to_string())?;
                 Ok(base)
             }))
@@ -603,8 +633,10 @@ impl DeckPane {
     /// After anything that may have moved the caret or changed the deck.
     fn after(&mut self, cx: &mut Context<Self>) {
         self.blink.moved();
-        if self.dirty() != self.was_dirty {
-            self.was_dirty = self.dirty();
+        // Each change is told, for the drafts to follow.
+        let same = matches!((&self.said, self.deck()), (Some(a), Some(b)) if Arc::ptr_eq(a, b));
+        if self.dirty() != self.was_dirty || (self.dirty() && !same) {
+            (self.was_dirty, self.said) = (self.dirty(), self.deck().cloned());
             cx.emit(DeckEvent::Dirty);
         }
         if let Some(deck) = self.deck().cloned() {
@@ -871,9 +903,9 @@ impl DeckPane {
     }
 
     fn ask_picture(&mut self, cx: &mut Context<Self>) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some(t("Insert").into()) });
+        let ask = crate::browser::pictures(true, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(files))) = ask.await else { return };
+            let Some(files) = ask.await else { return };
             let _ = this.update(cx, |this, cx| this.put_files(&files, cx));
         })
         .detach();
@@ -1440,6 +1472,20 @@ fn rewrite(body: &mut deckcraft_model::TextBody, was: &str, now: &str) {
     if !put.is_empty() {
         edit::insert(body, from, &put, None);
     }
+}
+
+/// A deck as a file of this extension has it: over the file it was read from,
+/// whose parts the engine does not know stay, or whole where there is none.
+fn file_of(mut deck: Arc<Presentation>, base: Option<&keep::Base>, born: &keep::Born, masters: &[Arc<Master>], ext: &str) -> Result<(Vec<u8>, Option<keep::Base>), String> {
+    if let Some(base) = base {
+        return base.write(&deck, born, ext).map(|(bytes, base)| (bytes, Some(base)));
+    }
+    let slides = deck.slides.iter().map(|s| Arc::new(keep::fitted(&deck, s, None))).collect();
+    Arc::make_mut(&mut deck).slides = slides;
+    let deck = undressed(&deck, masters);
+    let bytes = deckcraft_pptx::export(&deck).map_err(|e| e.to_string())?;
+    let base = keep::Base::of(Arc::new(bytes.clone()), &deck);
+    Ok((bytes, base))
 }
 
 /// The deck with the scripts' faces its themes have in the file: the ones

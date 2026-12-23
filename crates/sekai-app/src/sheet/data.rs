@@ -15,12 +15,13 @@ use gridcraft_core::{CellRef, RangeRef};
 use gridcraft_engine::{display, DocState, Session};
 use gridcraft_model::{LineInfo, Workbook};
 use sekai_core::coding::Coding;
+use sekai_core::parquet_file::{self, Shape, Widened};
 use sekai_core::table::query::{self, Cells, Filter, Kind};
 use sekai_core::table::Table;
 use serde_json::{json, Value};
 
 use super::Rg;
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 
 /// How tall a table's row is and how wide a column is at first, in points;
 /// a point of the grid is `PX` of the window's at 100%.
@@ -40,8 +41,11 @@ pub struct TextData {
     pub head: u32,
     pub cols: BTreeMap<u32, LineInfo>,
     pub kinds: Vec<Kind>,
-    /// What each column holds, where the file says: a Parquet file's.
-    pub types: Vec<String>,
+    /// What a Parquet file says of itself beside its cells, for as long as
+    /// it is open: a cell set right again has its column's type back.
+    pub shape: Option<Arc<Shape>>,
+    /// The columns its last save wrote in another type than the file had.
+    pub wide: Vec<Widened>,
     /// The rows that show, where some do not.
     pub shown: Option<Arc<Vec<u32>>>,
     pub filters: Vec<Filter>,
@@ -64,9 +68,9 @@ pub struct BookData {
 
 /// What is read off the disk, off the main thread.
 pub enum Read {
-    /// The table, how it is written, what its columns hold where the file
-    /// says, and its text where it is one.
-    Table(Table, Coding, Vec<String>, Option<Arc<str>>),
+    /// The table, how it is written, what a Parquet file says beside its
+    /// cells, and its text where it is one.
+    Table(Table, Coding, Option<Arc<Shape>>, Option<Arc<str>>),
     Book(Box<DocState>, Vec<String>),
 }
 
@@ -74,8 +78,8 @@ pub enum Read {
 /// is saved back as it is.
 pub fn opens(ext: &str) -> Option<bool> {
     match ext {
-        "csv" | "tsv" | "tab" | "xlsx" | "xlsm" | "xltx" | "xltm" => Some(true),
-        "xls" | "xlt" | "xlsb" | "ods" | "parquet" => Some(false),
+        "csv" | "tsv" | "tab" | "parquet" | "xlsx" | "xlsm" | "xltx" | "xltm" => Some(true),
+        "xls" | "xlt" | "xlsb" | "ods" => Some(false),
         _ => None,
     }
 }
@@ -90,9 +94,8 @@ const PARQUET_ROWS: usize = 5_000_000;
 pub fn read(path: &Path, password: Option<&str>) -> Result<Read, String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "parquet" {
-        let file = sekai_core::parquet_file::read(path, PARQUET_ROWS)?;
-        let (names, types): (Vec<String>, Vec<String>) = file.columns.into_iter().unzip();
-        return Ok(Read::Table(Table::from_rows(std::iter::once(names).chain(file.rows), ','), Coding::default(), types, None));
+        let file = parquet_file::read(path, PARQUET_ROWS)?;
+        return Ok(Read::Table(file.table, Coding::default(), Some(Arc::new(file.shape)), None));
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if is_book(&ext) {
@@ -122,7 +125,7 @@ fn as_the_region_has_it() {
 /// A text as a table.
 pub fn of_text(text: Arc<str>, ext: &str, coding: Coding) -> Read {
     let sep = sekai_core::table::sniff(&text, ext);
-    Read::Table(Table::new(text.clone(), sep), coding, Vec::new(), Some(text))
+    Read::Table(Table::new(text.clone(), sep), coding, None, Some(text))
 }
 
 /// A workbook with nothing in it.
@@ -140,15 +143,45 @@ fn has_head(table: &Table) -> bool {
 }
 
 impl TextData {
-    pub fn new(table: Table, coding: Coding, types: Vec<String>) -> Self {
-        let head = u32::from(!types.is_empty() || has_head(&table));
-        let mut me = TextData { table, coding, head, cols: BTreeMap::new(), kinds: Vec::new(), types, shown: None, filters: Vec::new(), spare: (0, 0), turn: 0 };
+    pub fn new(table: Table, coding: Coding, shape: Option<Arc<Shape>>) -> Self {
+        let head = u32::from(shape.is_some() || has_head(&table));
+        let mut me = TextData { table, coding, head, cols: BTreeMap::new(), kinds: Vec::new(), shape, wide: Vec::new(), shown: None, filters: Vec::new(), spare: (0, 0), turn: 0 };
         if me.table.rows() == 0 {
             me.spare = (40, 10);
         }
         me.measure(None);
         me.look_again();
         me
+    }
+
+    /// What a column of a Parquet file holds, in a word: as the file has
+    /// it, or as its last save wrote it. None for a column it has not had.
+    pub fn holds(&self, c: u32) -> Option<&str> {
+        let shape = self.shape.as_ref()?;
+        let of = self.table.origin(c as usize)?;
+        let now = self.wide.iter().find(|w| w.of == Some(of)).map_or_else(|| shape.kind(of), |w| w.now.as_str());
+        Some(now).filter(|k| !k.is_empty())
+    }
+
+    /// What is said of a file too long to be read whole, as it opens.
+    pub fn cut(&self) -> Option<String> {
+        let shape = self.shape.as_ref()?;
+        let rows = self.table.rows().saturating_sub(self.head as usize);
+        (shape.total > rows && !self.table.dirty()).then(|| tf("Only the first {n} of {all} rows are shown.", &[("n", &rows), ("all", &shape.total)]))
+    }
+
+    /// Written as a Parquet file. What a column could not hold is said,
+    /// where the last save did not have it.
+    pub fn as_parquet(&mut self) -> Result<(Vec<u8>, Option<String>), String> {
+        let (bytes, wide) = parquet_file::write(&self.table, self.head > 0, self.shape.as_deref())?;
+        let new: Vec<&Widened> = wide.iter().filter(|w| !self.wide.iter().any(|o| (o.of, &o.now) == (w.of, &w.now))).collect();
+        let said = match new[..] {
+            [] => None,
+            [w] => Some(tf("The column {name} is now {now}: it was {was}, which cannot hold “{value}”.", &[("name", &w.name), ("now", &w.now), ("was", &w.was), ("value", &w.value)])),
+            _ => Some(crate::i18n::count(new.len(), "{n} column changed its type to hold what is in it.", "{n} columns changed their types to hold what is in them.")),
+        };
+        self.wide = wide;
+        Ok((bytes, said))
     }
 
     /// The table's row under a row of the grid.
@@ -194,7 +227,7 @@ impl TextData {
         for (c, w) in wide.into_iter().enumerate() {
             let c = c as u32;
             if only.map_or(!self.cols.contains_key(&c), |o| o.contains(&c)) {
-                let w = w.max(self.types.get(c as usize).map_or(0, String::len));
+                let w = w.max(self.holds(c).map_or(0, str::len));
                 let most = if only.is_some() { 110 } else { 48 };
                 let size = ((w.clamp(3, most) as f64 * 7.3 + 24.) / PX) as f32;
                 self.cols.entry(c).or_default().size = Some(size);
@@ -206,13 +239,6 @@ impl TextData {
     /// stood at `c` is now.
     pub fn move_widths(&mut self, at: impl Fn(u32) -> Option<u32>) {
         self.cols = std::mem::take(&mut self.cols).into_iter().filter_map(|(c, i)| Some((at(c)?, i))).collect();
-        let mut types = vec![String::new(); if self.types.is_empty() { 0 } else { self.table.cols() }];
-        for (c, name) in std::mem::take(&mut self.types).into_iter().enumerate() {
-            if let Some(slot) = at(c as u32).and_then(|c| types.get_mut(c as usize)) {
-                *slot = name;
-            }
-        }
-        self.types = types;
     }
 
     /// Which rows show, by the filters as they are.
@@ -399,7 +425,9 @@ impl Cells for BookCells {
 impl Data {
     pub fn new(read: Read) -> (Data, Vec<String>) {
         match read {
-            Read::Table(table, coding, types, _) => (Data::Text(Box::new(TextData::new(table, coding, types))), Vec::new()),
+            Read::Table(table, coding, shape, _) => {
+                (Data::Text(Box::new(TextData::new(table, coding, shape))), Vec::new())
+            }
             Read::Book(doc, warnings) => (Data::Book(Box::new(BookData::new(*doc))), warnings),
         }
     }
@@ -631,6 +659,32 @@ mod tests {
         let t = d.text().unwrap();
         assert_eq!((t.table.rows(), t.table.cell(1, 2).into_owned()), (2, "x".to_string()));
         assert_eq!(sekai_core::table::Table::new(t.table.text(), ',').row(1), ["", "", "x"]);
+    }
+
+    /// A Parquet file is written over as one, its columns in the types they
+    /// had. A column moved keeps its type, and one that has to take another
+    /// is said once.
+    #[test]
+    fn a_parquet_file_is_changed_like_a_csv() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/data/parquet/every-type-snappy.parquet");
+        let mut d = Data::new(super::read(path.as_ref(), None).unwrap()).0;
+        let t = d.text_mut().unwrap();
+        assert_eq!((t.head, t.holds(0), t.cut()), (1, Some("int8"), None));
+        t.table.reorder_cols(&(0..t.table.cols()).rev().collect::<Vec<_>>());
+        let last = t.table.cols() as u32 - 1;
+        assert_eq!(t.holds(last), Some("int8"));
+        assert_eq!(t.as_parquet().unwrap().1, None);
+        d.put(vec![(1, last, "400".into())]).unwrap();
+        let t = d.text_mut().unwrap();
+        let (bytes, said) = t.as_parquet().unwrap();
+        assert!(said.is_some_and(|w| w.contains("400")));
+        assert_eq!(t.holds(last), Some("int64"));
+        assert_eq!(t.as_parquet().unwrap().1, None);
+        let to = std::env::temp_dir().join(format!("sekai-grid-{}.parquet", std::process::id()));
+        std::fs::write(&to, bytes).unwrap();
+        let again = Data::new(super::read(&to, None).unwrap()).0;
+        let _ = std::fs::remove_file(&to);
+        assert_eq!(again.text().unwrap().table.text(), d.text().unwrap().table.text());
     }
 
     #[test]

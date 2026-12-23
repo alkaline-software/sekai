@@ -18,6 +18,94 @@ pub(crate) struct Draft {
 pub(crate) enum Typed {
     Rope(ropey::Rope),
     Text(Arc<str>),
+    /// A Word document, a workbook or a deck as it stands.
+    Office(Arc<Office>),
+    /// One of those as the last run left it: its file in `copies`, and
+    /// whether it has all that its own file has (`Office::whole`).
+    Copy(Arc<str>, bool),
+}
+
+/// An Office file's draft is a file of its own kind in `copies`, written as
+/// a save would write it, off the window's thread. `write` holds the document
+/// as it stood, which its engine shares with the one still written in.
+pub(crate) struct Office {
+    ext: String,
+    /// False for a deck with parts the engine could not tell apart: they are
+    /// missing from the copy, so it never goes over the file.
+    whole: bool,
+    write: Box<dyn Fn() -> Result<Vec<u8>, String> + Send + Sync>,
+    done: std::sync::OnceLock<Option<Wrote>>,
+}
+
+/// The copy written, and how long the next one waits after it.
+pub(crate) struct Wrote {
+    file: Arc<str>,
+    at: std::time::Instant,
+    rest: Duration,
+}
+
+impl Office {
+    pub(crate) fn new(ext: &str, whole: bool, write: impl Fn() -> Result<Vec<u8>, String> + Send + Sync + 'static) -> Arc<Self> {
+        Arc::new(Self { ext: ext.into(), whole, write: Box::new(write), done: Default::default() })
+    }
+
+    /// Writes the copy, once. Slow for a long document.
+    fn settle(&self) -> Option<&Wrote> {
+        self.done
+            .get_or_init(|| {
+                let began = std::time::Instant::now();
+                // The writers are the engines', and one that cannot take a
+                // document must not take the app with it.
+                let bytes = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.write)())).ok()?.ok()?;
+                // The time is in the name since a process may have the number
+                // of the one whose copies it took up.
+                static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+                let file = format!("{}-{at}-{}.{}", std::process::id(), MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed), self.ext);
+                held().insert(file.clone());
+                std::fs::create_dir_all(copies()).ok()?;
+                // Named by the list only once it is whole, so one cut short
+                // is never read.
+                std::fs::write(copies().join(&file), &bytes).ok()?;
+                Some(Wrote { file: file.into(), at: std::time::Instant::now(), rest: rest_after(began.elapsed(), bytes.len()) })
+            })
+            .as_ref()
+    }
+
+    /// The copy, where it is written already, and how long until the next
+    /// one is due.
+    pub(crate) fn settled(&self) -> Option<Duration> {
+        let wrote = self.done.get()?.as_ref()?;
+        Some(wrote.rest.saturating_sub(wrote.at.elapsed()))
+    }
+}
+
+impl Drop for Office {
+    fn drop(&mut self) {
+        if let Some(Some(wrote)) = self.done.get() {
+            held().remove(&*wrote.file);
+        }
+    }
+}
+
+/// The copies this Sekai has a draft for in memory. One may be written and
+/// not named in the list yet, or not at the moment, so the sweep passes it by.
+fn held() -> std::sync::MutexGuard<'static, std::collections::HashSet<String>> {
+    static HELD: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A draft follows a document closely while it is light to write, and a deck
+/// of photographs is not written to the disk whole each second someone types
+/// in it: writing takes a twentieth of the time at most, and four megabytes a
+/// second.
+fn rest_after(took: Duration, bytes: usize) -> Duration {
+    (took * 20).max(Duration::from_secs_f64(bytes as f64 / 4e6)).min(Duration::from_secs(120))
+}
+
+/// Where the Office files' drafts are, beside the list that names them.
+pub(crate) fn copies() -> PathBuf {
+    sekai_core::paths::state_dir().join("drafts")
 }
 
 impl Default for Typed {
@@ -31,6 +119,7 @@ impl std::fmt::Display for Typed {
         match self {
             Typed::Rope(rope) => rope.chunks().try_for_each(|c| f.write_str(c)),
             Typed::Text(text) => f.write_str(text),
+            Typed::Office(_) | Typed::Copy(..) => Ok(()),
         }
     }
 }
@@ -43,8 +132,57 @@ impl Draft {
             && match (&self.text, &other.text) {
                 (Typed::Rope(a), Typed::Rope(b)) => super::same_rope(a, b),
                 (Typed::Text(a), Typed::Text(b)) => Arc::ptr_eq(a, b),
+                (Typed::Office(a), Typed::Office(b)) => Arc::ptr_eq(a, b),
+                (Typed::Copy(a, _), Typed::Copy(b, _)) => a == b,
                 _ => false,
             }
+    }
+
+    /// An Office file with a newer thing to write than the one written last,
+    /// within that one's rest: it stays as it was written, and how long
+    /// until it may be written is said.
+    pub(crate) fn held_by(&mut self, last: &Draft) -> Option<Duration> {
+        let (Typed::Office(new), Typed::Office(old)) = (&self.text, &last.text) else { return None };
+        if Arc::ptr_eq(new, old) {
+            return None;
+        }
+        let rest = old.settled().filter(|rest| !rest.is_zero())?;
+        *self = last.clone();
+        Some(rest)
+    }
+
+    /// Whether this can be put in the list at once: an Office file not
+    /// written yet is as it was last written, if it was.
+    pub(crate) fn written_or(&mut self, last: Option<&Draft>) -> bool {
+        let Typed::Office(new) = &self.text else { return true };
+        if new.settled().is_some() {
+            return true;
+        }
+        match last.filter(|l| matches!(&l.text, Typed::Office(old) if old.settled().is_some()) || matches!(l.text, Typed::Copy(..))) {
+            Some(last) => {
+                *self = last.clone();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The Office file this is, to be read in the file's place.
+    pub(crate) fn copy(&self) -> Option<PathBuf> {
+        match &self.text {
+            Typed::Copy(file, _) => Some(copies().join(&**file)),
+            _ => None,
+        }
+    }
+}
+
+/// An Office draft that could not be read back is left where it is, under a
+/// name nothing takes away, and the person is told where.
+pub(crate) fn unread(copy: &Path) -> PathBuf {
+    let to = copy.with_file_name(format!("unread-{}", copy.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()));
+    match std::fs::rename(copy, &to) {
+        Ok(()) => to,
+        Err(_) => copy.to_path_buf(),
     }
 }
 
@@ -75,8 +213,12 @@ pub(crate) fn drafts_left(rows: &[serde_json::Value], own: u32, alive: &dyn Fn(u
         .filter(|row| !row_is_live_other(row, own, alive, others_running))
         .filter_map(|row| {
             let path = PathBuf::from(row.get("path")?.as_str()?);
-            let text = row.get("text")?.as_str()?.to_string();
             let base = row.get("secs").and_then(|s| s.as_u64()).map(|secs| std::time::UNIX_EPOCH + Duration::new(secs, row.get("nanos").and_then(|n| n.as_u64()).unwrap_or(0) as u32));
+            if let Some(file) = row.get("copy").and_then(|f| f.as_str()) {
+                let file = Path::new(file).file_name()?.to_str()?;
+                return copies().join(file).is_file().then(|| (path, Draft { text: Typed::Copy(file.into(), row.get("whole").and_then(|w| w.as_bool()).unwrap_or(true)), base }));
+            }
+            let text = row.get("text")?.as_str()?.to_string();
             // One the file already holds is nothing to save: the app was
             // quit between the save and the next writing of this list.
             if std::fs::read_to_string(&path).is_ok_and(|on_disk| on_disk == text) {
@@ -99,11 +241,41 @@ pub(crate) fn row_key(row: &serde_json::Value) -> (Option<u64>, Option<String>) 
 /// beside the installed app lost what it had kept.
 pub(crate) fn drafts_rows(all: &HashMap<PathBuf, Draft>, on_disk: &[serde_json::Value], own: u32, taken: &[(Option<u64>, Option<String>)]) -> Vec<serde_json::Value> {
     let mut rows: Vec<serde_json::Value> = on_disk.iter().filter(|row| row_key(row).0 != Some(own as u64) && !taken.contains(&row_key(row))).cloned().collect();
-    rows.extend(all.iter().map(|(path, d)| {
+    rows.extend(all.iter().filter_map(|(path, d)| {
         let since = d.base.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-        serde_json::json!({ "path": path.to_string_lossy(), "text": d.text.to_string(), "secs": since.map(|s| s.as_secs()), "nanos": since.map(|s| s.subsec_nanos()), "pid": own })
+        let mut row = serde_json::json!({ "path": path.to_string_lossy(), "secs": since.map(|s| s.as_secs()), "nanos": since.map(|s| s.subsec_nanos()), "pid": own });
+        let copy = match &d.text {
+            Typed::Copy(file, whole) => Some((file.clone(), *whole)),
+            Typed::Office(o) => match o.settle() {
+                Some(wrote) => Some((wrote.file.clone(), o.whole)),
+                // One that could not be written leaves the one before it.
+                None => return on_disk.iter().find(|r| r.get("copy").is_some() && row_key(r) == (Some(own as u64), Some(path.to_string_lossy().to_string()))).cloned(),
+            },
+            _ => None,
+        };
+        match copy {
+            Some((file, whole)) => {
+                row["copy"] = file.to_string().into();
+                row["whole"] = whole.into();
+            }
+            None => row["text"] = d.text.to_string().into(),
+        }
+        Some(row)
     }));
     rows
+}
+
+/// The copies no row names any more, of this Sekai or of one that has ended:
+/// another one running may be about to name its own.
+fn sweep(rows: &[serde_json::Value], own: u32, alive: &dyn Fn(u32) -> bool) {
+    let named: Vec<&str> = rows.iter().filter_map(|r| r.get("copy")?.as_str()).collect();
+    for file in std::fs::read_dir(copies()).into_iter().flatten().flatten() {
+        let name = file.file_name().to_string_lossy().to_string();
+        let Some(by) = name.split_once('-').and_then(|(pid, _)| pid.parse::<u32>().ok()) else { continue };
+        if !named.contains(&name.as_str()) && (by == own || !alive(by)) && !held().contains(&name) {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
 }
 
 impl Pane {
@@ -344,9 +516,19 @@ impl Pane {
 
     /// What is typed and not saved, for the drafts.
     pub(crate) fn unsaved(&self, cx: &App) -> Option<Draft> {
-        if let Some(grid) = self.grid().map(|g| g.read(cx)) {
-            // A workbook's changes are not among them.
-            return grid.text().filter(|_| grid.dirty()).map(|text| Draft { text: Typed::Text(text), base: grid.mtime });
+        if let Some(word) = self.word_here().map(|w| w.read(cx)).filter(|w| w.dirty()) {
+            return Some(Draft { text: Typed::Office(word.draft()), base: word.mtime });
+        }
+        if let Some(deck) = self.deck().map(|d| d.read(cx)).filter(|d| d.dirty()) {
+            return Some(Draft { text: Typed::Office(deck.draft()?), base: deck.mtime });
+        }
+        if let Some(grid) = self.grid().map(|g| g.read(cx)).filter(|g| g.dirty()) {
+            if grid.data.book().is_some() {
+                // One that opened with a password is not written down
+                // without it.
+                return (!self.secret).then(|| Some(Draft { text: Typed::Office(grid.draft()?), base: grid.mtime })).flatten();
+            }
+            return grid.text().map(|text| Draft { text: Typed::Text(text), base: grid.mtime });
         }
         if let Some(ed) = self.editor.as_ref().filter(|ed| ed.dirty(cx)) {
             return Some(Draft { text: Typed::Rope(ed.state.read(cx).text().clone()), base: ed.mtime });
@@ -409,7 +591,15 @@ pub(crate) fn drafts_turn() -> u64 {
 }
 
 /// This Sekai's drafts written down.
+///
+/// An Office file's copy is written first, before the turn is held: a long
+/// one takes a moment, and the window's own thread may want the turn.
 pub(crate) fn write_drafts(turn: u64, all: &HashMap<PathBuf, Draft>) -> std::io::Result<()> {
+    for draft in all.values() {
+        if let Typed::Office(office) = &draft.text {
+            office.settle();
+        }
+    }
     let mut last = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
     if turn < *last {
         return Ok(());
@@ -420,5 +610,92 @@ pub(crate) fn write_drafts(turn: u64, all: &HashMap<PathBuf, Draft>) -> std::io:
         _ => Vec::new(),
     };
     let rows = drafts_rows(all, &on_disk, std::process::id(), TAKEN.get().map(Vec::as_slice).unwrap_or_default());
-    sekai_core::paths::write_json(&drafts_path(), &serde_json::Value::Array(rows))
+    let rows = serde_json::Value::Array(rows);
+    sekai_core::paths::write_json(&drafts_path(), &rows)?;
+    sweep(rows.as_array().map(Vec::as_slice).unwrap_or_default(), std::process::id(), &alive);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Draft, Office, Typed, copies, drafts_left, drafts_path, drafts_turn, rest_after, write_drafts};
+    use crate::pane::{FileBody, read_drafted};
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+    use serde_json::json;
+
+    /// The data folder is the whole process's, so what writes in it is one
+    /// test.
+    #[test]
+    fn an_office_file_comes_back_as_it_was_left() {
+        let home = std::env::temp_dir().join(format!("sekai-drafts-{}", std::process::id()));
+        // SAFETY: the one test here that writes in the data folder.
+        unsafe { std::env::set_var("SEKAI_HOME", &home) };
+        let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/documents");
+        let own = std::process::id();
+        let gone = |_: u32| false;
+        let on_disk = || match sekai_core::paths::read_json(&drafts_path()) {
+            Some(serde_json::Value::Array(rows)) => rows,
+            _ => Vec::new(),
+        };
+        let files = || std::fs::read_dir(copies()).into_iter().flatten().flatten().count();
+        let kept = |path: &Path| drafts_left(&on_disk(), own + 1, &gone, false).remove(path).and_then(|d| d.copy()).expect("a copy");
+
+        // A Word document written in, and a workbook.
+        let word = samples.join("business-letter.docx");
+        let mut session = wordcraft_engine::Session::new(crate::word::read(&word).unwrap());
+        session.run("text.insert", &json!({"text": "Left here"})).unwrap();
+        let doc = session.doc.clone();
+        let words = Office::new("docx", true, move || wordcraft_engine::io::save_bytes("a.docx", &doc));
+
+        let book = samples.join("financial-model-five-year.xlsx");
+        let Ok(crate::sheet::Read::Book(b, _)) = crate::sheet::read(&book, None) else { panic!() };
+        let wb = b.wb.clone();
+        let cells = Office::new("xlsx", true, move || gridcraft_engine::io::save_bytes(&wb, "a.xlsx").map_err(|e| e.to_string()));
+
+        let mut all: HashMap<PathBuf, Draft> = [(&word, words), (&book, cells)].into_iter().map(|(path, o)| (path.clone(), Draft { text: Typed::Office(o), base: None })).collect();
+        write_drafts(drafts_turn(), &all).unwrap();
+        assert_eq!(files(), 2);
+        let doc = crate::word::read(&kept(&word)).unwrap();
+        assert!(doc.plain_text(wordcraft_doc::StoryRef::Body).contains("Left here"));
+        assert!(crate::sheet::read(&kept(&book), None).is_ok());
+
+        // Written again unchanged, the copies are the same ones.
+        let was = kept(&word);
+        write_drafts(drafts_turn(), &all).unwrap();
+        assert_eq!(kept(&word), was);
+
+        // One that cannot be written leaves the one before it.
+        let bad = Office::new("docx", true, || panic!("the engine's"));
+        all.insert(word.clone(), Draft { text: Typed::Office(bad), base: None });
+        write_drafts(drafts_turn(), &all).unwrap();
+        assert_eq!(kept(&word), was);
+
+        // Saved or thrown away, its copy goes with it.
+        all.remove(&word);
+        write_drafts(drafts_turn(), &all).unwrap();
+        assert!(!was.exists());
+        assert_eq!(files(), 1);
+
+        // One that cannot be read back is left under another name, which no
+        // sweep takes, and the file itself is read.
+        let copy = kept(&book);
+        std::fs::write(&copy, "cut short").unwrap();
+        let (view, left) = read_drafted(&book, Some(copy.clone()));
+        assert!(matches!(view.body, FileBody::Grid(_)));
+        assert!(left.as_ref().is_some_and(|l| l.is_file()) && !copy.exists());
+        all.clear();
+        write_drafts(drafts_turn(), &all).unwrap();
+        assert!(left.unwrap().is_file());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_long_document_rests_between_its_copies() {
+        assert!(rest_after(Duration::from_millis(5), 30_000) < Duration::from_secs(1));
+        assert_eq!(rest_after(Duration::from_millis(400), 100_000), Duration::from_secs(8));
+        assert_eq!(rest_after(Duration::from_millis(400), 80_000_000), Duration::from_secs(20));
+        assert_eq!(rest_after(Duration::from_secs(60), 1), Duration::from_secs(120));
+    }
 }

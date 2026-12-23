@@ -129,6 +129,10 @@ pub enum Entry {
     Choice { id: SharedString, icon: &'static str, label: SharedString, picture: bool, chosen: bool },
     /// An app of the machine's, with its own icon.
     App { id: SharedString, icon: Option<std::sync::Arc<RenderImage>>, label: SharedString, chosen: bool },
+    /// A choice with the keys that do the same.
+    Keyed { id: SharedString, icon: &'static str, label: SharedString, keys: SharedString },
+    /// The person: their picture and their name.
+    Person { id: SharedString, me: crate::shell::Me },
     /// A word the menu says, which is no choice.
     Note(SharedString),
     /// The line between two groups.
@@ -204,7 +208,7 @@ impl Menus {
 
 /// A choice: its mark, its words, and a tick on the one chosen.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
-fn row<V: 'static>(what: &'static str, id: SharedString, mark: AnyElement, label: SharedString, chosen: bool, live: bool, pick: &std::rc::Rc<dyn Fn(&mut V, &'static str, SharedString, &mut Window, &mut Context<V>)>, theme: &gpui_component::Theme, cx: &mut Context<V>) -> AnyElement {
+fn row<V: 'static>(what: &'static str, id: SharedString, mark: AnyElement, label: SharedString, chosen: bool, live: bool, pick: &std::rc::Rc<dyn Fn(&mut V, &'static str, SharedString, &mut Window, &mut Context<V>)>, theme: &gpui_component::Theme, cx: &mut Context<V>) -> Stateful<Div> {
     let (pick, wash) = (pick.clone(), theme.foreground.opacity(0.07));
     h_flex()
         .id(ElementId::Name(format!("menu-{what}-{id}").into()))
@@ -224,7 +228,7 @@ fn row<V: 'static>(what: &'static str, id: SharedString, mark: AnyElement, label
         // On a menu going too, so the row pressed goes as it was.
         .lights(format!("menu-{what}-{id}"), wash)
         .child(mark)
-        .child(div().flex_1().child(label))
+        .child(div().flex_1().min_w_0().truncate().child(label))
         .when(chosen, |d| d.child(Icon::default().path("icons/check.svg").with_size(px(14.)).text_color(theme.primary)))
         .when(live, |d| {
             d.on_click(cx.listener(move |this, _, window, cx| {
@@ -232,7 +236,6 @@ fn row<V: 'static>(what: &'static str, id: SharedString, mark: AnyElement, label
                 pick(this, what, id.clone(), window, cx)
             }))
         })
-        .into_any_element()
 }
 
 #[allow(clippy::type_complexity)]
@@ -250,14 +253,19 @@ fn card<V: 'static>(m: &Menu, going: Option<Duration>, pick: std::rc::Rc<dyn Fn(
             } else {
                 Icon::default().path(icon).with_size(px(15.)).text_color(theme.muted_foreground).into_any_element()
             };
-            row(what, id, mark, label, chosen, going.is_none(), &pick, &theme, cx)
+            row(what, id, mark, label, chosen, going.is_none(), &pick, &theme, cx).into_any_element()
         }
+        Entry::Keyed { id, icon, label, keys } => {
+            let mark = Icon::default().path(icon).with_size(px(15.)).text_color(theme.muted_foreground).into_any_element();
+            row(what, id, mark, label, false, going.is_none(), &pick, &theme, cx).child(div().ml(px(18.)).child(crate::widgets::kbd_hint(&keys, &theme))).into_any_element()
+        }
+        Entry::Person { id, me } => row(what, id, me.face(28., &theme).into_any_element(), me.name().into(), false, going.is_none(), &pick, &theme, cx).h(px(42.)).px(px(8.)).max_w(px(280.)).into_any_element(),
         Entry::App { id, icon, label, chosen } => {
             let mark = match icon {
                 Some(icon) => img(icon).size(px(18.)).flex_shrink_0().into_any_element(),
                 None => Icon::default().path("icons/app-window.svg").with_size(px(15.)).text_color(theme.muted_foreground).into_any_element(),
             };
-            row(what, id, mark, label, chosen, going.is_none(), &pick, &theme, cx)
+            row(what, id, mark, label, chosen, going.is_none(), &pick, &theme, cx).into_any_element()
         }
     });
     let body = v_flex()

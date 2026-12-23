@@ -83,6 +83,33 @@ pub(crate) fn read_file_safe(path: &Path) -> FileView {
     })
 }
 
+/// An Office file read from what the last run left of it, where it left
+/// any, else from itself: with the copy that could not be read, where one
+/// could not.
+pub(crate) fn drafted<T>(copy: Option<PathBuf>, path: &Path, read: impl Fn(&Path) -> Result<T, String>) -> (Result<T, String>, Option<PathBuf>) {
+    match copy.map(|copy| (read(&copy), copy)) {
+        Some((Ok(got), _)) => (Ok(got), None),
+        Some((Err(_), copy)) => (read(path), Some(unread(&copy))),
+        None => (read(path), None),
+    }
+}
+
+/// A file read for its pane, a workbook from what the last run left of it.
+/// A Word document and a deck are read after, by the pane itself.
+pub(crate) fn read_drafted(path: &Path, copy: Option<PathBuf>) -> (FileView, Option<PathBuf>) {
+    let view = read_file_safe(path);
+    let Some(copy) = copy.filter(|_| !matches!(view.body, FileBody::Word | FileBody::Deck)) else { return (view, None) };
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::sheet::read(&copy, None)));
+    match read {
+        Ok(Ok(crate::sheet::Read::Book(mut book, said))) => {
+            book.path = Some(path.to_string_lossy().to_string());
+            let (body, source, coding) = grid_body(crate::sheet::Read::Book(book, said));
+            (FileView { body, source, coding, ..view }, None)
+        }
+        _ => (view, Some(unread(&copy))),
+    }
+}
+
 pub(crate) fn read_file(path: &Path) -> FileView {
     use std::io::Read as _;
     let meta = std::fs::metadata(path).ok();

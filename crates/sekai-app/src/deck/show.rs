@@ -685,6 +685,7 @@ impl Screen {
 
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::widgets::drawing(window);
         let body = if self.speaker { self.speaker(window, cx) } else { self.audience(window, cx) };
         div()
             .id("deck-show")

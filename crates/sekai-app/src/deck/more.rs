@@ -5,7 +5,7 @@
 
 use deckcraft_engine::cmd::shape::quick_style_for;
 use deckcraft_model::{resolve::Ctx, theme::builtin_themes, ColorRef};
-use gpui::{linear_color_stop, linear_gradient, PathPromptOptions};
+use gpui::{linear_color_stop, linear_gradient};
 use wordcraft_doc::section::NumFormat;
 
 use super::strip::{self, Look};
@@ -428,11 +428,10 @@ impl DeckPane {
 
     // -- files
 
-    fn ask_file(&mut self, then: impl FnOnce(&mut Self, Vec<u8>, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Open").into()) });
+    fn ask_file(&mut self, takes: fn(&str) -> bool, then: impl FnOnce(&mut Self, Vec<u8>, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
+        let ask = crate::browser::one("deck-file", takes, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(files))) = ask.await else { return };
-            let Some(file) = files.into_iter().next() else { return };
+            let Some(file) = ask.await else { return };
             let Some(bytes) = cx.background_spawn(async move { std::fs::read(file).ok() }).await else { return };
             let _ = this.update(cx, |this, cx| then(this, bytes, cx));
         })
@@ -441,6 +440,7 @@ impl DeckPane {
 
     fn ask_fill(&mut self, cmd: &'static str, _: &mut Window, cx: &mut Context<Self>) {
         self.ask_file(
+            crate::pictures::is_picture,
             move |this, bytes, cx| {
                 if !this.run(cmd, json!({"picture": deckcraft_engine::cmd::base64_encode(&bytes)}), cx) {
                     cx.emit(DeckEvent::Said(t("This picture could not be read.").into()));
@@ -453,6 +453,7 @@ impl DeckPane {
     /// A slide for each line at the edge, with the lines under it.
     fn ask_outline(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.ask_file(
+            sekai_core::kinds::opens_name,
             |this, bytes, cx| {
                 let text = String::from_utf8_lossy(&bytes).into_owned();
                 if text.contains('\0') || text.trim().is_empty() || !this.run("slide.fromOutline", json!({ "text": text }), cx) {

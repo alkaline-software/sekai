@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::fonts::Faced as _;
-use crate::widgets::{chosen, disc_pill, Lights as _};
+use crate::widgets::{chosen, disc_pill, wordmark, Lights as _};
 
 const HOME_W: f32 = 640.;
 /// How many of the files opened lately are listed, and how many of them the
@@ -16,22 +16,31 @@ const ROW_H: f32 = 40.;
 const FRAME_PAD: f32 = 8.;
 const TITLE_H: f32 = 44.;
 const GAPS: [f32; 3] = [26., 22., 16.];
+/// The app's icon and name over the page, and the room under them.
+const MARK_H: f32 = 45.;
+const MARK_GAP: f32 = 18.;
 const FOOT_H: f32 = 38.;
 /// The least column whose two buttons show their keys.
 const KEYS_LEAST: f32 = 600.;
 
-/// The hour's greeting.
-fn greeting() -> &'static str {
+/// The hour's greeting, to the person by name.
+fn greeting(name: &str) -> String {
     use chrono::Timelike as _;
-    match chrono::Local::now().hour() {
+    let part = match chrono::Local::now().hour() {
         0..5 => t("Still up"),
         5..12 => t("Good morning"),
         12..18 => t("Good afternoon"),
         _ => t("Good evening"),
-    }
+    };
+    if name.is_empty() { part.to_string() } else { tf("{part}, {name}", &[("part", &part), ("name", &name)]) }
 }
 
 impl Shell {
+    /// The files opened last, newest first.
+    pub(crate) fn recent_files(&self) -> &[PathBuf] {
+        &self.recent
+    }
+
     fn recents(&self) -> Vec<PathBuf> {
         self.recent.iter().take(RECENT).cloned().collect()
     }
@@ -179,16 +188,22 @@ impl Shell {
             .gap(px(10.))
             .child(div().relative().flex_shrink_0().children(self.render_begin(cx)).child(new))
             .child(h_flex().flex_1().flex_wrap().justify_end().gap(px(10.)).children(update).children(settings).child(open));
-        // The drawing goes where the window is too low for it.
+        // The drawing goes where the window is too low for it, then the
+        // app's name.
         let rest = TITLE_H + GAPS[1] + ROW_H * SEEN + FRAME_PAD * 2. + 2. + GAPS[2] + FOOT_H;
-        let art = h - rest >= globe::H + GAPS[0] + 32.;
+        let mark = h - rest >= MARK_H + MARK_GAP + 32.;
+        let art = h - rest >= MARK_H + MARK_GAP + globe::H + GAPS[0] + 32.;
         v_flex()
             .size_full()
             .items_center()
             .justify_center()
             .pb(px(if art { 24. } else { 0. }))
+            .when(mark, |d| {
+                let name = h_flex().h(px(MARK_H)).flex_shrink_0().items_center().gap(px(13.)).child(img("icon/icon-128.png").size(px(44.)).flex_shrink_0()).child(wordmark("Sekai", 36., theme.primary, cx));
+                d.child(name).child(div().h(px(MARK_GAP)).flex_shrink_0())
+            })
             .when(art, |d| d.child(globe::globe(&self.home_fig, width, &theme, cx.entity_id())).child(div().h(px(GAPS[0])).flex_shrink_0()))
-            .child(div().w(px(width)).h(px(TITLE_H)).flex_shrink_0().text_center().truncate().faced(crate::fonts::words_family(cx), cx).text_size(px(34.)).line_height(px(TITLE_H)).text_color(theme.foreground).child(greeting()))
+            .child(div().w(px(width)).h(px(TITLE_H)).flex_shrink_0().text_center().truncate().faced(crate::fonts::words_family(cx), cx).text_size(px(34.)).line_height(px(TITLE_H)).text_color(theme.foreground).child(greeting(&self.me.name())))
             .child(div().h(px(GAPS[1])).flex_shrink_0())
             .child(self.render_recent(width, cx))
             .child(div().h(px(GAPS[2])).flex_shrink_0())

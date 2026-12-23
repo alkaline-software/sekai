@@ -44,13 +44,15 @@ A comma- or tab-separated file, a Parquet file and a workbook are all one grid (
 - **Only the cells in view are looked up.** Nothing in `paint` may go over all rows. What has to (a sort, a filter, figures, a find) works on a copy off the main thread (`off`), which costs a list of places, and its answer is dropped if the table has changed since.
 - **The grid keeps its own place**, as a double. A scroller's offset is a float, which is off by two points 26 million down.
 - **A filter's rows are numbered twice.** `TextData::row` gives the table's row under a row of the grid; everything that asks the table goes through it.
-- **A workbook's changes are not in the drafts.**
+- **A workbook's changes are in the drafts as a file of its own** (`SheetPane::draft`; `docs/files.md`). One that opened with a password has none.
 - **The work of every tool is in the file.** Each tool of a workbook has a line in `the_work_of_every_tool_is_in_the_file` (`sheet/tools.rs`), which runs it, saves, reads the file back and fails if nothing of it is there. A chart of columns and a line together came back as columns, so it is not among the charts.
 - **Choices typed for a cell are written in quotes** (`Asked::Offers`): the engine takes them bare and writes them bare, and a list with no quotes is a broken formula to Excel. Choices kept in cells go in as the cells.
 - **A chosen object takes the keys and the clipboard** (`object_key`, `object_act`), and no cell is framed while it is chosen.
 - **On a dark page a table's pale bands are the window's ground tinted**; a ground a person gave a cell is drawn as it is.
 - **The engine's own choices are checked where they could lose something**: its AutoSum writes in the row under a block whatever that holds, so `sum` finds an empty one first.
-- A Parquet file is read whole, up to five million rows, and saved as CSV or Excel. `.xls`, `.xlsb` and `.ods` are read, and saved as `.xlsx`. A workbook opened with a password is saved without it, and says so as it opens.
+- **A Parquet file is read, written in and saved as a CSV is** (`parquet_file.rs`, Apache's own `parquet` and `arrow` crates), and goes back as Parquet: each column in the type it had, with the codec, the size of the row groups and what another program wrote about the file. A missing value is an empty cell, and an empty text is `""` in the cell, so the two stay apart. A column a cell no longer fits (a word among whole numbers) is written in a type that holds it, and the notice names the column; nothing typed is refused.
+- **A Parquet file that was not read whole is never written over** (`Shape::whole`): more than five million rows, bytes too many to spell out, or a type with no way back from words. It opens to look at, and a save asks for another name.
+- `.xls`, `.xlsb` and `.ods` are read, and saved as `.xlsx`. A workbook opened with a password is saved without it, and says so as it opens.
 - Text is cut with the separator its first lines agree on (`table::sniff`). The foot names it, and a press there reads the file with another, which changes nothing in it.
 
 ## As Excel has it

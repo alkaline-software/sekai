@@ -826,11 +826,10 @@ impl WordPane {
     // -- files
 
     fn ask_file(&mut self, done: impl FnOnce(&mut Self, &Path, &mut Window, &mut Context<Self>) + 'static, window: &mut Window, cx: &mut Context<Self>) {
-        let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Open").into()) });
+        let ask = crate::browser::one("word-file", is_document, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(files))) = ask.await else { return };
-            let Some(file) = files.first() else { return };
-            let _ = this.update_in(cx, |this, window, cx| done(this, file, window, cx));
+            let Some(file) = ask.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| done(this, &file, window, cx));
         })
         .detach();
     }
@@ -867,6 +866,12 @@ impl WordPane {
         self.session.sel = wordcraft_engine::Selection { anchor: at, focus: end };
         self.after(cx);
     }
+}
+
+/// What a document's words can be taken from: another document, or text.
+fn is_document(name: &str) -> bool {
+    let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "txt" | "md" | "rtf" | "html" | "htm")
 }
 
 fn ink(c: wordcraft_doc::props::Rgb) -> Hsla {

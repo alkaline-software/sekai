@@ -135,7 +135,13 @@
       <key>CFBundleTypeName</key><string>CSS</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>css</string><string>scss</string><string>sass</string><string>less</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>css</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>SCSS</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>scss</string><string>sass</string><string>less</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>C</string>
@@ -285,7 +291,13 @@
       <key>CFBundleTypeName</key><string>CSV</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>csv</string><string>tsv</string><string>tab</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>csv</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>TSV</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>tsv</string><string>tab</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>JSON</string>

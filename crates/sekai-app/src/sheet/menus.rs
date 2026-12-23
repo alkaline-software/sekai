@@ -558,7 +558,7 @@ impl SheetPane {
         }
         let table = d.table.reread(sep);
         let coding = d.coding;
-        *d = data::TextData::new(table, coding, Vec::new());
+        *d = data::TextData::new(table, coding, None);
         self.sel = Sel::at(0, 0);
         self.keep_inside();
         self.at.set((0., 0.));
@@ -604,7 +604,6 @@ impl SheetPane {
         }
         d.table.replace_all(&turned);
         d.cols.clear();
-        d.types.clear();
         d.filters.clear();
         d.shown = None;
         d.measure(None);
