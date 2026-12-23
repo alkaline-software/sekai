@@ -12787,5 +12787,23 @@
   "fr": "Réinitialiser",
   "de": "Zurücksetzen",
   "es": "Restablecer"
+ },
+ "macOS will ask {n} times": {
+  "zh-Hans": "macOS 会弹窗确认 {n} 次",
+  "zh-Hant": "macOS 會跳出視窗確認 {n} 次",
+  "ja": "macOS が {n} 回確認します",
+  "ko": "macOS가 {n}번 확인합니다",
+  "fr": "macOS demandera {n} confirmations",
+  "de": "macOS fragt {n}-mal nach",
+  "es": "macOS preguntará {n} veces"
+ },
+ "Question {n} of {all}": {
+  "zh-Hans": "第 {n} 次，共 {all} 次",
+  "zh-Hant": "第 {n} 次，共 {all} 次",
+  "ja": "{all} 回中 {n} 回目",
+  "ko": "{all}번 중 {n}번째",
+  "fr": "Confirmation {n} sur {all}",
+  "de": "Nachfrage {n} von {all}",
+  "es": "Pregunta {n} de {all}"
  }
 }

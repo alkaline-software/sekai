@@ -4,8 +4,9 @@
 //! Get Info and the other way round, and nothing of it is kept by Sekai.
 //!
 //! A Mac lets an app change it for any app. It asks the person itself
-//! first for a few kinds (a web page), and a refusal there leaves things
-//! as they were, which is what is shown after. Windows keeps the choice to
+//! first, once for every type of file since macOS 26.4 and for a few (a web
+//! page) before it, and a refusal there leaves things as they were, which
+//! is what is shown after. Windows keeps the choice to
 //! its own settings, and Linux to the desktop's, so there the section
 //! leads to those.
 
@@ -107,6 +108,13 @@ mod mac {
         NSWorkspace::sharedWorkspace().URLsForApplicationsToOpenContentType(&kind).iter().filter_map(|u| path_of(&u)).collect()
     }
 
+    /// Whether the system asks the person about every type it is told of,
+    /// each in a box of its own.
+    pub fn asks_each() -> bool {
+        use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
+        NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(NSOperatingSystemVersion { majorVersion: 26, minorVersion: 4, patchVersion: 0 })
+    }
+
     /// Of these extensions, one for each kind the system tells apart that
     /// does not open with `app` yet: `.md` and `.markdown` are one kind.
     pub fn due(exts: &[String], app: &std::path::Path) -> Vec<String> {
@@ -143,7 +151,7 @@ mod mac {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{app, candidates, due, of, own, set};
+pub use mac::{app, asks_each, candidates, due, of, own, set};
 
 #[cfg(not(target_os = "macos"))]
 pub fn app(path: PathBuf) -> App {
@@ -158,6 +166,11 @@ pub fn of(_: &str) -> Option<PathBuf> {
 #[cfg(not(target_os = "macos"))]
 pub fn candidates(_: &str) -> Vec<PathBuf> {
     Vec::new()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn asks_each() -> bool {
+    false
 }
 
 #[cfg(not(target_os = "macos"))]

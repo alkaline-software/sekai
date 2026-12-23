@@ -8,7 +8,7 @@ use super::*;
 use std::collections::{HashMap, HashSet};
 
 use gpui_component::input::{Input, InputEvent, InputState};
-use sekai_core::kinds::{self, Kind};
+use sekai_core::kinds::{self, Group, Kind};
 
 use crate::widgets::Lights as _;
 use crate::defaults;
@@ -24,10 +24,29 @@ pub(crate) struct AppsState {
     /// Asked of the system and not answered.
     asked: HashSet<String>,
     reading: bool,
+    /// What is left of each group to give to Sekai, one extension a box of
+    /// the system's.
+    left: HashMap<Group, Vec<String>>,
+    /// The group being given to Sekai, the box that is out, and of how many.
+    run: Option<(Group, usize, usize)>,
     /// The apps the open menu lists, by their place, and what it is for.
     listed: Vec<PathBuf>,
     listed_for: Vec<String>,
     pub(crate) any: Option<Entity<InputState>>,
+}
+
+/// The extensions of a group's kinds Sekai shows, every kind's first before
+/// any kind's second: a run ended part way has done the ones people have.
+fn in_turn(of: Group) -> Vec<String> {
+    let mut all: Vec<(usize, &str)> = kinds::of(of).filter(|k| k.ours).flat_map(|k| k.exts.iter().copied().enumerate()).collect();
+    all.sort_by_key(|(place, _)| *place);
+    all.into_iter().map(|(_, ext)| ext.to_string()).collect()
+}
+
+/// `in_turn` less what opens with Sekai already, for every group.
+fn left_to_give() -> HashMap<Group, Vec<String>> {
+    let Some(own) = defaults::own() else { return HashMap::new() };
+    Group::ALL.into_iter().map(|of| (of, defaults::due(&in_turn(of), &own))).collect()
 }
 
 impl Shell {
@@ -38,6 +57,11 @@ impl Shell {
             return;
         }
         cx.spawn(async move |this, cx| {
+            let left = cx.background_executor().spawn(async { left_to_give() }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.set.apps.left = left;
+                cx.notify();
+            });
             for kind in kinds::KINDS {
                 let ext = kind.exts[0];
                 let path = cx.background_executor().spawn(async move { defaults::of(ext) }).await;
@@ -86,17 +110,29 @@ impl Shell {
             })
             .collect();
         // All of the group's kinds Sekai shows, at one press.
-        let ours: Vec<&'static Kind> = list.iter().copied().filter(|k| k.ours).collect();
-        let all = own.clone().filter(|_| !ours.is_empty()).map(|own| {
-            let done = ours.iter().all(|k| self.set.apps.read.get(k.exts[0]).is_some_and(|a| a.as_ref().is_some_and(|a| a.path == own)));
-            small_pill(SharedString::from(format!("apps-all-{}", of.key())), "icons/check.svg", t("Use Sekai"), Press::Quiet, done, &theme)
+        let all = own.filter(|_| list.iter().any(|k| k.ours)).map(|own| {
+            let left = self.set.apps.left.get(&of).map(|l| l.len());
+            let run = self.set.apps.run.filter(|run| run.0 == of);
+            let done = left == Some(0) || !self.set.apps.asked.is_empty();
+            // The system puts every type to the person in a box of its own:
+            // how many are coming, said before the press, and which is out.
+            let boxes = match (run, left) {
+                (Some((_, at, all)), _) => Some(tf("Question {n} of {all}", &[("n", &at), ("all", &all)])),
+                (None, Some(n)) if n > 1 && defaults::asks_each() => Some(tf("macOS will ask {n} times", &[("n", &n)])),
+                _ => None,
+            };
+            let pill = small_pill(SharedString::from(format!("apps-all-{}", of.key())), "icons/check.svg", t("Use Sekai"), Press::Quiet, done, &theme)
                 .when(!done, |d| {
                     d.on_click(cx.listener(move |this, _, window, cx| {
                         swallow_click(window, cx);
-                        let exts = ours.iter().flat_map(|k| k.exts.iter().map(|e| e.to_string())).collect();
-                        this.set_app(exts, own.clone(), cx);
+                        this.set_app(in_turn(of), own.clone(), Some(of), cx);
                     }))
-                })
+                });
+            h_flex()
+                .gap(px(10.))
+                .items_center()
+                .children(boxes.map(|words| div().text_size(px(12.)).text_color(theme.muted_foreground).child(words)))
+                .child(pill)
                 .into_any_element()
         });
         out.push(group(Some(t(crate::begin::group_name(of)).into()), all, rows, &theme));
@@ -237,22 +273,23 @@ impl Shell {
     pub(super) fn pick_app(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let exts = self.set.apps.listed_for.clone();
         if let Some(app) = id.parse::<usize>().ok().and_then(|ix| self.set.apps.listed.get(ix).cloned()) {
-            self.set_app(exts, app, cx);
+            self.set_app(exts, app, None, cx);
             return;
         }
         let ask = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = ask.await else { return };
             let Some(app) = paths.into_iter().next().filter(|p| p.extension().is_some_and(|e| e == "app")) else { return };
-            let _ = this.update(cx, |this, cx| this.set_app(exts, app, cx));
+            let _ = this.update(cx, |this, cx| this.set_app(exts, app, None, cx));
         })
         .detach();
     }
 
     /// Asks the system to open these kinds with an app, one after another,
     /// since it puts each to the person in a box of its own, and shows what
-    /// it then says it opens them with. A box answered no ends it.
-    fn set_app(&mut self, exts: Vec<String>, app: PathBuf, cx: &mut Context<Self>) {
+    /// it then says it opens them with. A box answered no ends it. `of` is
+    /// the group all of these are, when a whole one is given.
+    fn set_app(&mut self, exts: Vec<String>, app: PathBuf, of: Option<Group>, cx: &mut Context<Self>) {
         let due = defaults::due(&exts, &app);
         if due.is_empty() || !self.set.apps.asked.is_empty() {
             return;
@@ -260,14 +297,21 @@ impl Shell {
         self.set.apps.asked.extend(exts.iter().cloned());
         cx.notify();
         cx.spawn(async move |this, cx| {
-            for ext in due {
+            let all = due.len();
+            for (ix, ext) in due.into_iter().enumerate() {
+                let _ = this.update(cx, |this, cx| {
+                    this.set.apps.run = of.filter(|_| all > 1).map(|of| (of, ix + 1, all));
+                    cx.notify();
+                });
                 let Some(answer) = defaults::set(&ext, &app) else { continue };
                 if !matches!(answer.await, Ok(Ok(()))) {
                     break;
                 }
             }
+            let left = cx.background_executor().spawn(async { left_to_give() }).await;
             let _ = this.update(cx, |this, cx| {
                 this.set.apps.asked.clear();
+                (this.set.apps.run, this.set.apps.left) = (None, left);
                 for ext in exts {
                     let app = defaults::of(&ext).map(defaults::app);
                     this.set.apps.read.insert(ext, app);
@@ -287,5 +331,22 @@ impl Shell {
         })
         .detach();
         self.set.apps.any = Some(input);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Group, Kind, in_turn, kinds};
+
+    /// Every kind's first extension is asked about before any kind's
+    /// second, and none is left out.
+    #[test]
+    fn a_group_is_asked_by_what_people_have_most() {
+        for of in Group::ALL {
+            let ours: Vec<&Kind> = kinds::of(of).filter(|k| k.ours).collect();
+            let turn = in_turn(of);
+            assert!(ours.iter().zip(&turn).all(|(k, ext)| k.exts[0] == ext), "{of:?}: {turn:?}");
+            assert_eq!(turn.len(), ours.iter().map(|k| k.exts.len()).sum::<usize>());
+        }
     }
 }
