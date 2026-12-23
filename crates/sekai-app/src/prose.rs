@@ -135,7 +135,7 @@ fn md_view_in(id: String, text: String, inline_mono: SharedString, quarto: Optio
                 // A chunk's head: its language's mark (the set from
                 // pingfan.org's styles), and its fold button's labels.
                 chunk_words: [t("Fold").into(), t("Unfold").into()],
-                chunk_icons: "icons/lang".into(),
+                chunk_icons: crate::live::langs::ICONS.into(),
                 callout_icons: "icons/callout".into(),
                 table_ground: Some(ground.unwrap_or(theme.background)),
                 ..Default::default()

@@ -70,7 +70,19 @@ impl DeckPane {
             return None;
         }
         let what = self.beside.shows(true, true);
-        let list = if what == Beside::Contents {
+        let gone = self.beside.going(what).map(|gone| {
+            self.beside.hold(true);
+            let gone = self.beside_list(gone, h, window, cx);
+            self.beside.hold(false);
+            gone
+        });
+        let list = self.beside_list(what, h, window, cx);
+        Some(self.beside.draw(true, what, list, gone, cx))
+    }
+
+    /// The slides small, or their titles.
+    fn beside_list(&mut self, what: Beside, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if what == Beside::Contents {
             let deck = self.deck().cloned();
             let same = match (&self.titled, &deck) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -94,8 +106,7 @@ impl DeckPane {
                 .into_any_element()
         } else {
             self.render_list(h, window, cx)
-        };
-        Some(self.beside.draw(true, what, list, cx))
+        }
     }
 
     /// How wide the list is: the panel's width, less its line.

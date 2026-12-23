@@ -330,7 +330,7 @@ impl Reader {
             .items_center()
             .justify_center()
             .gap(px(12.))
-            .child(crate::pictures::kind_tile(&self.path.file_name().unwrap_or_default().to_string_lossy(), 56., dark))
+            .child(file_browser::icon("scenes/locked.svg", px(72.)))
             .child(div().text_size(px(13.)).text_color(theme.muted_foreground).child(t("This PDF is locked.")))
             .child(
                 h_flex()

@@ -85,7 +85,7 @@ impl Shell {
             self.scrollers.name(&list);
         }
         self.heads.filter.as_ref()?;
-        Some(self.heads.draw(false, Beside::Contents, list, cx))
+        Some(self.heads.draw(false, Beside::Contents, list, None, cx))
     }
 
     // -- the page -------------------------------------------------------------------
@@ -231,8 +231,21 @@ impl Shell {
                         .border_1()
                         .border_color(theme.border)
                         .shadow(float_shadow(&theme))
-                        .child(div().w_full().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(tf("Do you want to save the changes you made to {name}?", &[("name", &name)])))
-                        .child(div().w_full().text_size(px(12.5)).line_height(px(19.)).text_color(theme.muted_foreground).child(t("Your changes will be lost if you don't save them.")))
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .gap(px(12.))
+                                .items_start()
+                                .child(file_browser::icon("scenes/unsaved.svg", px(48.)).flex_shrink_0())
+                                .child(
+                                    v_flex()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .gap(px(6.))
+                                        .child(div().w_full().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(tf("Do you want to save the changes you made to {name}?", &[("name", &name)])))
+                                        .child(div().w_full().text_size(px(12.5)).line_height(px(19.)).text_color(theme.muted_foreground).child(t("Your changes will be lost if you don't save them."))),
+                                ),
+                        )
                         .child(h_flex().w_full().pt(px(2.)).gap(px(8.)).child(discard).child(div().flex_1()).child(cancel).child(save))
                         .with_animation(ElementId::Name(format!("ask-in-{}", ask.serial).into()), Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()), |d, t| d.opacity(t).mt(px(-6. * (1. - t)))),
                 )
@@ -375,7 +388,7 @@ impl Focusable for Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::widgets::drawing(window);
+        crate::widgets::drawing(window, cx);
         self.scrollers.begin();
         self.timed(window);
         let theme = cx.theme().clone();

@@ -380,7 +380,7 @@ pub(crate) enum Row {
     /// height whether what stands there shows or not. On a hidden opening
     /// fence, the language's mark: its name shaped, its icon and color.
     /// `blank`: a blank line, which a selection across it marks.
-    Pad { lang: Option<(ShapedLine, &'static str, Hsla)>, h: f32, blank: bool },
+    Pad { lang: Option<(ShapedLine, SharedString, Hsla)>, h: f32, blank: bool },
     /// A line drawn as part of another, of no height.
     Hidden,
     Rule { inset: f32, line_h: f32 },

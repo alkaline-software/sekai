@@ -25,7 +25,7 @@ mod dialect;
 mod editor;
 mod field;
 mod html;
-mod langs;
+pub(crate) mod langs;
 mod layout;
 mod lines;
 mod markdown;

@@ -109,6 +109,9 @@ pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<
         Lit::Off => 0.,
     });
     let over = crate::widgets::lit(&id) * alive;
+    // The find alone moves under the pointer here: the rest are tools, and
+    // a pointer on its way to one passes over a dozen.
+    let icon = if live && icon == "icons/search.svg" { crate::widgets::lively(&id, icon) } else { crate::widgets::turned(&id, icon, matches!(lit, Lit::On)) };
     // Lit in part the icon stays in the ink.
     let inked = |rest: Hsla| mix(mix(rest.opacity(0.4 + 0.6 * alive), ink, over), theme.primary, (held * 2. - 1.).max(0.));
     div()

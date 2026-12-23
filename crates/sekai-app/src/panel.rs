@@ -23,7 +23,7 @@ use gpui_component::{v_flex, ActiveTheme as _, Icon, Sizable as _};
 
 use crate::widgets::Lights as _;
 use crate::reader::{places, search};
-use crate::widgets::{hover_layer, mix, swallow_click, weighted, Glide, Motion, SLIDE};
+use crate::widgets::{hover_layer, mix, swallow_click, weighted, Glide, Motion, SLIDE, Swap};
 
 pub(crate) use crate::reader::places::Beside;
 
@@ -106,6 +106,11 @@ pub(crate) struct Panel {
     /// The page or the row last brought into view in it.
     here: Option<(Beside, usize)>,
     motion: Motion,
+    /// The one of the two it shows as it is changed for the other, how far
+    /// down that one was scrolled, and whether it is the one being drawn.
+    swap: Swap<Beside>,
+    gone_at: f32,
+    held: bool,
 }
 
 impl Panel {
@@ -125,6 +130,9 @@ impl Panel {
             pull: None,
             here: None,
             motion: Motion::default(),
+            swap: Swap::default(),
+            gone_at: 0.,
+            held: false,
         }
     }
 
@@ -143,6 +151,31 @@ impl Panel {
             self.was = what;
         }
         self.way = Glide::rest(if self.is_out() { 1. } else { 0. }, SLIDE);
+        self.swap = Swap::default();
+    }
+
+    /// The other of the two chosen: the one goes as the other comes.
+    fn change(&mut self, to: Beside) {
+        self.gone_at = -f32::from(self.scroll.offset().y);
+        (self.what, self.was, self.here) = (to, to, None);
+        self.scroll.set_offset(point(px(0.), px(0.)));
+    }
+
+    /// The one still on its way out in this draw, where it shows `what`. It
+    /// is drawn as ever between `hold(true)` and `hold(false)`, and stays
+    /// where it was scrolled to.
+    pub(crate) fn going(&mut self, what: Beside) -> Option<Beside> {
+        self.swap.head(what);
+        self.swap.seen().into_iter().map(|(k, _)| k).find(|k| *k != what)
+    }
+
+    pub(crate) fn hold(&mut self, on: bool) {
+        self.held = on;
+    }
+
+    /// How far down the list being drawn is scrolled.
+    fn at(&self) -> f32 {
+        if self.held { self.gone_at } else { -f32::from(self.scroll.offset().y) }
     }
 
     /// Out or away at a press. A second press while it moves turns it back
@@ -247,7 +280,7 @@ impl Panel {
 
     /// Those in view in a list this tall.
     pub(crate) fn seen(&self, tops: &[f32], tall: f32) -> Range<usize> {
-        let top = -f32::from(self.scroll.offset().y) - PAD;
+        let top = self.at() - PAD;
         let first = tops.partition_point(|y| *y <= top).saturating_sub(1).min(tops.len() - 1);
         first..tops.partition_point(|y| *y < top + tall).min(tops.len() - 1).max(first)
     }
@@ -255,7 +288,7 @@ impl Panel {
     /// The small pages, the one read now lit and kept in view.
     pub(crate) fn draw_pages<V: Paneled>(&mut self, tops: &[f32], pages: Vec<Thumb>, now: usize, ground: Hsla, cx: &mut Context<V>) -> AnyElement {
         let theme = cx.theme().clone();
-        if self.here != Some((Beside::Pages, now)) && now + 1 < tops.len() {
+        if !self.held && self.here != Some((Beside::Pages, now)) && now + 1 < tops.len() {
             self.here = Some((Beside::Pages, now));
             self.keep(tops[now], tops[now + 1] - tops[now]);
         }
@@ -308,7 +341,7 @@ impl Panel {
         // The heading itself, or what it is folded into.
         let here = under.and_then(|under| shown.iter().rposition(|(ix, _)| *ix <= under));
         if let Some(here) = here {
-            if self.here != Some((Beside::Contents, here)) {
+            if !self.held && self.here != Some((Beside::Contents, here)) {
                 self.here = Some((Beside::Contents, here));
                 self.keep(here as f32 * ROW, ROW);
             }
@@ -316,7 +349,7 @@ impl Panel {
         let filtered = !asked.trim().is_empty();
         // With nothing to fold there is no column to fold it by.
         let folds = heads.iter().any(|h| h.kids);
-        let top = -f32::from(self.scroll.offset().y);
+        let top = self.at();
         let from = ((top / ROW).max(0.) as usize).min(shown.len());
         let to = (from + (tall / ROW) as usize + 2).min(shown.len());
         let rows: Vec<AnyElement> = (from..to)
@@ -384,16 +417,21 @@ impl Panel {
     }
 
     fn scrolls(&self, list: Div) -> AnyElement {
+        if self.held {
+            return div().relative().size_full().overflow_hidden().child(div().absolute().top(px(-self.gone_at)).left_0().right_0().px(px(PAD)).py(px(PAD)).child(list)).into_any_element();
+        }
         div().relative().size_full().child(div().id("panel-list").size_full().overflow_y_scroll().track_scroll(&self.scroll).px(px(PAD)).py(px(PAD)).child(list)).vertical_scrollbar(&self.scroll).into_any_element()
     }
 
     // -- the panel ------------------------------------------------------------
 
     /// The panel as wide as it stands now: which of the two over it where
-    /// the file has `both`, the field with the headings, and the list.
-    pub(crate) fn draw<V: Paneled>(&self, both: bool, what: Beside, list: AnyElement, cx: &mut Context<V>) -> AnyElement {
+    /// the file has `both`, the field with the headings, and the list, with
+    /// the one on its way out (`going`) under it.
+    pub(crate) fn draw<V: Paneled>(&self, both: bool, what: Beside, list: AnyElement, gone: Option<AnyElement>, cx: &mut Context<V>) -> AnyElement {
         let theme = cx.theme().clone();
-        let field = self.filter.as_ref().filter(|_| what == Beside::Contents && (both || !self.heads.is_empty())).map(|filter| {
+        // The field goes with the headings, whichever way they go.
+        let field = self.filter.as_ref().filter(|_| (what == Beside::Contents || gone.is_some()) && (both || !self.heads.is_empty())).map(|filter| {
             let focus = filter.read(cx).focus_handle(cx);
             let dark = theme.mode.is_dark();
             div()
@@ -414,15 +452,26 @@ impl Panel {
             let turn: Rc<dyn Fn(&mut V, &'static str, &mut Window, &mut Context<V>)> = Rc::new(|this, to, window, cx| {
                 swallow_click(window, cx);
                 let panel = this.panel();
-                panel.set(if to == "contents" { Beside::Contents } else { Beside::Pages });
-                panel.here = None;
-                panel.scroll.set_offset(point(px(0.), px(0.)));
+                panel.change(if to == "contents" { Beside::Contents } else { Beside::Pages });
                 this.panel_turned(cx);
                 cx.notify();
             });
             self.motion.segmented("panel-of", vec![("pages", "icons/gallery-vertical-end.svg", "".into()), ("contents", "icons/list-bullets.svg", "".into())], now, true, turn, cx)
         });
-        let head = (choices.is_some() || field.is_some()).then(|| v_flex().flex_shrink_0().px(px(PAD)).pt(px(PAD)).gap(px(6.)).children(choices).children(field));
+        let under = choices.is_some();
+        let head = choices.map(|c| div().flex_shrink_0().px(px(PAD)).pt(px(PAD)).child(c));
+        let field = field.map(|f| div().flex_shrink_0().px(px(PAD)).pt(px(if under { 6. } else { PAD })).child(f).into_any_element());
+        let (over, below) = if what == Beside::Contents { (field, None) } else { (None, field) };
+        let by = self.swap.seen();
+        let far = |showing: bool| by.iter().find(|(k, _)| (*k == what) == showing).map_or(1., |(_, by)| *by);
+        let layer = |field: Option<AnyElement>, list: AnyElement, by: f32| v_flex().absolute().inset_0().opacity(by).children(field).child(div().relative().flex_1().min_h_0().child(list));
+        let lists = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .children(gone.map(|gone| layer(below, gone, far(false)).child(div().absolute().inset_0().occlude())))
+            .child(layer(over, list, far(true)))
+            .when(self.swap.moving(), |d| d.child(crate::widgets::next_frame()));
         let pull = self.pull;
         let this = cx.entity().downgrade();
         let body = v_flex()
@@ -433,7 +482,7 @@ impl Panel {
             .border_color(theme.border)
             .bg(theme.muted.opacity(0.25))
             .children(head)
-            .child(div().relative().flex_1().min_h_0().child(list))
+            .child(lists)
             // Its edge, pulled to another width.
             .child(
                 div()

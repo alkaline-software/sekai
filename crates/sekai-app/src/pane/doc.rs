@@ -428,8 +428,8 @@ impl Pane {
         let size = self.cfg.app.text_sizes().preview;
         let quarto = reads_as_quarto(path);
         let icon = match written_as(path) {
-            Some(Written::Latex) => "icons/lang/latex.svg",
-            _ => "icons/lang/typst.svg",
+            Some(Written::Latex) => "files/light/latex.svg",
+            _ => "files/light/typst.svg",
         };
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         let Some(canvas) = self.doc_canvas.as_mut() else { return Vec::new() };

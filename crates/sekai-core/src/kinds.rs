@@ -64,17 +64,19 @@ pub const KINDS: &[Kind] = &[
     kind(Group::Documents, "quarto", "Quarto", &["qmd"]),
     kind(Group::Documents, "rmarkdown", "R Markdown", &["rmd"]),
     kind(Group::Documents, "plain", "Plain Text", &["txt", "text", "log"]),
-    kind(Group::Documents, "latex", "LaTeX", &["tex", "sty", "cls", "bib"]),
+    kind(Group::Documents, "latex", "LaTeX", &["tex", "sty", "cls"]),
+    kind(Group::Documents, "bibtex", "BibTeX", &["bib"]),
     kind(Group::Documents, "typst", "Typst", &["typ"]),
-    kind(Group::Office, "word", "Word", &["docx", "docm", "dotx"]),
+    kind(Group::Office, "word", "Word", &["docx", "docm", "dotx", "dotm"]),
     kind(Group::Office, "word-97", "Word 97–2003", &["doc", "dot"]),
     kind(Group::Office, "rtf", "Rich Text", &["rtf"]),
-    kind(Group::Office, "odt", "OpenDocument", &["odt"]),
+    kind(Group::Office, "odt", "OpenDocument Text", &["odt"]),
     kind(Group::Office, "ods", "OpenDocument Spreadsheet", &["ods"]),
     kind(Group::Documents, "pdf", "PDF", &["pdf"]),
     kind(Group::Office, "powerpoint", "PowerPoint", &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"]),
     kind(Group::Office, "powerpoint-97", "PowerPoint 97–2003", &["ppt", "pps", "pot"]),
-    kind(Group::Office, "excel", "Excel", &["xlsx", "xlsm", "xls", "xlt", "xlsb", "xltx", "xltm"]),
+    kind(Group::Office, "excel", "Excel", &["xlsx", "xlsm", "xlsb", "xltx", "xltm"]),
+    kind(Group::Office, "excel-97", "Excel 97–2003", &["xls", "xlt"]),
     kind(Group::Web, "html", "HTML", &["html", "htm"]),
     other(Group::Documents, "epub", "EPUB", &["epub"]),
     kind(Group::Code, "r", "R", &["r"]),
@@ -83,7 +85,8 @@ pub const KINDS: &[Kind] = &[
     kind(Group::Code, "javascript", "JavaScript", &["js", "mjs", "cjs", "jsx"]),
     kind(Group::Code, "typescript", "TypeScript", &["ts", "mts", "cts", "tsx"]),
     kind(Group::Web, "css", "CSS", &["css"]),
-    kind(Group::Web, "scss", "SCSS", &["scss", "sass", "less"]),
+    kind(Group::Web, "scss", "SCSS", &["scss", "sass"]),
+    kind(Group::Web, "less", "Less", &["less"]),
     kind(Group::Code, "c", "C", &["c", "h"]),
     kind(Group::Code, "cpp", "C++", &["cpp", "cc", "cxx", "hpp", "hh", "hxx"]),
     kind(Group::Code, "csharp", "C#", &["cs"]),
@@ -122,8 +125,8 @@ pub const KINDS: &[Kind] = &[
 /// written: it shows these where a file holds them and opens none of them
 /// as a file of its own. An SVG is written too, and opens as its text.
 const MEDIA: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "ico", "icns", "pbm", "pgm", "ppm", "pnm", "heic", "heif", "avif", "jxl", "jp2", "psd", "tga", "exr", "hdr", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", //
-    "mp4", "m4v", "mov", "webm", "ogv", "mkv", "avi", "mpg", "mpeg", "wmv", "flv", "3gp", //
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "ico", "icns", "pbm", "pgm", "ppm", "pnm", "heic", "heif", "avif", "jxl", "jp2", "psd", "tga", "exr", "hdr", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "jfif", "jxr", "dds", "cur", "kra", "psb", //
+    "mp4", "m4v", "mov", "webm", "ogv", "mkv", "avi", "mpg", "mpeg", "wmv", "flv", "3gp", "m2v", "mpe", "rmvb", "vob", //
     "mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "wma", "mid", "midi",
 ];
 
@@ -134,6 +137,8 @@ const CLOSED: &[&str] = &[
     "exe", "dll", "so", "dylib", "o", "a", "obj", "lib", "class", "jar", "war", "wasm", "pyc", "pyo", "node", "rlib", "rmeta", //
     "db", "sqlite", "sqlite3", "mdb", "accdb", "rds", "rda", "rdata", "feather", "arrow", "h5", "hdf5", "npy", "npz", "sav", "dta", "xpt", //
     "ttf", "otf", "ttc", "woff", "woff2", "eot", //
+    "odp", "odg", "ott", "ots", "otp", "ppam", "xlam", "xla", //
+    "bin", "gguf", "onnx", "pth", "ckpt", "safetensors", "joblib", "pickle", "pyd", "mat", "avro", "orc", "duckdb", "db3", "gpkg", "sas7bdat", "pfx", "p12", "dex", "nupkg", "vsix", "msix", "flatpak", "appimage", "tbz", "tbz2", "kmz", "glb", "fbx", "aep", //
     "epub", "mobi", "azw3", "pages", "numbers", "sketch", "xd", "ai", "indd", "blend", "xcf", "afdesign", "afphoto",
 ];
 
@@ -172,6 +177,16 @@ pub struct Type {
     pub exts: Vec<&'static str>,
 }
 
+impl Type {
+    /// What is shown beside its name: what its file is called, or ends in,
+    /// and its other extensions.
+    pub fn shown(&self) -> String {
+        let first = self.file.trim_start_matches('*');
+        let rest = self.exts.iter().map(|e| format!(".{e}")).filter(|e| !e.eq_ignore_ascii_case(first));
+        std::iter::once(first.to_string()).chain(rest).collect::<Vec<_>>().join(" ")
+    }
+}
+
 /// Languages known by their files that no kind above has: what Settings
 /// does not list, the system having no app for them.
 const MORE: &[(Group, &str, &[&str])] = &[
@@ -182,14 +197,35 @@ const MORE: &[(Group, &str, &[&str])] = &[
     (Group::Data, "Protocol Buffers", &["proto"]),
     (Group::Data, "SVG", &["svg"]),
     (Group::Documents, "Diff", &["diff", "patch"]),
+    (Group::Documents, "Graphviz", &["gv"]),
     (Group::Scripts, "CMake", &["cmake"]),
     (Group::Scripts, "Vim Script", &["vim"]),
     (Group::Web, "Astro", &["astro"]),
+    (Group::Web, "Handlebars", &["hbs", "handlebars"]),
+    (Group::Web, "Jinja", &["jinja", "jinja2", "j2"]),
     (Group::Web, "Svelte", &["svelte"]),
 ];
 
 /// Those known by the whole of their names.
-const NAMED: &[(Group, &str, &str)] = &[(Group::Scripts, "Dockerfile", "Dockerfile"), (Group::Scripts, "Makefile", "Makefile")];
+const NAMED: &[(Group, &str, &str)] = &[(Group::Scripts, "Docker", "Dockerfile"), (Group::Scripts, "Make", "Makefile")];
+
+/// What a fetched language is called here, where its own name is only what
+/// its file is called: a type has a name and a file, and shows both.
+const CALLED: &[(&str, &str)] = &[("caddyfile", "Caddy"), ("earthfile", "Earthly"), ("env", "Environment"), ("bitbake", "BitBake"), ("nasm", "Assembly"), ("nestedtext", "NestedText"), ("pkgbuild", "Arch Linux Package"), ("todotxt", "Todo.txt"), ("yara", "YARA")];
+
+/// The whole name a language's file is begun with, where it is known by
+/// that more than by an extension, or where the first of its names is a
+/// rare one.
+const WHOLE: &[(&str, &str)] = &[("blade", "*.blade.php"), ("git-config", ".gitconfig"), ("git-ignore", ".gitignore"), ("just", "justfile"), ("snakemake", "Snakefile")];
+
+/// A kind whose extension is written with a capital, though it is known by
+/// it either way.
+const CAPITAL: &[(&str, &str)] = &[("r", "R"), ("rmd", "Rmd")];
+
+/// An extension as it is written on a file.
+pub fn written(ext: &'static str) -> &'static str {
+    CAPITAL.iter().find(|c| c.0 == ext).map_or(ext, |c| c.1)
+}
 
 /// The languages fetched as they are met that are something other than code,
 /// and those that are nobody's to begin (what a program writes for itself,
@@ -209,6 +245,7 @@ const USUAL: &[(&str, &str)] = &[
     ("beancount", "beancount"),
     ("clojure", "clj"),
     ("common-lisp", "lisp"),
+    ("cpon", "cpon"),
     ("devicetree", "dts"),
     ("erlang", "erl"),
     ("forth", "fth"),
@@ -220,6 +257,7 @@ const USUAL: &[(&str, &str)] = &[
     ("nasm", "asm"),
     ("pascal", "pas"),
     ("pem", "pem"),
+    ("pkl", "pkl"),
     ("properties", "properties"),
     ("robot", "robot"),
     ("scheme", "scm"),
@@ -237,14 +275,14 @@ const USUAL: &[(&str, &str)] = &[
 /// which of them it writes is its engines'.
 pub fn types(group: Group) -> Vec<Type> {
     let mut out: Vec<Type> = Vec::new();
-    let mut had: std::collections::HashSet<&'static str> = KINDS.iter().flat_map(|k| k.exts).chain(MORE.iter().flat_map(|m| m.2)).copied().collect();
-    out.extend(of(group).filter(|k| k.ours && k.key != "pdf").map(|k| Type { name: k.name, file: format!("*.{}", k.exts[0]), exts: k.exts.to_vec() }));
+    let had: std::collections::HashSet<&'static str> = KINDS.iter().flat_map(|k| k.exts).chain(MORE.iter().flat_map(|m| m.2)).copied().collect();
+    out.extend(of(group).filter(|k| k.ours && k.key != "pdf").map(|k| Type { name: k.name, file: format!("*.{}", written(k.exts[0])), exts: k.exts.to_vec() }));
     out.extend(MORE.iter().filter(|m| m.0 == group).map(|m| Type { name: m.1, file: format!("*.{}", m.2[0]), exts: m.2.to_vec() }));
     out.extend(NAMED.iter().filter(|m| m.0 == group).map(|m| Type { name: m.1, file: m.2.into(), exts: Vec::new() }));
     for g in crate::grammar_packs::GRAMMARS.iter().filter(|g| !NOT_BEGUN.contains(&g.key)) {
         let mut exts: Vec<&'static str> = g.extensions.iter().copied().filter(|e| e.is_ascii() && !had.contains(e) && opens(e)).collect();
-        // Two that share an extension: the first has it, as a file's name does.
-        had.extend(&exts);
+        // One that two languages share is with the one its files are read as.
+        exts.retain(|e| crate::grammars::for_path(&format!("a.{e}")).is_some_and(|f| f.key == g.key));
         // One listed above has its rarer extensions left (LaTeX's `.bbx`): it
         // is not listed again for them.
         if KINDS.iter().any(|k| k.name == g.name) || MORE.iter().any(|m| m.1 == g.name) {
@@ -259,13 +297,14 @@ pub fn types(group: Group) -> Vec<Type> {
         }
         let whole = g.globs.iter().find(|n| !n.contains(['*', '/', '{']));
         let file = match (exts.first(), whole) {
+            _ if WHOLE.iter().any(|w| w.0 == g.key) => WHOLE.iter().find(|w| w.0 == g.key).unwrap().1.to_string(),
             (Some(e), _) => format!("*.{e}"),
             (None, Some(n)) => n.to_string(),
             _ => continue,
         };
-        out.push(Type { name: g.name, file, exts });
+        out.push(Type { name: CALLED.iter().find(|c| c.0 == g.key).map_or(g.name, |c| c.1), file, exts });
     }
-    out.sort_by_cached_key(|t| (t.name.trim_start_matches('.').to_lowercase(), t.file.clone()));
+    out.sort_by_cached_key(|t| (t.name.to_lowercase(), t.file.clone()));
     out
 }
 
@@ -283,6 +322,19 @@ mod tests {
         let mut had = std::collections::HashSet::new();
         for t in Group::ALL.into_iter().flat_map(types) {
             assert!(had.insert(t.name), "{}", t.name);
+        }
+    }
+
+    /// A type has a name, and beside it what its file is called: neither
+    /// stands for the other.
+    #[test]
+    fn a_type_has_a_name_and_a_file() {
+        for t in Group::ALL.into_iter().flat_map(types) {
+            assert!(!t.name.starts_with('.') && t.name != t.file && !t.shown().is_empty(), "{} is only what its file is called", t.name);
+        }
+        let shown = |name: &str| Group::ALL.into_iter().flat_map(types).find(|t| t.name == name).map(|t| t.shown());
+        for (name, is) in [("Docker", "Dockerfile"), ("Environment", ".env"), ("Git Ignore", ".gitignore"), ("Git Config", ".gitconfig"), ("Just", "justfile .just"), ("R", ".R"), ("Pkl", ".pkl .pcf")] {
+            assert_eq!(shown(name).as_deref(), Some(is), "{name}");
         }
     }
 
@@ -325,7 +377,7 @@ mod tests {
                 assert!(crate::grammars::named(key).is_some(), "{key}");
             }
         }
-        for key in NOT_BEGUN.iter().chain(USUAL.iter().map(|(k, _)| k)) {
+        for key in NOT_BEGUN.iter().chain(USUAL.iter().chain(CALLED).chain(WHOLE).map(|(k, _)| k)) {
             assert!(crate::grammars::named(key).is_some(), "{key}");
         }
     }

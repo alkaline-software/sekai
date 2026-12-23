@@ -117,8 +117,15 @@ impl Reader {
         // Until the headings are read the panel kept on them stays on them.
         let has = self.side.has_heads() || !self.side_known && self.side.what() == Beside::Contents;
         let what = self.side.shows(has, true);
-        let list = if what == Beside::Contents { self.draw_heads(&doc, cx) } else { self.draw_thumbs(&doc, cx) };
+        let mut list = |this: &mut Self, what| if what == Beside::Contents { this.draw_heads(&doc, cx) } else { this.draw_thumbs(&doc, cx) };
+        let gone = self.side.going(what).map(|gone| {
+            self.side.hold(true);
+            let gone = list(self, gone);
+            self.side.hold(false);
+            gone
+        });
+        let list = list(self, what);
         self.side.filter.as_ref()?;
-        Some(self.side.draw(has, what, list, cx))
+        Some(self.side.draw(has, what, list, gone, cx))
     }
 }

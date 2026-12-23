@@ -654,8 +654,8 @@ impl WordPane {
                 call("word-pic-size", "icons/dimensions.svg", phrase("Size…"), |this: &mut Self, w, cx| this.ask(ask::Asked::Size, Some("word-pic-size"), w, cx)),
             ]),
             set(Hue::Look, vec![
-                does("word-pic-turn", "icons/rotate.svg", phrase("Rotate Right"), "arrange.rotate", json!({"direction": "right"})),
-                does("word-pic-flip", "icons/flip-vertical.svg", phrase("Flip Horizontal"), "arrange.rotate", json!({"direction": "flipHorizontal"})),
+                does("word-pic-turn", "icons/rotate-clockwise.svg", phrase("Rotate Right"), "arrange.rotate", json!({"direction": "right"})),
+                does("word-pic-flip", "icons/flip-horizontal.svg", phrase("Flip Horizontal"), "arrange.rotate", json!({"direction": "flipHorizontal"})),
                 does("word-pic-front", "icons/bring-front.svg", phrase("Bring Forward"), "arrange.bringForward", json!({})).live(wrap != Some("inline")),
                 does("word-pic-back", "icons/send-back.svg", phrase("Send Backward"), "arrange.sendBackward", json!({})).live(wrap != Some("inline")),
             ]),

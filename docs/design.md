@@ -30,9 +30,34 @@ The page is the app. A file fills the window in the way its kind is read, and ev
 - **Groups have quiet inks.** A tool's icon is tinted by what it is for (words, lines and lists, things put in, looks, data: `Hue`), the same tint for the same purpose in all three apps; its name stays in the text's ink, and what is chosen wears the accent.
 - **A YAML header is a card** over the text, its fields a row each.
 - **The first page is a place to begin from**: the app's icon and name; a world whose latitudes are lines of writing, with a caret standing on it, which turns under the pointer; the hour's greeting with the person's name; the files opened lately in a frame; and two buttons under it, New File at the left and Open File at the right. The card a new file is begun from opens over its button and goes to the right, the way a person reads. Chosen from five (December 2026). Twelve tiles of kinds stood here before, and made a list of formats of the first thing a person saw.
+- **The icons are Kubai's** (icons.kubai.design, MIT), in one style for each use, chosen from a page of proposals (December 2026). Lines, 1.75 wide and in one ink, for tools, menus and buttons. The same filled in for a switch while it is on. Two tones of one color for files and folders, at 14 to 22 points, where the layered ones are a blur. Layered, with their light and shade, from 32 points up, for a page or a card with one thing to say: amber for what waits on the person, red for what went wrong, blue for the rest. How they are made: Icons, below.
+- **Every kind of file has an icon of its own.** A known language wears its mark, drawn here on Kubai's grid, since Kubai has none of any language; what a file holds (a table, a picture, a lock) wears Kubai's own; the rest wear two or three letters on a plate. 101 of 227 kinds had a blank page before.
+- **A badge at the lower right says what is special about a file, and what a folder is for.** Word's page, Excel's cells and PowerPoint's slide differ in shape, color and letter, so any one of the three is enough; an ordinary document has no badge. Folders are one blue, so they stand apart from the files.
+- **An icon moves when something happens, and once.** A button that does something moves its icon as the pointer comes to any part of it; a switch as it is turned. Tools (bold, an alignment) and the files in tabs and lists stay still: a pointer on its way across would set a dozen going. Nothing moves for a person who asked for less motion.
 - **A file's icon is drawn at the pixels it takes** (`file_browser::icon`), never with `img`, which stretches an SVG drawn at another size.
 - **Pages are paper**, cut at the sheet's edge with no fade. A Word document's are white in both appearances; a PDF's are dark in the dark one, its pictures as they are, with a button that turns them white.
 - **Default Apps shows one group of kinds at a time, a kind a row**: its icon, its name, every extension it has, and its app. Two kinds side by side left a name 77 points, and half of them were cut in every language.
+
+## Icons
+
+Everything an icon is drawn from is in `scripts/icons/`; what is in `crates/sekai-app/assets/` is written from it and never changed by hand.
+
+| To | Change | Then run |
+|---|---|---|
+| give a kind of file an icon, or another | its line in `files.tsv` (how a line is written is at the head of `files.R`), and the names that wear it in `assets/files/names.json` | `Rscript scripts/icons/files.R` |
+| draw a language's mark | `marks/<name>.svg`, 16 units, `{d}` for the dark tone, `{l}` for the light, `{cut}` for a hole | the same |
+| say what a folder is for | its line in `folders.tsv` | the same |
+| add a tool's icon | a line in `tools.tsv` with Kubai's name for it, or one in `own.tsv` for a shape Kubai has none of (24 units, lines with round ends, corners of 4 or 5) | `node scripts/icons/tools.mjs <kubai-icons, unpacked>` |
+| fill one in for a switch, or let one move | its name in `on.txt` or `motion.txt` | `tools.mjs`, then `motion.mjs`, which takes the frames in a Chrome with no window |
+| add a large one | `SCENES` in `scenes.mjs` | `node scripts/icons/scenes.mjs <kubai-icons> <kubai-icons-static>` |
+
+The packages are `npm pack kubai-icons@0.31.1` and `kubai-icons-static@0.31.1`, unpacked outside the repository.
+
+- An icon has one color, whole in its details and at 36% in its body, so it stands on any ground and reads as a mask in one ink too, as a chosen row and a code block's head draw it. A badge's sign is a hole in its disc for the same reason.
+- gpui draws an SVG and no CSS: a color said as `var(…)` draws nothing and says nothing (`no_icon_is_colored_by_a_variable`). `pathLength` is not read either, so a line drawn bit by bit is measured by `motion.mjs`.
+- A motion is an icon with blanks and a line a frame of what goes in them (`moving.rs`); `widgets::lively` plays a button's and `widgets::turned` a switch's, on the clock of the button's own light.
+- A file's icon is the one `names.json` has for its name, else its language's (`file_icons::of_lang`), so whatever is colored has one; a code block's head wears the same. No file wears another language's icon, and one dressed as something nearer to it than its language (`DESCRIPTION`, R's) is named in the test.
+- Checked by `no_type_wears_the_plain_file`, `a_file_wears_its_own_languages_icon`, `every_named_icon_is_carried` and `every_frame_is_an_icon`, and by eye: a direction (rotate, flip, sort) against the word beside it.
 
 ## Checking
 

@@ -20,13 +20,13 @@ pub struct Menu {
 }
 
 pub const MENUS: &[Menu] = &[
-    Menu { group: Group::Office, icon: "icons/file.svg", kinds: &[("Word", "*.docx"), ("Excel", "*.xlsx"), ("PowerPoint", "*.pptx")] },
+    Menu { group: Group::Office, icon: "icons/briefcase.svg", kinds: &[("Word", "*.docx"), ("Excel", "*.xlsx"), ("PowerPoint", "*.pptx")] },
     Menu { group: Group::Documents, icon: "icons/file-text.svg", kinds: &[("Markdown", "*.md"), (phrase("Plain Text"), "*.txt"), ("LaTeX", "*.tex"), ("Quarto", "*.qmd"), ("Typst", "*.typ")] },
     Menu { group: Group::Data, icon: "icons/file-table.svg", kinds: &[("CSV", "*.csv"), ("JSON", "*.json"), ("XML", "*.xml"), ("Parquet", "*.parquet"), ("TSV", "*.tsv")] },
     Menu { group: Group::Code, icon: "icons/file-code.svg", kinds: &[("Python", "*.py"), ("JavaScript", "*.js"), ("TypeScript", "*.ts"), ("Java", "*.java"), ("R", "*.R")] },
-    Menu { group: Group::Scripts, icon: "icons/terminal.svg", kinds: &[("Shell", "*.sh"), ("SQL", "*.sql"), ("PowerShell", "*.ps1"), ("Makefile", "Makefile"), ("Dockerfile", "Dockerfile")] },
+    Menu { group: Group::Scripts, icon: "icons/terminal.svg", kinds: &[("Shell", "*.sh"), ("SQL", "*.sql"), ("PowerShell", "*.ps1"), ("Make", "Makefile"), ("Docker", "Dockerfile")] },
     Menu { group: Group::Web, icon: "icons/globe.svg", kinds: &[("HTML", "*.html"), ("CSS", "*.css"), ("SCSS", "*.scss"), ("Vue", "*.vue"), ("Svelte", "*.svelte")] },
-    Menu { group: Group::Config, icon: "icons/adjustments-horizontal.svg", kinds: &[("YAML", "*.yaml"), ("TOML", "*.toml"), ("INI", "*.ini"), (".env", ".env"), ("Terraform", "*.tf")] },
+    Menu { group: Group::Config, icon: "icons/adjustments-horizontal.svg", kinds: &[("YAML", "*.yaml"), ("TOML", "*.toml"), ("INI", "*.ini"), (phrase("Environment"), ".env"), ("Terraform", "*.tf")] },
 ];
 
 /// The name of a group of kinds.
@@ -51,7 +51,7 @@ const POWERPOINT: &[&str] = &["pptx", "ppt", "potm", "potx", "pps", "ppsm", "pps
 pub struct Tile {
     pub name: &'static str,
     pub file: String,
-    /// What is under its name: its extensions.
+    /// What is under its name: its extensions, or the whole of a name.
     pub exts: String,
     /// What it is saved as, for a kind that is read and not written: there
     /// is no beginning one.
@@ -67,7 +67,7 @@ pub fn every(group: Group) -> Vec<(Option<&'static str>, Vec<Tile>)> {
         };
         return vec![part("Word", WORD, crate::word::opens), part("Excel", EXCEL, crate::sheet::opens), part("PowerPoint", POWERPOINT, crate::deck::opens)];
     }
-    let tile = |t: kinds::Type| Tile { name: t.name, exts: if t.exts.is_empty() { t.file.clone() } else { t.exts.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(" ") }, file: t.file, instead: None };
+    let tile = |t: kinds::Type| Tile { name: t.name, exts: t.shown(), file: t.file, instead: None };
     vec![(None, kinds::types(group).into_iter().map(tile).collect())]
 }
 
@@ -96,7 +96,8 @@ fn ext(name: &str) -> String {
 }
 
 /// Whether a file of this name can be begun: one of a kind that is written
-/// in Sekai, known by its extension or by the whole of its name (Makefile).
+/// in Sekai, known by its extension or by the whole of its name (Makefile),
+/// the kinds there is an icon and no language for among them (`run.bat`).
 pub fn can(name: &str) -> bool {
     let name = name.trim();
     let ext = ext(name);
@@ -106,7 +107,7 @@ pub fn can(name: &str) -> bool {
     if let Some(writes) = crate::word::opens(&ext).or(crate::sheet::opens(&ext)).or(crate::deck::opens(&ext)) {
         return writes;
     }
-    ext != "pdf" && (kinds::KINDS.iter().any(|k| k.ours && k.exts.contains(&ext.as_str())) || !sekai_core::files::lang_for_path(name).is_empty())
+    ext != "pdf" && (kinds::KINDS.iter().any(|k| k.ours && k.exts.contains(&ext.as_str())) || crate::file_icons::known(name))
 }
 
 /// What an empty file of this name holds.
@@ -147,19 +148,19 @@ mod tests {
     #[test]
     fn a_name_says_whether_it_can_be_begun() {
         for m in MENUS {
-            let all: Vec<String> = every(m.group).into_iter().flat_map(|p| p.1).filter(|t| t.instead.is_none()).map(|t| t.file).collect();
-            for (_, file) in m.kinds {
-                assert!(all.iter().any(|f| f.eq_ignore_ascii_case(file)), "{file} is not among all of its group");
+            let all: Vec<Tile> = every(m.group).into_iter().flat_map(|p| p.1).filter(|t| t.instead.is_none()).collect();
+            for (name, file) in m.kinds {
+                assert!(all.iter().any(|t| t.file == *file && (t.name == *name || m.group == Group::Office)), "{name}, {file}, is not among all of its group");
             }
-            for file in all {
+            for file in all.into_iter().map(|t| t.file) {
                 assert!(can(&file.replace('*', "a")), "{file}");
             }
         }
         assert_eq!(MENUS.iter().map(|m| m.group).collect::<Vec<_>>(), Group::ALL);
-        for name in ["budget.py", "Notes.MD", "a.b.toml", "Makefile", "talk.ppsx", "a.odt", "x.ipynb", "x.svg"] {
+        for name in ["budget.py", "Notes.MD", "a.b.toml", "Makefile", "talk.ppsx", "a.odt", "x.ipynb", "x.svg", ".gitignore", ".env", "run.bat", "LICENSE", "a.sas"] {
             assert!(can(name), "{name}");
         }
-        for name in ["", "notes", "notes.", "a.png", "a.mp4", "a.pdf", "a.zzzz", "a.doc", "a.xls", "a.ppt", "a/b.md", ".md"] {
+        for name in ["", "notes", "notes.", "a.png", "a.mp4", "a.pdf", "a.zzzz", "a.doc", "a.xls", "a.ppt", "a.odp", "a.zip", "a/b.md", ".md"] {
             assert!(!can(name), "{name}");
         }
     }

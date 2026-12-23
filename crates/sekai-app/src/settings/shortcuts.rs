@@ -16,9 +16,16 @@ impl Shell {
     /// two commands to a row: a name at the left, its keys at the right.
     /// A press on a command waits for its new keys, and one whose keys
     /// were changed has a button before them that puts its own back.
-    pub(super) fn shortcut_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn shortcut_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut swap = std::mem::take(&mut self.set.keys_swap);
+        let shown = swap.drawn(self.set.keys_editor, self.set.went_at, |editor, _| v_flex().gap(px(18.)).children(self.shortcut_groups(editor, cx)).into_any_element());
+        self.set.keys_swap = swap;
+        vec![shown.into_any_element()]
+    }
+
+    fn shortcut_groups(&self, editor: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = cx.theme().clone();
-        crate::shortcuts::groups(self.set.keys_editor)
+        crate::shortcuts::groups(editor)
             .iter()
             .map(|(name, list)| {
                 let rows = list

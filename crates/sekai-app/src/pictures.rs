@@ -13,8 +13,7 @@ use std::time::{Duration, Instant};
 
 use futures::future::{FutureExt as _, Shared};
 use futures::channel::{mpsc, oneshot};
-use gpui::{App, AppContext as _, Asset as _, Context, Entity, EntityId, Hsla, ImageCache, ImageCacheError, ImageSource, IntoElement, ParentElement, RenderImage, Resource, Styled, Task, Window, div, px, rgb};
-use gpui_component::{Icon, Sizable as _};
+use gpui::{App, AppContext as _, Asset as _, Context, Entity, EntityId, ImageCache, ImageCacheError, ImageSource, RenderImage, Resource, Task, Window};
 
 use crate::pane::Pane;
 
@@ -155,60 +154,6 @@ impl Pane {
         .detach();
         None
     }
-}
-
-/// The kind a file is, for the tile it wears: a glyph, and a color for
-/// each appearance, the dark one lighter as the accents' are.
-#[derive(Clone, Copy)]
-pub struct Kind {
-    pub icon: &'static str,
-    light: u32,
-    dark: u32,
-}
-
-impl Kind {
-    pub fn color(&self, dark: bool) -> Hsla {
-        rgb(if dark { self.dark } else { self.light }).into()
-    }
-}
-
-/// The kind of a file of this name: its family by extension, as an
-/// editor's file icons have them.
-pub fn kind(name: &str) -> Kind {
-    let k = |icon: &'static str, light: u32, dark: u32| Kind { icon, light, dark };
-    match ext_of(name).as_str() {
-        "pdf" => k("icons/kinds/file-type-pdf.svg", 0xC2413B, 0xEC8A84),
-        "doc" | "docx" | "docm" | "dotx" | "odt" | "rtf" | "pages" => k("icons/kinds/file-word.svg", 0x2F6BC4, 0x8DB1EE),
-        "xls" | "xlsx" | "xlsm" | "ods" | "numbers" | "csv" | "tsv" | "parquet" => k("icons/kinds/file-spreadsheet.svg", 0x2B8050, 0x74C798),
-        "ppt" | "pptx" | "pps" | "ppsx" | "odp" | "key" => k("icons/kinds/presentation.svg", 0xBF5E17, 0xEDA36D),
-        "md" | "markdown" | "mdown" | "mkd" | "mdx" | "qmd" | "rmd" => k("icons/kinds/markdown.svg", 0x566273, 0xADB8C6),
-        "txt" | "log" | "tex" | "rst" | "org" => k("icons/kinds/file-text.svg", 0x566273, 0xADB8C6),
-        "rs" | "py" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "go" | "c" | "h" | "cc" | "cpp" | "hpp" | "java" | "kt" | "rb" | "swift" | "sh" | "zsh" | "bash" | "fish" | "lua" | "r" | "jl" | "php" | "cs" | "html" | "htm" | "css" | "scss" | "vue" | "svelte" | "sql" | "ipynb" => {
-            k("icons/kinds/file-code.svg", 0x7353BF, 0xB6A2F2)
-        }
-        "json" | "jsonl" | "yaml" | "yml" | "toml" | "xml" | "ini" | "cfg" | "conf" | "env" | "sqlite" | "db" | "duckdb" => k("icons/kinds/file-database.svg", 0x9A7206, 0xE0BA5C),
-        "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "7z" | "rar" | "dmg" => k("icons/kinds/file-zip.svg", 0x86643F, 0xD0AC86),
-        "mp3" | "wav" | "m4a" | "aac" | "flac" | "ogg" | "opus" | "aiff" => k("icons/kinds/file-music.svg", 0xB8406F, 0xEC90B5),
-        "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" => k("icons/kinds/movie.svg", 0x8541AA, 0xCB93E6),
-        _ if is_picture(name) => k("icons/kinds/photo.svg", 0x1F7D7A, 0x6FC8C3),
-        _ => k("icons/kinds/file.svg", 0x736F68, 0xAEAAA2),
-    }
-}
-
-/// The tile a file that is no picture wears: its kind's glyph on a tint
-/// of its kind's color.
-pub fn kind_tile(name: &str, size: f32, dark: bool) -> impl IntoElement {
-    let kind = kind(name);
-    let color = kind.color(dark);
-    div()
-        .size(px(size))
-        .flex_shrink_0()
-        .rounded(px(size * 0.24))
-        .bg(color.opacity(if dark { 0.2 } else { 0.13 }))
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(Icon::default().path(kind.icon).with_size(px(size * 0.55)).text_color(color))
 }
 
 /// How many pictures are decoded at once. A picture is decoded whole
@@ -987,6 +932,16 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_is_known_by_its_name() {
+        for name in ["a.TIFF", "b.tif", "c.heic", "d.avif", "e.bmp", "f.svg", "g.dng"] {
+            assert!(is_picture(name), "{name}");
+        }
+        for name in ["a.pdf", "b.txt", "c", "d.tiffany"] {
+            assert!(!is_picture(name), "{name}");
+        }
+    }
+
+    #[test]
     fn a_gif_is_laid_on_its_canvas_as_the_image_crate_lays_it() {
         use gif::DisposalMethod::{Background, Keep, Previous};
         use image::AnimationDecoder as _;
@@ -1135,18 +1090,4 @@ mod tests {
         assert!(Arc::ptr_eq(&shrink(large.clone(), 0), &large));
     }
 
-    #[test]
-    fn pictures_and_kinds() {
-        for name in ["a.TIFF", "b.tif", "c.heic", "d.avif", "e.bmp", "f.svg", "g.dng"] {
-            assert!(is_picture(name), "{name}");
-        }
-        for name in ["a.pdf", "b.txt", "c", "d.tiffany"] {
-            assert!(!is_picture(name), "{name}");
-        }
-        assert_eq!(kind("Report.PDF").icon, "icons/kinds/file-type-pdf.svg");
-        assert_eq!(kind("data.csv").icon, "icons/kinds/file-spreadsheet.svg");
-        assert_eq!(kind("notes.qmd").icon, "icons/kinds/markdown.svg");
-        assert_eq!(kind("shot.heic").icon, "icons/kinds/photo.svg");
-        assert_eq!(kind("Makefile").icon, "icons/kinds/file.svg");
-    }
 }

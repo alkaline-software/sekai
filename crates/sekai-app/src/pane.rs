@@ -1241,7 +1241,6 @@ impl Pane {
     pub(crate) fn draw(&self, w: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let Some(v) = self.view.as_ref() else { return div().into_any_element() };
         let theme = cx.theme().clone();
-        let name = self.name();
         let open_too = v.path.clone();
         // A table's grid runs to the pane's edges.
         let sheet = self.grid().cloned();
@@ -1348,13 +1347,13 @@ impl Pane {
             FileBody::Word | FileBody::Deck => v_flex().py(px(60.)).items_center().child(quiet(t("Opening the document…").into())).into_any_element(),
             FileBody::Reading => div().into_any_element(),
             FileBody::Grid(_) => div().into_any_element(),
-            FileBody::Locked(wrong) => self.draw_locked(*wrong, &name, &theme),
+            FileBody::Locked(wrong) => self.draw_locked(*wrong, &theme),
             FileBody::None(why) => v_flex()
                 .py(px(60.))
                 .gap(px(12.))
                 .items_center()
                 .text_color(theme.muted_foreground)
-                .child(crate::pictures::kind_tile(&name, 56., theme.mode.is_dark()))
+                .child(file_browser::icon("scenes/unopened.svg", px(72.)))
                 .child(div().text_size(px(13.)).text_center().child(why.clone()))
                 .child(choice_pill("file-open-default", "icons/external-link.svg", t("Open with default app"), Press::Quiet, false, &theme).on_click(move |_, _, _| crate::sys::open_elsewhere(&open_too)))
                 .into_any_element(),

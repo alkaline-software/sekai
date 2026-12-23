@@ -100,19 +100,144 @@ impl Glide {
     }
 }
 
+/// What shows in one place, changed there for another: the one before goes
+/// as the next comes, together never less than whole, so the place is not
+/// bare between the two. Turned back, or on to a third, each sets off from
+/// where it is seen. The first sight plays nothing.
+pub struct Swap<K> {
+    /// The one showing last, and before it those on their way out.
+    seen: Vec<(K, Glide)>,
+}
+
+impl<K> Default for Swap<K> {
+    fn default() -> Self {
+        Self { seen: Vec::new() }
+    }
+}
+
+impl<K: Copy + PartialEq> Swap<K> {
+    /// Asked at every draw which it is.
+    pub fn head(&mut self, to: K) {
+        if let Some(at) = self.seen.iter().position(|(k, _)| *k == to) {
+            let one = self.seen.remove(at);
+            self.seen.push(one);
+        } else {
+            let first = self.seen.is_empty();
+            self.seen.push((to, if first { Glide::rest(1., HOVER).soft() } else { Glide::rest(0., HOVER).soft() }));
+        }
+        let last = self.seen.len() - 1;
+        for (i, (_, by)) in self.seen.iter_mut().enumerate() {
+            by.head(if i == last { 1. } else { 0. });
+        }
+        self.seen.retain(|(_, by)| by.to() > 0. || !by.done());
+    }
+
+    /// Each to be drawn and how far there it is, the one showing last, on
+    /// top: the others are drawn as they were and take no press.
+    pub fn seen(&self) -> Vec<(K, f32)> {
+        self.seen.iter().map(|(k, by)| (*k, by.now())).collect()
+    }
+
+    pub fn moving(&self) -> bool {
+        self.seen.iter().any(|(_, by)| !by.done())
+    }
+
+    /// `to` drawn in the place of what was there, each by `draw`, which is
+    /// told whether it is the one showing. The place is as tall as that one;
+    /// one going lies under it, `up` from the top by as far as it was
+    /// scrolled, and takes no press.
+    pub fn drawn(&mut self, to: K, up: Pixels, mut draw: impl FnMut(K, bool) -> AnyElement) -> Div {
+        self.head(to);
+        let mut place = div().relative().w_full();
+        for (k, by) in self.seen() {
+            let el = div().w_full().opacity(by).child(draw(k, k == to));
+            place = place.child(if k == to { el } else { el.absolute().top(up).left_0().child(div().absolute().inset_0().occlude()) });
+        }
+        place.when(self.moving(), |d| d.child(next_frame()))
+    }
+}
+
+/// The card beside a list, with what the row under the pointer holds. It is
+/// one card for all of the rows: it slides to the next one's place and takes
+/// its height while what is in it is swapped, and only the first to show and
+/// the last to go fade the card itself. A card a row, one going as the next
+/// came, was thin between the two and jumped to its place, and a pointer
+/// drawn down the list made it flicker at every row.
+pub struct Flyout {
+    out: Glide,
+    top: Glide,
+    high: Glide,
+    pub within: Swap<usize>,
+}
+
+impl Flyout {
+    pub fn away() -> Self {
+        Self { out: Glide::rest(0., HOVER).soft(), top: Glide::rest(0., SLIDE).soft(), high: Glide::rest(0., SLIDE).soft(), within: Swap::default() }
+    }
+
+    /// Asked at every draw: the row whose card shows, with the card's top
+    /// and its height, or none.
+    pub fn head(&mut self, to: Option<(usize, f32, f32)>) {
+        let Some((row, top, high)) = to else { return self.out.head(0.) };
+        if self.out.now() <= 0. {
+            *self = Self { top: Glide::rest(top, SLIDE).soft(), high: Glide::rest(high, SLIDE).soft(), ..Self::away() };
+        }
+        self.out.head(1.);
+        self.top.head(top);
+        self.high.head(high);
+        self.within.head(row);
+    }
+
+    /// How far out it is, its top and its height, on whole pixels.
+    pub fn seen(&self) -> (f32, f32, f32) {
+        let whole = |v: f32| (v * 2.).round() / 2.;
+        (self.out.now(), whole(self.top.now()), whole(self.high.now()))
+    }
+
+    pub fn moving(&self) -> bool {
+        !(self.out.done() && self.top.done() && self.high.done()) || self.within.moving()
+    }
+}
+
 /// How lit one thing stands: by the pointer over it, and by being on,
 /// chosen or showing. The two are one ground, so a press takes the one
 /// into the other.
 struct Light {
     hover: Glide,
     on: Option<Glide>,
+    /// When its icon set off, and how long it moves (`lively`).
+    plays: Option<(Instant, Duration)>,
+    /// The icon asked for last, whose motion a pointer coming to it starts.
+    icon: &'static str,
+    /// Whether the switch it is stood on when it was drawn last (`turned`).
+    was: Option<bool>,
     /// How many layers of it are drawn (`Drawn`).
     drawn: usize,
 }
 
+impl Light {
+    /// Its icon sets off, unless it is still under way.
+    fn play(&mut self) {
+        if let Some(len) = crate::moving::length(self.icon).filter(|_| !self.playing()) {
+            self.plays = Some((Instant::now(), len));
+        }
+    }
+
+    fn playing(&self) -> bool {
+        self.plays.is_some_and(|(at, len)| at.elapsed() < len)
+    }
+
+    fn shown(&self) -> SharedString {
+        match self.plays {
+            Some((at, _)) => crate::moving::at(self.icon, at.elapsed()),
+            None => self.icon.into(),
+        }
+    }
+}
+
 impl Default for Light {
     fn default() -> Self {
-        Self { hover: Glide::rest(0., HOVER).soft(), on: None, drawn: 0 }
+        Self { hover: Glide::rest(0., HOVER).soft(), on: None, plays: None, icon: "", was: None, drawn: 0 }
     }
 }
 
@@ -122,11 +247,14 @@ thread_local! {
     static LIGHTS: RefCell<HashMap<u64, HashMap<SharedString, Light>>> = RefCell::default();
     /// The window being drawn.
     static HERE: Cell<u64> = const { Cell::new(0) };
+    /// Whether the person asked for less motion.
+    static STILL: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Said by each window's root as it begins to draw: one thing has one key
 /// in every window, and lights in the one the pointer is in.
-pub fn drawing(window: &Window) {
+pub fn drawing(window: &Window, cx: &App) {
+    STILL.set(cx.reduce_motion());
     HERE.set(window.window_handle().window_id().as_u64());
 }
 
@@ -135,6 +263,39 @@ pub fn drawing(window: &Window) {
 /// turns back with no jump.
 pub fn lit(key: &str) -> f32 {
     LIGHTS.with(|l| l.borrow().get(&HERE.get()).and_then(|l| l.get(key)).map_or(0., |l| l.hover.now()))
+}
+
+/// The icon of a button that does something when pressed: it moves once as
+/// the pointer comes to the button, all of which starts it. Asked at every
+/// draw, before the `hover_layer` of the same key, which asks for the
+/// frames.
+pub fn lively(key: &str, icon: &'static str) -> SharedString {
+    with_light(key, |l| {
+        l.icon = icon;
+        l.shown()
+    })
+}
+
+/// The icon of a switch: filled while it is on, and moving once as it is
+/// turned. The first sight plays nothing.
+pub fn turned(key: &str, icon: &'static str, on: bool) -> SharedString {
+    with_light(key, |l| {
+        let turned = l.was.replace(on).is_some_and(|was| was != on);
+        let worn = crate::moving::worn(icon, on);
+        // A pointer passing over leaves a switch be.
+        l.icon = worn;
+        if turned && !STILL.get() {
+            l.plays = None;
+            l.play();
+        }
+        let shown = l.shown();
+        l.icon = "";
+        if l.playing() { shown } else { worn.into() }
+    })
+}
+
+fn with_light<T>(key: &str, then: impl FnOnce(&mut Light) -> T) -> T {
+    LIGHTS.with(|l| then(l.borrow_mut().entry(HERE.get()).or_default().entry(key.to_string().into()).or_default()))
 }
 
 /// How far on something stands, from 0 to 1: a tool, a row chosen, the
@@ -201,7 +362,7 @@ impl Drop for Drawn {
 pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
     let key: SharedString = key.into();
     let here = HERE.get();
-    let moving = LIGHTS.with(|l| l.borrow().get(&here).and_then(|l| l.get(&key)).is_some_and(|l| !l.hover.done() || l.on.is_some_and(|on| !on.done())));
+    let moving = LIGHTS.with(|l| l.borrow().get(&here).and_then(|l| l.get(&key)).is_some_and(|l| !l.hover.done() || l.playing() || l.on.is_some_and(|on| !on.done())));
     let held = key.clone();
     let layer = canvas(
         move |bounds, window, _| {
@@ -218,6 +379,9 @@ pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
                     let Some(light) = all.get_mut(&here).and_then(|l| l.get_mut(&key)) else { return false };
                     let was = light.hover.to();
                     light.hover.head(if on { 1. } else { 0. });
+                    if on && was < 0.5 && !STILL.get() {
+                        light.play();
+                    }
                     was != light.hover.to()
                 })
             };
@@ -314,6 +478,7 @@ pub fn choice_pill(id: impl Into<ElementId>, icon: &'static str, label: impl Int
     let id: ElementId = id.into();
     let key = format!("pill-{id}");
     let by = if off { 0. } else { lit(&key) };
+    let icon = if off { icon.into() } else { lively(&key, icon) };
     let (ground, edge) = match kind {
         Press::Danger => (theme.danger.opacity(0.1 * by), theme.danger.opacity(0.35)),
         Press::Primary => (mix(theme.primary, theme.primary.opacity(0.85), by), theme.primary),
@@ -350,6 +515,7 @@ pub fn small_pill(id: impl Into<ElementId>, icon: &'static str, label: impl Into
 /// while what it opened is out.
 pub fn disc_pill(id: &'static str, icon: &'static str, label: impl Into<SharedString>, keys: Option<String>, on: f32, theme: &gpui_component::Theme) -> Stateful<Div> {
     let key = format!("pill-{id}");
+    let icon = lively(&key, icon);
     h_flex()
         .id(id)
         .flex_shrink_0()
@@ -741,6 +907,9 @@ impl Motion {
                 let on = on.clone();
                 let light = format!("seg-{control}-{key}");
                 let there = chosen(&light, active);
+                // The one come to moves; the one left does not.
+                let turning = turned(&light, icon, active);
+                let icon = if active { turning } else { icon.into() };
                 let quiet = mix(theme.muted_foreground, theme.foreground, lit(&light));
                 h_flex()
                     .id(SharedString::from(format!("{control}-{key}")))
@@ -852,7 +1021,7 @@ pub fn file_image_dims(path: &std::path::Path) -> Option<(u32, u32)> {
 mod tests {
     // Not `super::*`: gpui's glob brings its own `test` attribute.
     use super::{key_pieces, KeyPiece};
-    use super::{Glide, Plate, FOLD_ANIM, SLIDE};
+    use super::{Flyout, Glide, Plate, Swap, FOLD_ANIM, HOVER, SLIDE};
     use gpui::{point, px, size, Bounds};
     use std::time::Instant;
 
@@ -885,6 +1054,46 @@ mod tests {
         let back = Plate { on: "one", from: Some(seen), run: Glide::going(0., 1., SLIDE) };
         assert!((back.seen(one).0 - seen.0).abs() < px(8.));
         assert!(Plate { run: Glide::rest(1., SLIDE), ..back }.seen(one).0 == one.origin.x);
+    }
+
+    /// What is swapped is never bare between the two, and turned back part
+    /// way it goes on from where it is seen.
+    #[test]
+    fn a_swap_is_never_bare() {
+        let part = |s: &mut Swap<u8>| s.seen.iter_mut().filter(|(_, g)| !g.done()).for_each(|(_, g)| g.at = Instant::now().checked_sub(HOVER / 4));
+        let mut s = Swap::default();
+        s.head(1);
+        assert_eq!(s.seen(), [(1, 1.)]);
+        s.head(2);
+        part(&mut s);
+        let half = s.seen();
+        assert_eq!((half[0].0, half[1].0), (1, 2));
+        assert!((half[0].1 + half[1].1 - 1.).abs() < 0.02 && half[1].1 > 0.2 && half[1].1 < 0.9, "{half:?}");
+        s.head(1);
+        let back = s.seen();
+        assert!(back[1].0 == 1 && (back[1].1 - half[0].1).abs() < 0.05 && (back[0].1 - half[1].1).abs() < 0.05, "{half:?} then {back:?}");
+    }
+
+    /// The card beside a list stays whole from row to row and slides from
+    /// where it is seen; it opens at its row's place and not from the last's.
+    #[test]
+    fn a_flyout_is_one_card() {
+        let mut f = Flyout::away();
+        f.head(Some((0, 10., 100.)));
+        assert_eq!((f.seen().1, f.seen().2), (10., 100.));
+        f.out = Glide::rest(1., HOVER);
+        f.head(Some((1, 50., 200.)));
+        for g in [&mut f.top, &mut f.high] {
+            g.at = Instant::now().checked_sub(SLIDE / 4);
+        }
+        let (out, top, high) = f.seen();
+        assert!(out == 1. && top > 10. && top < 50. && high > 100. && high < 200., "{out} {top} {high}");
+        f.head(Some((0, 10., 100.)));
+        assert!((f.seen().1 - top).abs() < 2., "{top} then {}", f.seen().1);
+        f.head(None);
+        f.out = Glide::rest(0., HOVER);
+        f.head(Some((1, 50., 200.)));
+        assert_eq!((f.seen().1, f.seen().2), (50., 200.));
     }
 
     /// What makes a thing blink or jump is not written anywhere in the

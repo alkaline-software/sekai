@@ -96,8 +96,16 @@ impl Shell {
             return vec![group(None, None, vec![line(t("Default apps").into(), None, open, &theme)], &theme)];
         }
         let mut out = vec![group(None, None, vec![self.any_row(cx)], &theme)];
+        let mut swap = std::mem::take(&mut self.set.apps_swap);
+        out.push(swap.drawn(self.set.apps_group, self.set.went_at, |of, _| self.apps_of(of, cx)).into_any_element());
+        self.set.apps_swap = swap;
+        out
+    }
+
+    /// A group's kinds, each with its app.
+    fn apps_of(&self, of: kinds::Group, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
         let own = defaults::own();
-        let of = self.set.apps_group;
         let list: Vec<&'static Kind> = kinds::of(of).collect();
         let rows = list.iter().map(|kind| self.kind_row(kind, cx)).collect();
         // All of the group's kinds Sekai shows, at one press.
@@ -126,8 +134,7 @@ impl Shell {
                 .child(pill)
                 .into_any_element()
         });
-        out.push(group(Some(t(crate::begin::group_name(of)).into()), all, rows, &theme));
-        out
+        group(Some(t(crate::begin::group_name(of)).into()), all, rows, &theme)
     }
 
     /// Any kind there is, by its extension.
@@ -167,7 +174,7 @@ impl Shell {
     /// cut in every language.
     fn kind_row(&self, kind: &'static Kind, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let exts = kind.exts.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join("  ");
+        let exts = kind.exts.iter().map(|e| format!(".{}", kinds::written(e))).collect::<Vec<_>>().join("  ");
         let app = self.set.apps.read.get(kind.exts[0]).cloned().flatten();
         h_flex()
             .w_full()

@@ -4,13 +4,15 @@
 //! the app's `AssetSource`, and this one answers first for every file it
 //! carries, then hands the rest to the toolkit's own set:
 //!
-//! - `icons/`: Tabler's outline icons (MIT, `TABLER-LICENSE` beside them),
-//!   each under the name the toolkit asks for (`close.svg` is Tabler's
-//!   `x`), so the icons the toolkit draws by itself are Tabler's too; the
-//!   ones drawn here in Tabler's hand (`file-plus.svg`, the flags); and
-//!   nothing else.
+//! - `icons/`: Kubai's line icons (MIT, `KUBAI-LICENSE` beside them) and the
+//!   ones drawn here in its hand, written by `scripts/icons/tools.mjs`,
+//!   each under the name the window and the toolkit ask for it by
+//!   (`close.svg` is Kubai's `x`), so the icons the toolkit draws by itself
+//!   are of the set too. `icons/on/` is what a switch wears while it is on,
+//!   and `icons/motion/` how some of them move (`moving.rs`).
 //! - `icon/`: the app's own icon at each size `scripts/make-icon.sh` writes.
-//! - `catppuccin/`: a file tree's icons (`file_icons.rs`).
+//! - `scenes/`: the large ones, for a page with one thing to say.
+//! - `files/`: what files and folders wear (`file_icons.rs`).
 //!
 //! The folders are built in whole, so a file put there is served: no list
 //! to keep beside them.
@@ -23,13 +25,17 @@ use gpui::{AssetSource, Result, SharedString};
 #[folder = "assets"]
 #[include = "icons/**"]
 #[include = "icon/*.png"]
-#[include = "catppuccin/**"]
+#[include = "files/**/*.svg"]
+#[include = "scenes/*.svg"]
 pub struct Own;
 
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if let Some(frame) = crate::moving::load(path) {
+            return Ok(Some(Cow::Owned(frame)));
+        }
         if let Some(f) = Own::get(path) {
             return Ok(Some(f.data));
         }
@@ -46,6 +52,15 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What draws an icon reads no CSS: a shape whose color is a variable
+    /// is not drawn, and nothing says so.
+    #[test]
+    fn no_icon_is_colored_by_a_variable() {
+        for path in Own::iter().filter(|p| p.ends_with(".svg")) {
+            assert!(!String::from_utf8_lossy(&Own::get(&path).unwrap().data).contains("var("), "{path}");
+        }
+    }
 
     /// Every icon the window names by path is carried: one that is not
     /// draws nothing, and nothing says so.

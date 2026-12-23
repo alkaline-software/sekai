@@ -3065,7 +3065,7 @@ fn paint_row(row: &Row, ox: f32, oy: f32, height: f32, full_w: Pixels, line: usi
                 let tall = l.ascent + l.descent;
                 let _ = l.paint(point(px(ox + x), px(baseline) - l.ascent), tall, TextAlign::Left, None, window, cx);
                 let ib = Bounds::new(point(px(ox + x - MARK_ICON - 5.), px(icon_top)), size(px(MARK_ICON), px(MARK_ICON)));
-                let _ = window.paint_svg(ib, SharedString::from(*icon), None, TransformationMatrix::unit(), *color, cx);
+                let _ = window.paint_svg(ib, icon.clone(), None, TransformationMatrix::unit(), *color, cx);
             }
         }
         Row::Hidden => {}

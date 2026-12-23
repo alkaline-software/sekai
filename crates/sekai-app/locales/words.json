@@ -12805,5 +12805,14 @@
   "fr": "Confirmation {n} sur {all}",
   "de": "Nachfrage {n} von {all}",
   "es": "Pregunta {n} de {all}"
+ },
+ "Environment": {
+  "zh-Hans": "环境变量",
+  "zh-Hant": "環境變數",
+  "ja": "環境変数",
+  "ko": "환경 변수",
+  "fr": "Environnement",
+  "de": "Umgebung",
+  "es": "Entorno"
  }
 }

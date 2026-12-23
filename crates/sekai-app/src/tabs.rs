@@ -537,7 +537,7 @@ impl Tabs {
                         .h_full()
                         .gap(px(6.))
                         .when_some(item.folder.as_deref().map(folder_words), |d, folder| d.managed_tooltip(move |window, cx| tip(folder.clone(), window, cx)))
-                        .child(file_browser::icon(crate::file_icons::path(&title, dark), px(14.)).flex_shrink_0())
+                        .child(file_browser::icon(crate::file_icons::path(&title, dark), px(16.)).flex_shrink_0())
                         .child(weighted(title, there, theme.foreground, theme.muted_foreground).text_size(px(TAB_TEXT)))
                         .when_some(twin, |d, folder| d.child(div().min_w_0().flex_shrink(2.).truncate().text_size(px(11.5)).text_color(theme.muted_foreground.opacity(0.75)).child(folder))),
                 )
@@ -617,7 +617,7 @@ impl Tabs {
                 swallow_click(window, cx);
                 this.tab_new(window, cx);
             }))
-            .child(div().relative().child(Icon::default().path("icons/plus.svg").with_size(px(15.)).text_color(mix(theme.muted_foreground, theme.foreground, there.max(over)))));
+            .child(div().relative().child(Icon::default().path(crate::widgets::lively("tab-new", "icons/plus.svg")).with_size(px(15.)).text_color(mix(theme.muted_foreground, theme.foreground, there.max(over)))));
         // Its number beside it, as a tab's is: in it, its border crosses it.
         let number = number(items.len(), all).filter(|_| hints && first).map(|n| hint_plate(n, &theme));
         let plus = div().relative().flex_shrink_0().ml(px(TAB_GAP)).child(plus).children(number);

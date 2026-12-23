@@ -298,14 +298,23 @@ impl WordPane {
         // Until the headings are read the panel kept on them stays on them.
         let has = self.side.panel.has_heads() || self.side.of.is_none() && self.side.panel.what() == Beside::Contents;
         let what = self.side.panel.shows(has, true);
-        let list = if what == Beside::Contents {
-            let here = self.head_here(layout, zoom);
-            self.side.panel.draw_heads(here, self.sheet.1, cx)
-        } else {
-            self.draw_thumbs(layout, window, cx)
+        let mut list = |this: &mut Self, what| {
+            if what == Beside::Contents {
+                let here = this.head_here(layout, zoom);
+                this.side.panel.draw_heads(here, this.sheet.1, cx)
+            } else {
+                this.draw_thumbs(layout, window, cx)
+            }
         };
+        let gone = self.side.panel.going(what).map(|gone| {
+            self.side.panel.hold(true);
+            let gone = list(self, gone);
+            self.side.panel.hold(false);
+            gone
+        });
+        let list = list(self, what);
         self.side.panel.filter.as_ref()?;
-        Some(self.side.panel.draw(has, what, list, cx))
+        Some(self.side.panel.draw(has, what, list, gone, cx))
     }
 }
 

@@ -226,40 +226,57 @@ pub fn lang_for_path(path: &str) -> &'static str {
         "makefile" | "gnumakefile" => return "make",
         "dockerfile" | "containerfile" => return "dockerfile",
         "cmakelists.txt" => return "cmake",
-        ".bashrc" | ".bash_profile" | ".zshrc" | ".zprofile" | ".zshenv" | ".profile" => return "bash",
-        ".rprofile" => return "r",
-        "gemfile" | "rakefile" => return "ruby",
-        "cargo.lock" | "poetry.lock" | "uv.lock" => return "toml",
-        ".prettierrc" | ".eslintrc" | ".babelrc" | "composer.lock" => return "json",
+        ".bashrc" | ".bash_profile" | ".bash_aliases" | ".bash_login" | ".bash_logout" | ".zshrc" | ".zprofile" | ".zshenv" | ".zlogin" | ".zlogout" | ".profile" | ".kshrc" | ".xinitrc" => return "bash",
+        ".rprofile" | ".rhistory" => return "r",
+        ".renviron" => return "env",
+        ".vimrc" | ".gvimrc" | ".exrc" => return "vim",
+        "gemfile" | "rakefile" | "podfile" | "brewfile" | "fastfile" | "appfile" | "vagrantfile" | "guardfile" | "capfile" | "dangerfile" => return "ruby",
+        "cargo.lock" | "poetry.lock" | "uv.lock" | "pipfile" => return "toml",
+        ".prettierrc" | ".eslintrc" | ".babelrc" | ".swcrc" | "composer.lock" | "pipfile.lock" | "bun.lock" | "deno.lock" | "flake.lock" | "renv.lock" => return "json",
+        ".clang-format" | ".clang-tidy" | ".clangd" | ".condarc" => return "yaml",
+        ".editorconfig" | ".npmrc" | ".yarnrc" => return "ini",
+        "makefile.am" | "makefile.in" => return "make",
         _ => {}
+    }
+    // An R package's two, which are written this way and no other.
+    match Path::new(path).file_name().and_then(|n| n.to_str()) {
+        Some("DESCRIPTION") => return "debian",
+        Some("NAMESPACE") => return "r",
+        _ => {}
+    }
+    if name.starts_with("dockerfile.") || name.ends_with(".dockerfile") {
+        return "dockerfile";
+    }
+    if name.ends_with(".blade.php") {
+        return "blade";
     }
     let ext = Path::new(path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
-        "py" | "pyi" => "python",
+        "py" | "pyi" | "pyw" | "pyx" | "pxd" => "python",
         "r" => "r",
         "js" | "mjs" | "cjs" => "javascript",
         "ts" | "mts" | "cts" => "typescript",
         "tsx" => "tsx",
         "jsx" => "jsx",
-        "json" | "jsonl" | "jsonc" | "geojson" | "webmanifest" => "json",
-        "sh" | "zsh" | "bash" => "bash",
-        "yml" | "yaml" => "yaml",
+        "json" | "jsonl" | "ndjson" | "jsonc" | "geojson" | "topojson" | "webmanifest" | "har" | "map" | "arb" | "code-workspace" | "code-snippets" => "json",
+        "sh" | "zsh" | "bash" | "ksh" | "command" => "bash",
+        "yml" | "yaml" | "cff" => "yaml",
         "toml" => "toml",
         "md" | "markdown" | "mdown" | "mkd" | "qmd" | "rmd" => "markdown",
         "html" | "htm" | "xhtml" => "html",
-        "xml" | "svg" | "plist" | "xsl" | "xslt" | "rss" | "atom" | "xsd" | "csproj" | "fsproj" | "vcxproj" => "xml",
+        "xml" | "svg" | "plist" | "xsl" | "xslt" | "rss" | "atom" | "xsd" | "csproj" | "fsproj" | "vcxproj" | "xaml" | "axaml" | "resx" | "storyboard" | "xib" | "entitlements" | "kml" | "gpx" | "opml" | "wsdl" | "xlf" | "xliff" | "csl" | "qrc" | "ui" => "xml",
         "css" => "css",
         "scss" | "sass" | "less" => "scss",
-        "sql" => "sql",
+        "sql" | "psql" | "pgsql" | "mysql" => "sql",
         "go" => "go",
         "rs" => "rust",
         "c" | "h" => "c",
-        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" | "h++" | "c++" | "ipp" | "tpp" | "ino" | "cu" | "cuh" | "metal" => "cpp",
         "cs" => "csharp",
         "kt" | "kts" => "kotlin",
         "php" => "php",
         "zig" => "zig",
-        "scala" => "scala",
+        "scala" | "sbt" => "scala",
         "ex" | "exs" => "elixir",
         "proto" => "proto",
         "graphql" | "gql" => "graphql",
@@ -269,7 +286,7 @@ pub fn lang_for_path(path: &str) -> &'static str {
         "svelte" => "svelte",
         "astro" => "astro",
         "java" => "java",
-        "rb" => "ruby",
+        "rb" | "gemspec" | "podspec" | "rake" | "ru" => "ruby",
         "swift" => "swift",
         "lua" => "lua",
         "vim" => "vim",
@@ -284,9 +301,18 @@ pub fn lang_for_path(path: &str) -> &'static str {
         // whose `.mm` is its own.
         "m" => "matlab",
         "mm" => "objc",
-        "ini" | "cfg" | "conf" => "ini",
+        "ini" | "cfg" | "conf" | "cnf" | "desktop" | "reg" | "inf" => "ini",
         "tf" | "tfvars" | "hcl" => "hcl",
-        "f90" | "f95" | "f03" | "f08" | "f" | "for" => "fortran",
+        "f90" | "f95" | "f03" | "f08" | "f77" | "f" | "for" => "fortran",
+        "ltx" | "rnw" => "latex",
+        "gv" => "dot",
+        "ada" => "ada",
+        "dpr" => "pascal",
+        "rproj" => "debian",
+        "leex" => "eex",
+        "env" => "env",
+        "jinja" | "jinja2" | "j2" | "njk" => "htmldjango",
+        "hbs" | "handlebars" => "glimmer",
         _ => crate::grammars::for_path(path).map_or("", |g| g.key),
     }
 }

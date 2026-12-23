@@ -422,6 +422,10 @@ impl Shell {
         let (track, plate) = if theme.mode.is_dark() { (theme.tab_bar_segmented, theme.secondary_active) } else { (theme.muted, theme.popover) };
         let segment = |id: &'static str, icon: &'static str, words: &'static str, to_raw: bool| {
             let words = crate::shortcuts::keyed(words, "raw");
+            // The one come to moves; the one left does not.
+            let here = raw == to_raw;
+            let turning = crate::widgets::turned(id, icon, here);
+            let icon = if here { turning } else { icon.into() };
             div()
                 .id(id)
                 .w(px(EYE_W))

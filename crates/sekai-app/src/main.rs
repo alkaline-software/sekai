@@ -23,6 +23,7 @@ mod live;
 mod look;
 mod magnet;
 mod menu;
+mod moving;
 mod office_faces;
 mod office_ui;
 mod pane;

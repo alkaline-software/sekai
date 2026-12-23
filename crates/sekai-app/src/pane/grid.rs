@@ -157,12 +157,12 @@ impl Pane {
     }
 
     /// Where a locked workbook would stand: its password asked for.
-    pub(crate) fn draw_locked(&self, wrong: bool, name: &str, theme: &gpui_component::Theme) -> AnyElement {
+    pub(crate) fn draw_locked(&self, wrong: bool, theme: &gpui_component::Theme) -> AnyElement {
         v_flex()
             .py(px(60.))
             .gap(px(12.))
             .items_center()
-            .child(crate::pictures::kind_tile(name, 56., theme.mode.is_dark()))
+            .child(file_browser::icon("scenes/locked.svg", px(72.)))
             .child(div().w(px(240.)).child(gpui_component::input::Input::new(&self.password_input)))
             // Its room is there before it has anything to say.
             .child(div().h(px(18.)).text_size(px(12.)).text_color(theme.danger).when(wrong, |d| d.child(t("That is not its password."))))

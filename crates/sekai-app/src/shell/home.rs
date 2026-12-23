@@ -176,7 +176,7 @@ impl Shell {
             swallow_click(window, cx);
             this.begin_turn(window, cx);
         }));
-        let open = disc_pill("home-open", "icons/file.svg", t("Open File"), keys.then(|| crate::shortcuts::signs("open")), 0., &theme).on_click(cx.listener(|this, _, window, cx| {
+        let open = disc_pill("home-open", "icons/folder-open.svg", t("Open File"), keys.then(|| crate::shortcuts::signs("open")), 0., &theme).on_click(cx.listener(|this, _, window, cx| {
             swallow_click(window, cx);
             this.ask_open(window, cx)
         }));

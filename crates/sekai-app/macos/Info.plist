@@ -33,7 +33,13 @@
       <key>CFBundleTypeName</key><string>LaTeX</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>tex</string><string>sty</string><string>cls</string><string>bib</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>tex</string><string>sty</string><string>cls</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>BibTeX</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>bib</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Typst</string>
@@ -45,7 +51,7 @@
       <key>CFBundleTypeName</key><string>Word</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>docx</string><string>docm</string><string>dotx</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>docx</string><string>docm</string><string>dotx</string><string>dotm</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Word 97–2003</string>
@@ -60,7 +66,7 @@
       <key>CFBundleTypeExtensions</key><array><string>rtf</string></array>
     </dict>
     <dict>
-      <key>CFBundleTypeName</key><string>OpenDocument</string>
+      <key>CFBundleTypeName</key><string>OpenDocument Text</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
       <key>CFBundleTypeExtensions</key><array><string>odt</string></array>
@@ -93,7 +99,13 @@
       <key>CFBundleTypeName</key><string>Excel</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xlsm</string><string>xls</string><string>xlt</string><string>xlsb</string><string>xltx</string><string>xltm</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>xlsm</string><string>xlsb</string><string>xltx</string><string>xltm</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Excel 97–2003</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>xls</string><string>xlt</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>HTML</string>
@@ -141,7 +153,13 @@
       <key>CFBundleTypeName</key><string>SCSS</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>None</string>
-      <key>CFBundleTypeExtensions</key><array><string>scss</string><string>sass</string><string>less</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>scss</string><string>sass</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Less</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>CFBundleTypeExtensions</key><array><string>less</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>C</string>

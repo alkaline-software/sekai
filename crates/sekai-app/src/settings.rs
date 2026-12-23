@@ -77,6 +77,11 @@ pub(crate) struct State {
     /// the editor's.
     apps_group: sekai_core::kinds::Group,
     keys_editor: bool,
+    /// What a choice beside the title shows, as it is changed for another,
+    /// and how far down the one before was scrolled.
+    keys_swap: crate::widgets::Swap<bool>,
+    apps_swap: crate::widgets::Swap<sekai_core::kinds::Group>,
+    went_at: Pixels,
     /// The command waiting for its new keys, the modifiers held meanwhile,
     /// and what was said of keys it would not take.
     shortcut_rec: Option<&'static str>,
@@ -91,7 +96,7 @@ pub(crate) struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { focus: None, fonts: Default::default(), formatters: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None, picture_bad: None, picture_said: Default::default() }
+        Self { focus: None, fonts: Default::default(), formatters: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, keys_swap: Default::default(), apps_swap: Default::default(), went_at: px(0.), shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None, picture_bad: None, picture_said: Default::default() }
     }
 }
 
@@ -119,7 +124,7 @@ pub struct SettingsView {
 
 impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::widgets::drawing(window);
+        crate::widgets::drawing(window, cx);
         let focus = self.focus.clone();
         match self.shell.upgrade() {
             Some(s) => s.update(cx, |s, cx| s.render_settings(focus, window, cx)),
@@ -378,6 +383,7 @@ impl Shell {
                 false,
                 Rc::new(|this: &mut Self, key, _, cx| {
                     (this.set.keys_editor, this.set.shortcut_rec) = (key == "editor", None);
+                    this.set.went_at = this.settings_scroll.offset().y;
                     this.settings_scroll.set_offset(point(px(0.), px(0.)));
                     cx.notify();
                 }),
@@ -392,6 +398,7 @@ impl Shell {
                     if let Some(g) = sekai_core::kinds::Group::ALL.into_iter().find(|g| g.key() == key) {
                         this.set.apps_group = g;
                     }
+                    this.set.went_at = this.settings_scroll.offset().y;
                     this.settings_scroll.set_offset(point(px(0.), px(0.)));
                     cx.notify();
                 }),

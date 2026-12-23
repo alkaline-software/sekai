@@ -11,7 +11,7 @@
 
 use super::*;
 use crate::begin::{can, every, group_name, MENUS};
-use crate::widgets::{chosen, next_frame, press_off, small_pill, Glide, Lights as _, MENU_IN};
+use crate::widgets::{next_frame, press_off, small_pill, Flyout, Glide, Lights as _, Swap, MENU_IN};
 use gpui_component::input::{Input, InputEvent, InputState};
 use sekai_core::kinds::Group;
 
@@ -39,6 +39,8 @@ pub(super) struct Begin {
     stands: Glide,
     /// The group whose kinds show, and the kind the arrows are on.
     at: Option<(usize, Option<usize>)>,
+    /// The card of the kinds, one for every group.
+    kinds: Flyout,
     /// Where the pointer last was among the groups: one on its way right, to
     /// the kinds, passes over a group without turning to it.
     last: Point<Pixels>,
@@ -46,6 +48,10 @@ pub(super) struct Begin {
     /// tile the arrows are on, and how many stand in a row.
     all: Glide,
     of: Group,
+    /// The groups' tiles as one is changed for another, and how far down the
+    /// one before was scrolled.
+    shows: Swap<Group>,
+    left_at: Pixels,
     tile: Option<usize>,
     across: usize,
     scroll: ScrollHandle,
@@ -66,7 +72,7 @@ impl Begin {
             });
         })
         .detach();
-        Self { field, stands: Glide::rest(0., MENU_IN), at: None, last: Default::default(), all: Glide::rest(0., MENU_IN), of: Group::Office, tile: None, across: 1, scroll: ScrollHandle::new() }
+        Self { field, stands: Glide::rest(0., MENU_IN), at: None, kinds: Flyout::away(), last: Default::default(), all: Glide::rest(0., MENU_IN), of: Group::Office, shows: Swap::default(), left_at: px(0.), tile: None, across: 1, scroll: ScrollHandle::new() }
     }
 
     /// Either card.
@@ -92,6 +98,9 @@ impl Shell {
             return;
         }
         self.begin.at = None;
+        if self.begin.stands.now() <= 0. {
+            self.begin.kinds = Flyout::away();
+        }
         self.begin.stands.head(1.);
         self.begin.field.update(cx, |f, cx| f.focus(window, cx));
         cx.notify();
@@ -105,6 +114,12 @@ impl Shell {
 
     /// All the kinds of a group, over the window.
     pub(super) fn begin_every(&mut self, group: Group, cx: &mut Context<Self>) {
+        if self.begin.all.now() <= 0. {
+            self.begin.shows = Swap::default();
+        }
+        if self.begin.of != group {
+            self.begin.left_at = self.begin.scroll.offset().y;
+        }
         self.begin.of = group;
         self.begin.tile = None;
         self.begin.scroll = ScrollHandle::new();
@@ -114,9 +129,9 @@ impl Shell {
     }
 
     /// The tiles as the arrows go through them, and where each part begins.
-    fn begin_tiles(&self) -> (Vec<crate::begin::Tile>, Vec<(Option<&'static str>, usize, usize)>) {
+    fn begin_tiles(&self, of: Group) -> (Vec<crate::begin::Tile>, Vec<(Option<&'static str>, usize, usize)>) {
         let (mut tiles, mut parts) = (Vec::new(), Vec::new());
-        for (name, some) in every(self.begin.of) {
+        for (name, some) in every(of) {
             parts.push((name, tiles.len(), some.len()));
             tiles.extend(some);
         }
@@ -125,7 +140,7 @@ impl Shell {
 
     /// A key while all the kinds are out.
     fn every_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let (tiles, parts) = self.begin_tiles();
+        let (tiles, parts) = self.begin_tiles(self.begin.of);
         let across = self.begin.across.max(1);
         let at = self.begin.tile;
         let part = |i: usize| parts.iter().position(|(_, from, n)| (*from..from + n).contains(&i)).unwrap_or(0);
@@ -294,7 +309,7 @@ impl Shell {
         }
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
-        let (wash, held) = (theme.foreground.opacity(0.07), theme.foreground.opacity(0.1));
+        let (wash, held) = lit_by(&theme);
         let at = self.begin.at;
         let groups = MENUS.iter().enumerate().map(|(g, group)| {
             let on = at.is_some_and(|(a, _)| a == g);
@@ -327,79 +342,54 @@ impl Shell {
                     }))
                 })
         });
-        // Each group's kinds beside it. While the pointer goes from one group
-        // to another the first's go out as the second's come in.
+        let groups: Vec<_> = groups.collect();
+        // The kinds of the group the pointer is on, beside it and no lower
+        // than the card goes: one card, which goes from group to group.
         let card_h = MENUS.len() as f32 * GROUP_H + RULE_H + FIELD_H + 2. * PAD + 2.;
-        let kinds: Vec<AnyElement> = MENUS
-            .iter()
-            .enumerate()
-            .filter_map(|(g, group)| {
-                let on = at.is_some_and(|(a, _)| a == g);
-                let by = chosen(&format!("begin-{g}"), on);
-                if by <= 0. && !on {
-                    return None;
-                }
-                let row = |k: usize| {
-                    h_flex()
-                        .id(("begin-kind", g * 16 + k))
-                        .h(px(KIND_H))
-                        .px(px(10.))
-                        .gap(px(10.))
-                        .items_center()
-                        .rounded(px(6.))
-                        .text_size(px(13.))
-                        .cursor_pointer()
-                        .lights_or(format!("begin-{g}-{k}"), at == Some((g, Some(k))), wash, held)
-                };
-                let rows: Vec<AnyElement> = group
-                    .kinds
-                    .iter()
-                    .enumerate()
-                    .map(|(k, &(name, file))| {
-                        row(k)
-                            .child(file_browser::icon(crate::file_icons::path(&file.replace('*', "a"), dark), px(16.)).flex_shrink_0())
-                            .child(div().flex_1().child(t(name)))
-                            .children(file.strip_prefix('*').map(|ext| div().text_size(px(12.)).text_color(theme.muted_foreground).child(ext)))
-                            .when(open && on, |d| {
-                                d.on_click(cx.listener(move |this, _, window, cx| {
+        let place = |g: usize| {
+            let tall = (MENUS[g].kinds.len() + 1) as f32 * KIND_H + RULE_H + 2. * PAD + 2.;
+            (g, (GROUP_H * g as f32 - 1.).min(card_h - tall - 1.), tall)
+        };
+        self.begin.kinds.head(at.map(|(g, _)| place(g)));
+        let (by, top, high) = self.begin.kinds.seen();
+        let moving = self.begin.kinds.moving();
+        let kinds = (by > 0. || moving).then(|| {
+            let pages: Vec<AnyElement> = self.begin.kinds.within.seen().into_iter().map(|(g, by)| self.begin_kinds(g, by, open && at.is_some_and(|(a, _)| a == g), cx)).collect();
+            div()
+                .absolute()
+                .left(px(CARD_W + 3. - 5. * (1. - by)))
+                .top(px(top))
+                .w(px(KINDS_W))
+                .h(px(high))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.popover)
+                .shadow(float_shadow(&theme))
+                .opacity(by)
+                .when(at.is_some(), |d| d.occlude())
+                .child(div().absolute().top_0().left_0().right_0().bottom(px(PAD + KIND_H + RULE_H)).overflow_hidden().children(pages))
+                // The row every group ends with, drawn once: it goes with the
+                // card's foot and never fades for another of itself.
+                .child(
+                    v_flex().absolute().left_0().right_0().bottom_0().px(px(PAD)).pb(px(PAD)).child(rule(&theme)).child(
+                        kind_row()
+                            .id("begin-all")
+                            .lights_or("begin-all", at.is_some_and(|(g, k)| k == Some(MENUS[g].kinds.len())), wash, held)
+                            .child(Icon::default().path("icons/layout-grid.svg").with_size(px(16.)).text_color(theme.muted_foreground))
+                            .child(div().flex_1().child(t("All…")))
+                            .when(open, |d| {
+                                d.on_click(cx.listener(|this, _, window, cx| {
                                     swallow_click(window, cx);
-                                    this.begin_kind(file, window, cx);
+                                    if let Some((g, _)) = this.begin.at {
+                                        this.begin_every(MENUS[g].group, cx);
+                                    }
                                 }))
-                            })
-                            .into_any_element()
-                    })
-                    .collect();
-                let of = group.group;
-                let all = row(group.kinds.len()).child(Icon::default().path("icons/layout-grid.svg").with_size(px(16.)).text_color(theme.muted_foreground)).child(div().flex_1().child(t("All…"))).when(open && on, |d| {
-                    d.on_click(cx.listener(move |this, _, window, cx| {
-                        swallow_click(window, cx);
-                        this.begin_every(of, cx);
-                    }))
-                });
-                // Beside its group, and no lower than the card goes.
-                let tall = (group.kinds.len() + 1) as f32 * KIND_H + RULE_H + 2. * PAD + 2.;
-                let top = (GROUP_H * g as f32 - 1.).min(card_h - tall - 1.);
-                Some(
-                    v_flex()
-                        .absolute()
-                        .left(px(CARD_W + 3.))
-                        .top(px(top))
-                        .w(px(KINDS_W))
-                        .p(px(PAD))
-                        .rounded(px(10.))
-                        .border_1()
-                        .border_color(theme.border)
-                        .bg(theme.popover)
-                        .shadow(float_shadow(&theme))
-                        .opacity(by)
-                        .when(on, |d| d.occlude())
-                        .children(rows)
-                        .child(rule(&theme))
-                        .child(all)
-                        .into_any_element(),
+                            }),
+                    ),
                 )
-            })
-            .collect();
+                .when(moving, |d| d.child(next_frame()))
+        });
         let name = self.begin.field.read(cx).value().trim().to_string();
         let ready = can(&name);
         let field = h_flex()
@@ -442,26 +432,44 @@ impl Shell {
         Some(div().absolute().left_0().top(px(-up)).size_0().child(deferred(anchored().anchor(Anchor::BottomLeft).child(card))).into_any_element())
     }
 
-    /// All the kinds of a group, on a card over the window: the groups along
-    /// its top, and a tile a kind. One that is read and not written is pale,
-    /// and says what it is saved as.
-    pub(super) fn render_every(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (out, open) = (self.begin.all.now(), self.begin.all_open());
-        if out <= 0. && !open {
-            return None;
-        }
+    /// A group's rows in the card of the kinds, as far in as they have come.
+    /// Only those of the group at hand take a press.
+    fn begin_kinds(&self, g: usize, by: f32, on: bool, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let dark = theme.mode.is_dark();
+        let (wash, held) = lit_by(&theme);
+        let (group, at) = (&MENUS[g], self.begin.at);
+        let rows: Vec<AnyElement> = group
+            .kinds
+            .iter()
+            .enumerate()
+            .map(|(k, &(name, file))| {
+                kind_row()
+                    .id(("begin-kind", g * 16 + k))
+                    .lights_or(format!("begin-{g}-{k}"), at == Some((g, Some(k))), wash, held)
+                    .child(file_browser::icon(crate::file_icons::path(&file.replace('*', "a"), dark), px(16.)).flex_shrink_0())
+                    .child(div().flex_1().min_w_0().truncate().child(t(name)))
+                    .child(div().flex_shrink_0().text_size(px(12.)).text_color(theme.muted_foreground).child(file.trim_start_matches('*')))
+                    .when(on, |d| {
+                        d.on_click(cx.listener(move |this, _, window, cx| {
+                            swallow_click(window, cx);
+                            this.begin_kind(file, window, cx);
+                        }))
+                    })
+                    .into_any_element()
+            })
+            .collect();
+        v_flex().absolute().top_0().left_0().w_full().p(px(PAD)).pb_0().opacity(by).when(on, |d| d.occlude()).children(rows).into_any_element()
+    }
+
+    /// The tiles of a group. Those of the one before, on their way out, take
+    /// no press.
+    fn every_tiles(&self, of: Group, tile_w: f32, live: bool, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
         let (wash, held) = (theme.foreground.opacity(0.06), theme.foreground.opacity(0.1));
-        let view = window.viewport_size();
-        let (w, h) = (EVERY_W.min(f32::from(view.width) - 48.), EVERY_H.min(f32::from(view.height) - 96.));
-        let inner = w - 2. - 2. * EDGE;
-        let across = (((inner + TILE_GAP) / (TILE_MIN + TILE_GAP)).floor() as usize).max(1);
-        self.begin.across = across;
-        let tile_w = ((inner - (across - 1) as f32 * TILE_GAP) / across as f32).floor();
-        let (tiles, parts) = self.begin_tiles();
-        let on = self.begin.tile;
-        let of = self.begin.of;
+        let (tiles, parts) = self.begin_tiles(of);
+        let on = self.begin.tile.filter(|_| live);
         let mut body = v_flex().px(px(EDGE)).pt(px(EDGE - TILE_GAP)).pb(px(EDGE));
         for (name, from, n) in parts {
             if let Some(name) = name {
@@ -485,8 +493,8 @@ impl Shell {
                         .gap(px(11.))
                         .items_center()
                         .rounded(px(9.))
-                        .map(|d| if begun { d.cursor_pointer().lights_or(format!("every-{}-{i}", of.key()), on == Some(i), wash, held) } else { d.opacity(0.45).when(on == Some(i), |d| d.bg(held)) })
-                        .when_some(said, |d, said| d.managed_tooltip(move |window, cx| tip(said.clone(), window, cx)))
+                        .map(|d| if begun && live { d.cursor_pointer().lights_or(format!("every-{}-{i}", of.key()), on == Some(i), wash, held) } else { d.when(!begun, |d| d.opacity(0.45)).when(on == Some(i), |d| d.bg(held)) })
+                        .when_some(said.filter(|_| live), |d, said| d.managed_tooltip(move |window, cx| tip(said.clone(), window, cx)))
                         .child(file_browser::icon(crate::file_icons::path(&file.replace('*', "a"), dark), px(22.)).flex_shrink_0())
                         .child(
                             v_flex()
@@ -495,7 +503,7 @@ impl Shell {
                                 .child(div().truncate().text_size(px(13.)).line_height(px(18.)).child(t(tile.name)))
                                 .child(div().truncate().text_size(px(11.)).line_height(px(15.)).text_color(theme.muted_foreground).child(exts)),
                         )
-                        .when(begun && open, |d| {
+                        .when(begun && live, |d| {
                             d.on_click(cx.listener(move |this, _, window, cx| {
                                 swallow_click(window, cx);
                                 this.begin_kind(&file, window, cx);
@@ -505,6 +513,32 @@ impl Shell {
             }
             body = body.child(grid);
         }
+        body
+    }
+
+    /// All the kinds of a group, on a card over the window: the groups along
+    /// its top, and a tile a kind. One that is read and not written is pale,
+    /// and says what it is saved as.
+    pub(super) fn render_every(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (out, open) = (self.begin.all.now(), self.begin.all_open());
+        if out <= 0. && !open {
+            return None;
+        }
+        let theme = cx.theme().clone();
+        let wash = theme.foreground.opacity(0.06);
+        let view = window.viewport_size();
+        let (w, h) = (EVERY_W.min(f32::from(view.width) - 48.), EVERY_H.min(f32::from(view.height) - 96.));
+        let inner = w - 2. - 2. * EDGE;
+        let across = (((inner + TILE_GAP) / (TILE_MIN + TILE_GAP)).floor() as usize).max(1);
+        self.begin.across = across;
+        let tile_w = ((inner - (across - 1) as f32 * TILE_GAP) / across as f32).floor();
+        let of = self.begin.of;
+        self.begin.shows.head(of);
+        let shows = self.begin.shows.seen();
+        let turning = self.begin.shows.moving();
+        let (gone, here): (Vec<_>, Vec<_>) = shows.into_iter().partition(|(g, _)| *g != of);
+        let gone: Vec<AnyElement> = gone.into_iter().map(|(g, by)| self.every_tiles(g, tile_w, false, cx).absolute().top(self.begin.left_at).left_0().w_full().opacity(by).into_any_element()).collect();
+        let body = self.every_tiles(of, tile_w, open, cx).opacity(here.first().map_or(1., |h| h.1)).when(turning, |d| d.child(next_frame()));
         let groups = self.motion.segmented(
             "every-of",
             Group::ALL.iter().map(|g| (g.key(), "", t(group_name(*g)).into())).collect(),
@@ -554,6 +588,7 @@ impl Shell {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .child(div().absolute().inset_0().overflow_hidden().children(gone))
                     .child(div().id("every-scroll").size_full().overflow_y_scroll().track_scroll(&self.begin.scroll).child(body))
                     .child(crate::look::edge_fade(&self.begin.scroll, ground, true))
                     .child(crate::look::foot_fade(&self.begin.scroll, ground, px(15.)))
@@ -577,6 +612,16 @@ impl Shell {
                 .into_any_element(),
         )
     }
+}
+
+/// A row of the kinds' card.
+fn kind_row() -> Div {
+    h_flex().h(px(KIND_H)).px(px(10.)).gap(px(10.)).items_center().rounded(px(6.)).text_size(px(13.)).cursor_pointer()
+}
+
+/// The ground of a row under the pointer, and of the one that is on.
+fn lit_by(theme: &gpui_component::Theme) -> (Hsla, Hsla) {
+    (theme.foreground.opacity(0.07), theme.foreground.opacity(0.1))
 }
 
 fn rule(theme: &gpui_component::Theme) -> Div {
