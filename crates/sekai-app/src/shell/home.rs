@@ -134,6 +134,12 @@ impl Shell {
                 )
         });
         self.scrollers.name(&self.home_scroll);
+        // With none to list, what a drawer of files looks like, and no words.
+        let bare = chosen("recent-none", self.recent.is_empty());
+        let drawer = (bare > 0.).then(|| {
+            let inside = width - 2.;
+            div().absolute().left(px(-FRAME_PAD)).top(px(-FRAME_PAD)).w(px(inside)).h(px(ROW_H * SEEN + 2. * FRAME_PAD)).child(drawer::drawer(&self.drawer_fig, inside, ROW_H * SEEN + 2. * FRAME_PAD, bare, &theme, cx.entity_id()))
+        });
         // The list ends inside the frame's round corners, so no row and no
         // fade reaches them.
         div()
@@ -147,6 +153,7 @@ impl Shell {
                 div()
                     .relative()
                     .h(px(ROW_H * SEEN))
+                    .children(drawer)
                     .child(v_flex().id("recent-list").size_full().overflow_y_scroll().track_scroll(&self.home_scroll).children(rows))
                     .child(crate::look::edge_fade(&self.home_scroll, theme.background, true))
                     .child(crate::look::edge_fade(&self.home_scroll, theme.background, false))

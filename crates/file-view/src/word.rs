@@ -26,6 +26,7 @@ use cursors::{Cursor, Pointer as _};
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
 use serde_json::{json, Value};
+use patch::Drawn;
 use wordcraft_doc::Pos;
 use wordcraft_engine::{EditSnapshot, Session};
 use wordcraft_layout::DocLayout;
@@ -48,6 +49,7 @@ mod maths;
 mod menus;
 mod more;
 mod parts;
+mod patch;
 mod proof;
 mod ruler;
 mod side;
@@ -108,13 +110,6 @@ const STILL: Duration = Duration::from_millis(200);
 const FULL: f32 = 4. / 3.;
 /// The least and the most a zoom goes to.
 const ENDS: (f32, f32) = (0.25, 4.);
-
-struct Drawn {
-    rev: u64,
-    look: side::Look,
-    px_w: u32,
-    image: Arc<RenderImage>,
-}
 
 pub struct WordPane {
     pub path: PathBuf,
@@ -245,7 +240,7 @@ impl WordPane {
         // The pages' pictures go with the pane.
         subs.push(cx.on_release(|this, cx| {
             let maths = this.maths.drain().filter_map(|(_, image)| image).collect::<Vec<_>>();
-            let pictures: Vec<_> = this.side.pictures().chain(this.drawn.drain().map(|(_, d)| d.image)).chain(maths).collect();
+            let pictures: Vec<_> = this.side.pictures().chain(this.drawn.drain().flat_map(|(_, d)| d.images())).chain(maths).collect();
             for image in pictures {
                 cx.drop_image(image, None);
             }
@@ -920,8 +915,8 @@ impl WordPane {
         let near = |ix: usize, by: f32| tops.get(ix).is_some_and(|top| top + layout.pages[ix].h * zoom >= at - view * by && *top <= at + view * (1. + by));
         let gone: Vec<usize> = self.drawn.keys().filter(|ix| !near(**ix, 1.5)).copied().collect();
         for ix in gone {
-            if let Some(old) = self.drawn.remove(&ix) {
-                cx.drop_image(old.image, Some(window));
+            for old in self.drawn.remove(&ix).into_iter().flat_map(Drawn::images) {
+                cx.drop_image(old, Some(window));
             }
         }
         for ix in (0..tops.len()).filter(|ix| near(*ix, 0.5)) {
@@ -935,9 +930,24 @@ impl WordPane {
             if !stale {
                 continue;
             }
-            let Some(image) = side::picture(&self.session.doc, page, px_w, look) else { continue };
-            if let Some(old) = self.drawn.insert(ix, Drawn { rev, look, px_w, image }) {
-                cx.drop_image(old.image, Some(window));
+            // Seen as it was, what was written is drawn and nothing else.
+            if let Some(was) = self.drawn.get_mut(&ix).filter(|was| was.look == look && was.px_w == px_w) {
+                let patch = match was.now(&self.session.doc, page) {
+                    patch::Now::Same => Some(None),
+                    patch::Now::Patch(patch) => Some(Some(patch)),
+                    patch::Now::Whole => None,
+                };
+                if let Some(patch) = patch {
+                    was.rev = rev;
+                    if let Some(old) = std::mem::replace(&mut was.patch, patch) {
+                        cx.drop_image(old.image, Some(window));
+                    }
+                    continue;
+                }
+            }
+            let Some(drawn) = patch::whole(&self.session.doc, page, px_w, look, rev) else { continue };
+            for old in self.drawn.insert(ix, drawn).into_iter().flat_map(Drawn::images) {
+                cx.drop_image(old, Some(window));
             }
         }
     }
@@ -1011,10 +1021,11 @@ impl Render for WordPane {
                 .w(px(w))
                 .h(px(h))
                 .bg(gpui::white())
-                .border_1()
-                .border_color(theme.border)
                 .pointer(self.cursor)
-                .children(self.drawn.get(&ix).map(|d| img(ImageSource::Render(d.image.clone())).absolute().top_0().left_0().size_full()))
+                .children(self.drawn.get(&ix).map(|d| d.paint()))
+                // Over the picture, which stands on its own pixels: in a
+                // border it was pressed two of them narrower, and soft.
+                .child(div().absolute().inset_0().border_1().border_color(theme.border))
                 .child(
                     canvas(
                         move |bounds, _, _| {

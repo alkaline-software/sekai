@@ -36,6 +36,7 @@ use crate::widgets::{choice_pill, float_shadow, swallow_click, tip, Fig, Motion,
 mod begin;
 mod fields;
 mod frame;
+mod drawer;
 mod globe;
 mod home;
 mod probe;
@@ -147,6 +148,7 @@ pub struct Shell {
     home_at: Option<usize>,
     home_scroll: ScrollHandle,
     home_fig: Rc<RefCell<Fig>>,
+    drawer_fig: Rc<RefCell<Fig>>,
     begin: begin::Begin,
     notice: Option<Notice>,
     ask: Option<Ask>,
@@ -290,6 +292,7 @@ impl Shell {
             recent,
             home_at: None,
             home_fig: Default::default(),
+            drawer_fig: Default::default(),
             begin: begin::Begin::new(window, cx),
             home_scroll: ScrollHandle::new(),
             notice: None,

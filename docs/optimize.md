@@ -9,6 +9,7 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 - **Incremental.** A pass reads the log's last entry and looks only at what changed since the commit it names, plus anything it left for later. With no entry, the pass covers everything.
 - **A row's call runs once a row a frame,** and a lookup made at every frame is answered from memory: the app's own writes go into the memory as they go to the disk, and the disk is looked at no more than every half second for another process's write.
 - **Made only when it is looked at.** What grows with a file (blocks, rows, pages, their pictures) is made for the pane and a little round it, its places kept as numbers. A new view of a long thing is opened with the long samples before it is done.
+- **What a key changes is drawn, and no more.** A page made into a picture keeps the list it was drawn from, and the next list beside it says which rows are to be drawn (`word/patch.rs`).
 - **A big file that is only read is mapped,** and what holds its bytes shares them (`FontData`).
 - **What is written again and again is written apart where it is long:** once for the same words, and with a rest after it by what it weighs (`crates/file-view/docs/files.md`, the drafts).
 - **A path is a name, not a look at the disk.** Whatever the path's root once did to the disk is done once a run.
@@ -28,7 +29,35 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 
 Newest first.
 
-### v0.1.1, 2026-12-23
+### v0.2.0, 2026-12-24
+
+Covers `17d8c85..` the commit that adds this entry: the files' panes as crates of their own, what the audit mended in them, one width for every file, the tools of every kind, the pages' icons, the first page's drawer. Twelve files were opened beside the last pass's build, in release builds with the same steps, then opened, written in and saved with the main thread's waits counted.
+
+| What | Last pass | Before | After |
+|---|---|---|---|
+| A key in a Word document of 300 pages, with its frame | 10.2 ms | 14.1 ms | 6.3 ms |
+| Of it, the frame | 7.3 ms | 10.8 ms | 3.1 ms |
+
+**Found and done**
+
+- Every document opens at one width now, larger than a Word page was drawn at, and a page's picture grew by two fifths: a key, which drew the page whole, cost as much more. Only the rows a key changes are drawn and handed to the GPU (`word/patch.rs`). What is on the page is a flat list, and the list as it was beside the list as it is says which of it differs and how far up and down that reaches. A test holds a patched page to one drawn whole in the sample documents: 69 patches, a 255th apart at most. A page in view that a key does not reach is not drawn again.
+- **A fault met on the way:** a Word page's picture stood inside the page's border, so it was pressed four pixels narrower and lower than it was drawn, and its letters were soft. It stands on the screen's own pixels, the border over it.
+
+**Looked at and left**
+
+- The rest of the twelve: a frame, a wheel and a key are within a few tenths of a millisecond of what they were. The rows of tools cost 0.1 to 0.3 ms a frame, all of them out 0.4.
+- Memory: 4 MB more on the first page, and 10 to 35 with a file, which is the larger pictures of its pages. Four hundred keys leave what one does, and three files opened and closed twenty times leave less than after the third.
+- Launch (0.25 s to the first frame), the waits as a file opens, and a workbook of 20,000 rows saved (0.11 s): as they were, with what a workbook holds that is not read now kept.
+- The first page's drawer: 0.13 ms a frame under the pointer, and no frame at rest.
+- Pictures of 29 cases before and after: 22 alike to the pixel, six of Word's a point over and sharper, and a caret.
+
+**For later**
+
+- The rest of a key in a Word document of 300 pages: 3 ms of layout, a pass over every page.
+- A page's picture is kept twice, in memory and on the GPU: some 20 MB a page of Word at this width. Letting go of the first needs a change in gpui.
+- The first layout of a long markdown: 0.7 s for 20,000 lines.
+
+### Toward v0.2.0, 2026-12-23
 
 Covers `v0.1.0..` the commit that adds this entry: the windows, the first page as a tab, the file browser, New File and its card of every kind, Parquet, the Office drafts, the person, the icons, the cursors, the submenu. The eleven files of the last pass and a Parquet of 100,000 rows were opened beside v0.1.0 in release builds, with the same steps: no frame, wheel or key takes longer than it did, and memory and the rest are as they were.
 
@@ -63,7 +92,7 @@ Covers `v0.1.0..` the commit that adds this entry: the windows, the first page a
 
 - The rest of a key in a Word document of 300 pages: 3 ms of layout, and of the frame's 6.7 about 5 for the page's picture, drawn and handed to the GPU whole.
 
-### Toward v0.1.1, 2026-12-23
+### Toward v0.2.0, earlier on 2026-12-23
 
 No pass, one thing left for later by the last and one met on the way. Sixty keys in the middle of the file, a release build beside v0.1.0's, medians in milliseconds.
 

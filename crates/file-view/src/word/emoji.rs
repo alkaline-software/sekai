@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use image::RgbaImage;
-use wordcraft_layout::display::{page_display, DisplayOptions, Draw};
+use wordcraft_layout::display::Draw;
 
 /// How many are kept, each at the size it was drawn for.
 const KEPT: usize = 512;
@@ -35,19 +35,20 @@ fn drawn(face: &wordcraft_fonts::FaceRef, gid: u32, px: f32) -> Option<Arc<(Rgba
     made
 }
 
-/// Puts a page's emoji on its picture, red first and nothing seen through,
-/// `scale` pixels a point.
-pub(super) fn put_on(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page, how: &DisplayOptions, pixels: &mut [u8], wide: u32, scale: f32) {
+/// Puts the emoji of what is on a page on its picture, red first and nothing
+/// seen through, `scale` pixels a point. The picture may be of a part of the
+/// page, `down` pixels from its top.
+pub(super) fn put_on(sheet: &[Draw], pixels: &mut [u8], wide: u32, down: u32, scale: f32) {
     let tall = pixels.len() as u32 / 4 / wide.max(1);
-    for draw in page_display(doc, page, how) {
+    for draw in sheet {
         let Draw::Glyphs { face, size, glyphs, alpha, .. } = draw else { continue };
-        if alpha <= 0. {
+        if *alpha <= 0. {
             continue;
         }
-        for (gid, x, y) in glyphs {
-            let Some(glyph) = drawn(&face, gid, size * scale) else { continue };
+        for &(gid, x, y) in glyphs {
+            let Some(glyph) = drawn(face, gid, size * scale) else { continue };
             let (picture, dx, dy) = &*glyph;
-            let (left, top) = ((x * scale + dx).round() as i64, (y * scale + dy).round() as i64);
+            let (left, top) = ((x * scale + dx).round() as i64, (y * scale + dy).round() as i64 - i64::from(down));
             for (px, py, from) in picture.enumerate_pixels() {
                 let (at_x, at_y) = (left + i64::from(px), top + i64::from(py));
                 if from[3] == 0 || !(0..i64::from(wide)).contains(&at_x) || !(0..i64::from(tall)).contains(&at_y) {
@@ -75,7 +76,7 @@ mod tests {
             let how = wordcraft_render::RenderOptions::default();
             let mut shot = wordcraft_render::render_page(&doc, &layout.pages[0], 2., &how);
             let was = shot.pixels.clone();
-            super::put_on(&doc, &layout.pages[0], &how.display, &mut shot.pixels, shot.width, 2.);
+            super::put_on(&wordcraft_layout::display::page_display(&doc, &layout.pages[0], &how.display), &mut shot.pixels, shot.width, 0, 2.);
             shot.pixels.chunks_exact(4).zip(was.chunks_exact(4)).filter(|(a, b)| a != b).count()
         };
         assert_eq!(put("A"), 0);

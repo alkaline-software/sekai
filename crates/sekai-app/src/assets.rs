@@ -5,7 +5,7 @@
 //!
 //! - what the product carries itself, in `assets/`: `icon/`, the app's own
 //!   icon at each size `scripts/make-icon.sh` writes, and `icons/`, what it
-//!   alone draws: the first page's globe (`scripts/globe.R`);
+//!   alone draws: the first page's globe (`scripts/globe.R`) and drawer (`scripts/drawer.R`);
 //! - the tools of a document (`file_view::load`);
 //! - the studio's icons (`icons`), the same in every product;
 //! - the toolkit's own set.

@@ -20,6 +20,7 @@ A Word document has a pane of its own (`src/word.rs`): its pages as Word lays th
 | `src/word/clip.rs` | copying and pasting, in a document and from one to another |
 | `src/word/keys.rs` | a screen up or down, and a word in Chinese, Japanese and the like |
 | `src/word/kept.rs` | what is in the file beside what is here: whether there is anything to save, and what an .odt or an .rtf has that is not read |
+| `src/word/patch.rs` | a page's picture, and the rows of it a key changes |
 | `src/word/emoji.rs` | the emoji, put on a page's picture |
 | `src/word/menus.rs` | the menus, pictures, links |
 | `src/office_ui.rs` | the strip's parts, shared with PowerPoint: buttons, lists, colors |
@@ -27,7 +28,7 @@ A Word document has a pane of its own (`src/word.rs`): its pages as Word lays th
 
 ## Rules
 
-- **A page is a picture**, drawn again when the document changes or once its width has stood still. Only the pages in view and one either way are made, and the caret's page wherever it is, since the keys are heard through it. Every page's place is `tops`, a sum: nothing asks the window where a page is. A page out of sight is drawn again when it is scrolled to. The caret, the selection and what is found are drawn over it.
+- **A page is a picture**, drawn again when the document changes or once its width has stood still. What is written draws only the rows it changes, put over the picture as it was (`patch.rs`): the list of what is on the page as it was is laid beside the list as it is. The picture stands on the screen's own pixels with the page's border over it; in the border it was pressed narrower, and soft. Only the pages in view and one either way are made, and the caret's page wherever it is, since the keys are heard through it. Every page's place is `tops`, a sum: nothing asks the window where a page is. A page out of sight is drawn again when it is scrolled to. The caret, the selection and what is found are drawn over it.
 - **Where Office is installed its own faces are used**, read from inside it a family at a time as a document names it (`office_faces::bring`). A face's file is mapped and shared by the window and both engines; nothing reads one whole. The weights the machine lacks are added to a family it has: with one file of Microsoft YaHei in the person's fonts, its bold is Office's.
 - **Elsewhere they have stand-ins of the same widths**: Carlito for Calibri, Caladea for Cambria. They are carried, so a line breaks and a column fits where its author saw it. `office_faces::read_in` gives them to the window and to the engines at the first Office document.
 - **The first Chinese face loaded is the one for the app's language.** PingFang is one file with Hong Kong's first, whose marks stand in the middle of the line, so Hiragino Sans GB is loaded before it.

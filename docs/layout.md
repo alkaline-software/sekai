@@ -60,7 +60,7 @@ crates/sekai-app/          the window
   src/shell.rs               the main view: its state, files opened and closed, menus, updates
   src/shell/frame.rs         what the view is drawn as: the strip, the file (`Viewer`), notice, question, Render
   src/shell/home.rs          the first page: greeting, the files opened lately, New File and Open File
-  src/shell/begin.rs globe.rs  the card a new file is begun from, and the card of every kind; the drawing over the first page (written by `scripts/globe.R`)
+  src/shell/begin.rs globe.rs drawer.rs  the card a new file is begun from, and the card of every kind; the drawing over the first page (written by `scripts/globe.R`), and the one in its list while that is empty (`scripts/drawer.R`)
   src/browser.rs             Sekai's side of the file browser, and the asking for files, pictures and places
   src/shell/you.rs           the person: the picture in the strip, its menu, the rows in the settings
   src/shell/probe.rs         steps and pictures for a script

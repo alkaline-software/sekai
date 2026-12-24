@@ -32,6 +32,25 @@ pub(super) struct Look {
     pub(super) marks: bool,
 }
 
+impl Look {
+    pub(super) fn how(self) -> wordcraft_render::RenderOptions {
+        let mut how = wordcraft_render::RenderOptions::default();
+        how.display.dim_header = self.margins_pale;
+        how.display.dim_body = self.body_pale;
+        how.display.markup = self.changes;
+        how.display.marks = self.marks;
+        how.display.placeholders = true;
+        how
+    }
+}
+
+/// A small page, as wide as it was drawn for.
+struct Small {
+    rev: u64,
+    px_w: u32,
+    image: Arc<RenderImage>,
+}
+
 /// How the small pages are drawn: as the document reads.
 const SMALL: Look = Look { body_pale: false, margins_pale: false, changes: true, marks: false };
 
@@ -45,7 +64,7 @@ pub(super) struct Side {
     /// looked up in.
     spots: Vec<Option<(usize, f32)>>,
     laid: std::sync::Weak<DocLayout>,
-    thumbs: HashMap<usize, Drawn>,
+    thumbs: HashMap<usize, Small>,
     drawing: bool,
     /// The change last seen, and when.
     changed: (u64, Instant),
@@ -260,13 +279,13 @@ impl WordPane {
                     });
                     return;
                 }
-                let made = cx.background_executor().spawn(async move { picture(&doc, layout.pages.get(page)?, px_w, SMALL) }).await;
+                let made = cx.background_executor().spawn(async move { Some(super::patch::whole(&doc, layout.pages.get(page)?, px_w, SMALL, rev)?.image) }).await;
                 let _ = this.update(cx, |this, cx| {
                     this.side.drawing = false;
                     // One that would not be drawn is not asked for again
                     // until the document is another.
                     let image = made.unwrap_or_else(|| Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::from_pixel(1, 1, image::Rgba([255; 4])))])));
-                    if let Some(old) = this.side.thumbs.insert(page, Drawn { rev, look: SMALL, px_w, image }) {
+                    if let Some(old) = this.side.thumbs.insert(page, Small { rev, px_w, image }) {
                         cx.drop_image(old.image, None);
                     }
                     let here = this.page_here.get();
@@ -283,7 +302,7 @@ impl WordPane {
         }
         let pages = seen
             .map(|page| {
-                let image = self.side.thumbs.get(&page).or_else(|| self.drawn.get(&page)).map(|d| d.image.clone());
+                let image = self.side.thumbs.get(&page).map(|d| &d.image).or_else(|| self.drawn.get(&page).map(|d| &d.image)).cloned();
                 Thumb { page, size: self.side.panel.thumb(sizes[page]), image }
             })
             .collect();
@@ -316,23 +335,6 @@ impl WordPane {
         self.side.panel.filter.as_ref()?;
         Some(self.side.panel.draw(has, what, list, gone, cx))
     }
-}
-
-/// A page's picture, `px_w` pixels wide.
-pub(super) fn picture(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page, px_w: u32, look: Look) -> Option<Arc<RenderImage>> {
-    let mut how = wordcraft_render::RenderOptions::default();
-    how.display.dim_header = look.margins_pale;
-    how.display.dim_body = look.body_pale;
-    how.display.markup = look.changes;
-    how.display.marks = look.marks;
-    how.display.placeholders = true;
-    // A page the renderer panics on is left undrawn, not the app.
-    let shot = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wordcraft_render::render_page(doc, page, px_w as f32 / page.w.max(1.), &how))).ok()?;
-    let mut pixels = shot.pixels;
-    super::emoji::put_on(doc, page, &how.display, &mut pixels, shot.width, px_w as f32 / page.w.max(1.));
-    // The toolkit's pixels are blue first.
-    crate::widgets::blue_first(&mut pixels);
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::from_raw(shot.width, shot.height, pixels)?)])))
 }
 
 #[cfg(test)]

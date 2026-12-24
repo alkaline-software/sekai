@@ -71,6 +71,7 @@ What Sekai alone has is its own, and is asked for first (`assets.rs`):
 |---|---|---|
 | the tools of an Office document: borders, a cell's alignments, decimals, ways round a picture | `crates/file-view/draw/own.tsv`, the studio's; `tools.tsv` beside it for one that is Kubai's | `node crates/icons/draw/tools.mjs <kubai-icons 0.31.1, unpacked> crates/file-view/draw crates/file-view/assets/icons` |
 | the first page's globe, `icons/home/` | `scripts/globe.R` | itself |
+| the files drawn in its list while it is empty, `icons/home/` | `scripts/drawer.R` | itself |
 
 - A tool that any app could have goes into the crate. An icon of the crate's that Sekai is to draw its own way is written into `assets/icons/` under the same name.
 - `widgets::lively` plays a button's motion and `widgets::turned` a switch's, on the clock of the button's own light.
