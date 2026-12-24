@@ -7504,6 +7504,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "icons"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "usvg 0.46.0",
+]
+
+[[package]]
 name = "icu_collator"
 version = "2.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7527,17 +7538,6 @@ name = "icu_collator_data"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f7d7e54efdddeb1208c08dd5d32b53a879ac00d2d3d051b2255fd26821d16368"
-
-[[package]]
-name = "icons"
-version = "0.1.0"
-dependencies = [
- "gpui",
- "rust-embed",
- "serde",
- "serde_json",
- "usvg 0.46.0",
-]
 
 [[package]]
 name = "icu_collections"
