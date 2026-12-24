@@ -39,7 +39,9 @@ Left to Cargo, a member's new version unlocks the members' own dependencies, and
 
 `## vX.Y.Z` at the top of `CHANGELOG.md`, for the person installing the app: a numbered list, a topic in bold and one sentence, small fixes under **Fixes**, ten items at most. `scripts/release-notes.sh X.Y.Z` prints what the release page will show.
 
-When the release changes what the README's picture shows (a part, its place, its keys, how it is brought in), take `.github/readme.png` anew: a picture of the window by the probe (`docs/probing.md`).
+When the release changes what the README's picture shows (a part, its place, its keys, how it is brought in), draw it anew: `scripts/readme/readme.html`, made into `.github/readme.gif` by `scripts/make-readme-gif.sh`.
+
+When a dependency, a face or a set of icons came or went since the last release, `Rscript scripts/licenses.R` writes the notices again (`crates/sekai-app/assets/licenses.txt`); step 3 stops where they are behind.
 
 ### 3. Check it before the tag
 

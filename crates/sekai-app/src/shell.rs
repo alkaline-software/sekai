@@ -558,8 +558,11 @@ impl Shell {
     }
 
     /// A file at the head of those opened lately, written off the main
-    /// thread.
+    /// thread. One the app wrote for itself is none of the person's.
     fn remember(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if path.starts_with(sekai_core::paths::cache_dir()) {
+            return;
+        }
         self.recent = recent::with(std::mem::take(&mut self.recent), path);
         self.keep_recent(cx);
         #[cfg(target_os = "macos")]

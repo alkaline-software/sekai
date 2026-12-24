@@ -632,8 +632,8 @@ impl Shell {
         let title = v_flex()
             .w_full()
             .items_center()
-            .pt(px(30.))
-            .pb(px(28.))
+            .pt(px(24.))
+            .pb(px(20.))
             .child(weave(&t("{studio} presents"), vec![("studio", studio)], h_flex().text_size(px(14.)).text_color(theme.muted_foreground).gap(px(0.))))
             // The icon and the name open the source, as the GitHub pill does.
             .child(div().id("about-icon").mt(px(18.)).cursor_pointer().opacity(1. - 0.18 * lit("about-icon")).child(hover_layer("about-icon")).on_click(|_, _, _| crate::sys::open(&update::repo_page())).child(img("icon/icon-512.png").size(px(88.))))
@@ -646,7 +646,8 @@ impl Shell {
             .gap(px(8.))
             .when_some(SITE, |d, url| d.child(small_pill("about-site", "icons/globe.svg", t("Website"), Press::Quiet, false, &theme).h(px(28.)).on_click(move |_, _, _| crate::sys::open(url))))
             .child(small_pill("about-source", "icons/github.svg", "GitHub", Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, _| crate::sys::open(&update::repo_page())))
-            .child(small_pill("about-notes", "icons/file-text.svg", t("Release Notes"), Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, _| crate::sys::open(&update::release_page(update::current_version()))));
+            .child(small_pill("about-notes", "icons/file-text.svg", t("Release Notes"), Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, _| crate::sys::open(&update::release_page(update::current_version()))))
+            .child(small_pill("about-licenses", "icons/book-open.svg", t("Licenses"), Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, cx| cx.defer(crate::licenses::show)));
         // The button's words are where the update stands: "Check for
         // updates", then "Update to x" once a newer version waits, in one
         // width. What a check or an install found stands beside the row's
@@ -722,6 +723,20 @@ impl Shell {
         if !update::from_store() {
             rows.push(div().w_full().pt(px(12.)).child(group(None, None, vec![line_noted(t("Updates").into(), note, button, &theme), line(t("Check automatically").into(), None, check, &theme)], &theme)).into_any_element());
         }
+        let said = |words: SharedString| div().max_w(px(540.)).text_center().child(words);
+        rows.push(
+            v_flex()
+                .w_full()
+                .items_center()
+                .pt(px(2.))
+                .gap(px(5.))
+                .text_size(px(11.5))
+                .line_height(px(16.))
+                .text_color(theme.muted_foreground)
+                .child(said(t("We do our best to keep your files safe and correct. Keep a copy of anything important; you use Sekai at your own risk.").into()))
+                .child(said(t("Microsoft, Word, Excel and PowerPoint are trademarks of the Microsoft group of companies. Sekai is an independent app and is not affiliated with Microsoft.").into()))
+                .into_any_element(),
+        );
         rows
     }
 

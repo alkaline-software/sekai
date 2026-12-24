@@ -70,11 +70,12 @@ crates/sekai-app/          the window
   src/settings.rs settings/  the settings window: fonts, files, shortcuts, default_apps
   src/defaults.rs            which app opens a kind of file, and changing it
   src/finder_icons.rs        the icons files wear in the Finder drawn again, where the system keeps old ones
+  src/licenses.rs            the notices of what Sekai is made with (`assets/licenses.txt`), opened in a tab from About
   src/look.rs fonts.rs mark.rs assets.rs i18n.rs sys.rs csd.rs ui_state.rs  the palette and the accents; the faces a person chooses from; the name as it is drawn; the icons; the words; the system's calls; the window's own buttons; what the window remembers, and what the files ask of Sekai
   assets/ themes/ locales/   Sekai's own icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs
 vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, five of WordCraft's (a document's model, its file, its lines and pages, its fonts, metafiles), three of GridCraft's (charts, number formats, a workbook's file) and five of DeckCraft's (shapes, words, fonts, the drawing, a deck's file), each with an UPSTREAM.md
-scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, a corner, a motion, a line written in and the languages; what only Sekai draws is by `globe.R`
+scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, a corner, a motion, a line written in and the languages; `licenses.R` gathers the notices of all that is linked in, with the usual texts in `licenses/`; what only Sekai draws is by `globe.R`
 docs/                      a doc a part
 samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps
 ```

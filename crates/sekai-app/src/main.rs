@@ -8,6 +8,7 @@ mod defaults;
 mod finder_icons;
 mod fonts;
 mod i18n;
+mod licenses;
 mod look;
 mod mark;
 mod settings;

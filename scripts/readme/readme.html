@@ -15,21 +15,24 @@
 // The README's moving picture (docs/design.md, The README's picture), in the
 // hand of the studio's sites: hairlines on warm paper, each part a pale wash
 // of its color with an edge of it, a serif title and an italic serif line
-// beside a mono one. Sekai's story is the template's window: the sidebar
-// folded and back (⌘B), the settings (⌘,), and an accent chosen there,
-// which the window wears. A product replaces the story with its own and
-// keeps the rest. Laid out in a 1920 by 1008 box and drawn at the canvas's
-// size. `frame(i)` draws frame i at FPS and returns it as a PNG; `ready`
-// waits for the faces and the icon. scripts/make-readme-gif.sh renders
-// every frame and makes the GIF.
+// beside a mono one. Sekai's story: one window with five files in its tabs,
+// taken in turn. Markdown typed is drawn as it reads, and one press shows it
+// as it is written; a word of a Word page is written over; a number typed in
+// a sheet changes its total; another slide is picked and its chart stands up;
+// code in its colors. The tools over the page are each file's own. Laid out
+// in a 1920 by 1008 box and drawn at the canvas's size. `frame(i)` draws
+// frame i at FPS and returns it as a PNG; `ready` waits for the faces and the
+// icon. scripts/make-readme-gif.sh renders every frame and makes the GIF.
 
-const FPS = 30, LENGTH = 12;   // seconds, looped
+const FPS = 30, LENGTH = 17;   // seconds, looped
 const W = 1920, H = 1008;
 const PAPER = '#F3F1EA', SHEET = '#F8F6F0', INK = '#1F1E1D', MUTED = '#77746B', LINE = '#8E8A80';
-const LAPIS = '#2D6CA8', MOSS = '#5A723A';     // look::ACCENTS, the light shades
+const LAPIS = '#2D6CA8', GRAPHITE = '#3D3A36', WHITE = '#FDFCF9';
+// A file's own color: its tab's mark, its tools, its row in the list.
+const NAVY = '#3B5BA5', GREEN = '#2F7D55', ORANGE = '#B8592F', PLUM = '#7A4E94';
 const SERIF = '"Source Serif 4", "Source Serif Pro", Georgia, serif';
 const MONO = '"JetBrains Mono", Menlo, monospace';
-const KEYS = 'system-ui, -apple-system, sans-serif';
+const KANJI = '"Hiragino Mincho ProN", "Source Serif 4", serif';
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
@@ -41,6 +44,7 @@ icon.src = window.ICON || '../../crates/sekai-app/assets/icon/icon-256.png';
 window.ready = Promise.all([
   document.fonts.load(`600 84px ${SERIF}`), document.fonts.load(`400 52px ${SERIF}`),
   document.fonts.load(`italic 400 28px ${SERIF}`), document.fonts.load(`400 28px ${MONO}`),
+  document.fonts.load(`500 28px ${MONO}`),
   new Promise(r => { if (icon.complete) r(); else { icon.onload = r; icon.onerror = r; } }),
 ]);
 
@@ -61,33 +65,73 @@ const clamp01 = v => Math.min(1, Math.max(0, v));
 const span = (t, t0, d) => clamp01((t - t0) / d);
 const mix = (a, b, k) => a + (b - a) * k;
 const mixP = (a, b, k) => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) });
-function mixHex(a, b, k) {
-  const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
-  const [x, y] = [p(a), p(b)];
-  return '#' + x.map((v, i) => Math.round(mix(v, y[i], k)).toString(16).padStart(2, '0')).join('');
-}
-
-// The window, and the settings window over it.
-const WIN = { x: 86, y: 322, w: 1180, h: 610, r: 22 };
-const SIDE = 260;
-const SET = { x: 470, y: 420, w: 620, h: 420 };
-
-// The script, in seconds: each part's state is worked out from it for any
-// moment, so a frame can be drawn on its own.
-const T = { fold: 1.4, unfold: 3.0, settings: 4.6, choose: 6.4, close: 8.2, reset: 10.4 };
-const SLIDE = 0.22, DIP = 0.35, BACK = 0.45;   // the sidebar's fold, as the window folds it
-
-const sidebar = t => t < T.fold ? 1 : t < T.unfold ? 1 - QUINT(span(t, T.fold, SLIDE)) : QUINT(span(t, T.unfold, SLIDE));
-const settings = t => t < T.settings ? 0 : t < T.close ? QUINT(span(t, T.settings, 0.22)) : 1 - QUINT(span(t, T.close, 0.11 * 2));
-const chosen = t => t < T.choose ? 0 : t < T.reset ? QUINT(span(t, T.choose, 0.22)) : 1;
-// For the loop the window's insides fade out as they ended and in as they began.
-const inside = t => t < T.reset ? 1 : t < T.reset + DIP ? 1 - span(t, T.reset, DIP) : span(t, T.reset + DIP, BACK);
-const accent = t => mixHex(LAPIS, MOSS, t < T.reset + DIP ? chosen(t) : 0);
-
 const P = (x, y) => ({ x, y });
-// The pointer's tip on moss, the sixth swatch.
-const REST = P(1296, 948), SWATCH = P(SET.x + 212 + 5 * 46 + 2, SET.y + 198);
-const STOPS = [[0, REST], [5.4, REST], [6.2, SWATCH], [7.2, SWATCH], [8.0, REST], [LENGTH, REST]];
+
+// ---------------------------------------------------------------------------
+// Where everything stands: the window, its strip of tabs, the tools' row
+// (two for Word, Excel and PowerPoint: the pages' names over the tools) and
+// the file under them.
+// ---------------------------------------------------------------------------
+const WIN = { x: 86, y: 296, w: 1180, h: 650, r: 22 };
+const STRIP = 54, ROW = 44;
+const TAB = { x: WIN.x + 96, y: WIN.y + 10, w: 176, h: 34 };
+const FILES = [
+  { name: 'notes.md', color: LAPIS, letter: 'M' },
+  { name: 'report.docx', color: NAVY, letter: 'W' },
+  { name: 'sales.xlsx', color: GREEN, letter: 'X' },
+  { name: 'launch.pptx', color: ORANGE, letter: 'P' },
+  { name: 'cache.rs', color: PLUM, letter: '{}' },
+];
+const OFFICE = [0, 1, 1, 1, 0];
+const tabAt = i => P(TAB.x + i * TAB.w + 92, TAB.y + 20);
+const TOGGLE = { x: WIN.x + WIN.w - 92, y: WIN.y + STRIP + 8, w: 72, h: 28 };
+
+// The script, in seconds. Every part's state is worked out from it for any
+// moment, so a frame can be drawn on its own.
+const T = {
+  heading: 0.9, headingEnd: 1.9, newline1: 2.2,     // "## This week" typed, then ↩
+  bold: 2.5, boldEnd: 3.8, newline2: 4.1,           // "Ship the **picture**" typed, then ↩
+  raw: 4.9, back: 6.1,                              // as it is written, and as it reads again
+  word: 7.0, pick: 7.8, over: 8.2, overEnd: 8.8,    // the document, a word picked and written over
+  sheet: 9.7, cell: 10.4, type: 10.7, typeEnd: 11.1, enter: 11.4,   // the workbook, a number, its total
+  deck: 12.3, slide: 13.1,                          // the deck, its second slide
+  code: 14.4,                                       // the code
+  dip: 15.9,                                        // the window's insides fade out, and in as they began
+};
+const OPENS = [0, T.word, T.sheet, T.deck, T.code];
+const SLIDE = 0.24, DIP = 0.35, BACK = 0.45;
+const HEADING = '## This week', BOLD = 'Ship the **picture**';
+
+const until = t => t < T.dip + DIP;
+// Which tab the plate is at, sliding from one to the next.
+function plate(t) {
+  if (!until(t)) return 0;
+  let at = 0;
+  for (let i = 1; i < OPENS.length; i++) at += QUINT(span(t, OPENS[i], SLIDE));
+  return at;
+}
+// How much of a file shows: what goes is gone before what comes is there.
+function showing(i, t) {
+  if (!until(t)) return i === 0 ? 1 : 0;
+  const come = i === 0 ? 1 : span(t, OPENS[i] + 0.1, 0.18);
+  const go = i + 1 < OPENS.length ? 1 - span(t, OPENS[i + 1], 0.1) : 1;
+  return Math.min(come, go);
+}
+const typed = (t, from, to, text) => text.slice(0, Math.round(text.length * span(t, from, to - from)));
+const written = t => t < T.raw || !until(t) ? 0 : t < T.back ? span(t, T.raw, 0.2) : 1 - span(t, T.back, 0.2);
+const inside = t => t < T.dip ? 1 : t < T.dip + DIP ? 1 - span(t, T.dip, DIP) : span(t, T.dip + DIP, BACK);
+
+const REST = P(1210, 900);
+const WORD_AT = P(620, 640), CELL_AT = P(560, 607), THUMB_AT = P(WIN.x + 100, 612);
+const TOGGLED = P(TOGGLE.x + 54, TOGGLE.y + 16), READS = P(TOGGLE.x + 20, TOGGLE.y + 16);
+const at = i => tabAt(i);
+const STOPS = [
+  [0, REST], [4.2, REST], [4.8, TOGGLED], [5.6, TOGGLED], [6.0, READS], [6.3, READS],
+  [6.9, at(1)], [7.15, at(1)], [7.7, WORD_AT], [8.0, WORD_AT], [8.5, P(980, 850)], [9.0, P(980, 850)],
+  [9.6, at(2)], [9.85, at(2)], [10.3, CELL_AT], [10.6, CELL_AT], [11.0, P(800, 860)], [11.6, P(800, 860)],
+  [12.2, at(3)], [12.45, at(3)], [13.0, THUMB_AT], [13.6, THUMB_AT],
+  [14.3, at(4)], [14.6, at(4)], [15.6, REST], [LENGTH, REST],
+];
 function pointer(t) {
   for (let i = 1; i < STOPS.length; i++) {
     const [t0, p0] = STOPS[i - 1], [t1, p1] = STOPS[i];
@@ -95,14 +139,20 @@ function pointer(t) {
   }
   return STOPS[STOPS.length - 1][1];
 }
-const pressing = t => t >= T.choose - 0.1 && t < T.choose + 0.06;
+const CLICKS = [T.raw, T.back, T.word, T.pick - 0.12, T.pick + 0.06, T.sheet, T.cell, T.deck, T.slide, T.code];
+const pressing = t => CLICKS.some(c => t >= c - 0.08 && t < c + 0.05);
 
 const ROWS = [
-  { keys: ['⌘', 'B'], says: 'the sidebar folds, and comes back', on: [[T.fold - 0.2, T.fold + 0.9], [T.unfold - 0.2, T.unfold + 0.9]] },
-  { keys: ['⌘', ','], says: 'the settings', on: [[T.settings - 0.2, T.choose]] },
-  { word: 'an accent', says: 'the window wears it', on: [[T.choose - 0.3, T.close + 0.6]] },
+  { word: 'markdown', says: 'written as it reads', color: LAPIS, on: [T.heading - 0.2, T.word - 0.2] },
+  { word: 'Word', says: 'its pages, and its tools', color: NAVY, on: [T.word - 0.1, T.sheet - 0.2] },
+  { word: 'Excel', says: 'a number, and its total', color: GREEN, on: [T.sheet - 0.1, T.deck - 0.2] },
+  { word: 'PowerPoint', says: 'slide by slide', color: ORANGE, on: [T.deck - 0.1, T.code - 0.2] },
+  { word: 'code', says: 'in its colors', color: PLUM, on: [T.code - 0.1, T.dip] },
 ];
 
+// ---------------------------------------------------------------------------
+// Drawing.
+// ---------------------------------------------------------------------------
 function rr(x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
@@ -118,85 +168,313 @@ function hair(x1, y1, x2, y2, color, w = 1.6) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 }
 function dot(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+function ring(x, y, r, color, w = 1.5) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); }
 function words(text, x, y, font, color, align = 'left') {
   ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
   ctx.fillText(text, x, y); ctx.textAlign = 'left';
+  return ctx.measureText(text).width;
 }
+function width(text, font) { ctx.font = font; return ctx.measureText(text).width; }
+function outline(points, color, w = 1.5) {
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineJoin = 'round';
+  ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke();
+}
+
+function box(x, y, w, h, r, fill, edge, line = 1.5) {
+  rr(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = line; ctx.stroke(); }
+}
+function faded(a, draws) {
+  if (a < 0.004) return;
+  ctx.save(); ctx.globalAlpha *= a; draws(); ctx.restore();
+}
+function caret(x, y, h, t, color = LAPIS) { if (t % 1 < 0.6) hair(x, y - h, x, y + 4, color, 2.4); }
 
 function header() {
-  if (icon.complete && icon.naturalWidth) ctx.drawImage(icon, 78, 66, 84, 84);
-  words('Sekai', 182, 128, `400 54px ${SERIF}`, INK);
-  words('for macOS, Windows and Linux', W - 86, 120, `400 30px ${MONO}`, LAPIS, 'right');
-  words('Where every app begins', 82, 262, `600 84px ${SERIF}`, INK);
+  if (icon.complete && icon.naturalWidth) ctx.drawImage(icon, 78, 60, 84, 84);
+  const w = words('Sekai', 182, 122, `400 54px ${SERIF}`, INK);
+  words('世界', 182 + w + 18, 120, `400 40px ${KANJI}`, MUTED);
+  words('for macOS', W - 86, 114, `400 30px ${MONO}`, LAPIS, 'right');
+  words('Every text file, in one quiet window', 82, 244, `600 84px ${SERIF}`, INK);
 }
 
-// The main window: its frame, the sidebar on it, the page as a card.
-function mainWindow(t) {
-  const a = accent(t), s = sidebar(t);
-  rr(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r); ctx.fillStyle = hex(LINE, 0.16); ctx.fill();
-  ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.stroke();
-  ctx.save(); rr(WIN.x + 1, WIN.y + 1, WIN.w - 2, WIN.h - 2, WIN.r); ctx.clip();
+// A file's mark: a page in its color with its letter.
+function mark(x, y, file, s = 18) {
+  box(x, y, s, s, 5, hex(file.color, 0.16), hex(file.color, 0.7), 1.3);
+  words(file.letter, x + s / 2, y + s * 0.74, `600 ${file.letter.length > 1 ? s * 0.5 : s * 0.64}px ${file.letter.length > 1 ? MONO : SERIF}`, file.color, 'center');
+}
+
+function strip(t) {
+  for (const k of [0, 1, 2]) dot(WIN.x + 28 + k * 19, WIN.y + 27, 6.2, hex(LINE, 0.95));
+  const p = plate(t);
+  box(TAB.x + p * TAB.w, TAB.y, TAB.w - 8, TAB.h, 10, WHITE, hex(LINE, 0.4), 1.3);
+  FILES.forEach((file, i) => {
+    const x = TAB.x + i * TAB.w, near = 1 - clamp01(Math.abs(p - i));
+    mark(x + 12, TAB.y + 8, file);
+    words(file.name, x + 38, TAB.y + 23, `400 18px ${SERIF}`, near > 0.5 ? INK : MUTED);
+  });
+  const px = TAB.x + FILES.length * TAB.w + 10, py = TAB.y + TAB.h / 2;
+  hair(px - 6, py, px + 6, py, MUTED); hair(px, py - 6, px, py + 6, MUTED);
+  dot(WIN.x + WIN.w - 32, WIN.y + 27, 14, hex(LAPIS, 0.22));
+  words('P', WIN.x + WIN.w - 32, WIN.y + 33, `600 16px ${SERIF}`, LAPIS, 'center');
+}
+
+// ---- The tools: a row of small signs in the hand, colored by what they do.
+const SIGNS = {
+  bold: (x, y, c) => words('B', x, y + 7, `600 20px ${SERIF}`, c, 'center'),
+  italic: (x, y, c) => words('I', x, y + 7, `italic 400 20px ${SERIF}`, c, 'center'),
+  under: (x, y, c) => { words('U', x, y + 5, `400 18px ${SERIF}`, c, 'center'); hair(x - 7, y + 10, x + 7, y + 10, c, 1.4); },
+  h1: (x, y, c) => words('H1', x, y + 6, `500 15px ${MONO}`, c, 'center'),
+  h2: (x, y, c) => words('H2', x, y + 6, `500 15px ${MONO}`, c, 'center'),
+  list: (x, y, c) => { for (const k of [-6, 0, 6]) { dot(x - 8, y + k, 1.6, c); hair(x - 3, y + k, x + 9, y + k, c, 1.5); } },
+  left: (x, y, c) => { [[-6, 9], [0, 3], [6, 7]].forEach(([k, r]) => hair(x - 9, y + k, x + r, y + k, c, 1.5)); },
+  center: (x, y, c) => { [[-6, 9], [0, 5], [6, 8]].forEach(([k, r]) => hair(x - r, y + k, x + r, y + k, c, 1.5)); },
+  table: (x, y, c) => { box(x - 9, y - 8, 18, 16, 3, null, c); hair(x - 9, y - 2, x + 9, y - 2, c, 1.3); hair(x, y - 2, x, y + 8, c, 1.3); },
+  picture: (x, y, c) => { box(x - 9, y - 8, 18, 16, 3, null, c); hair(x - 6, y + 5, x - 1, y - 1, c, 1.3); hair(x - 1, y - 1, x + 6, y + 5, c, 1.3); dot(x + 4, y - 3, 1.7, c); },
+  sum: (x, y, c) => outlineOpen([[x + 7, y - 7], [x - 7, y - 7], [x + 1, y], [x - 7, y + 7], [x + 7, y + 7]], c),
+  chart: (x, y, c) => { hair(x - 6, y + 8, x - 6, y, c, 3.4); hair(x, y + 8, x, y - 7, c, 3.4); hair(x + 6, y + 8, x + 6, y - 3, c, 3.4); },
+  shape: (x, y, c) => { ring(x - 3, y + 2, 6, c); box(x - 1, y - 8, 10, 10, 2, null, c); },
+  play: (x, y, c) => outline([[x - 5, y - 7], [x + 7, y], [x - 5, y + 7]], c),
+  find: (x, y, c) => { ring(x - 2, y - 2, 6, c); hair(x + 3, y + 3, x + 8, y + 8, c, 1.6); },
+  fold: (x, y, c) => { hair(x - 6, y - 3, x, y + 3, c); hair(x, y + 3, x + 6, y - 3, c); },
+};
+function outlineOpen(points, color, w = 1.6) {
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+}
+function signs(y, groups) {
+  const gap = 40, rest = 26;
+  const total = groups.reduce((a, g) => a + g[1].length * gap, 0) + (groups.length - 1) * rest;
+  let x = WIN.x + WIN.w / 2 - total / 2 + gap / 2;
+  for (const [color, names] of groups) {
+    for (const name of names) { SIGNS[name](x, y, color); x += gap; }
+    x += rest;
+  }
+}
+function pagesRow(names, on, color) {
+  const f = `400 19px ${SERIF}`, strong = `600 19px ${SERIF}`, gap = 40;
+  const total = names.reduce((a, n, i) => a + width(n, i === on ? strong : f) + gap, -gap);
+  let x = WIN.x + WIN.w / 2 - total / 2; const y = WIN.y + STRIP + 28;
+  names.forEach((n, i) => {
+    const w = words(n, x, y, i === on ? strong : f, i === on ? INK : MUTED);
+    if (i === on) hair(x, y + 11, x + w, y + 11, color, 2.6);
+    x += w + gap;
+  });
+}
+const TOOLS = [
+  () => signs(WIN.y + STRIP + ROW / 2, [[LAPIS, ['h1', 'h2']], [PLUM, ['bold', 'italic', 'under']], [GREEN, ['list', 'table']], [ORANGE, ['picture']]]),
+  () => { pagesRow(['Home', 'Insert', 'Layout', 'Review'], 0, NAVY); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [LAPIS, ['left', 'center', 'list']], [ORANGE, ['picture', 'table']]]); },
+  () => { pagesRow(['Home', 'Insert', 'Formulas', 'Data'], 0, GREEN); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic']], [GREEN, ['sum', 'table']], [ORANGE, ['chart']]]); },
+  () => { pagesRow(['Home', 'Insert', 'Design', 'Slide Show'], 0, ORANGE); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [ORANGE, ['shape', 'picture', 'chart']], [LAPIS, ['play']]]); },
+  () => signs(WIN.y + STRIP + ROW / 2, [[PLUM, ['find', 'fold']], [LAPIS, ['left', 'list']]]),
+];
+// Reads and as written: the two at the row's right end.
+function toggle(t) {
+  const w = written(t);
+  box(TOGGLE.x, TOGGLE.y, TOGGLE.w, TOGGLE.h, 9, hex(LINE, 0.16));
+  box(TOGGLE.x + 3 + 34 * w, TOGGLE.y + 3, 32, TOGGLE.h - 6, 7, WHITE, hex(LINE, 0.4), 1.2);
+  const y = TOGGLE.y + 14, a = w < 0.5 ? LAPIS : MUTED, b = w < 0.5 ? MUTED : LAPIS;
+  const ex = TOGGLE.x + 19;
+  ctx.strokeStyle = a; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ex, y, 8.5, 5.5, 0, 0, Math.PI * 2); ctx.stroke(); dot(ex, y, 2.2, a);
+  const cx = TOGGLE.x + 53;
+  hair(cx - 3, y - 5, cx - 8, y, b); hair(cx - 8, y, cx - 3, y + 5, b); hair(cx + 3, y - 5, cx + 8, y, b); hair(cx + 8, y, cx + 3, y + 5, b);
+}
+
+// ---- The files.
+const FOOT = WIN.y + WIN.h;
+// A line with a bold word: its marks muted while the caret is on it, hidden
+// once it leaves.
+function boldLine(text, x, y, size, on) {
+  const body = `400 ${size}px ${SERIF}`, strong = `600 ${size}px ${SERIF}`;
+  let cx = x, inBold = false;
+  for (const part of text.split(/(\*\*)/)) {
+    if (part === '**') { if (on) cx += words(part, cx, y, body, hex(MUTED, 0.85)); inBold = !inBold; continue; }
+    cx += words(part, cx, y, inBold ? strong : body, INK);
+  }
+  return cx;
+}
+function lines(x, y, w, parts, step = 26) { for (const k of parts) { if (k) hair(x, y, x + w * k, y, hex(LINE, 0.42)); y += step; } }
+
+function markdown(t) {
+  const x = WIN.x + 210, w = 760, y0 = WIN.y + STRIP + ROW, now = until(t) ? t : 0;
+  const raw = written(t), body = `400 28px ${SERIF}`, y = [y0 + 200, y0 + 262, y0 + 316];
+  faded(1 - Math.min(1, raw * 2), () => {
+    words('Field notes', x, y0 + 82, `600 46px ${SERIF}`, INK);
+    lines(x, y0 + 116, w, [0.94, 0.6]);
+    if (now >= T.heading) {
+      const text = typed(now, T.heading, T.headingEnd, HEADING);
+      if (now < T.newline1) {
+        const cx = x + words(text.slice(0, 3), x, y[0], body, hex(MUTED, 0.85));
+        caret(cx + words(text.slice(3), cx, y[0], body, INK) + 3, y[0], 24, t);
+      } else words(text.slice(3), x, y[0], `600 36px ${SERIF}`, INK);
+    } else caret(x + 2, y[0], 24, t);
+    if (now >= T.newline1) {
+      const text = now < T.bold ? '' : typed(now, T.bold, T.boldEnd, BOLD), on = now < T.newline2;
+      const cx = boldLine(text, x, y[1], 28, on);
+      if (on) caret(cx + 3, y[1], 22, t); else caret(x + 2, y[2], 22, t);
+    }
+    // A picture and a table lower on the page, so it is a page.
+    const by = y0 + 356;
+    box(x, by, 330, 150, 10, hex(ORANGE, 0.08), hex(ORANGE, 0.55));
+    outlineOpen([[x + 20, by + 122], [x + 104, by + 58], [x + 158, by + 100], [x + 214, by + 48], [x + 310, by + 122]], hex(ORANGE, 0.75), 1.8);
+    ring(x + 270, by + 38, 13, hex(ORANGE, 0.75), 1.8);
+    grid(x + 370, by, [150, 120, 120], 37.5, 4, GREEN);
+  });
+  faded(Math.max(0, raw * 2 - 1), () => {
+    const f = `400 21px ${MONO}`, source = [['# ', 'Field notes'], [], ['', 'A small observatory on a hill.'], [], ['## ', 'This week'], [], ['', 'Ship the **picture**'], [], ['![', 'Hills](hills.png)'], [], ['| ', 'Night | Frames | Hours |'], ['| ', '----- | ------ | ----- |']];
+    source.forEach(([a, b], i) => {
+      const ly = y0 + 52 + i * 38;
+      words(String(i + 1), WIN.x + 60, ly, `400 18px ${MONO}`, hex(LINE, 0.8), 'right');
+      if (b) { const aw = a ? words(a, WIN.x + 92, ly, f, LAPIS) : 0; words(b, WIN.x + 92 + aw, ly, f, INK); }
+    });
+  });
+}
+function grid(x, y, cols, step, rows, color) {
+  const w = cols.reduce((a, b) => a + b, 0);
+  rr(x, y, w, step * rows, 8); ctx.fillStyle = hex(color, 0.05); ctx.fill();
+  ctx.save(); rr(x, y, w, step * rows, 8); ctx.clip(); ctx.fillStyle = hex(color, 0.14); ctx.fillRect(x, y, w, step); ctx.restore();
+  box(x, y, w, step * rows, 8, null, hex(color, 0.55));
+  for (let r = 1; r < rows; r++) hair(x, y + r * step, x + w, y + r * step, hex(color, 0.3), 1.2);
+  let cx = x;
+  cols.forEach((c, i) => {
+    if (i) hair(cx, y, cx, y + step * rows, hex(color, 0.3), 1.2);
+    for (let r = 0; r < rows; r++) hair(cx + 16, y + (r + 0.5) * step, cx + 16 + (c - 32) * (r ? 0.6 : 0.8), y + (r + 0.5) * step, r ? hex(LINE, 0.45) : hex(color, 0.7), r ? 1.6 : 2);
+    cx += c;
+  });
+}
+
+const PAGE = { x: WIN.x + 230, y: WIN.y + STRIP + 2 * ROW + 26, w: 720 };
+function documentPage(t) {
+  const { x, y, w } = PAGE, cx = x + w / 2;
+  box(x, y, w, 700, 3, WHITE, hex(LINE, 0.45), 1.4);
+  const f = `600 44px ${SERIF}`, by = y + 176;
+  ring(cx, y + 76, 34, hex(NAVY, 0.75), 2); outline([[cx, y + 56], [cx + 18, y + 90], [cx - 18, y + 90]], hex(ORANGE, 0.9), 2);
+  const before = 'Annual ', was = 'draft', now = t < T.over ? was : typed(t, T.over, T.overEnd, 'report');
+  const total = width(before + now, f), lx = cx - total / 2;
+  const bw = width(before, f), picked = t >= T.pick && t < T.over;
+  WORD_AT.x = cx - width(before + was, f) / 2 + bw + 50; WORD_AT.y = by + 4;
+  if (picked) { ctx.fillStyle = hex(LAPIS, 0.24); ctx.fillRect(lx + bw - 3, by - 38, width(was, f) + 6, 50); }
+  words(before + now, lx, by, f, NAVY);
+  if (t >= T.over) caret(lx + total + 4, by, 36, t, INK);
+  hair(x + 110, by + 30, x + w - 110, by + 30, hex(NAVY, 0.5), 1.8);
+  lines(x + 80, by + 74, w - 160, [1, 0.96, 0.98, 0.5, 0, 0.99, 0.93]);
+  words('1', cx, FOOT - 22, `400 16px ${SERIF}`, hex(MUTED, 0), 'center');
+}
+
+const COLS = [56, 230, 170, 170, 170, 170, 214], CELL = 40;
+function sheet(t) {
+  const y0 = WIN.y + STRIP + 2 * ROW, x0 = WIN.x;
+  const left = i => x0 + COLS.slice(0, i).reduce((a, b) => a + b, 0), row = i => y0 + 32 + i * CELL;
+  ctx.fillStyle = hex(LINE, 0.12); ctx.fillRect(x0, y0, WIN.w, 32); ctx.fillRect(x0, y0, COLS[0], WIN.h);
+  ctx.fillStyle = WHITE; ctx.fillRect(left(1), row(0), WIN.w, WIN.h);
+  ctx.fillStyle = hex(GREEN, 0.14); ctx.fillRect(left(1), row(0), left(6) - left(1), CELL);
+  for (let i = 1; i <= 6; i++) { hair(left(i), y0, left(i), FOOT, hex(LINE, 0.28), 1.1); words('ABCDEF'[i - 1], left(i) + COLS[i] / 2, y0 + 22, `400 16px ${MONO}`, MUTED, 'center'); }
+  for (let i = 0; i < 12; i++) { hair(x0, row(i), x0 + WIN.w, row(i), hex(LINE, 0.28), 1.1); words(String(i + 1), x0 + 28, row(i) + 26, `400 15px ${MONO}`, MUTED, 'center'); }
+  const f = `400 21px ${SERIF}`, strong = `600 21px ${SERIF}`;
+  ['Region', 'Q1', 'Q2', 'Q3', 'Q4'].forEach((n, i) => i ? words(n, left(i + 2) - 16, row(0) + 27, strong, GREEN, 'right') : words(n, left(1) + 16, row(0) + 27, strong, GREEN));
+  const data = [['North', 120, 160, 210, 260], ['Coast', 90, 110, 150, 190], ['Highlands', 20, 35, 50, 65], ['Islands', 40, 55, 70, 85]];
+  const NOW = 340, r = 1, c = 1;
+  CELL_AT.x = left(c + 1) + 90; CELL_AT.y = row(r) + 24;
+  const done = t >= T.enter;
+  data.forEach((line, i) => line.forEach((v, j) => {
+    const here = i === r - 1 && j === c, typing = here && t >= T.type && !done;
+    if (here && t >= T.cell && !done) {
+      box(left(c + 1), row(r), COLS[c + 1], CELL, 2, WHITE, GREEN, 2.6);
+      if (typing) { const text = typed(t, T.type, T.typeEnd, String(NOW)); caret(left(c + 1) + 16 + words(text, left(c + 1) + 16, row(r) + 27, f, INK) + 2, row(r) + 27, 18, 0, INK); return; }
+    }
+    if (j) words(String(here && done ? NOW : v), left(j + 2) - 16, row(i + 1) + 27, f, INK, 'right'); else words(v, left(1) + 16, row(i + 1) + 27, f, INK);
+  }));
+  if (done) box(left(c + 1), row(r + 1), COLS[c + 1], CELL, 2, null, GREEN, 2.6);
+  hair(left(1), row(5), left(6), row(5), GREEN, 2);
+  words('Total', left(1) + 16, row(5) + 27, strong, INK);
+  for (let j = 1; j <= 4; j++) {
+    const was = data.reduce((a, l) => a + l[j], 0), sum = j === c && done ? was - data[0][1] + NOW : was;
+    if (j === c && done) { ctx.fillStyle = hex(GREEN, 0.3 * (1 - span(t, T.enter + 0.3, 0.8))); ctx.fillRect(left(j + 1) + 1, row(5) + 1, COLS[j + 1] - 2, CELL - 2); }
+    words(String(sum), left(j + 2) - 16, row(5) + 27, strong, INK, 'right');
+  }
+}
+
+function slidePage(x, y, w, k, which, grown) {
+  const h = w * 9 / 16;
+  box(x, y, w, h, 4 * k + 2, WHITE, hex(LINE, 0.45), 1.3);
+  if (which === 0) {
+    words('Tidewatch', x + w / 2, y + h * 0.5, `600 ${64 * k}px ${SERIF}`, INK, 'center');
+    hair(x + w * 0.36, y + h * 0.6, x + w * 0.64, y + h * 0.6, ORANGE, Math.max(1.2, 3 * k));
+    hair(x + w * 0.4, y + h * 0.7, x + w * 0.6, y + h * 0.7, hex(LINE, 0.6), Math.max(1, 1.8 * k));
+  } else if (which === 1) {
+    words('Shipments', x + w * 0.08, y + h * 0.19, `600 ${40 * k}px ${SERIF}`, INK);
+    const base = y + h * 0.86;
+    [[0.4, 0.3], [0.52, 0.38], [0.7, 0.5], [0.88, 0.6]].forEach((pair, g) => pair.forEach((v, j) => {
+      const bw = w * 0.06, bx = x + w * (0.14 + g * 0.2) + j * (bw + 4 * k), bh = h * 0.6 * v * QUINT(clamp01(grown * 1.5 - g * 0.12));
+      if (bh > 0.5) box(bx, base - bh, bw, bh, 2.5 * k, hex(j ? GREEN : ORANGE, 0.24), j ? GREEN : ORANGE, Math.max(1, 1.7 * k));
+    }));
+    hair(x + w * 0.08, base, x + w * 0.92, base, hex(LINE, 0.8), Math.max(1, 1.6 * k));
+  } else {
+    words('Next', x + w * 0.08, y + h * 0.19, `600 ${40 * k}px ${SERIF}`, INK);
+    [0.7, 0.55, 0.62].forEach((v, i) => { dot(x + w * 0.1, y + h * (0.38 + i * 0.16), Math.max(1.4, 4 * k), ORANGE); hair(x + w * 0.14, y + h * (0.38 + i * 0.16), x + w * v, y + h * (0.38 + i * 0.16), hex(LINE, 0.6), Math.max(1, 2 * k)); });
+  }
+}
+function deckPane(t) {
+  const y0 = WIN.y + STRIP + 2 * ROW, side = 200, p = QUINT(span(t, T.slide, 0.22));
+  ctx.fillStyle = hex(LINE, 0.08); ctx.fillRect(WIN.x, y0, side, WIN.h);
+  hair(WIN.x + side, y0, WIN.x + side, FOOT, hex(LINE, 0.35), 1.2);
+  const tw = 148, th = tw * 9 / 16, ty = i => y0 + 28 + i * (th + 30);
+  THUMB_AT.x = WIN.x + 116; THUMB_AT.y = ty(1) + 48;
+  box(WIN.x + 26 - 6, mix(ty(0), ty(1), p) - 6, tw + 12, th + 12, 8, hex(ORANGE, 0.1), ORANGE, 2);
+  for (const i of [0, 1, 2]) slidePage(WIN.x + 26, ty(i), tw, 0.2, i, 1);
+  const x = WIN.x + side + 80, w = 820, y = y0 + 32;
+  faded(1 - span(t, T.slide, 0.1), () => slidePage(x, y, w, 1.1, 0, 1));
+  faded(span(t, T.slide + 0.1, 0.14), () => slidePage(x, y, w, 1.1, 1, span(t, T.slide + 0.15, 0.9)));
+}
+
+const CODE = [
+  [['/// The tiles seen lately, the oldest let go first.', 'note']],
+  [['pub struct ', 'key'], ['Cache', 'type'], [' {', '']],
+  [['    held: ', ''], ['Vec', 'type'], ['<', ''], ['Tile', 'type'], ['>,', '']],
+  [['    room: ', ''], ['usize', 'type'], [',', '']],
+  [['}', '']],
+  [],
+  [['impl ', 'key'], ['Cache', 'type'], [' {', '']],
+  [['    pub fn ', 'key'], ['keep', 'call'], ['(&', ''], ['mut self', 'key'], [', tile: ', ''], ['Tile', 'type'], [') {', '']],
+  [['        if ', 'key'], ['self', 'key'], ['.held.', ''], ['len', 'call'], ['() == ', ''], ['self', 'key'], ['.room {', '']],
+  [['            self', 'key'], ['.held.', ''], ['remove', 'call'], ['(', ''], ['0', 'number'], [');', '']],
+  [['        }', '']],
+  [['        self', 'key'], ['.held.', ''], ['push', 'call'], ['(tile);', '']],
+  [['    }', '']],
+  [['}', '']],
+];
+const COLORS = { note: MUTED, key: PLUM, type: LAPIS, call: GREEN, number: ORANGE, '': INK };
+function code() {
+  const y0 = WIN.y + STRIP + ROW, f = `400 21px ${MONO}`;
+  ctx.fillStyle = hex(LINE, 0.12); ctx.fillRect(WIN.x, y0 + 14, WIN.w, 36);
+  CODE.forEach((line, i) => {
+    const y = y0 + 39 + i * 37;
+    words(String(i + 1), WIN.x + 60, y, `400 18px ${MONO}`, hex(LINE, 0.9), 'right');
+    let x = WIN.x + 92;
+    for (const [text, kind] of line) x += words(text, x, y, f, COLORS[kind]);
+  });
+}
+const PANES = [markdown, documentPage, sheet, deckPane, code];
+
+function windowDrawn(t) {
+  box(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r, SHEET, LINE, 2);
+  ctx.save(); rr(WIN.x + 1, WIN.y + 1, WIN.w - 2, WIN.h - 2, WIN.r - 1); ctx.clip();
   ctx.globalAlpha = inside(t);
-  for (const k of [0, 1, 2]) dot(WIN.x + 26 + k * 18, WIN.y + 24, 5, hex(LINE, 0.95));
-  // The sidebar's rows, the first chosen on its plate.
-  ctx.save(); ctx.globalAlpha *= s;
-  ['Home', 'Library', 'Settings'].forEach((name, i) => {
-    const y = WIN.y + 86 + i * 40;
-    if (i === 0) { rr(WIN.x + 14, y - 26, SIDE - 40, 36, 9); ctx.fillStyle = hex(a, 0.14); ctx.fill(); }
-    rr(WIN.x + 28, y - 16, 16, 16, 4); ctx.strokeStyle = i === 0 ? a : hex(LINE, 0.8); ctx.lineWidth = 1.6; ctx.stroke();
-    words(name, WIN.x + 56, y - 2, `400 22px ${SERIF}`, i === 0 ? INK : MUTED);
+  ctx.fillStyle = hex(GRAPHITE, 0.06); ctx.fillRect(WIN.x, WIN.y, WIN.w, STRIP);
+  strip(t);
+  PANES.forEach((pane, i) => {
+    const a = showing(i, t), top = WIN.y + STRIP + ROW * (1 + OFFICE[i]);
+    faded(a, () => {
+      TOOLS[i]();
+      if (i === 0) toggle(t);
+      hair(WIN.x, top, WIN.x + WIN.w, top, hex(LINE, 0.35), 1.2);
+      ctx.beginPath(); ctx.rect(WIN.x, top + 0.6, WIN.w, WIN.h); ctx.clip();
+      pane(t);
+    });
   });
   ctx.restore();
-  // The page as a card, growing into the sidebar's room as it folds.
-  const card = { x: WIN.x + 10 + (SIDE - 10) * s, y: WIN.y + 48, w: WIN.w - 20 - (SIDE - 10) * s, h: WIN.h - 58 };
-  rr(card.x, card.y, card.w, card.h, 14); ctx.fillStyle = SHEET; ctx.fill(); ctx.strokeStyle = hex(LINE, 0.55); ctx.lineWidth = 1.6; ctx.stroke();
-  const x = card.x + 40;
-  words('Home', x, card.y + 62, `600 34px ${SERIF}`, INK);
-  hair(x, card.y + 104, x + card.w * 0.5, card.y + 104, hex(LINE, 0.5)); hair(x, card.y + 128, x + card.w * 0.36, card.y + 128, hex(LINE, 0.5));
-  // A row on a card: its name, and a switch on in the accent.
-  for (const i of [0, 1]) {
-    const y = card.y + 180 + i * 70;
-    rr(x, y, card.w - 80, 56, 10); ctx.strokeStyle = hex(LINE, 0.45); ctx.lineWidth = 1.5; ctx.stroke();
-    hair(x + 20, y + 28, x + 20 + [180, 140][i], y + 28, hex(LINE, 0.7), 2);
-    rr(x + card.w - 80 - 70, y + 16, 50, 26, 13); ctx.fillStyle = i === 0 ? a : hex(LINE, 0.25); ctx.fill();
-    dot(x + card.w - 80 - (i === 0 ? 33 : 57), y + 29, 10, '#fff');
-  }
-  // The buttons: a pill with an icon before its word, the first in the accent.
-  for (const i of [0, 1]) {
-    const bx = x + i * 190, by = card.y + 350;
-    rr(bx, by, 170, 44, 22); ctx.fillStyle = i === 0 ? a : SHEET; ctx.fill(); ctx.strokeStyle = i === 0 ? a : hex(LINE, 0.6); ctx.lineWidth = 1.6; ctx.stroke();
-    dot(bx + 30, by + 22, 6, i === 0 ? '#fff' : hex(LINE, 0.8));
-    hair(bx + 48, by + 22, bx + 130, by + 22, i === 0 ? '#fff' : hex(LINE, 0.7), 2);
-  }
-  ctx.restore();
-}
-
-// The settings window: its rail, the Appearance section's accents, the one
-// chosen ringed.
-function settingsWindow(t) {
-  const k = settings(t);
-  if (k < 0.001) return;
-  const a = accent(t);
-  ctx.save(); ctx.globalAlpha = k * inside(t);
-  const y = SET.y + (1 - k) * 18;
-  rr(SET.x, y, SET.w, SET.h, 18); ctx.fillStyle = SHEET; ctx.fill(); ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.stroke();
-  for (const i of [0, 1, 2]) dot(SET.x + 24 + i * 16, y + 22, 4.5, hex(LINE, 0.95));
-  hair(SET.x + 170, y + 2, SET.x + 170, y + SET.h - 2, hex(LINE, 0.35), 1.4);
-  ['Appearance', 'Text', 'About'].forEach((name, i) => {
-    const ry = y + 76 + i * 38;
-    if (i === 0) { rr(SET.x + 10, ry - 24, 150, 34, 8); ctx.fillStyle = hex(a, 0.14); ctx.fill(); }
-    words(name, SET.x + 24, ry - 2, `400 19px ${SERIF}`, i === 0 ? INK : MUTED);
-  });
-  words('Appearance', SET.x + 196, y + 34, `600 22px ${SERIF}`, INK);
-  words('Accent', SET.x + 196, y + 140, `400 20px ${SERIF}`, MUTED);
-  const swatches = ['#2D6CA8', '#5061B3', '#845293', '#9C4A66', '#A86003', '#5A723A', '#327860', '#277580'];
-  swatches.forEach((c, i) => {
-    const cx = SET.x + 212 + i * 46, cy = y + 196;
-    dot(cx, cy, 15, c);
-    const on = i === 0 ? 1 - chosen(t) : i === 5 ? chosen(t) : 0;
-    if (on > 0) { ctx.strokeStyle = hex(c, on); ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(cx, cy, 21, 0, Math.PI * 2); ctx.stroke(); }
-  });
-  ctx.restore();
+  rr(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r); ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.stroke();
 }
 
 function arrow(p, down) {
@@ -208,30 +486,18 @@ function arrow(p, down) {
   ctx.restore();
 }
 
-function key(x, y, sym, color, lit) {
-  const s = 44;
-  rr(x, y, s, s, 9);
-  ctx.fillStyle = SHEET; ctx.fill();
-  ctx.strokeStyle = lit ? color : hex(LINE, 0.9); ctx.lineWidth = lit ? 2 : 1.6; ctx.stroke();
-  ctx.fillStyle = lit ? color : INK; ctx.font = `500 22px ${KEYS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(sym, x + s / 2, y + s / 2 + 1);
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-}
-
-// The list at the right: each move, lit while it plays, a shade darker once
-// it has.
+// The list at the right: each file, lit in its color while it plays, a shade
+// darker once it has.
 function list(t) {
   const X = 1350;
-  const a = accent(t);
+  const reset = t >= T.dip ? 1 - span(t, T.dip, 0.6) : 1;
   ROWS.forEach((row, i) => {
-    const lit = row.on.some(([p, q]) => t >= p && t < q);
-    const begun = t >= row.on[0][0] && t < T.reset;
-    const alpha = lit ? 1 : begun ? 0.78 : 0.36;
-    const y = 430 + i * 130;
-    ctx.save(); ctx.globalAlpha = alpha;
-    if (row.keys) row.keys.forEach((s, j) => key(X + j * 54, y - 34, s, a, lit));
-    else words(row.word, X, y, `400 30px ${MONO}`, lit ? a : INK);
-    words(row.says, X, y + 48, `italic 400 30px ${SERIF}`, lit ? INK : MUTED);
+    const lit = t >= row.on[0] && t < row.on[1];
+    const begun = t >= row.on[0];
+    const y = 404 + i * 108;
+    ctx.save(); ctx.globalAlpha = lit ? 1 : begun ? 0.36 + 0.42 * reset : 0.36;
+    words(row.word, X, y, `400 30px ${MONO}`, lit ? row.color : INK);
+    words(row.says, X, y + 46, `italic 400 30px ${SERIF}`, lit ? INK : MUTED);
     ctx.restore();
   });
 }
@@ -240,8 +506,7 @@ function draw(t) {
   ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
   header();
-  mainWindow(t);
-  settingsWindow(t);
+  windowDrawn(t);
   list(t);
   arrow(pointer(t), pressing(t));
 }

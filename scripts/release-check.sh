@@ -36,6 +36,12 @@ if [[ "$(uname)" == Darwin ]]; then
 ${said##*Error: }"
 fi
 
+# The README opens with the product's moving picture (docs/design.md).
+[[ -f .github/readme.gif ]] && head -5 README.md | grep -q "readme.gif" || fail "README.md does not open with .github/readme.gif (scripts/make-readme-gif.sh)"
+
+# Everything linked in is named with its license in what the app shows.
+Rscript scripts/licenses.R --check || fail "the notices are not up to date (Rscript scripts/licenses.R)"
+
 # --locked is how CI builds: a lock that was not refreshed fails here.
 cargo check --locked -p sekai-app -p sekai-core 2>&1 | tail -1
 [[ -z "$(git status --porcelain)" ]] || fail "uncommitted changes; the tag would not hold them"
