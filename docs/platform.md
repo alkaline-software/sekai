@@ -30,6 +30,8 @@ The system draws no icon for an app's files: the app brings one for each kind, a
 
 `defaults.rs` asks and tells `NSWorkspace`. The system puts every change to the person in a box of its own and answers only once one of its buttons is pressed. So kinds are asked one at a time, one question for extensions the system reads as one type (`due`), none for what opens with the app already; a no ends the run, and what is shown is always read back. A whole group goes in turn, every kind's first extension before any kind's second (`in_turn`), so a run ended part way has done the ones people have, and the group's button says beforehand how many boxes are coming, then which one is out. The boxes came with macOS 26.4 (`asks_each`) and no interface turns them off. Writing Launch Services' own file goes round the person's consent, so Sekai never does it. On Windows and Linux the choice is the system's own to change: Settings opens its page.
 
+**A web page is not offered** (`defaults::is_page`: `.html`, `.htm` and their like). The app macOS opens `public.html` with is the browser: setting one sets `http` and `https` with it, and every link pressed anywhere then came to Sekai. There is no row for it, a group given to Sekai passes it by, the field for any extension turns it down, and `defaults::due` never lets it through. Sekai opens a page a person hands it as before.
+
 ## Rules
 
 - **A test of changing a default app uses a made-up extension** (`.sekaiprobe`), never a real kind: the person's files keep the apps they open with. The system's box shows on the screen and waits for a press, even after the asking process has gone, so ask once and say that it is coming.

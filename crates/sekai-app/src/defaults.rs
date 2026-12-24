@@ -18,6 +18,13 @@ use gpui::RenderImage;
 /// Whether the app a kind opens with can be changed from here.
 pub const CAN_SET: bool = cfg!(target_os = "macos");
 
+/// A web page: the system takes the app for these as the browser too, and
+/// hands it every link pressed in any app. Sekai is no browser, so they are
+/// offered nowhere here and asked for never.
+pub fn is_page(ext: &str) -> bool {
+    ["html", "htm", "shtml", "shtm", "xhtml", "xhtm", "xht"].iter().any(|e| ext.eq_ignore_ascii_case(e))
+}
+
 /// An app on this machine.
 #[derive(Clone)]
 pub struct App {
@@ -119,7 +126,7 @@ mod mac {
     /// does not open with `app` yet: `.md` and `.markdown` are one kind.
     pub fn due(exts: &[String], app: &std::path::Path) -> Vec<String> {
         let mut seen = std::collections::HashSet::new();
-        exts.iter().filter(|ext| kind(ext).is_some_and(|k| seen.insert(k.identifier().to_string())) && of(ext).as_deref() != Some(app)).cloned().collect()
+        exts.iter().filter(|ext| !is_page(ext)).filter(|ext| kind(ext).is_some_and(|k| seen.insert(k.identifier().to_string())) && of(ext).as_deref() != Some(app)).cloned().collect()
     }
 
     /// Asks the system to open files of this extension with `app`. The
@@ -206,6 +213,19 @@ mod tests {
         assert!(app.exists(), "{}", app.display());
         assert!(super::candidates("txt").contains(&app));
         assert!(super::app(app).icon.is_some());
+    }
+
+    /// Whatever the system counts as a web page is known as one here, and
+    /// giving it away is never put to the system.
+    #[test]
+    fn a_web_page_is_left_to_the_browser() {
+        use objc2_foundation::NSString;
+        use objc2_uniform_type_identifiers::UTType;
+        let id = |ext: &str| UTType::typeWithFilenameExtension(&NSString::from_str(ext)).map(|t| t.identifier().to_string());
+        for ext in sekai_core::kinds::claimed().into_iter().flat_map(|k| k.1) {
+            assert!(super::is_page(ext) || !matches!(id(ext).as_deref(), Some("public.html" | "public.xhtml")), ".{ext} is a web page");
+        }
+        assert!(super::due(&["html".into(), "HTM".into()], std::path::Path::new("/Applications/None.app")).is_empty());
     }
 
     /// One question a kind, and none for a kind that opens with the app

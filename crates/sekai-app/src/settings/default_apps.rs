@@ -37,10 +37,16 @@ pub(crate) struct AppsState {
     reopening: bool,
 }
 
+/// The kinds of a group whose app can be chosen here: all but a web page,
+/// whose app is the browser.
+fn offered(of: Group) -> impl Iterator<Item = &'static Kind> {
+    kinds::of(of).filter(|k| !defaults::is_page(k.exts[0]))
+}
+
 /// The extensions of a group's kinds Sekai shows, every kind's first before
 /// any kind's second: a run ended part way has done the ones people have.
 fn in_turn(of: Group) -> Vec<String> {
-    let mut all: Vec<(usize, &str)> = kinds::of(of).filter(|k| k.ours).flat_map(|k| k.exts.iter().copied().enumerate()).collect();
+    let mut all: Vec<(usize, &str)> = offered(of).filter(|k| k.ours).flat_map(|k| k.exts.iter().copied().enumerate()).collect();
     all.sort_by_key(|(place, _)| *place);
     all.into_iter().map(|(_, ext)| ext.to_string()).collect()
 }
@@ -64,7 +70,7 @@ impl Shell {
                 this.set.apps.left = left;
                 cx.notify();
             });
-            for kind in kinds::KINDS {
+            for kind in Group::ALL.into_iter().flat_map(offered) {
                 let ext = kind.exts[0];
                 let path = cx.background_executor().spawn(async move { defaults::of(ext) }).await;
                 let done = this.update(cx, |this, cx| {
@@ -108,7 +114,7 @@ impl Shell {
     fn apps_of(&self, of: kinds::Group, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let own = defaults::own();
-        let list: Vec<&'static Kind> = kinds::of(of).collect();
+        let list: Vec<&'static Kind> = offered(of).collect();
         let rows = list.iter().map(|kind| self.kind_row(kind, cx)).collect();
         // All of the group's kinds Sekai shows, at one press.
         let all = own.filter(|_| list.iter().any(|k| k.ours)).map(|own| {
@@ -156,7 +162,7 @@ impl Shell {
             .text_size(px(13.))
             .children(self.set.apps.any.as_ref().map(|i| Input::new(i).appearance(false).bordered(false)));
         let shown = self.set.apps.read.get(&ext).cloned();
-        let control = self.app_control("app-any", vec![ext.clone()], shown.flatten(), !ext.is_empty(), cx);
+        let control = self.app_control("app-any", vec![ext.clone()], shown.flatten(), !ext.is_empty() && !defaults::is_page(&ext), cx);
         line(t("Any extension").into(), None, h_flex().gap(px(12.)).items_center().child(field).child(control).into_any_element(), &theme)
     }
 
@@ -365,15 +371,16 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{Group, Kind, in_turn, kinds};
+    use super::{Group, Kind, in_turn, offered};
 
     /// Every kind's first extension is asked about before any kind's
-    /// second, and none is left out.
+    /// second, none is left out, and no web page is among them.
     #[test]
     fn a_group_is_asked_by_what_people_have_most() {
         for of in Group::ALL {
-            let ours: Vec<&Kind> = kinds::of(of).filter(|k| k.ours).collect();
+            let ours: Vec<&Kind> = offered(of).filter(|k| k.ours).collect();
             let turn = in_turn(of);
+            assert!(!turn.iter().any(|ext| crate::defaults::is_page(ext)));
             assert!(ours.iter().zip(&turn).all(|(k, ext)| k.exts[0] == ext), "{of:?}: {turn:?}");
             assert_eq!(turn.len(), ours.iter().map(|k| k.exts.len()).sum::<usize>());
         }
