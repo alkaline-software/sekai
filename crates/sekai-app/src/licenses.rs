@@ -10,7 +10,7 @@ static NOTICES: &[u8] = include_bytes!("../assets/licenses.txt");
 pub fn show(cx: &mut App) {
     let path = sekai_core::paths::cache_dir().join("licenses.txt");
     let _ = sekai_core::paths::ensure_dirs();
-    if std::fs::metadata(&path).map(|m| m.len()).ok() != Some(NOTICES.len() as u64) && std::fs::write(&path, NOTICES).is_err() {
+    if std::fs::read(&path).ok().as_deref() != Some(NOTICES) && std::fs::write(&path, NOTICES).is_err() {
         return;
     }
     if let Some((shell, window)) = crate::windows::latest(cx) {

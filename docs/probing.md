@@ -43,6 +43,16 @@ Rscript scripts/press-diff.R --split 268 <dir>/main-rest.png <dir>/main-work.png
 
 It prints, for the left column (the settings' rail, 190 wide) and the page apart, the box in points that holds every pixel that differs. The box must sit inside the control pressed (the Updates button is 224 by 28 at the right of its row; Start is 104 wide, its mark beside it 31), in the room beside the row's name on its own line for a note (`line_noted`), or in the rail for a dot. A note that has gone leaves nothing: a shot of it after its six seconds is the same as the state before the press. A box that reaches a row's or a card's edge, or anything under the control, is a press that moved the layout. The traffic lights differ when the copy was not in front as it was shot; that is not the press. The copy checks for updates as it opens, and the answer draws over a step's state, so the shots come from a home whose `config.json` says `{"app":{"check_updates":false}}`. Done in English and in German and Japanese, whose words are longest; the fixed widths were measured with the text system (`window.text_system().shape_line`) over every label each control can show, in every language.
 
+## What a press leaves undrawn
+
+A window at rest draws nothing, so a change that asked for no draw is not seen until something else has the window drawn. Each step is done as a hand does it, the window is pictured once what moves is over, drawn anew (the step `fresh`) and pictured again; the two are the same, or something changed and did not say so:
+
+```
+Rscript scripts/undrawn.R <dir> <a file, or -> "wait=300" "grid:20,62,1080,62,40,10" "click=348,62" "key=escape"
+```
+
+`grid:` is a hover at each of its points. Every control is hovered and pressed so, and every menu and card opened and shut with Escape and with a click beside it, in the settings and the file browser as in the main window. It waits 1.8 seconds after a step: an icon moves for as long as 1.4, and pictured before it is done it reads as a fault. The window's own lights, a scrollbar on its way out and the raw editor's caret differ too. `gpui: waste` on the standard error is a fault by itself.
+
 ## Every language
 
 A page that fits in English may not in Spanish, French or German: a title and what stands beside it meet, a control leaves the page, a name is cut. A section of the settings is shot in all eight languages at once, on one sheet (`x` is no step, and another is any of `SEKAI_GO`):

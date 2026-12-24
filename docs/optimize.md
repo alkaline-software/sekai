@@ -9,6 +9,8 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 - **Incremental.** A pass reads the log's last entry and looks only at what changed since the commit it names, plus anything it left for later. With no entry, the pass covers everything.
 - **A row's call runs once a row a frame,** and a lookup made at every frame is answered from memory: the app's own writes go into the memory as they go to the disk, and the disk is looked at no more than every half second for another process's write.
 - **Made only when it is looked at.** What grows with a file (blocks, rows, pages, their pictures) is made for the pane and a little round it, its places kept as numbers. A new view of a long thing is opened with the long samples before it is done.
+- **A window at rest does nothing.** What moves by itself is a `live` on the window's clock (`ambient.rs`), and a list whose length the person's things decide builds the rows in sight (`scroll::rows_in_sight`). A debug build says where either is not so (`gpui: waste: …`, on the standard error): look for the line in every probe's.
+- **Many is tried before it is met:** five thousand of whatever the list holds, before the view is done.
 - **What a key changes is drawn, and no more.** A page made into a picture keeps the list it was drawn from, and the next list beside it says which rows are to be drawn (`word/patch.rs`).
 - **A big file that is only read is mapped,** and what holds its bytes shares them (`FontData`).
 - **What is written again and again is written apart where it is long:** once for the same words, and with a rest after it by what it weighs (`crates/file-view/docs/files.md`, the drafts).
@@ -28,6 +30,35 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 ## Log
 
 Newest first.
+
+### v0.2.1, 2026-12-24
+
+Covers `cc1026e..` the commit that adds this entry: the notices, the way the Finder is reopened, and the studio's crates and toolkit as another product's pass left them, in which a window at rest does nothing. Twelve files were opened beside v0.2.0 in release builds with the same steps.
+
+| At rest, of one core | Before | After |
+|---|---|---|
+| The first page | 0.6% | 0 |
+| A Word document of 300 pages, its caret in it | 1.6% | 0 |
+| A workbook of 20,000 rows | 2.0% | 0.2% |
+| Code, 1.3 MB, its caret in it | 1.4% | 0.2% |
+| A PDF, a deck, a long markdown | 0.4% | 0 |
+
+**Found and done**
+
+- A caret had the window laid out and painted whole twice a second, and the display's refreshes woke the main thread 60 to 120 times a second with nothing to draw. A caret is painted again by itself (`gpui::live`, `ambient::Blink`), and a window hears the display only while frames come one after another (`vendor/gpui/UPSTREAM.md`, 16 and 17).
+- **A fault met on the way:** what a motion was drawn at and whether it was to have another frame were asked of the clock one after the other. Where its end fell between the two it had no last frame, which nothing put right any more. A frame has one moment now (`widgets::clock`), held by a test.
+- The headings and the pictures of a markdown are read by the live editor's parser, and how far a sheet is filled is kept till it changes: a key in a markdown of 20,000 lines 0.47 → 0.37 ms, a frame of the workbook 1.37 → 1.27.
+
+**Looked at and left**
+
+- Frames, the wheel and keys of the rest of the twelve, memory, launch (0.3 s with a file), the waits as a file opens and is saved, and the settings opened and closed twenty times: as they were.
+- The notices, 1.2 MB in the program: read when they are asked for.
+- What the quiet may have left undrawn (`docs/probing.md`): 580 hovers and presses over the first page, six kinds of file, the settings and the file browser, light and dark. Nothing was.
+- Pictures of 29 states before and after: alike but for the window's lights and a shadow under the switch of Rendered and Raw.
+
+**For later**
+
+- As the last pass left it.
 
 ### v0.2.0, 2026-12-24
 

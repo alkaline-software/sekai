@@ -35,7 +35,7 @@ impl Shell {
         let moving = moving_in || goes > 0.;
         let (icon, ink) = if notice.bad { ("icons/triangle-alert.svg", theme.danger) } else { ("icons/check.svg", theme.primary) };
         let words = notice.words.clone();
-        let tools = if self.shown.is_some() { self.viewer.read(cx).tools_h(cx) } else { 0. };
+        let tools = if self.shown.is_some() { self.viewer.read(cx).tools_h(cx).0 } else { 0. };
         Some(
             div()
                 .absolute()

@@ -99,7 +99,7 @@ pub const INLINE_SCALE: f32 = 0.9;
 const INLINE_LIGHTER: u16 = 100;
 
 /// What the smaller cut of a monospace family is called after its name.
-const INLINE_SUFFIX: &str = " Inline";
+pub const INLINE_SUFFIX: &str = " Inline";
 
 /// The cuts made so far, by their family's name.
 static INLINE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
@@ -128,7 +128,7 @@ fn tables_at(font: &[u8], dir: usize) -> Option<Vec<([u8; 4], Vec<u8>)>> {
 }
 
 /// A font file of one face made of `tables`, under the header `head` (a face's first twelve bytes), each table's sum and the file's set as a font file must have them.
-fn font_of(head: &[u8], tables: &mut [([u8; 4], Vec<u8>)]) -> Option<Vec<u8>> {
+pub fn font_of(head: &[u8], tables: &mut [([u8; 4], Vec<u8>)]) -> Option<Vec<u8>> {
     let sum = |data: &[u8]| {
         data.chunks(4).fold(0u32, |sum, chunk| {
             let mut word = [0u8; 4];
@@ -165,7 +165,7 @@ fn font_of(head: &[u8], tables: &mut [([u8; 4], Vec<u8>)]) -> Option<Vec<u8>> {
 }
 
 /// `word` set into a face's name before its style's part (`Font-Bold`), or after it where it has none.
-fn tight_before_style(text: &str, word: &str) -> String {
+pub fn tight_before_style(text: &str, word: &str) -> String {
     match text.find('-') {
         Some(at) => format!("{}{word}{}", &text[..at], &text[at..]),
         None => format!("{text}{word}"),

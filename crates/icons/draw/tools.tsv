@@ -56,6 +56,11 @@ building-2	building	outline
 calculator	calculator	outline
 calendar	calendar	outline
 calendar-plus	calendar-plus	outline
+callout/caution	octagon-alert	outline
+callout/important	circle-alert	outline
+callout/note	info	outline
+callout/tip	lightbulb	outline
+callout/warning	triangle-alert	outline
 case-sensitive	case-sensitive	outline
 chart-area	chart-area	outline
 chart-bar	chart-bar	outline
@@ -100,6 +105,7 @@ contrast-2	contrast	outline
 copy	copy	outline
 cpu	cpu	outline
 crop	crop	outline
+cube	cube	outline
 currency-dollar	currency-dollar	outline
 dash	minus	outline
 database	database	outline
@@ -144,6 +150,7 @@ frame	frame	outline
 gallery-vertical-end	gallery-vertical-end	outline
 gauge	gauge	outline
 git-branch	git-branch	outline
+git-branch-plus	git-branch-plus	outline
 git-diff	diff	outline
 git-merge	git-merge	outline
 globe	globe	outline
@@ -152,6 +159,7 @@ group	group	outline
 h-1	heading-1	outline
 h-2	heading-2	outline
 h-3	heading-3	outline
+hammer	hammer	outline
 hand-finger	pointer	outline
 hard-drive	hard-drive	outline
 hash	hash	outline
@@ -258,11 +266,14 @@ pin-filled	pin	fill
 pinned-off	pin-off	outline
 play	play	outline
 player-skip-forward	skip-forward	outline
+plug	plug	outline
 plus	plus	outline
 pointer	cursor	outline
 printer	printer	outline
+puzzle	puzzle	outline
 pyramid	pyramid	outline
 quote	quote	outline
+radar	radar	outline
 rectangle	rectangle-horizontal	outline
 rectangle-vertical	rectangle-vertical	outline
 redo	redo	outline
@@ -273,6 +284,7 @@ repeat	repeat	outline
 replace	replace	outline
 replace-all	replace-all	outline
 required	asterisk	outline
+rewind	rewind	outline
 rotate	rotate-ccw	outline
 rotate-clockwise	rotate-cw	outline
 rss	rss	outline
@@ -300,6 +312,7 @@ spacing-horizontal	gap-horizontal	outline
 spacing-vertical	gap-vertical	outline
 sparkles	sparkles	outline
 square	square	outline
+square-activity	square-activity	outline
 square-dot	square-dot	outline
 square-letter-a	type-square	outline
 square-rotated	diamond	outline
@@ -309,6 +322,7 @@ stack-2	layers	outline
 star	star	outline
 star-fill	star	fill
 star-off	star-off	outline
+stash	inbox-arrow-down	outline
 stopwatch	stopwatch	outline
 strikethrough	strikethrough	outline
 subscript	subscript	outline
@@ -358,8 +372,3 @@ window-maximize	square	outline
 window-minimize	minus	outline
 x	x	outline
 zoom-in-area	zoom-in	outline
-callout/note	info	outline
-callout/tip	lightbulb	outline
-callout/warning	triangle-alert	outline
-callout/caution	octagon-alert	outline
-callout/important	circle-alert	outline

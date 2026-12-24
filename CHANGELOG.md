@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.1
+
+1. **A window you leave alone rests.** Sekai uses next to nothing while a file just sits there, with the caret blinking.
+2. **Web pages stay with your browser.** Default Apps no longer offers HTML, since macOS changes the default browser along with it. Sekai opens and edits HTML as before.
+3. **Licenses in About**, with a notice for everything Sekai is made with.
+
+**Fixes**
+
+- Reopen Finder no longer leaves the Finder marked as running in the background.
+- An icon that moves always comes to its end.
+
 ## v0.2.0
 
 1. **Tools for every kind of file, drawn one way.** Markdown, code, tables and PDFs have the rows Word, Excel and PowerPoint have, colored by what they do. In a narrow window names go first and the rest waits under a …

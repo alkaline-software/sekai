@@ -99,6 +99,14 @@ impl Shell {
                             }
                         });
                     });
+                } else if what == "fresh" {
+                    // The window drawn anew, for a picture beside the one of
+                    // it as it stood (`scripts/undrawn.R`).
+                    let target = this.update(cx, |s, cx| s.probed(cx)).ok().flatten();
+                    let _ = cx.update(|window, cx| {
+                        let handle = target.unwrap_or_else(|| window.window_handle());
+                        cx.defer(move |cx| drop(handle.update(cx, |_, window, _| window.refresh())));
+                    });
                 } else if what == "window" {
                     // The rest of the steps are for another window, by the
                     // order they were last in front: 1 is the one in front.

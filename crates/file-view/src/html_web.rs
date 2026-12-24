@@ -222,6 +222,7 @@ pub struct Pressed {
 impl Pressed {
     /// The page's own scripts can say anything here: what is no press is
     /// nothing.
+    #[cfg(any(target_os = "macos", target_os = "windows", test))]
     fn read(said: &str) -> Option<Pressed> {
         let said: serde_json::Value = serde_json::from_str(said).ok()?;
         said.get("menu")?;
@@ -256,6 +257,7 @@ pub enum Said {
 impl Said {
     /// The page's own scripts can say anything here: what is none of these
     /// is nothing.
+    #[cfg(any(target_os = "macos", target_os = "windows", test))]
     fn read(said: &str) -> Option<Said> {
         if let Some(press) = Pressed::read(said) {
             return Some(Said::Press(press));
@@ -469,6 +471,11 @@ impl Web {
         let _ = self.view.evaluate_script(&format!("document.elementFromPoint({x},{y})?.dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, cancelable: true, composed: true, clientX: {x}, clientY: {y}}}))"));
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let _ = (x, y);
+    }
+
+    /// Where it stands in the window, while it is seen.
+    pub fn placed_at(&self) -> Option<Bounds<Pixels>> {
+        self.placed.get().filter(|_| self.shown)
     }
 
     /// Whether it has been put anywhere yet.

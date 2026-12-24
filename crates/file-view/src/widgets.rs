@@ -12,7 +12,7 @@
 //! Motion, Timing), and every motion eases with `ease_out_quint`.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -69,7 +69,7 @@ impl Glide {
 
     /// Setting off now from one value to another.
     pub fn going(from: f32, to: f32, len: Duration) -> Self {
-        Self { from, to, at: Some(Instant::now()), len, curve: eased }
+        Self { from, to, at: Some(clock()), len, curve: eased }
     }
 
     /// With the gentler curve, for a color, and for a plate whose way is
@@ -82,13 +82,13 @@ impl Glide {
     /// at every draw.
     pub fn head(&mut self, to: f32) {
         if (self.to - to).abs() > 0.01 {
-            *self = Self { from: self.now(), to, at: Some(Instant::now()), ..*self };
+            *self = Self { from: self.now(), to, at: Some(clock()), ..*self };
         }
     }
 
     pub fn now(&self) -> f32 {
         let Some(at) = self.at.filter(|_| !self.done()) else { return self.to };
-        self.from + (self.to - self.from) * (self.curve)((at.elapsed().as_secs_f32() / self.len.as_secs_f32()).min(1.))
+        self.from + (self.to - self.from) * (self.curve)((since(at).as_secs_f32() / self.len.as_secs_f32()).min(1.))
     }
 
     pub fn to(&self) -> f32 {
@@ -96,7 +96,7 @@ impl Glide {
     }
 
     pub fn done(&self) -> bool {
-        self.at.is_none_or(|at| at.elapsed() >= self.len)
+        self.at.is_none_or(|at| since(at) >= self.len)
     }
 }
 
@@ -219,17 +219,17 @@ impl Light {
     /// Its icon sets off, unless it is still under way.
     fn play(&mut self) {
         if let Some(len) = icons::moving::length(self.icon).filter(|_| !self.playing()) {
-            self.plays = Some((Instant::now(), len));
+            self.plays = Some((clock(), len));
         }
     }
 
     fn playing(&self) -> bool {
-        self.plays.is_some_and(|(at, len)| at.elapsed() < len)
+        self.plays.is_some_and(|(at, len)| since(at) < len)
     }
 
     fn shown(&self) -> SharedString {
         match self.plays {
-            Some((at, _)) => icons::moving::at(self.icon, at.elapsed()),
+            Some((at, _)) => icons::moving::at(self.icon, since(at)),
             None => self.icon.into(),
         }
     }
@@ -245,17 +245,55 @@ thread_local! {
     /// Everything that lights, by its window and its key, for as long as it
     /// is drawn.
     static LIGHTS: RefCell<HashMap<u64, HashMap<SharedString, Light>>> = RefCell::default();
+    /// What began to move in the frame being drawn, by its window and its
+    /// key, and has asked for no frame of its own (`drawing`).
+    static BEGUN: RefCell<HashSet<(u64, SharedString)>> = RefCell::default();
     /// The window being drawn.
     static HERE: Cell<u64> = const { Cell::new(0) };
+    /// When the frame being drawn began, while one is (`clock`).
+    static FRAME: Cell<Option<Instant>> = const { Cell::new(None) };
     /// Whether the person asked for less motion.
     static STILL: Cell<bool> = const { Cell::new(false) };
 }
 
+/// The moment a motion goes by: one for all of a frame. What a thing drew
+/// itself at and whether it is to have another frame are asked one after the
+/// other, and with a clock read at each, a motion whose end fell between the
+/// two had no last frame: an icon stayed a sixtieth of a second short of
+/// where it stands, until something else had the window drawn.
+fn clock() -> Instant {
+    FRAME.get().unwrap_or_else(Instant::now)
+}
+
+/// How long ago `at` was, by it.
+fn since(at: Instant) -> Duration {
+    clock().saturating_duration_since(at)
+}
+
 /// Said by each window's root as it begins to draw: one thing has one key
 /// in every window, and lights in the one the pointer is in.
-pub fn drawing(window: &Window, cx: &App) {
+///
+/// What begins to move in the frame has the next one too, whatever draws it:
+/// on its first frame a thing on its way out stands exactly where it stood, so
+/// a caller that asks for frames while it is partly there asks for none, and it
+/// went only once something else had the window drawn.
+pub fn drawing(window: &mut Window, cx: &mut App) {
     STILL.set(cx.reduce_motion());
-    HERE.set(window.window_handle().window_id().as_u64());
+    FRAME.set(Some(Instant::now()));
+    cx.defer(|_| FRAME.set(None));
+    let here = window.window_handle().window_id().as_u64();
+    HERE.set(here);
+    window.defer(cx, move |window, _| {
+        let begun = BEGUN.with(|b| {
+            let mut all = b.borrow_mut();
+            let before = all.len();
+            all.retain(|(at, _)| *at != here);
+            all.len() < before
+        });
+        if begun {
+            window.refresh();
+        }
+    });
 }
 
 /// How lit something under the pointer stands, from 0 to 1. It comes and
@@ -311,7 +349,12 @@ pub fn strength(key: &str, to: f32) -> f32 {
     LIGHTS.with(|l| {
         let mut all = l.borrow_mut();
         let on = all.entry(HERE.get()).or_default().entry(key.to_string().into()).or_default().on.get_or_insert(Glide::rest(to, HOVER).soft());
-        on.head(to);
+        if on.to() != to {
+            on.head(to);
+            if !on.done() {
+                BEGUN.with(|b| b.borrow_mut().insert((HERE.get(), key.to_string().into())));
+            }
+        }
         on.now()
     })
 }
@@ -362,13 +405,20 @@ impl Drop for Drawn {
 pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
     let key: SharedString = key.into();
     let here = HERE.get();
-    let moving = LIGHTS.with(|l| l.borrow().get(&here).and_then(|l| l.get(&key)).is_some_and(|l| !l.hover.done() || l.playing() || l.on.is_some_and(|on| !on.done())));
     let held = key.clone();
     let layer = canvas(
         move |bounds, window, _| {
             window.with_global_id(ElementId::Name(format!("hover-{held}").into()), |id, window| {
                 window.with_element_state(id, |drawn: Option<Drawn>, _| ((), drawn.unwrap_or_else(|| Drawn::new(here, held.clone()))))
             });
+            // Asked here, once all that colors itself by the key has: a layer
+            // made before the plate it is under was asked would find nothing
+            // moving yet, and the plate stood as it was until something else
+            // had the window drawn.
+            BEGUN.with(|b| b.borrow_mut().remove(&(here, held.clone())));
+            if LIGHTS.with(|l| l.borrow().get(&here).and_then(|l| l.get(&held)).is_some_and(|l| !l.hover.done() || l.playing() || l.on.is_some_and(|on| !on.done()))) {
+                window.request_animation_frame();
+            }
             window.insert_hitbox(bounds, HitboxBehavior::Normal)
         },
         move |_, hitbox, window, cx| {
@@ -402,7 +452,7 @@ pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
             });
         },
     );
-    div().absolute().inset_0().child(layer.size_full()).when(moving, |d| d.child(next_frame())).into_any_element()
+    div().absolute().inset_0().child(layer.size_full()).into_any_element()
 }
 
 /// What lights under the pointer, laid on an element that is drawn by hand.
@@ -547,7 +597,7 @@ pub fn next_frame() -> AnyElement {
 
 /// The icon a key's sign is drawn with: none for a character that is not
 /// one. Off a Mac ⌘ and ⌥ are the words Ctrl and Alt on their caps.
-fn key_sign(c: char) -> Option<&'static str> {
+pub fn key_sign(c: char) -> Option<&'static str> {
     Some(match c {
         '⌘' if cfg!(target_os = "macos") => "icons/key-command.svg",
         '⌥' if cfg!(target_os = "macos") => "icons/key-option.svg",
@@ -572,7 +622,7 @@ const KEY_SIGNS: [char; 12] = ['⌘', '⌥', '⇧', '⌃', '↩', '⇥', '↑', 
 const KEY_WORDS: [&str; 5] = ["Tab", "Esc", "Enter", "Space", "Return"];
 
 /// A piece of a line that names keys: words, or one shortcut's keys.
-enum KeyPiece {
+pub enum KeyPiece {
     Words(String),
     Keys(Vec<String>),
 }
@@ -581,7 +631,7 @@ enum KeyPiece {
 /// signs with the one key after them (a letter, a digit, a mark, or one
 /// of `KEY_WORDS`). Brackets that hold only shortcuts are dropped: the
 /// caps set them apart already.
-fn key_pieces(text: &str) -> Vec<KeyPiece> {
+pub fn key_pieces(text: &str) -> Vec<KeyPiece> {
     let chars: Vec<char> = text.chars().collect();
     let mut out: Vec<KeyPiece> = Vec::new();
     let mut words = String::new();
@@ -640,7 +690,7 @@ const KEY_CAP: f32 = 17.;
 /// narrower than that, the key in its middle. A sign is an icon and a
 /// letter a letter, both of one size; on equal plates they read as one
 /// size, which side by side on a line of words they never did.
-fn key_cap(key: &str) -> Div {
+pub fn key_cap(key: &str) -> Div {
     key_cap_sized(key, KEY_CAP, 10.5)
 }
 
@@ -931,7 +981,7 @@ impl Motion {
 /// whether it still runs: for a motion with a clock of its own, drawn with
 /// no id (`next_frame`).
 pub fn run(at: Instant, len: Duration) -> (f32, bool) {
-    let r = at.elapsed().as_secs_f32() / len.as_secs_f32();
+    let r = since(at).as_secs_f32() / len.as_secs_f32();
     (eased(r.min(1.)), r < 1.)
 }
 
@@ -1059,6 +1109,30 @@ mod tests {
 
     fn part_way(from: f32, to: f32) -> Glide {
         Glide { at: Instant::now().checked_sub(SLIDE / 4), ..Glide::going(from, to, SLIDE) }
+    }
+
+    /// A fade that begins has a next frame though nothing drew it moving: on
+    /// its first it stands where it stood, and stayed there.
+    #[test]
+    fn what_begins_to_fade_has_a_next_frame() {
+        let begun = || super::BEGUN.with(|b| b.borrow().iter().any(|(_, key)| key == "a-row"));
+        assert_eq!(super::chosen("a-row", true), 1.);
+        assert!(!begun(), "the first sight plays nothing");
+        assert!(super::chosen("a-row", false) > 0.9);
+        assert!(begun());
+    }
+
+    /// Drawn short of its end, a motion is not done for the rest of the
+    /// frame, however long that takes.
+    #[test]
+    fn a_motion_has_its_last_frame() {
+        let g = Glide { at: Instant::now().checked_sub(HOVER * 9 / 10), ..Glide::going(0., 1., HOVER) };
+        super::FRAME.set(Some(Instant::now()));
+        let drawn = g.now();
+        std::thread::sleep(HOVER / 5);
+        assert!(drawn < 1. && g.now() == drawn && !g.done());
+        super::FRAME.set(None);
+        assert!(g.done() && g.now() == 1.);
     }
 
     /// Turned round at any moment it goes on from where it is seen, and

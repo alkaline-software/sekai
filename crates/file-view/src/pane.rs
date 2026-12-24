@@ -51,6 +51,7 @@ pub use body::is_picture;
 pub(crate) use doc::{dialect_of, has_formula, same_rope, DocCanvas, Held};
 pub(crate) use grid::*;
 pub(crate) use heads::*;
+pub use heads::FileHead;
 pub(crate) use marks::*;
 pub use menus::edit_items;
 pub(crate) use save::*;
@@ -446,6 +447,12 @@ impl Pane {
     /// of a kind that is only read.
     pub fn saves_elsewhere(&self, cx: &App) -> bool {
         self.untitled.is_some() || self.written_as(cx).is_some()
+    }
+
+    /// Where the system's web view stands in the window for a page of HTML: a
+    /// press there is the page's, whatever the window draws under it.
+    pub fn web_at(&self) -> Option<Bounds<Pixels>> {
+        self.html_web.as_ref()?.placed_at()
     }
 
     /// The folder the file's own links and pages are read from.
@@ -1295,7 +1302,7 @@ impl Pane {
     }
 
     /// The file this tab shows is at `to` now, what was typed in it with it.
-    pub(crate) fn moved(&mut self, to: PathBuf, cx: &mut Context<Self>) {
+    pub fn moved(&mut self, to: PathBuf, cx: &mut Context<Self>) {
         self.path = to.clone();
         if let Some(v) = self.view.as_mut() {
             v.path = to.clone();

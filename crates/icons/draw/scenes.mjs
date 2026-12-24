@@ -9,7 +9,7 @@ const [from, still] = [resolve(process.argv[2]), resolve(process.argv[3])];
 const { tint, rgb } = await import(pathToFileURL(`${from}/dist/color.js`));
 const out = join(dirname(fileURLToPath(import.meta.url)), '../assets/scenes');
 // Amber for what waits on the person, red for what went wrong, blue for the rest.
-const SCENES = { locked: ['lock', '#B7791F'], unopened: ['file-x', '#C2413B'], unsaved: ['save', '#3F78B8'] };
+const SCENES = { locked: ['lock', '#B7791F'], unopened: ['file-x', '#C2413B'], unsaved: ['save', '#3F78B8'], discard: ['trash', '#B7791F'], signin: ['user-lock', '#B7791F'], branch: ['git-branch', '#3F78B8'], clean: ['circle-check', '#3F78B8'], nothing: ['search', '#3F78B8'], shelved: ['archive', '#3F78B8'] };
 // The badge's own ink, and what a mask is written in, keep their colors.
 const KEPT = /^#(000|fff|ffffff|33363d)$/i;
 mkdirSync(out, { recursive: true });

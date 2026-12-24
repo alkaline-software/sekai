@@ -656,6 +656,8 @@ impl Shell {
                     cx,
                 );
             }
+            // Asked only of a product that lists them in a place of its own.
+            ViewerEvent::Navigation => {}
         }
     }
 
