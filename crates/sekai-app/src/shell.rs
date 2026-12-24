@@ -619,7 +619,7 @@ impl Shell {
             PaneEvent::Gone => self.shut(pane.entity_id(), window, cx),
             PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
             // The viewer's, which hears the file too.
-            PaneEvent::Menu(..) | PaneEvent::Watch | PaneEvent::Changed => {}
+            PaneEvent::Menu(..) | PaneEvent::Drop(..) | PaneEvent::Watch | PaneEvent::Changed => {}
             PaneEvent::Saved => {
                 if let Some((waiting, then)) = self.after_save.take() {
                     // Not saved after all: the notice says why, and

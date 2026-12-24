@@ -434,43 +434,80 @@ impl Pane {
         .detach();
     }
 
+    /// The formatter there is for what is in the editor, by its key.
+    pub(crate) fn form_key(&self) -> Option<&'static str> {
+        self.editor.as_ref().filter(|ed| ed.saved.is_some()).and_then(|ed| file_core::format::listed(ed.lang)).map(|l| l.key)
+    }
+
+    /// The text put in its formatter's form where it stands, with no save,
+    /// as one step of undo.
+    pub(crate) fn form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.form_key().filter(|_| !self.formatting) else { return };
+        let Some(ed) = self.editor.as_ref() else { return };
+        let (path, text, lang) = (ed.path.clone(), ed.state.read(cx).value().to_string(), ed.lang);
+        self.formatting = true;
+        let typed = text.clone();
+        let forming = cx.background_executor().spawn(async move { formatted(lang, &path, &text, &[key.to_string()]) });
+        cx.spawn_in(window, async move |this, cx| {
+            let formed = forming.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.formatting = false;
+                if let Err(why) = this.take_form(&typed, formed, window, cx) {
+                    let name = this.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    cx.emit(PaneEvent::Bad(tf("{name} could not be tidied up: {why}.", &[("name", &name), ("why", &why)])));
+                }
+                cx.emit(PaneEvent::Changed);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// A formatter's answer taken into the editors, where what it was given
+    /// still stands: text typed since is let be. The text as it is after.
+    fn take_form(&mut self, typed: &str, formed: Result<Option<String>, String>, window: &mut Window, cx: &mut Context<Self>) -> Result<Option<String>, String> {
+        let Some(ed) = self.editor.as_ref() else { return Ok(None) };
+        let text = ed.state.read(cx).value().to_string();
+        if text != typed {
+            return Ok(None);
+        }
+        let Some(formed) = formed? else { return Ok(None) };
+        // The caret goes with the words it was in, and only the stretch
+        // that differs is written.
+        let formed = file_core::coding::keep_ends(&text, &formed);
+        ed.state.update(cx, |s, cx| {
+            let caret = file_core::format::carry_caret(&text, &formed, s.cursor());
+            if let Some((span, with)) = difference(&text, &formed) {
+                s.replace_bytes(span, &with, caret, window, cx);
+            }
+        });
+        if let Some(editor) = self.rendered() {
+            let plain = file_core::coding::plain_ends;
+            editor.update(cx, |e, cx| {
+                let caret = file_core::format::carry_caret(&plain(&text), &plain(&formed), e.caret_byte());
+                e.replace_text_quietly(&formed, cx);
+                e.carry_selection(caret..caret, cx);
+            });
+            if let Some(c) = self.doc_canvas.as_mut() {
+                c.held = Held::new(formed.as_str());
+            }
+        }
+        Ok(Some(formed))
+    }
+
     /// The editor's text written to its file, in its formatter's form
     /// where `formed` has it for `typed`, the text the formatter was
     /// given. Text typed since is written as it is, unformatted: the next
     /// save forms it.
     fn write_typed(&mut self, typed: String, formed: Result<Option<String>, String>, window: &mut Window, cx: &mut Context<Self>) {
+        let (unformatted, formed) = match self.take_form(&typed, formed, window, cx) {
+            Ok(formed) => (None, formed),
+            Err(why) => (Some(why), None),
+        };
         let Some(ed) = self.editor.as_ref() else { return };
         let path = ed.path.clone();
-        let mut text = ed.state.read(cx).value().to_string();
+        let text = formed.unwrap_or_else(|| ed.state.read(cx).value().to_string());
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let mut unformatted = None;
-        match formed {
-            Ok(Some(formed)) if text == typed => {
-                // The caret goes with the words it was in, and only the
-                // stretch that differs is written.
-                let formed = file_core::coding::keep_ends(&text, &formed);
-                ed.state.update(cx, |s, cx| {
-                    let caret = file_core::format::carry_caret(&text, &formed, s.cursor());
-                    if let Some((span, with)) = difference(&text, &formed) {
-                        s.replace_bytes(span, &with, caret, window, cx);
-                    }
-                });
-                if let Some(editor) = self.rendered() {
-                    let plain = file_core::coding::plain_ends;
-                    editor.update(cx, |e, cx| {
-                        let caret = file_core::format::carry_caret(&plain(&text), &plain(&formed), e.caret_byte());
-                        e.replace_text_quietly(&formed, cx);
-                        e.carry_selection(caret..caret, cx);
-                    });
-                    if let Some(c) = self.doc_canvas.as_mut() {
-                        c.held = Held::new(formed.as_str());
-                    }
-                }
-                text = formed;
-            }
-            Err(why) if text == typed => unformatted = Some(why),
-            _ => {}
-        }
         let on_disk = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
         // One that is gone is written anew: there is nothing to write over.
         if on_disk.is_some() && on_disk != ed.mtime && self.conflict != Some(on_disk) {

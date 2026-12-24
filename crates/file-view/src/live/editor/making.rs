@@ -24,6 +24,9 @@ pub struct Here {
     pub link: bool,
     pub list: Option<Listed>,
     pub quote: bool,
+    pub highlight: bool,
+    pub sub: bool,
+    pub sup: bool,
     pub undo: bool,
     pub redo: bool,
     /// The caret is in a table's cell, or among code: a line there is no
@@ -56,6 +59,42 @@ pub enum Make {
     Outdent,
     Indent,
     Table,
+    Highlight,
+    Subscript,
+    Superscript,
+    Block(Block),
+}
+
+/// Something put in on lines of its own, the caret where it is written in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Block {
+    Code,
+    Equation,
+    Rule,
+    /// A callout of a kind, by its name: as Quarto writes one, or GitHub.
+    Callout(&'static str, bool),
+    /// A mark where the caret is, and its note at the text's end.
+    Footnote,
+}
+
+/// The number a new footnote has: one more than the most there is.
+fn note_after(text: &str) -> usize {
+    text.match_indices("[^").filter_map(|(at, _)| text[at + 2..].split(']').next()?.parse::<usize>().ok()).max().unwrap_or(0) + 1
+}
+
+/// What stands between a text's end and a new note, and after the note: an
+/// empty line, unless a note is there already, and the text's last line end.
+fn note_room(text: &str) -> (&'static str, &'static str) {
+    let ends = text.ends_with('\n');
+    let after_note = text.trim_end().rsplit('\n').next().is_some_and(|line| line.starts_with("[^"));
+    let lead = match (after_note, ends) {
+        (true, true) => "",
+        (true, false) => "\n",
+        (false, true) if text.ends_with("\n\n") || text.trim().is_empty() => "",
+        (false, true) => "\n",
+        (false, false) => "\n\n",
+    };
+    (lead, if ends { "\n" } else { "" })
 }
 
 /// Where a line's own words begin, past the quote it is in.
@@ -157,6 +196,7 @@ impl Editor {
     pub fn makes(&self, what: Make) -> bool {
         match (self.dialect, what) {
             (_, Make::Undo | Make::Redo | Make::Bold | Make::Italic | Make::Underline | Make::Strike | Make::Code | Make::Heading(_)) | (None, _) => true,
+            (Some(_), Make::Block(Block::Code | Block::Equation)) => true,
             (Some(Dialect::Typst), Make::List(Listed::Bullets | Listed::Numbers) | Make::Indent | Make::Outdent | Make::Link) => true,
             (Some(Dialect::Latex), Make::Link) => true,
             _ => false,
@@ -182,7 +222,59 @@ impl Editor {
             Make::Outdent => self.shift_items(false, cx),
             Make::Indent => self.shift_items(true, cx),
             Make::Table => self.insert_table(cx),
+            Make::Highlight => self.wrap_here("==", "==", SpanKind::Highlight, cx),
+            Make::Subscript => self.wrap_here("<sub>", "</sub>", SpanKind::Sub, cx),
+            Make::Superscript => self.wrap_here("<sup>", "</sup>", SpanKind::Sup, cx),
+            Make::Block(block) if self.makes(what) => self.insert_block(block, cx),
+            Make::Block(_) => {}
         }
+    }
+
+    /// A block of its kind, empty, on lines of its own, with the caret in it.
+    fn insert_block(&mut self, block: Block, cx: &mut Context<Self>) {
+        // The text, and where in it the caret goes: a line of it, a column.
+        let (text, line, col) = match (block, self.dialect) {
+            (Block::Code, Some(Dialect::Latex)) => ("\\begin{verbatim}\n\n\\end{verbatim}".to_string(), 1, 0),
+            (Block::Code, _) => ("```\n\n```".to_string(), 1, 0),
+            (Block::Equation, None) => ("$$\n\n$$".to_string(), 1, 0),
+            (Block::Equation, Some(Dialect::Typst)) => ("$\n  \n$".to_string(), 1, 2),
+            (Block::Equation, Some(Dialect::Latex)) => ("\\[\n\n\\]".to_string(), 1, 0),
+            (Block::Rule, _) => ("---".to_string(), 1, 0),
+            (Block::Callout(kind, true), _) => (format!("::: {{.callout-{kind}}}\n\n:::"), 1, 0),
+            (Block::Callout(kind, false), _) => (format!("> [!{}]\n> ", kind.to_uppercase()), 1, 2),
+            (Block::Footnote, _) => return self.insert_note(cx),
+        };
+        let first = self.put_block(&text, cx);
+        self.sel = Sel::caret(self.doc.clamp(Pos::new(first + line, col)));
+        self.after_move(cx);
+    }
+
+    /// A footnote: its mark after the word the caret is in, the next number
+    /// there is, and its note after the text's last line, with the caret in
+    /// it.
+    fn insert_note(&mut self, cx: &mut Context<Self>) {
+        let n = note_after(&self.doc.text());
+        let mut at = self.sel.end();
+        let word = self.doc.word_at(at);
+        if word.start < at.col && at.col < word.end {
+            at.col = word.end;
+        }
+        // Nor in the middle of what is one thing: another mark, a link.
+        let byte = self.doc.offset_of(at);
+        let whole = |kind: &SpanKind| matches!(kind, SpanKind::Footnote | SpanKind::Link(_) | SpanKind::Image(_) | SpanKind::Code | SpanKind::Math);
+        if let Some(end) = self.analysis.spans.iter().filter(|s| whole(&s.kind) && s.range.start < byte && byte < s.range.end).map(|s| s.range.end).max() {
+            at = self.doc.pos_of(end);
+        }
+        let last = self.doc.line_count() - 1;
+        let foot = Pos::new(last, self.doc.line(last).len());
+        let (mark, (lead, trail)) = (format!("[^{n}]"), note_room(&self.doc.text()));
+        let changes = if at == foot { vec![(at, at, format!("{mark}\n\n{mark}: {trail}"))] } else { vec![(at, at, mark.clone()), (foot, foot, format!("{lead}{mark}: {trail}"))] };
+        let before = self.sel;
+        self.doc.replace_many(changes, before, before);
+        let line = self.doc.line_count() - 1 - trail.len();
+        self.sel = Sel::caret(Pos::new(line, self.doc.line(line).len()));
+        self.doc.end_with(self.sel);
+        self.after_edit(cx);
     }
 
     /// The marks put around the words selected, or taken off. With nothing
@@ -363,6 +455,9 @@ impl Editor {
                 SpanKind::Strike => here.strike = true,
                 SpanKind::Code => here.code = true,
                 SpanKind::Link(_) => here.link = true,
+                SpanKind::Highlight => here.highlight = true,
+                SpanKind::Sub => here.sub = true,
+                SpanKind::Sup => here.sup = true,
                 _ => {}
             }
         }
@@ -394,6 +489,9 @@ fn kind_open(open: &str) -> SpanKind {
         "*" => SpanKind::Em,
         "<u>" => SpanKind::Underline,
         "~~" => SpanKind::Strike,
+        "==" => SpanKind::Highlight,
+        "<sub>" => SpanKind::Sub,
+        "<sup>" => SpanKind::Sup,
         _ => SpanKind::Code,
     }
 }
@@ -408,7 +506,14 @@ fn open_len(dialect: Option<Dialect>, kind: &SpanKind, open: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{heading_change, list_change, section_change, Listed};
+    use super::{heading_change, list_change, note_after, note_room, section_change, Listed};
+
+    #[test]
+    fn a_note_goes_to_the_foot_with_the_next_number() {
+        assert_eq!((note_after("a"), note_after("a[^1] b[^x] c[^7]\n\n[^7]: n")), (1, 8));
+        assert_eq!((note_room("a"), note_room("a\n"), note_room("a\n\n")), (("\n\n", ""), ("\n", "\n"), ("", "\n")));
+        assert_eq!((note_room("a[^1]\n\n[^1]: b"), note_room("a[^1]\n\n[^1]: b\n")), (("\n", ""), ("", "\n")));
+    }
 
     #[test]
     fn a_sections_label_star_and_short_title_stay() {

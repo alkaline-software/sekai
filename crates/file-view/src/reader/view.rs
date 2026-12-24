@@ -428,7 +428,7 @@ impl Render for Reader {
             .on_action(cx.listener(|this, _: &GoToPage, window, cx| this.ask_page(window, cx)))
             .on_action(cx.listener(|this, _: &GoBack, _, cx| this.history(true, cx)))
             .on_action(cx.listener(|this, _: &GoForward, _, cx| this.history(false, cx)))
-            .on_action(cx.listener(|this, _: &FitPage, _, cx| this.fit_page(cx)))
+            .on_action(cx.listener(|this, _: &FitPage, _, cx| this.whole_page(cx)))
             .on_action(cx.listener(|this, _: &TurnLeft, _, cx| this.turn_by(3, cx)))
             .on_action(cx.listener(|this, _: &TurnRight, _, cx| this.turn_by(1, cx)))
             .on_action(cx.listener(|this, _: &TwoPages, _, cx| this.set_two(!this.two, cx)))

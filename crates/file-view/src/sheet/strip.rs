@@ -1,4 +1,4 @@
-//! What stands around the grid: the tools in the tools' row, the bar
+//! What stands around the grid: the tools of a table that is a text, the bar
 //! over it with the chosen cell's place and what is written in it, and the
 //! foot with the workbook's sheets, the figures of what is chosen and how
 //! the file is written.
@@ -11,7 +11,8 @@ use super::*;
 use crate::widgets::Lights as _;
 use crate::i18n::{phrase, thousands};
 use crate::menu::Entry;
-use crate::office_ui::{fold_button, fold_row, view_row, zoom_parts, zoom_w, Folded, Group, Lit, STEP};
+use crate::office_ui::{view_row, zoom_parts, zoom_w};
+use crate::ribbon::{call, menu, set, under, Hue, Set};
 
 /// The figures of what is chosen.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -113,131 +114,60 @@ impl SheetPane {
         now
     }
 
-    fn tool(&self, id: &'static str, icon: &'static str, tip: &'static str, lit: bool, live: bool, theme: &gpui_component::Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        use crate::office_ui::{strip_button, Lit};
-        strip_button(format!("sheet-tool-{id}"), icon, t(tip), if lit { Lit::On } else { Lit::Off }, live, theme)
-            .when(live, |d| {
-                d.on_click(cx.listener(move |this, _, window, cx| {
-                    crate::widgets::swallow_click(window, cx);
-                    this.close_pop(cx);
-                    this.tool_act(id, window, cx);
-                }))
-            })
-    }
-
-    pub(super) fn tool_act(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.commit(None, window, cx) {
-            return;
+    /// The tools of a table that is a text file. A workbook's are
+    /// `tools.rs`'s.
+    pub(super) fn text_page(&self) -> Vec<Set<Self>> {
+        // One that `menu_act` answers, by its id there.
+        macro_rules! act {
+            ($id:literal, $icon:literal, $words:expr, $does:literal) => {
+                call($id, $icon, $words, |this: &mut Self, w, cx| this.menu_act($does, w, cx))
+            };
         }
-        window.focus(&self.focus_handle(cx), cx);
-        match id {
-            "columns" => self.side_turn(Which::Column, cx),
-            "record" => self.side_turn(Which::Row, cx),
-            "find" => self.find_open(false, window, cx),
-            "more" => {
-                let one = |id: &'static str, icon: &'static str, words: &'static str| Entry::choice(id, icon, t(words));
-                let mut list = self.spilled.borrow().clone();
-                list.extend([one("text", "icons/transform.svg", phrase("Change Text…")), one("repeated", "icons/copy-minus.svg", phrase("Remove Repeated Rows"))]);
-                if let Some(d) = self.data.text() {
-                    list.push(one("transpose", "icons/rotate.svg", phrase("Swap Rows and Columns")));
-                    // A Parquet file's columns have names whatever is in them.
-                    if d.shape.is_none() {
-                        list.push(Entry::Choice { id: "head".into(), icon: "icons/heading.svg", label: t("First Row Is Names").into(), picture: false, chosen: d.head > 0 });
-                    }
-                }
-                self.drop_under("more", list, cx);
-            }
-            id => self.menu_act(id, window, cx),
-        }
-    }
-
-    /// The tools of a table that is a text file, in the tools' row after
-    /// the one that saves. A workbook's are `tools.rs`'s.
-    pub fn strip(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let (undo, redo) = self.data.can();
-        let b = |id, icon, tip, cx: &mut Context<Self>| self.tool(id, icon, tip, false, true, &theme, cx).into_any_element();
-        let drop = |id: &'static str, icon, tip, cx: &mut Context<Self>| self.tool(id, icon, tip, false, true, &theme, cx).child(crate::widgets::anchor(&self.anchors, id)).into_any_element();
-        // A folded group drops its tools as a menu, each answered by
-        // `menu_act`.
-        let fold = |id: &'static str, icon: &'static str, words: &'static str, on: bool, entries: Vec<Entry>, cx: &mut Context<Self>| {
-            fold_button(id, icon, t(words), if on { Lit::On } else { Lit::Off }, true, &self.anchors, &theme)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    crate::widgets::swallow_click(window, cx);
-                    this.close_pop(cx);
-                    this.drop_under(id, entries.clone(), cx);
-                }))
-                .into_any_element()
-        };
-        let choice = |id: &'static str, icon: &'static str, words: &'static str, chosen: bool| Entry::Choice { id: id.into(), icon, label: t(words).into(), picture: false, chosen };
-        let one = |id: &'static str, icon: &'static str, words: &'static str| Entry::choice(id, icon, t(words));
-        let mut groups = vec![Group::whole(vec![self.tool("undo", "icons/arrow-back-up.svg", phrase("Undo (⌘Z)"), false, undo, &theme, cx).into_any_element(), self.tool("redo", "icons/arrow-forward-up.svg", phrase("Redo (⌘⇧Z)"), false, redo, &theme, cx).into_any_element()], 2. * STEP).spills(vec![one("undo", "icons/arrow-back-up.svg", phrase("Undo")), one("redo", "icons/arrow-forward-up.svg", phrase("Redo"))])];
         let filtered = self.any_filter();
-        let lines = vec![
-            one("row-above", "icons/row-insert-top.svg", phrase("Insert Row Above (⌥↑)")),
-            one("row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below (⌥↓)")),
-            one("col-left", "icons/column-insert-left.svg", phrase("Insert Column Left (⌥←)")),
-            one("col-right", "icons/column-insert-right.svg", phrase("Insert Column Right (⌥→)")),
-            Entry::Rule,
-            one("rows-out", "icons/row-remove.svg", phrase("Delete Row (⌘⌫)")),
-            one("cols-out", "icons/column-remove.svg", phrase("Delete Column")),
+        let open = |which| self.side.open == Some(which);
+        let mut rest = vec![
+            call("table-text", "icons/transform.svg", phrase("Change Text…"), |this: &mut Self, w, cx| this.under("table-text", "text", w, cx)),
+            act!("table-repeated", "icons/copy-minus.svg", phrase("Remove Repeated Rows"), "repeated").short(phrase("Repeated Rows")),
+            act!("table-turn", "icons/rotate.svg", phrase("Swap Rows and Columns"), "transpose"),
         ];
-        groups.push(Group {
-            gives: 1,
-            full: vec![
-                b("row-above", "icons/row-insert-top.svg", phrase("Insert Row Above (⌥↑)"), cx),
-                b("row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below (⌥↓)"), cx),
-                b("col-left", "icons/column-insert-left.svg", phrase("Insert Column Left (⌥←)"), cx),
-                b("col-right", "icons/column-insert-right.svg", phrase("Insert Column Right (⌥→)"), cx),
-                b("rows-out", "icons/row-remove.svg", phrase("Delete Row (⌘⌫)"), cx),
-                b("cols-out", "icons/column-remove.svg", phrase("Delete Column"), cx),
-            ],
-            folded: vec![fold("rows-and-columns", "icons/row-insert-bottom.svg", phrase("Rows and Columns"), false, lines.clone(), cx)],
-            wide: (6. * STEP, STEP),
-            spill: Some(lines),
-        });
-        groups.push(Group::whole(
-            vec![
-                b("sort-up", "icons/sort-ascending.svg", phrase("Sort Ascending"), cx),
-                b("sort-down", "icons/sort-descending.svg", phrase("Sort Descending"), cx),
-                self.tool("filter", "icons/filter.svg", phrase("Filter"), filtered, true, &theme, cx).into_any_element(),
-                self.tool("filter-off", "icons/filter-off.svg", phrase("Clear Filters"), false, filtered, &theme, cx).into_any_element(),
-            ],
-            4. * STEP,
-        )
-        .spills(vec![
-            one("sort-up", "icons/sort-ascending.svg", phrase("Sort Ascending")),
-            one("sort-down", "icons/sort-descending.svg", phrase("Sort Descending")),
-            choice("filter", "icons/filter.svg", phrase("Filter"), filtered),
-            one("filter-off", "icons/filter-off.svg", phrase("Clear Filters")),
-        ]));
-        let (column, row) = (self.side.open == Some(Which::Column), self.side.open == Some(Which::Row));
-        groups.push(Group {
-            gives: 2,
-            full: vec![
-                self.tool("columns", "icons/chart-histogram.svg", phrase("Column in Figures"), column, true, &theme, cx).into_any_element(),
-                self.tool("record", "icons/list-details.svg", phrase("Row as a List"), row, true, &theme, cx).into_any_element(),
-                b("find", "icons/search.svg", phrase("Find (⌘F)"), cx),
-                drop("more", "icons/ellipsis.svg", phrase("More"), cx),
-            ],
-            folded: vec![
-                fold("side", "icons/panel-right.svg", phrase("Side Panel"), column || row, vec![choice("columns", "icons/chart-histogram.svg", phrase("Column in Figures"), column), choice("record", "icons/list-details.svg", phrase("Row as a List"), row)], cx),
-                b("find", "icons/search.svg", phrase("Find (⌘F)"), cx),
-                drop("more", "icons/ellipsis.svg", phrase("More"), cx),
-            ],
-            wide: (4. * STEP, 3. * STEP),
-            spill: None,
-        });
-        let Folded { row, spilled } = fold_row(groups, room, None, &theme);
-        *self.spilled.borrow_mut() = Folded::menu(spilled, || Entry::Rule, true);
-        row.into_any_element()
+        // A Parquet file's columns have names whatever is in them.
+        if let Some(d) = self.data.text().filter(|d| d.shape.is_none()) {
+            rest.push(act!("table-head", "icons/heading.svg", phrase("First Row Is Names"), "head").lit(d.head > 0));
+        }
+        vec![
+            set(Hue::Put, vec![
+                act!("table-row-above", "icons/row-insert-top.svg", phrase("Insert Row Above (⌥↑)"), "row-above").short(phrase("Row Above")),
+                act!("table-row-below", "icons/row-insert-bottom.svg", phrase("Insert Row Below (⌥↓)"), "row-below").short(phrase("Row Below")),
+                act!("table-col-left", "icons/column-insert-left.svg", phrase("Insert Column Left (⌥←)"), "col-left").short(phrase("Column Left")),
+                act!("table-col-right", "icons/column-insert-right.svg", phrase("Insert Column Right (⌥→)"), "col-right").short(phrase("Column Right")),
+            ]),
+            set(Hue::Lay, vec![
+                menu(
+                    "table-sort",
+                    "icons/sort-ascending.svg",
+                    phrase("Sort"),
+                    vec![Entry::choice("sort-up", "icons/sort-ascending.svg", t("Sort Ascending")), Entry::choice("sort-down", "icons/sort-descending.svg", t("Sort Descending"))],
+                ),
+                act!("table-filter", "icons/filter.svg", phrase("Filter"), "filter").lit(filtered),
+            ]),
+            set(Hue::Plain, vec![call("table-find", "icons/search.svg", phrase("Find (⌘F)"), |this: &mut Self, w, cx| this.find_open(false, w, cx)).reads()]),
+            under(Hue::Plain, vec![
+                act!("table-rows-out", "icons/row-remove.svg", phrase("Delete Row (⌘⌫)"), "rows-out").short(phrase("Delete Row")),
+                act!("table-cols-out", "icons/column-remove.svg", phrase("Delete Column"), "cols-out"),
+            ]),
+            under(Hue::Lay, vec![act!("table-filter-off", "icons/filter-off.svg", phrase("Clear Filters"), "filter-off").live(filtered)]),
+            under(Hue::Data, vec![
+                call("table-figures", "icons/chart-histogram.svg", phrase("Column in Figures"), |this: &mut Self, _, cx| this.side_turn(Which::Column, cx)).lit(open(Which::Column)).reads(),
+                call("table-record", "icons/list-details.svg", phrase("Row as a List"), |this: &mut Self, _, cx| this.side_turn(Which::Row, cx)).lit(open(Which::Row)).reads(),
+            ]),
+            under(Hue::Text, rest),
+        ]
     }
 
     /// How large: at the strip's right end, as every pane has its zoom.
-    pub fn view_strip(&self, full: bool, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let [out, how, closer] = zoom_parts(["sheet-zoom-out", "sheet-zoom", "sheet-zoom-in"], self.zoom, true, &self.anchors, &theme);
-        let mut parts = vec![
+    pub fn view_strip(&self, share: f32, cx: &mut Context<Self>) -> AnyElement {
+        let [out, how, closer] = zoom_parts(["sheet-zoom-out", "sheet-zoom", "sheet-zoom-in"], (self.shown, self.zoom, phrase("Whole Page")), true, &self.anchors, cx);
+        let parts = vec![
             out.on_click(cx.listener(|this, _, window, cx| {
                 crate::widgets::swallow_click(window, cx);
                 this.zoom_step(-1, cx);
@@ -246,7 +176,9 @@ impl SheetPane {
             how.on_click(cx.listener(|this, _, window, cx| {
                 crate::widgets::swallow_click(window, cx);
                 let now = (this.zoom * 100.).round() as i32;
-                let list = [50, 75, 90, 100, 125, 150, 200, 300].into_iter().map(|z| Entry::Choice { id: format!("zoom-{z}").into(), icon: "icons/search.svg", label: format!("{z}%").into(), picture: false, chosen: z == now }).collect();
+                let fit = this.shown == Fit::Page;
+                let mut list = vec![Entry::Choice { id: "fit-page".into(), icon: "icons/focus-2.svg", label: t("Fit Page").into(), picture: false, chosen: fit }, Entry::Rule];
+                list.extend([50, 75, 90, 100, 125, 150, 200, 300].map(|z| Entry::Choice { id: format!("zoom-{z}").into(), icon: "icons/search.svg", label: format!("{z}%").into(), picture: false, chosen: !fit && z == now }));
                 this.drop_under("sheet-zoom", list, cx);
             }))
             .into_any_element(),
@@ -257,16 +189,12 @@ impl SheetPane {
                 }))
                 .into_any_element(),
         ];
-        if !full {
-            parts.remove(2);
-            parts.remove(0);
-        }
-        view_row(parts).into_any_element()
+        view_row(parts, share).into_any_element()
     }
 
     /// How wide `view_strip` stands.
-    pub fn view_wide(&self, full: bool) -> f32 {
-        zoom_w(full)
+    pub fn view_wide(&self, share: f32, cx: &App) -> f32 {
+        zoom_w(share, cx)
     }
 
     /// The faces offered: the one here, those the workbook uses, and the

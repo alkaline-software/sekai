@@ -321,7 +321,7 @@ pub(crate) fn plan(look: Look, sizes: &[(f32, f32)], l: &Layout, at: (f64, f64),
 
 #[cfg(test)]
 mod tests {
-    use super::super::layout::Fit;
+    use crate::size::Fit;
     use super::*;
 
     const LOOK: Look = Look { doc: 1, page: 0, turn: 0, night: false, scale: 512 };
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn only_what_is_in_view_is_asked_for_and_the_middle_first() {
         let sizes = vec![(600., 800.); 1000];
-        let l = Layout::new(&sizes, Fit::Zoom(2.), 0, false, (900., 700.), 2.);
+        let l = Layout::new(&sizes, Fit::At(2.), 0, false, (900., 700.), 0., 2.);
         let look = Look { scale: steps(l.zoom * 2.), ..LOOK };
         let at = (0., l.page(500)[1]);
         let plan = plan(look, &sizes, &l, at, (900., 700.), 2., true, &|_| false, &|_| 1);

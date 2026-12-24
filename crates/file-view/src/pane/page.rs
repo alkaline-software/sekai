@@ -127,7 +127,7 @@ impl Pane {
     }
 
     /// The page drawn this many times as large.
-    fn page_zoom(&mut self, to: f32) {
+    pub(crate) fn page_zoom(&mut self, to: f32) {
         self.page_size = to.clamp(PAGE_SIZES.0, PAGE_SIZES.1);
         if let Some(web) = &self.html_web {
             web.zoom(self.page_size);

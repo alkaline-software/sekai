@@ -27,6 +27,7 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _, Theme
 
 use crate::widgets::{chosen, hover_layer, mix, next_frame, strength, Lights as _};
 use crate::i18n::t;
+use crate::size::Fit;
 use crate::widgets::{anchor, float_shadow, run, swallow_click, tip, Anchors, MENU_IN, MENU_OUT};
 
 actions!(office, [PutAway]);
@@ -81,13 +82,28 @@ pub const SAID: f32 = 6. + ICON + 5. + 8.;
 /// does.
 pub const KINDS: f32 = 15.;
 
+/// The name beside a tool's icon: how wide it stands whole, and how much of
+/// it is there, less than 1 on its way out and back.
+pub struct Name {
+    pub words: SharedString,
+    pub wide: f32,
+    pub share: f32,
+}
+
 /// A button of a strip with its name beside its icon, where it has one to
 /// show, and a bar of color under the icon, for one that gives a color. `hue`
 /// is the icon's ink where nothing is on or under the pointer. The
 /// tooltip says what neither does: with the name there, its keys alone.
 #[allow(clippy::too_many_arguments)]
-pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<SharedString>, words: Option<SharedString>, color: Option<Option<Hsla>>, hue: Hsla, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
-    let named = said.is_some();
+pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<Name>, words: Option<SharedString>, color: Option<Option<Hsla>>, hue: Hsla, lit: Lit, live: bool, theme: &Theme) -> Stateful<Div> {
+    // How much of the name is there: with none of it the button is a
+    // square, and between the two it is as wide as what it has.
+    let share = said.as_ref().map_or(0., |n| n.share);
+    let said = said.filter(|n| n.share > 0.).map(|n| {
+        let name = div().whitespace_nowrap().child(n.words);
+        if n.share < 1. { name.flex_shrink_0().w(px(n.wide * n.share)).overflow_hidden().opacity(n.share) } else { name }
+    });
+    let named = share > 0.;
     let edge = theme.foreground.opacity(0.18);
     let bar = color.map(|color| {
         let bar = div().absolute().bottom(px(3.5)).left(px(6.)).w(px(16.)).h(px(3.5)).rounded(px(1.75)).border_1().border_color(edge).opacity(if live { 1. } else { 0.4 });
@@ -118,7 +134,7 @@ pub fn strip_tool(id: impl Into<SharedString>, icon: &'static str, said: Option<
         .h(px(BUTTON))
         .flex()
         .items_center()
-        .map(|d| if named { d.pl(px(6.)).pr(px(8.)).gap(px(5.)).text_size(px(12.)).whitespace_nowrap() } else { d.w(px(BUTTON)).justify_center() })
+        .map(|d| if named { d.pl(px(6.)).pr(px(6. + 2. * share)).gap(px(5. * share)).text_size(px(12.)).whitespace_nowrap() } else { d.w(px(BUTTON)).justify_center() })
         .rounded(px(7.))
         .bg(mix(wash.opacity(over), on, held))
         .text_color(inked(theme.muted_foreground))
@@ -228,122 +244,6 @@ pub fn drop_button(id: &'static str, words: impl Into<SharedString>, hint: impl 
 pub const STEP: f32 = BUTTON + 2.;
 pub const HAIRLINE: f32 = 15.;
 
-/// A group of a strip's tools. Short of room a strip folds groups into a
-/// button each that drops their tools as a menu, the lowest `gives` first;
-/// one at 0 never folds. Still short, groups go whole into the menu of the
-/// strip's last button, from the right; one with no `spill` stays.
-pub struct Group<S = crate::menu::Entry> {
-    pub gives: u8,
-    pub full: Vec<AnyElement>,
-    pub folded: Vec<AnyElement>,
-    /// How wide it stands whole, and folded.
-    pub wide: (f32, f32),
-    /// Its rows in the last button's menu, none where it can be done
-    /// there now; `None` for one that stays.
-    pub spill: Option<Vec<S>>,
-}
-
-impl<S> Group<S> {
-    /// One that never folds, `wide` across.
-    pub fn whole(full: Vec<AnyElement>, wide: f32) -> Group<S> {
-        Group { gives: 0, full, folded: Vec::new(), wide: (wide, wide), spill: None }
-    }
-
-    /// The same, its rows in the last button's menu where it has no room.
-    pub fn spills(mut self, spill: Vec<S>) -> Group<S> {
-        self.spill = Some(spill);
-        self
-    }
-}
-
-/// How many of the groups fold for the row to fit in `room`: every one
-/// with a `gives` up to the answer.
-pub fn folding(wide: &[(u8, f32, f32)], room: f32) -> u8 {
-    let most = wide.iter().map(|w| w.0).max().unwrap_or(0);
-    let at = |level: u8| wide.iter().map(|&(gives, full, folded)| if gives > 0 && gives <= level { folded } else { full }).sum::<f32>() + wide.len().saturating_sub(1) as f32 * HAIRLINE;
-    (0..=most).find(|l| at(*l) <= room).unwrap_or(most)
-}
-
-/// Which groups stay in a row of `room`, the rest gone to the last
-/// button's menu: those at the right first, each that can, until the rest
-/// fit folded. `more` is what the button adds where the row has none of
-/// its own.
-pub fn staying(wide: &[(u8, f32, f32, bool)], room: f32, more: f32) -> Vec<bool> {
-    let mut keep = vec![true; wide.len()];
-    let at = |keep: &[bool]| {
-        let kept: Vec<_> = wide.iter().zip(keep).filter(|(_, k)| **k).map(|(w, _)| (w.0, w.1, w.2)).collect();
-        let most = kept.iter().map(|w| w.0).max().unwrap_or(0);
-        kept.iter().map(|&(gives, full, folded)| if gives > 0 && gives <= most { folded } else { full }).sum::<f32>() + kept.len().saturating_sub(1) as f32 * HAIRLINE
-    };
-    if at(&keep) <= room {
-        return keep;
-    }
-    for ix in (0..wide.len()).rev() {
-        if wide[ix].3 {
-            keep[ix] = false;
-            if at(&keep) + more <= room {
-                break;
-            }
-        }
-    }
-    keep
-}
-
-/// A strip's row, and the rows of the groups that went to its last
-/// button's menu, a list a group.
-pub struct Folded<S> {
-    pub row: Div,
-    pub spilled: Vec<Vec<S>>,
-}
-
-impl<S> Folded<S> {
-    /// The groups gone, as rows of one menu with `rule` between two, and
-    /// after the last where `then` has rows of its own.
-    pub fn menu(spilled: Vec<Vec<S>>, rule: impl Fn() -> S, then: bool) -> Vec<S> {
-        let mut out = Vec::new();
-        for group in spilled.into_iter().filter(|g| !g.is_empty()) {
-            if !out.is_empty() {
-                out.push(rule());
-            }
-            out.extend(group);
-        }
-        if then && !out.is_empty() {
-            out.push(rule());
-        }
-        out
-    }
-}
-
-/// The groups in a row, folded as far as `room` asks and, short still,
-/// gone to the last button's menu from the right, a hairline between two.
-/// `more` is the button where the row has none of its own: it stands at
-/// the end only while a group is gone.
-pub fn fold_row<S>(groups: Vec<Group<S>>, room: f32, more: Option<AnyElement>, theme: &Theme) -> Folded<S> {
-    let extra = if more.is_some() { STEP + HAIRLINE } else { 0. };
-    let keep = staying(&groups.iter().map(|g| (g.gives, g.wide.0, g.wide.1, g.spill.is_some())).collect::<Vec<_>>(), room, extra);
-    let gone = keep.iter().any(|k| !k);
-    let room = if gone { room - extra } else { room };
-    let level = folding(&groups.iter().zip(&keep).filter(|(_, k)| **k).map(|(g, _)| (g.gives, g.wide.0, g.wide.1)).collect::<Vec<_>>(), room);
-    let mut row = h_flex().flex_shrink_0().gap(px(2.)).items_center();
-    let mut spilled = Vec::new();
-    let mut first = true;
-    for (g, k) in groups.into_iter().zip(keep) {
-        if !k {
-            spilled.extend(g.spill);
-            continue;
-        }
-        if !first {
-            row = row.child(divider(theme));
-        }
-        first = false;
-        row = row.children(if g.gives > 0 && g.gives <= level { g.folded } else { g.full });
-    }
-    if let Some(more) = more.filter(|_| gone) {
-        row = row.child(divider(theme)).child(more);
-    }
-    Folded { row, spilled }
-}
-
 /// Where a tool that went to the last button's menu drops its card: under
 /// that button, kept under the tool's own id.
 pub fn under_more(anchors: &Anchors, tool: &'static str, more: &'static str) {
@@ -360,9 +260,8 @@ pub fn fold_button(id: &'static str, icon: &'static str, words: impl Into<Shared
 }
 
 /// How wide the box a page's number is typed in stands, with how many
-/// there are after it; and the zoom's three controls.
+/// there are after it.
 pub const PAGE_W: f32 = 44. + 46.;
-pub const ZOOM_W: f32 = BUTTON + 54. + BUTTON + 4.;
 
 /// How much wider the box and the count after it stand for a file of a
 /// thousand pages and more, whose numbers were cut in a box for three digits.
@@ -401,10 +300,13 @@ pub fn page_box(id: &'static str, inside: AnyElement, all: usize, live: bool, wo
         .child(div().flex_shrink_0().pl(px(5.)).min_w(px(41. + page_more(all))).text_color(if live { theme.muted_foreground } else { pale }).child(if live { format!("/ {all}") } else { "/ –".into() }))
 }
 
-/// The zoom's three controls: closer, how close (a press drops the sizes
-/// there are), farther. Each gets its own `on_click`; where the middle
-/// stands is kept in `anchors` under its id.
-pub fn zoom_parts(ids: [&'static str; 3], percent: f32, live: bool, anchors: &Anchors, theme: &Theme) -> [Stateful<Div>; 3] {
+/// The zoom's three controls: farther, how large (a press drops the sizes
+/// there are), closer. A size that goes with the window is said by its name,
+/// and by its percent under the pointer; `whole` is the file's name for all
+/// of it in view. Each gets its own `on_click`; where the middle stands is
+/// kept in `anchors` under its id.
+pub fn zoom_parts(ids: [&'static str; 3], (size, percent, whole): (Fit, f32, &'static str), live: bool, anchors: &Anchors, cx: &App) -> [Stateful<Div>; 3] {
+    let theme = cx.theme();
     let wash = theme.foreground.opacity(0.07);
     let pale = theme.muted_foreground.opacity(0.4);
     let out = strip_button(ids[0], "icons/minus.svg", crate::shortcuts::keyed(t("Zoom Out"), "zoom-out"), Lit::Off, live, theme);
@@ -413,11 +315,12 @@ pub fn zoom_parts(ids: [&'static str; 3], percent: f32, live: bool, anchors: &An
         .id(ids[1])
         .relative()
         .flex_shrink_0()
-        .w(px(54.))
+        .w(px(zoom_said_w(cx)))
         .h(px(26.))
         .flex()
         .items_center()
         .justify_center()
+        .whitespace_nowrap()
         .rounded(px(7.))
         .text_size(px(12.))
         .text_color(if live { theme.foreground } else { pale })
@@ -426,20 +329,44 @@ pub fn zoom_parts(ids: [&'static str; 3], percent: f32, live: bool, anchors: &An
             window.prevent_default();
             cx.stop_propagation()
         })
-        .child(if live { format!("{}%", (percent * 100.).round()) } else { "–".into() })
-        .when(live, |d| d.cursor_pointer().lights(ids[1], wash));
+        .child(if live { size.words(percent, whole) } else { "–".into() })
+        .when(live, |d| d.cursor_pointer().lights(ids[1], wash))
+        .when(live && !matches!(size, Fit::At(_)), |d| d.managed_tooltip(move |window, cx| tip(crate::size::said(percent), window, cx)));
     [out, how, closer]
 }
 
-/// How wide the zoom stands, whole or, short of room, its percent alone.
-pub fn zoom_w(full: bool) -> f32 {
-    if full { ZOOM_W } else { 54. }
+/// How wide the middle one is, one width whatever it says.
+fn zoom_said_w(cx: &App) -> f32 {
+    let names = ["Fit Page", "Fit Width", "Whole Page", "Whole Slide"];
+    names.into_iter().map(|w| crate::ribbon::measure(t(w), 12., FontWeight::NORMAL, cx) + 14.).fold(54., f32::max)
 }
 
+/// How much of the zoom's two buttons is there: they go and come over a
+/// moment. `id` is the first one's.
+pub fn zoom_share(id: &'static str, full: bool) -> f32 {
+    chosen(&format!("{id}:full"), full)
+}
+
+/// How wide the zoom stands with so much of its two buttons.
+pub fn zoom_w(share: f32, cx: &App) -> f32 {
+    zoom_said_w(cx) + ZOOM_ENDS * share
+}
+
+/// How much of that the two buttons are.
+pub const ZOOM_ENDS: f32 = 2. * STEP;
+
 /// The place and the zoom, at the strip's right end in every pane that has
-/// them.
-pub fn view_row(parts: Vec<AnyElement>) -> Div {
-    h_flex().flex_shrink_0().gap(px(2.)).items_center().children(parts)
+/// them: the last three are the zoom's, whose two buttons are there as far
+/// as `share` says.
+pub fn view_row(mut parts: Vec<AnyElement>, share: f32) -> Div {
+    let end = |button: Option<AnyElement>| match share {
+        s if s <= 0.02 => None,
+        s if s >= 1. => button,
+        s => button.map(|b| div().flex_shrink_0().w(px((STEP * s - 2.).max(0.))).overflow_hidden().opacity(s).child(b).into_any_element()),
+    };
+    let (closer, how, out) = (end(parts.pop()), parts.pop(), end(parts.pop()));
+    parts.extend([out, how, closer].into_iter().flatten());
+    h_flex().flex_shrink_0().gap(px(2.)).items_center().children(parts).when(share > 0. && share < 1., |d| d.child(next_frame()))
 }
 
 /// A row of a list.
@@ -978,7 +905,7 @@ impl Render for Picker {
 
 #[cfg(test)]
 mod tests {
-    use super::{folding, hex, staying, Lit, HAIRLINE};
+    use super::{hex, Lit};
 
     #[test]
     fn many_answers_come_to_one() {
@@ -994,25 +921,5 @@ mod tests {
         assert_eq!(hex(" f0c ").as_deref(), Some("#FF00CC"));
         assert_eq!(hex("12345"), None);
         assert_eq!(hex("zzz"), None);
-    }
-
-    #[test]
-    fn short_of_room_groups_fold_then_go_from_the_right() {
-        // Undo, a group that folds, one that goes, and the last button's.
-        let wide = [(0, 60., 60., true), (1, 150., 30., true), (0, 90., 90., true), (0, 60., 60., false)];
-        let all = 60. + 150. + 90. + 60. + 3. * HAIRLINE;
-        let plain = |w: &[(u8, f32, f32, bool)]| w.iter().map(|x| (x.0, x.1, x.2)).collect::<Vec<_>>();
-        assert_eq!(staying(&wide, all, 0.), vec![true; 4]);
-        assert_eq!(folding(&plain(&wide), all), 0);
-        // Folded it fits, so nothing goes.
-        assert_eq!(staying(&wide, all - 120., 0.), vec![true; 4]);
-        assert_eq!(folding(&plain(&wide), all - 120.), 1);
-        // Shorter, the rightmost that can goes, and the last button stays.
-        let room = 60. + 30. + 60. + 2. * HAIRLINE;
-        assert_eq!(staying(&wide, room, 0.), vec![true, true, false, true]);
-        // Where the last button comes with the menu, its room is counted.
-        assert_eq!(staying(&wide, room, 30. + HAIRLINE), vec![true, false, false, true]);
-        // With no room at all everything that can goes.
-        assert_eq!(staying(&wide, 10., 0.), vec![false, false, false, true]);
     }
 }

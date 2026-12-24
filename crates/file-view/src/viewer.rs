@@ -19,7 +19,7 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _};
 use file_core::watch::Watch;
 
 use crate::i18n::t;
-use crate::menu::{EditDo, Entry, MenuDo, Menus};
+use crate::menu::{EditDo, MenuDo, Menus};
 use crate::pane::{FileBody, Pane, PaneEvent};
 use crate::panel::{heads_by_level, Beside, Panel, Paneled};
 use crate::scroll::Scrollers;
@@ -57,7 +57,6 @@ pub struct Viewer {
     doing: Vec<(&'static str, MenuDo)>,
     doing_for: Option<WeakEntity<Pane>>,
     /// Where each control that drops a menu was last drawn (`widgets::anchor`).
-    anchors: crate::widgets::Anchors,
     /// The headings of a text, beside it. A PDF, a Word document and a deck
     /// have a panel of their own, the same one (`panel.rs`).
     heads: Panel,
@@ -66,6 +65,9 @@ pub struct Viewer {
     heads_fig: Rc<RefCell<Fig>>,
     /// How wide it was last drawn.
     wide: f32,
+    /// How far the middle of the page is from the window's (`size.rs`): the
+    /// tools stand over the page.
+    aside: f32,
     /// Tells of a change to the file showing (`look`).
     watch: Option<Watch>,
 }
@@ -122,11 +124,11 @@ impl Viewer {
             menus: Menus::default(),
             doing: Vec::new(),
             doing_for: None,
-            anchors: Default::default(),
             heads,
             heads_of: None,
             heads_fig: Default::default(),
             wide: 0.,
+            aside: 0.,
             watch,
         }
     }
@@ -165,6 +167,10 @@ impl Viewer {
             PaneEvent::Menu(at, items) if !items.is_empty() => {
                 self.menus.show("doing", *at, MenuDo::entries(items));
                 self.doing = items.clone();
+                self.doing_for = Some(pane.downgrade());
+            }
+            PaneEvent::Drop(what, under, rows) => {
+                self.menus.show_under(what, *under, rows.clone());
                 self.doing_for = Some(pane.downgrade());
             }
             PaneEvent::Moved { .. } | PaneEvent::Watch => self.watch_shown(cx),
@@ -342,6 +348,8 @@ impl Viewer {
         self.wide = w;
         let Some(pane) = self.pane.clone() else { return div().into_any_element() };
         self.heads.step(w);
+        let beside = if matches!(self.beside(cx), Some(BesideOf::Text)) { self.heads.takes() } else { 0. };
+        self.aside = pane.update(cx, |p, cx| p.aside(w, beside, cx));
         let bar = self.render_tools(w - SHEET_MARGIN * 2., cx);
         let bar_h = self.tools_h(cx);
         // The sheet fills the card under the strip and the tools, edge to
@@ -359,6 +367,7 @@ impl Viewer {
         let had = made(&pane, cx);
         let body = pane.update(cx, |p, cx| {
             p.room = (sheet_w, sheet_h - 1.);
+            p.beside = w - sheet_w;
             p.covered = covered;
             p.sync(window, cx);
             p.draw(px(sheet_w), cx)
@@ -407,10 +416,15 @@ impl Viewer {
             this.menus.close(cx);
             cx.notify();
             match what {
-                "tools" => this.tool_pick(&id, window, cx),
-                _ => {
+                "doing" => {
                     if let Some((_, what)) = id.parse::<usize>().ok().and_then(|ix| this.doing.get(ix).cloned()) {
                         this.do_it(what, window, cx);
+                    }
+                }
+                // Under a tool of the file's row.
+                what => {
+                    if let Some(pane) = this.doing_for.as_ref().and_then(|p| p.upgrade()) {
+                        pane.update(cx, |p, cx| p.bar_pick(what, &id, window, cx));
                     }
                 }
             }

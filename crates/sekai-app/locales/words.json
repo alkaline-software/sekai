@@ -1168,5 +1168,23 @@
   "fr": "OK",
   "de": "OK",
   "es": "Aceptar"
+ },
+ "Undo": {
+  "zh-Hans": "撤销",
+  "zh-Hant": "還原",
+  "ja": "取り消す",
+  "ko": "실행 취소",
+  "fr": "Annuler",
+  "de": "Widerrufen",
+  "es": "Deshacer"
+ },
+ "Redo": {
+  "zh-Hans": "重做",
+  "zh-Hant": "重做",
+  "ja": "やり直す",
+  "ko": "실행 복귀",
+  "fr": "Rétablir",
+  "de": "Wiederholen",
+  "es": "Rehacer"
  }
 }

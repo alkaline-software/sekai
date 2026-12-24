@@ -44,6 +44,7 @@ mod save;
 mod tools;
 mod turn;
 mod zoom;
+mod bar;
 
 pub(crate) use body::*;
 pub use body::is_picture;
@@ -55,10 +56,7 @@ pub use menus::edit_items;
 pub(crate) use save::*;
 pub use save::{load_drafts, Draft};
 pub(crate) use tools::{Tool, ToolSet};
-
-/// How wide a column of words stands: 60 to 75 characters a line at the
-/// size they begin with.
-pub(crate) const READ_W: f32 = 760.;
+pub use bar::Bar;
 
 /// The key context a pane stands in, and its find field's.
 pub(crate) const PANE_CONTEXT: &str = "Pane";
@@ -78,6 +76,9 @@ pub enum PaneEvent {
     Done(String),
     /// A menu at a point.
     Menu(Point<Pixels>, Vec<(&'static str, MenuDo)>),
+    /// A menu under a tool of the file's row, whose choice is the pane's
+    /// (`bar_pick`).
+    Drop(&'static str, Bounds<Pixels>, Vec<crate::menu::Entry>),
     /// Another file, a link's or the next picture.
     Open(PathBuf),
     /// The file this tab shows is at another path now: moved by another
@@ -146,6 +147,14 @@ pub struct Pane {
     /// The room the page has, as the window last laid it out, and how many
     /// of the screen's pixels a point is.
     pub(crate) room: (f32, f32),
+    /// How much of the window what stands beside the file takes at its left.
+    pub(crate) beside: f32,
+    /// The row of tools: which, what they are drawn from, where each stands,
+    /// and what a menu of theirs chose to be made.
+    bar: crate::ribbon::Kept<Bar>,
+    bar_now: bar::Now,
+    pub(crate) anchors: crate::widgets::Anchors,
+    bar_makes: Option<crate::live::Make>,
     pub(crate) ui_scale: f32,
     pub(crate) view: Option<FileView>,
     pub(crate) scroll: ScrollHandle,
@@ -324,6 +333,11 @@ impl Pane {
             shown: true,
             covered: false,
             room: (0., 0.),
+            beside: 0.,
+            bar: crate::ribbon::Kept::new(Bar::None),
+            bar_now: Default::default(),
+            anchors: Default::default(),
+            bar_makes: None,
             ui_scale: window.scale_factor(),
             view: None,
             scroll: ScrollHandle::new(),
@@ -533,6 +547,10 @@ impl Pane {
         if let Some(word) = self.word_here() {
             let room = self.room;
             word.update(cx, |w, _| w.sheet = room);
+        }
+        if let Some(grid) = self.grid().cloned() {
+            let wide = self.room.0;
+            grid.update(cx, |s, _| s.wide = wide);
         }
         self.sync_reader(window, cx);
         self.focus_land(window, cx);
@@ -1391,6 +1409,32 @@ fn in_trash(path: &Path) -> bool {
 }
 
 impl Pane {
+    /// How wide a text's column stands in this much room.
+    fn column(room: f32) -> f32 {
+        (room - 2. * FILE_PAD.0).max(80.).min(crate::size::WORDS)
+    }
+
+    /// How far the middle of the page is from the window's, in a window `w`
+    /// wide with `beside` of it taken by the headings: what stands beside a
+    /// page is brought to where it is in this frame first. The tools stand
+    /// over the page (`size.rs`).
+    pub(crate) fn aside(&mut self, w: f32, beside: f32, cx: &mut Context<Self>) -> f32 {
+        if let Some(word) = self.word_here() {
+            return word.update(cx, |d, _| d.aside_in(w));
+        }
+        if let Some(deck) = self.deck().cloned() {
+            return deck.update(cx, |d, _| d.aside_in(w));
+        }
+        if let Some(reader) = &self.reader {
+            return reader.update(cx, |r, cx| r.aside_in(w, cx));
+        }
+        match self.view.as_ref().map(|v| &v.body) {
+            // As it is written too: turned over, its tools stay.
+            Some(FileBody::Markdown(_)) => crate::size::aside(w - beside, beside, Self::column(w - beside)),
+            _ => 0.,
+        }
+    }
+
     /// The file as its kind is shown, filling the sheet it stands on: its
     /// find over it where one is open, a workbook's sheets by name, what
     /// stands beside a PDF's pages, and the page. `w` is the sheet's width.
@@ -1405,8 +1449,12 @@ impl Pane {
         // middle of the sheet; pages and pictures have the sheet.
         let prose = !self.raw && matches!(v.body, FileBody::Markdown(_) | FileBody::Notebook(_));
         let pad_y = if grid { 0. } else { FILE_PAD.1 };
-        let pad_x = if grid { 0. } else if prose { FILE_PAD.0.max((f32::from(w) - READ_W) / 2.) } else { FILE_PAD.0.min(f32::from(w) * 0.04) };
-        let room = (f32::from(w) - 2. * pad_x - 1.).max(120.).round();
+        let pad_x = if grid || prose { 0. } else { FILE_PAD.0.min(f32::from(w) * 0.04) };
+        // Under the tools, clear of the panel beside it (`size.rs`).
+        let column = Self::column(f32::from(w));
+        let left = crate::size::left(f32::from(w), self.beside, column).max(FILE_PAD.0).round();
+        let (pad_l, pad_r) = if prose { (left, (f32::from(w) - left - column).max(0.)) } else { (pad_x, pad_x) };
+        let room = (f32::from(w) - pad_l - pad_r - 1.).max(120.).round();
         let quiet = |words: String| div().text_size(px(12.)).text_color(theme.muted_foreground).child(words);
         let wide = false;
         let markdown = matches!(v.body, FileBody::Markdown(_));
@@ -1666,7 +1714,7 @@ impl Pane {
                 None => shell.into_any_element(),
             }
         });
-        let scroller = v_flex().id("file-body").flex_1().min_h_0().px(px(pad_x)).py(px(pad_y)).track_scroll(&self.scroll)
+        let scroller = v_flex().id("file-body").flex_1().min_h_0().pl(px(pad_l)).pr(px(pad_r)).py(px(pad_y)).track_scroll(&self.scroll)
             .on_mouse_down(MouseButton::Right, cx.listener(|this, e: &MouseDownEvent, window, cx| this.body_menu(e.position, window, cx)))
             // A press under the file's last line puts the caret at its end
             // (`pane/doc.rs`).

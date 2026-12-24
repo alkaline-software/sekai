@@ -2448,31 +2448,22 @@
   "es": "Ajustar"
  },
  "Fit Page": {
-  "zh-Hans": "适合整页",
-  "zh-Hant": "符合整頁",
-  "ja": "ページ全体に合わせる",
-  "ko": "페이지 맞춤",
-  "fr": "Page entière",
-  "de": "Ganze Seite",
-  "es": "Ajustar a la página"
- },
- "Fit Slide": {
-  "zh-Hans": "适合幻灯片",
-  "zh-Hant": "符合投影片",
-  "ja": "スライドに合わせる",
-  "ko": "슬라이드에 맞춤",
-  "fr": "Ajuster à la diapositive",
-  "de": "An Folie anpassen",
-  "es": "Ajustar a la diapositiva"
+  "zh-Hans": "适合页面",
+  "zh-Hant": "符合頁面",
+  "ja": "ページに合わせる",
+  "ko": "페이지에 맞춤",
+  "fr": "Ajuster la page",
+  "de": "Seite anpassen",
+  "es": "Ajustar página"
  },
  "Fit Width": {
-  "zh-Hans": "适合页宽",
-  "zh-Hant": "符合頁寬",
-  "ja": "ページ幅に合わせる",
-  "ko": "너비 맞춤",
+  "zh-Hans": "适合宽度",
+  "zh-Hant": "符合寬度",
+  "ja": "幅に合わせる",
+  "ko": "너비에 맞춤",
   "fr": "Pleine largeur",
   "de": "Seitenbreite",
-  "es": "Ajustar al ancho"
+  "es": "Ajustar ancho"
  },
  "Fit to Contents": {
   "zh-Hans": "适合内容宽度",
@@ -2617,15 +2608,6 @@
   "fr": "Forme",
   "de": "Form",
   "es": "Forma"
- },
- "Format": {
-  "zh-Hans": "格式",
-  "zh-Hant": "格式",
-  "ja": "書式",
-  "ko": "서식",
-  "fr": "Format",
-  "de": "Format",
-  "es": "Formato"
  },
  "Format Painter": {
   "zh-Hans": "格式刷",
@@ -3805,15 +3787,6 @@
   "fr": "Liste",
   "de": "Liste",
   "es": "Lista"
- },
- "Lists": {
-  "zh-Hans": "列表",
-  "zh-Hant": "列表",
-  "ja": "リスト",
-  "ko": "목록",
-  "fr": "Listes",
-  "de": "Listen",
-  "es": "Listas"
  },
  "Logical": {
   "zh-Hans": "逻辑",
@@ -5138,15 +5111,6 @@
   "de": "Rechteck",
   "es": "Rectángulo"
  },
- "Redo": {
-  "zh-Hans": "重做",
-  "zh-Hant": "重做",
-  "ja": "やり直す",
-  "ko": "실행 복귀",
-  "fr": "Rétablir",
-  "de": "Wiederholen",
-  "es": "Rehacer"
- },
  "Redo (⌘⇧Z)": {
   "zh-Hans": "重做 (⌘⇧Z)",
   "zh-Hant": "重做 (⌘⇧Z)",
@@ -5857,15 +5821,6 @@
   "fr": "Ajuster à la cellule",
   "de": "An Zelle anpassen",
   "es": "Reducir para ajustar"
- },
- "Side Panel": {
-  "zh-Hans": "侧面板",
-  "zh-Hant": "側面板",
-  "ja": "サイドパネル",
-  "ko": "사이드 패널",
-  "fr": "Panneau latéral",
-  "de": "Seitenleiste",
-  "es": "Panel lateral"
  },
  "Size": {
   "zh-Hans": "大小",
@@ -7037,15 +6992,6 @@
   "de": "Aufdecken",
   "es": "Descubrir"
  },
- "Underline": {
-  "zh-Hans": "下划线",
-  "zh-Hant": "底線",
-  "ja": "下線",
-  "ko": "밑줄",
-  "fr": "Soulignement",
-  "de": "Unterstrich",
-  "es": "Subrayado"
- },
  "Underline (⌘U)": {
   "zh-Hans": "下划线 (⌘U)",
   "zh-Hant": "底線 (⌘U)",
@@ -7054,15 +7000,6 @@
   "fr": "Souligné (⌘U)",
   "de": "Unterstrichen (⌘U)",
   "es": "Subrayado (⌘U)"
- },
- "Undo": {
-  "zh-Hans": "撤销",
-  "zh-Hant": "撤銷",
-  "ja": "取り消す",
-  "ko": "실행 취소",
-  "fr": "Annuler",
-  "de": "Widerrufen",
-  "es": "Deshacer"
  },
  "Undo (⌘Z)": {
   "zh-Hans": "撤销 (⌘Z)",
@@ -11761,5 +11698,122 @@
   "fr": "Une feuille copiée n’a pas les contrôles ni les objets incorporés de la première.",
   "de": "Ein kopiertes Blatt hat die Steuerelemente und eingebetteten Objekte des ersten nicht.",
   "es": "Una hoja copiada no tiene los controles ni los objetos incrustados de la primera."
+ },
+ "Whole Page": {
+  "zh-Hans": "整页",
+  "zh-Hant": "整頁",
+  "ja": "ページ全体",
+  "ko": "전체 페이지",
+  "fr": "Page entière",
+  "de": "Ganze Seite",
+  "es": "Página completa"
+ },
+ "Whole Slide": {
+  "zh-Hans": "整张幻灯片",
+  "zh-Hant": "整張投影片",
+  "ja": "スライド全体",
+  "ko": "전체 슬라이드",
+  "fr": "Diapo entière",
+  "de": "Ganze Folie",
+  "es": "Diapo completa"
+ },
+ "Code Block": {
+  "zh-Hans": "代码块",
+  "zh-Hant": "程式碼區塊",
+  "ja": "コードブロック",
+  "ko": "코드 블록",
+  "fr": "Bloc de code",
+  "de": "Codeblock",
+  "es": "Bloque de código"
+ },
+ "Tip": {
+  "zh-Hans": "提示",
+  "zh-Hant": "提示",
+  "ja": "ヒント",
+  "ko": "팁",
+  "fr": "Astuce",
+  "de": "Tipp",
+  "es": "Consejo"
+ },
+ "Important": {
+  "zh-Hans": "重要",
+  "zh-Hant": "重要",
+  "ja": "重要",
+  "ko": "중요",
+  "fr": "Important",
+  "de": "Wichtig",
+  "es": "Importante"
+ },
+ "Caution": {
+  "zh-Hans": "小心",
+  "zh-Hant": "小心",
+  "ja": "注意",
+  "ko": "주의",
+  "fr": "Prudence",
+  "de": "Vorsicht",
+  "es": "Precaución"
+ },
+ "First Page": {
+  "zh-Hans": "第一页",
+  "zh-Hant": "第一頁",
+  "ja": "最初のページ",
+  "ko": "첫 페이지",
+  "fr": "Première page",
+  "de": "Erste Seite",
+  "es": "Primera página"
+ },
+ "Last Page": {
+  "zh-Hans": "最后一页",
+  "zh-Hant": "最後一頁",
+  "ja": "最後のページ",
+  "ko": "마지막 페이지",
+  "fr": "Dernière page",
+  "de": "Letzte Seite",
+  "es": "Última página"
+ },
+ "Tidy Up": {
+  "zh-Hans": "整理格式",
+  "zh-Hant": "整理格式",
+  "ja": "整形",
+  "ko": "서식 정리",
+  "fr": "Mettre en forme",
+  "de": "Formatieren",
+  "es": "Dar formato"
+ },
+ "Next Match": {
+  "zh-Hans": "下一个匹配",
+  "zh-Hant": "下一個相符",
+  "ja": "次の一致",
+  "ko": "다음 일치",
+  "fr": "Occurrence suivante",
+  "de": "Nächster Treffer",
+  "es": "Siguiente coincidencia"
+ },
+ "Bracket": {
+  "zh-Hans": "配对括号",
+  "zh-Hant": "配對括號",
+  "ja": "対応する括弧",
+  "ko": "짝 괄호",
+  "fr": "Parenthèse",
+  "de": "Klammer",
+  "es": "Paréntesis"
+ },
+ "{name} could not be tidied up: {why}.": {
+  "zh-Hans": "{name} 无法整理格式：{why}。",
+  "zh-Hant": "{name} 無法整理格式：{why}。",
+  "ja": "{name} を整形できませんでした：{why}。",
+  "ko": "{name}의 서식을 정리할 수 없습니다: {why}.",
+  "fr": "{name} n’a pas pu être mis en forme : {why}.",
+  "de": "{name} konnte nicht formatiert werden: {why}.",
+  "es": "No se pudo dar formato a {name}: {why}."
+ },
+ "Callout Box": {
+  "zh-Hans": "提示框",
+  "zh-Hant": "提示框",
+  "ja": "コールアウト",
+  "ko": "콜아웃",
+  "fr": "Encadré",
+  "de": "Hinweisblock",
+  "es": "Recuadro"
  }
 }

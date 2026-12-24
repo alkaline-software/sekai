@@ -65,7 +65,7 @@ pub const PAGES: Group = (
         Command { id: "pdf-back", name: phrase("Back"), keys: "secondary-[", aliases: &[], editor: false, action: || Box::new(reader::GoBack) },
         Command { id: "pdf-forward", name: phrase("Forward"), keys: "secondary-]", aliases: &[], editor: false, action: || Box::new(reader::GoForward) },
         Command { id: "pdf-go", name: phrase("Go to Page"), keys: "secondary-alt-g", aliases: &[], editor: false, action: || Box::new(reader::GoToPage) },
-        Command { id: "pdf-fit", name: phrase("Fit Page"), keys: "secondary-alt-0", aliases: &[], editor: false, action: || Box::new(reader::FitPage) },
+        Command { id: "pdf-fit", name: phrase("Whole Page"), keys: "secondary-alt-0", aliases: &[], editor: false, action: || Box::new(reader::FitPage) },
         Command { id: "pdf-left", name: phrase("Rotate Left"), keys: "secondary-l", aliases: &[], editor: false, action: || Box::new(reader::TurnLeft) },
         Command { id: "pdf-right", name: phrase("Rotate Right"), keys: "secondary-r", aliases: &[], editor: false, action: || Box::new(reader::TurnRight) },
         Command { id: "pdf-two", name: phrase("Two Pages"), keys: "secondary-alt-2", aliases: &[], editor: false, action: || Box::new(reader::TwoPages) },

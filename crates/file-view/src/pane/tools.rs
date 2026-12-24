@@ -1,6 +1,6 @@
 //! The tools of a file: which there are for its kind, which have
 //! something to act on, which are lit, and what a press of one does. The
-//! window draws them (`shell/tools.rs`).
+//! row draws them (`pane/bar.rs`).
 //!
 //! A markdown, Quarto, LaTeX or Typst file has the same tools whichever
 //! way it shows. As it reads, the rendered editor does what is asked. As
@@ -15,7 +15,6 @@ use crate::sublime;
 /// One of the tools.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Tool {
-    Save,
     Undo,
     Redo,
     Heading(usize),
@@ -38,7 +37,6 @@ pub(crate) enum Tool {
     MoveUp,
     MoveDown,
     Duplicate,
-    Find,
 }
 
 /// Which tools a file has.
@@ -140,55 +138,9 @@ impl Pane {
         })
     }
 
-    /// Whether a tool has something to act on now.
-    pub(crate) fn tool_takes(&self, tool: Tool, here: &Here, dirty: bool) -> bool {
-        match tool {
-            Tool::Save => dirty,
-            Tool::Undo => here.undo,
-            Tool::Redo => here.redo,
-            Tool::Heading(_) | Tool::Bullets | Tool::Numbers | Tool::Tasks | Tool::Quote | Tool::Outdent | Tool::Indent | Tool::Table if self.tool_set() == ToolSet::Prose => !here.fixed && self.tool_made(tool),
-            Tool::Comment => {
-                let (line, block) = crate::editing::comment_marks(&self.path);
-                line.is_some() || block.is_some()
-            }
-            _ => self.tool_made(tool),
-        }
-    }
-
-    /// Whether the file's language has what the tool makes.
-    fn tool_made(&self, tool: Tool) -> bool {
-        use crate::live::Dialect;
-        let dialect = doc::dialect_of(&self.path);
-        match tool {
-            Tool::Tasks | Tool::Quote | Tool::Table | Tool::Picture => dialect.is_none(),
-            Tool::Bullets | Tool::Numbers | Tool::Outdent | Tool::Indent => dialect != Some(Dialect::Latex),
-            _ => true,
-        }
-    }
-
-    /// A tool pressed. The words take the keyboard first.
-    pub(crate) fn tool(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
-        let make = match tool {
-            Tool::Save => return self.save(window, cx),
-            Tool::Undo => Make::Undo,
-            Tool::Redo => Make::Redo,
-            Tool::Heading(n) => Make::Heading(n),
-            Tool::Bold => Make::Bold,
-            Tool::Italic => Make::Italic,
-            Tool::Underline => Make::Underline,
-            Tool::Strike => Make::Strike,
-            Tool::Code => Make::Code,
-            Tool::Link => Make::Link,
-            Tool::Bullets => Make::List(Listed::Bullets),
-            Tool::Numbers => Make::List(Listed::Numbers),
-            Tool::Tasks => Make::List(Listed::Tasks),
-            Tool::Quote => Make::Quote,
-            Tool::Outdent => Make::Outdent,
-            Tool::Indent => Make::Indent,
-            Tool::Table => Make::Table,
-            Tool::Picture => return self.bring_picture(window, cx),
-            Tool::Comment | Tool::MoveUp | Tool::MoveDown | Tool::Duplicate | Tool::Find => return self.code_tool(tool, window, cx),
-        };
+    /// Something made of the words at the caret, or put in there, whichever
+    /// way the file shows.
+    pub(crate) fn make(&mut self, make: Make, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(editor) = self.canvas() {
             let focus = editor.read(cx).keyboard();
             window.focus(&focus, cx);
@@ -202,7 +154,6 @@ impl Pane {
             Make::Undo | Make::Redo => {
                 state.update(cx, |s, cx| if make == Make::Redo { s.redo_step(window, cx) } else { s.undo_step(window, cx) });
             }
-            Make::Indent | Make::Outdent if self.tool_set() == ToolSet::Code => self.code_tool(tool, window, cx),
             _ => {
                 let (text, sel) = {
                     let s = state.read(cx);
@@ -227,12 +178,36 @@ impl Pane {
         cx.notify();
     }
 
+    /// A tool pressed. The words take the keyboard first.
+    pub(crate) fn tool(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
+        let make = match tool {
+            Tool::Undo => Make::Undo,
+            Tool::Redo => Make::Redo,
+            Tool::Heading(n) => Make::Heading(n),
+            Tool::Bold => Make::Bold,
+            Tool::Italic => Make::Italic,
+            Tool::Underline => Make::Underline,
+            Tool::Strike => Make::Strike,
+            Tool::Code => Make::Code,
+            Tool::Link => Make::Link,
+            Tool::Bullets => Make::List(Listed::Bullets),
+            Tool::Numbers => Make::List(Listed::Numbers),
+            Tool::Tasks => Make::List(Listed::Tasks),
+            Tool::Quote => Make::Quote,
+            Tool::Outdent => Make::Outdent,
+            Tool::Indent => Make::Indent,
+            Tool::Table => Make::Table,
+            Tool::Picture => return self.bring_picture(window, cx),
+            Tool::Comment | Tool::MoveUp | Tool::MoveDown | Tool::Duplicate => return self.code_tool(tool, window, cx),
+        };
+        if matches!(make, Make::Indent | Make::Outdent) && self.canvas().is_none() && self.tool_set() == ToolSet::Code {
+            return self.code_tool(tool, window, cx);
+        }
+        self.make(make, window, cx);
+    }
+
     /// One of the code editor's own.
     fn code_tool(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
-        if tool == Tool::Find {
-            self.find(false, window, cx);
-            return;
-        }
         let Some(state) = self.editor.as_ref().map(|ed| ed.state.clone()) else { return };
         state.update(cx, |s, cx| s.focus(window, cx));
         let focus = state.read(cx).focus_handle(cx);

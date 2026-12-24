@@ -55,7 +55,7 @@ impl Reader {
     }
 
     /// Whether it was open.
-    pub(super) fn find_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn find_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !self.find.open {
             return false;
         }

@@ -198,7 +198,7 @@ impl WordPane {
     /// The words there are, which page of how many, and how large: at the
     /// strip's right end, as every pane has its place and its zoom. With
     /// `words` short of room the count of words is left out.
-    pub fn view_strip(&mut self, words: bool, full: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub fn view_strip(&mut self, words: bool, share: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let layout = self.session.layout();
         let zoom = self.zoom(&layout);
@@ -218,7 +218,7 @@ impl WordPane {
                     this.ask_page(here, window, cx);
                 }
             }));
-        let [out, how, closer] = zoom_parts(["word-zoom-out", "word-zoom", "word-zoom-in"], zoom / FULL, true, &self.anchors, &theme);
+        let [out, how, closer] = zoom_parts(["word-zoom-out", "word-zoom", "word-zoom-in"], (self.fit, zoom / FULL, phrase("Whole Page")), true, &self.anchors, cx);
         let mut parts = Vec::new();
         self.counted.set(words);
         if words {
@@ -241,13 +241,14 @@ impl WordPane {
             how.on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
                 let Some(under) = this.anchors.borrow().get("word-zoom").copied() else { return };
-                let on = |z: Zoom| this.zoom == z;
+                let on = |z: Fit| this.fit == z;
                 let mut list = vec![
-                    crate::menu::Entry::Choice { id: "width".into(), icon: "icons/width-wide.svg", label: t("Fit Width").into(), picture: false, chosen: on(Zoom::Width) },
-                    crate::menu::Entry::Choice { id: "page".into(), icon: "icons/file.svg", label: t("Fit Page").into(), picture: false, chosen: on(Zoom::Page) },
+                    crate::menu::Entry::Choice { id: "fit".into(), icon: "icons/focus-2.svg", label: t("Fit Page").into(), picture: false, chosen: on(Fit::Page) },
+                    crate::menu::Entry::Choice { id: "width".into(), icon: "icons/width-wide.svg", label: t("Fit Width").into(), picture: false, chosen: on(Fit::Width) },
+                    crate::menu::Entry::Choice { id: "page".into(), icon: "icons/file.svg", label: t("Whole Page").into(), picture: false, chosen: on(Fit::Whole) },
                     crate::menu::Entry::Rule,
                 ];
-                list.extend([50, 75, 100, 125, 150, 200].map(|z| crate::menu::Entry::Choice { id: format!("zoom-{z}").into(), icon: "icons/search.svg", label: format!("{z}%").into(), picture: false, chosen: on(Zoom::At(z as f32 / 100.)) }));
+                list.extend([50, 75, 100, 125, 150, 200].map(|z| crate::menu::Entry::Choice { id: format!("zoom-{z}").into(), icon: "icons/search.svg", label: format!("{z}%").into(), picture: false, chosen: on(Fit::At(z as f32 / 100.)) }));
                 this.menus.show_under("word", under, list);
                 cx.notify();
             }))
@@ -259,14 +260,7 @@ impl WordPane {
                 }))
                 .into_any_element(),
         ]);
-        if !full {
-            // Short of room the zoom is its percent alone: the steps are
-            // its keys'.
-            let n = parts.len();
-            parts.remove(n - 1);
-            parts.remove(n - 3);
-        }
-        view_row(parts).into_any_element()
+        view_row(parts, share).into_any_element()
     }
 
     /// How many words there are, or are chosen of them.
@@ -283,9 +277,9 @@ impl WordPane {
     }
 
     /// How wide the strip's right end stands, with the words or without.
-    pub fn view_wide(&self, words: bool, full: bool) -> f32 {
+    pub fn view_wide(&self, words: bool, share: f32, cx: &App) -> f32 {
         let said = if words { self.words_said().chars().count() as f32 * 6.6 + 10. } else { 0. };
-        said + STEP + 4. + PAGE_W + HAIRLINE + zoom_w(full)
+        said + STEP + 4. + PAGE_W + HAIRLINE + zoom_w(share, cx)
     }
 
     fn ask_page(&mut self, here: usize, window: &mut Window, cx: &mut Context<Self>) {

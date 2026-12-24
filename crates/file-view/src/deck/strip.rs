@@ -303,7 +303,7 @@ const WIDTHS: [f64; 6] = [0.5, 1., 1.5, 2.25, 3., 6.];
 impl DeckPane {
     /// Which slide of how many, and how large: at the strip's right end, as
     /// every pane has its place and its zoom.
-    pub fn view_strip(&self, full: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub fn view_strip(&self, share: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let (n, at) = self.state().map_or((0, 0), |d| (d.doc.slides.len(), d.selection.slide));
         let hidden = self.state().and_then(|d| d.current_slide()).is_some_and(|s| s.hidden);
@@ -324,7 +324,7 @@ impl DeckPane {
                 }))
             });
         let percent = self.percent();
-        let [out, how, closer] = zoom_parts(["deck-zoom-out", "deck-zoom", "deck-zoom-in"], percent, n > 0, &self.anchors, &theme);
+        let [out, how, closer] = zoom_parts(["deck-zoom-out", "deck-zoom", "deck-zoom-in"], (self.fit, percent, phrase("Whole Slide")), n > 0, &self.anchors, cx);
         let note = |words: &'static str| div().flex_shrink_1().min_w_0().truncate().pr(px(10.)).text_size(px(12.)).text_color(theme.muted_foreground).child(t(words)).into_any_element();
         let mut parts = Vec::new();
         if matches!(self.kept, Kept::Apart) {
@@ -344,7 +344,7 @@ impl DeckPane {
             how.on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
                 let Some(under) = this.anchors.borrow().get("deck-zoom").copied() else { return };
-                let items = vec![(t("Fit Slide"), MenuDo::Deck("zoom-fit")), ("", MenuDo::Rule), ("50%", MenuDo::Deck("zoom-50")), ("75%", MenuDo::Deck("zoom-75")), ("100%", MenuDo::Deck("zoom-100")), ("150%", MenuDo::Deck("zoom-150")), ("200%", MenuDo::Deck("zoom-200"))];
+                let items = vec![(t("Fit Page"), MenuDo::Deck("zoom-fit")), (t("Fit Width"), MenuDo::Deck("zoom-width")), (t("Whole Slide"), MenuDo::Deck("zoom-whole")), ("", MenuDo::Rule), ("50%", MenuDo::Deck("zoom-50")), ("75%", MenuDo::Deck("zoom-75")), ("100%", MenuDo::Deck("zoom-100")), ("150%", MenuDo::Deck("zoom-150")), ("200%", MenuDo::Deck("zoom-200"))];
                 cx.emit(DeckEvent::Menu(point(under.left(), under.bottom() + px(4.)), items));
             }))
             .into_any_element(),
@@ -355,17 +355,12 @@ impl DeckPane {
                 }))
                 .into_any_element(),
         ]);
-        if !full {
-            let n = parts.len();
-            parts.remove(n - 1);
-            parts.remove(n - 3);
-        }
-        view_row(parts).into_any_element()
+        view_row(parts, share).into_any_element()
     }
 
     /// How wide `view_strip` stands, its notes left out: they give way.
-    pub fn view_wide(&self, full: bool) -> f32 {
-        PAGE_W + HAIRLINE + zoom_w(full)
+    pub fn view_wide(&self, share: f32, cx: &App) -> f32 {
+        PAGE_W + HAIRLINE + zoom_w(share, cx)
     }
 
     /// The field a slide's number is typed in, out in the strip.

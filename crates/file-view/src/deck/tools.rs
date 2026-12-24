@@ -338,7 +338,7 @@ impl DeckPane {
                 call("deck-shape", "icons/shapes.svg", phrase("Shape"), Self::drop_shapes).lit(matches!(held, ToolKind::Shape { .. })).live(any),
                 call("deck-picture", "icons/photo.svg", phrase("Insert Picture…"), |this: &mut Self, _, cx| this.ask_picture(cx)).short(phrase("Picture")).live(any),
                 call("deck-table", "icons/insert-table.svg", phrase("Insert Table"), |this: &mut Self, w, cx| this.drop("deck-table", Card::Table(7, 9), w, cx)).short(phrase("Table")).live(any),
-                menu("deck-chart", "icons/chart-bar.svg", phrase("Insert Chart"), CHARTS.iter().map(|(kind, icon, words)| row("insert.chart", json!({"type": kind}), icon, t(words))).collect()).short(phrase("Chart")).live(any),
+                menu("deck-chart", "icons/chart-pie.svg", phrase("Insert Chart"), CHARTS.iter().map(|(kind, icon, words)| row("insert.chart", json!({"type": kind}), icon, t(words))).collect()).short(phrase("Chart")).live(any),
                 menu(
                     "deck-smart",
                     "icons/sitemap.svg",
@@ -361,7 +361,7 @@ impl DeckPane {
             set(Hue::Data, vec![
                 does("deck-number", "icons/number-123.svg", phrase("Slide Number"), "design.headerFooter", json!({"slideNumber": !self.has_foot(deckcraft_model::PhType::SlideNum)})).lit(self.has_foot(deckcraft_model::PhType::SlideNum)).live(any),
                 does("deck-date", "icons/calendar.svg", phrase("Date"), "design.headerFooter", json!({"date": !self.has_foot(deckcraft_model::PhType::Date)})).lit(self.has_foot(deckcraft_model::PhType::Date)).live(any),
-                call("deck-foot", "icons/box-align-bottom.svg", phrase("Footer"), |this: &mut Self, w, cx| this.ask(Asked::Footer, "deck-foot", w, cx)).lit(self.has_foot(deckcraft_model::PhType::Footer)).live(any),
+                call("deck-foot", "icons/panel-bottom.svg", phrase("Footer"), |this: &mut Self, w, cx| this.ask(Asked::Footer, "deck-foot", w, cx)).lit(self.has_foot(deckcraft_model::PhType::Footer)).live(any),
             ]),
         ]
     }
@@ -1060,7 +1060,7 @@ impl Ribbon for DeckPane {
             Here::Shape => ("icons/shapes.svg", phrase("Shape")),
             Here::Picture => ("icons/photo.svg", phrase("Picture")),
             Here::Table => ("icons/insert-table.svg", phrase("Table")),
-            Here::Chart => ("icons/chart-bar.svg", phrase("Chart")),
+            Here::Chart => ("icons/chart-pie.svg", phrase("Chart")),
         })
     }
     fn sets(&self, page: Tab) -> Vec<Set<Self>> {

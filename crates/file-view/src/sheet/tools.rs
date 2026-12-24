@@ -32,6 +32,8 @@ pub enum Tab {
     View,
     /// What is chosen has its own.
     Here,
+    /// A table that is a text has one page, with no name.
+    Text,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -485,7 +487,7 @@ impl SheetPane {
                 does("sheet-tick", "icons/checkbox.svg", phrase("Checkbox"), "insert.checkbox", json!({})),
             ]),
             set(Hue::Data, vec![
-                menu("sheet-chart", "icons/chart-bar.svg", phrase("Insert Chart"), {
+                menu("sheet-chart", "icons/chart-pie.svg", phrase("Insert Chart"), {
                     let mut rows = vec![row("insert.recommendedCharts", json!({}), "icons/sparkles.svg", t("What Suits These Cells")), Entry::Rule];
                     rows.extend(CHARTS.iter().map(|(words, kind, sub, icon)| row("insert.chart", json!({"type": kind, "subtype": sub}), icon, t(words))));
                     rows
@@ -899,7 +901,7 @@ impl SheetPane {
     }
 
     /// One of the grid's own menus, under a tool.
-    fn under(&mut self, tool: &'static str, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn under(&mut self, tool: &'static str, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(b) = self.anchors.borrow().get(tool).copied() {
             self.menu_at = point(b.left(), b.bottom() + px(4.));
         }
@@ -1381,8 +1383,8 @@ impl Ribbon for SheetPane {
         (Tab::Home, "icons/pencil.svg", phrase("Home")),
         (Tab::Insert, "icons/insert.svg", phrase("Insert")),
         (Tab::Page, "icons/file.svg", phrase("Page")),
-        (Tab::Formulas, "icons/math-function.svg", phrase("Formulas")),
-        (Tab::Data, "icons/filter.svg", phrase("Data")),
+        (Tab::Formulas, "icons/calculator.svg", phrase("Formulas")),
+        (Tab::Data, "icons/database.svg", phrase("Data")),
         (Tab::Review, "icons/message.svg", phrase("Review")),
         (Tab::View, "icons/eye.svg", phrase("View")),
     ];
@@ -1398,7 +1400,7 @@ impl Ribbon for SheetPane {
     }
     fn thing(&self) -> Option<(&'static str, &'static str)> {
         Some(match self.here()? {
-            Here::Chart => ("icons/chart-bar.svg", phrase("Chart")),
+            Here::Chart => ("icons/chart-pie.svg", phrase("Chart")),
             Here::Picture => ("icons/photo.svg", phrase("Picture")),
             Here::Shape => ("icons/shapes.svg", phrase("Shape")),
             Here::Pivot => ("icons/table-options.svg", phrase("PivotTable")),
@@ -1422,7 +1424,11 @@ impl Ribbon for SheetPane {
                 Some(Here::Table) => and(self.table_page(), self.table_more()),
                 None => Vec::new(),
             },
+            Tab::Text => self.text_page(),
         }
+    }
+    fn long_rows(&self) -> (f32, f32) {
+        if self.data.book().is_some() { (crate::ribbon::ROW, crate::ribbon::LONG) } else { (crate::ribbon::BAR, crate::ribbon::BAR) }
     }
     fn history(&self) -> Set<Self> {
         let (undo, redo) = self.data.can();

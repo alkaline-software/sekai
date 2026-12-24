@@ -1,241 +1,38 @@
 //! The tools' row over the sheet: at its left end what puts the panel beside
-//! the file out and away, in its middle the tools, its groups with a
-//! hairline between them in the order they are reached for, and at its
-//! right the pages' place and zoom and the two ways the file is seen. Each
-//! is there for the kinds of file that have it, and the row for a file with
-//! any of them (`Pane::tool_set`): it is always out, and a file with none,
-//! a picture or a video, has the room.
+//! the file out and away, saves and undoes, over the page the tools, and at
+//! its right the pages' place and zoom and the two ways the file is seen.
+//! Each is there for the kinds of file that have it. The tools are drawn by
+//! `ribbon.rs` in every kind: in pages with names for Word, Excel and
+//! PowerPoint, in one for the rest.
 
 use super::*;
 use crate::widgets::mix;
-use crate::live::{Here, Listed};
 use crate::ribbon::{self, Dress, Ribbon};
-use crate::pane::{shows_two_ways, Tool, ToolSet};
+use crate::pane::{shows_two_ways, ToolSet};
 
-const HISTORY: &[Tool] = &[Tool::Save, Tool::Undo, Tool::Redo];
-const HEADINGS: &[Tool] = &[Tool::Heading(1), Tool::Heading(2), Tool::Heading(3)];
-const MARKS: &[Tool] = &[Tool::Bold, Tool::Italic, Tool::Underline, Tool::Strike, Tool::Code, Tool::Link];
-const LISTS: &[Tool] = &[Tool::Bullets, Tool::Numbers, Tool::Tasks, Tool::Quote, Tool::Outdent, Tool::Indent];
-const INSERTS: &[Tool] = &[Tool::Table, Tool::Picture];
-const LINES: &[Tool] = &[Tool::Comment, Tool::Outdent, Tool::Indent];
-const MOVES: &[Tool] = &[Tool::MoveUp, Tool::MoveDown, Tool::Duplicate];
-const FINDS: &[Tool] = &[Tool::Find];
-
-/// A group of the row: its tools side by side, or, in a window with no
-/// room for them all, one button that drops them as a menu.
-struct Group {
-    id: &'static str,
-    icon: &'static str,
-    tools: &'static [Tool],
-    /// In what order the groups give way, the first at 1; 0 never does.
-    gives: usize,
-}
-
-const PROSE: &[Group] = &[
-    Group { id: "tools-history", icon: "", tools: HISTORY, gives: 0 },
-    Group { id: "tools-headings", icon: "icons/heading.svg", tools: HEADINGS, gives: 2 },
-    Group { id: "tools-marks", icon: "icons/bold.svg", tools: MARKS, gives: 4 },
-    Group { id: "tools-lists", icon: "icons/list-bullets.svg", tools: LISTS, gives: 3 },
-    Group { id: "tools-inserts", icon: "icons/insert.svg", tools: INSERTS, gives: 1 },
-];
-
-const CODE: &[Group] = &[
-    Group { id: "tools-history", icon: "", tools: HISTORY, gives: 0 },
-    Group { id: "tools-lines", icon: "", tools: LINES, gives: 0 },
-    Group { id: "tools-moves", icon: "", tools: MOVES, gives: 0 },
-    Group { id: "tools-find", icon: "", tools: FINDS, gives: 0 },
-];
-
-
-impl Group {
-    fn name(&self) -> &'static str {
-        match self.id {
-            "tools-headings" => t("Headings"),
-            "tools-marks" => t("Format"),
-            "tools-lists" => t("Lists"),
-            _ => t("Insert"),
-        }
-    }
-}
-
-impl Tool {
-    fn id(self) -> &'static str {
-        match self {
-            Tool::Save => "tool-save",
-            Tool::Undo => "tool-undo",
-            Tool::Redo => "tool-redo",
-            Tool::Heading(1) => "tool-h1",
-            Tool::Heading(2) => "tool-h2",
-            Tool::Heading(_) => "tool-h3",
-            Tool::Bold => "tool-bold",
-            Tool::Italic => "tool-italic",
-            Tool::Underline => "tool-underline",
-            Tool::Strike => "tool-strike",
-            Tool::Code => "tool-code",
-            Tool::Link => "tool-link",
-            Tool::Bullets => "tool-bullets",
-            Tool::Numbers => "tool-numbers",
-            Tool::Tasks => "tool-tasks",
-            Tool::Quote => "tool-quote",
-            Tool::Outdent => "tool-outdent",
-            Tool::Indent => "tool-indent",
-            Tool::Table => "tool-table",
-            Tool::Picture => "tool-picture",
-            Tool::Comment => "tool-comment",
-            Tool::MoveUp => "tool-up",
-            Tool::MoveDown => "tool-down",
-            Tool::Duplicate => "tool-duplicate",
-            Tool::Find => "tool-find",
-        }
-    }
-
-    fn icon(self) -> &'static str {
-        match self {
-            Tool::Save => "icons/device-floppy.svg",
-            Tool::Undo => "icons/arrow-back-up.svg",
-            Tool::Redo => "icons/arrow-forward-up.svg",
-            Tool::Heading(1) => "icons/h-1.svg",
-            Tool::Heading(2) => "icons/h-2.svg",
-            Tool::Heading(_) => "icons/h-3.svg",
-            Tool::Bold => "icons/bold.svg",
-            Tool::Italic => "icons/italic.svg",
-            Tool::Underline => "icons/underline.svg",
-            Tool::Strike => "icons/strikethrough.svg",
-            Tool::Code => "icons/code.svg",
-            Tool::Link => "icons/link.svg",
-            Tool::Bullets => "icons/list-bullets.svg",
-            Tool::Numbers => "icons/list-numbers.svg",
-            Tool::Tasks => "icons/checkbox.svg",
-            Tool::Quote => "icons/blockquote.svg",
-            Tool::Outdent => "icons/indent-decrease.svg",
-            Tool::Indent => "icons/indent-increase.svg",
-            Tool::Table => "icons/insert-table.svg",
-            Tool::Picture => "icons/photo.svg",
-            Tool::Comment => "icons/hash.svg",
-            Tool::MoveUp => "icons/arrow-up.svg",
-            Tool::MoveDown => "icons/arrow-down.svg",
-            Tool::Duplicate => "icons/copy-plus.svg",
-            Tool::Find => "icons/search.svg",
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Tool::Save => t("Save"),
-            Tool::Undo => t("Undo"),
-            Tool::Redo => t("Redo"),
-            Tool::Heading(1) => t("Heading 1"),
-            Tool::Heading(2) => t("Heading 2"),
-            Tool::Heading(_) => t("Heading 3"),
-            Tool::Bold => t("Bold"),
-            Tool::Italic => t("Italic"),
-            Tool::Underline => t("Underline"),
-            Tool::Strike => t("Strikethrough"),
-            Tool::Code => t("Code"),
-            Tool::Link => t("Link"),
-            Tool::Bullets => t("Bulleted List"),
-            Tool::Numbers => t("Numbered List"),
-            Tool::Tasks => t("Task List"),
-            Tool::Quote => t("Quote"),
-            Tool::Outdent => t("Outdent"),
-            Tool::Indent => t("Indent"),
-            Tool::Table => t("Insert Table"),
-            Tool::Picture => t("Insert Picture…"),
-            Tool::Comment => t("Toggle Comment"),
-            Tool::MoveUp => t("Move Line Up"),
-            Tool::MoveDown => t("Move Line Down"),
-            Tool::Duplicate => t("Duplicate Line"),
-            Tool::Find => t("Find"),
-        }
-    }
-
-    /// The keys that do the same, where it has some.
-    fn keys(self) -> String {
-        let of = |id: &str| crate::shortcuts::signs(id);
-        match self {
-            Tool::Save => "⌘S".into(),
-            Tool::Undo => "⌘Z".into(),
-            Tool::Redo => "⌘⇧Z".into(),
-            Tool::Bold => "⌘B".into(),
-            Tool::Italic => "⌘I".into(),
-            Tool::Underline => "⌘U".into(),
-            Tool::Strike => "⌘⇧X".into(),
-            Tool::Code => "⌘⇧C".into(),
-            Tool::Find => "⌘F".into(),
-            Tool::Comment => of("comment"),
-            Tool::MoveUp => of("line-up"),
-            Tool::MoveDown => of("line-down"),
-            Tool::Duplicate => of("duplicate-line"),
-            _ => String::new(),
-        }
-    }
-
-    /// Whether the words at the caret have what the tool gives.
-    fn lit(self, here: &Here) -> bool {
-        match self {
-            Tool::Heading(n) => here.heading == n,
-            Tool::Bold => here.bold,
-            Tool::Italic => here.italic,
-            Tool::Underline => here.underline,
-            Tool::Strike => here.strike,
-            Tool::Code => here.code,
-            Tool::Link => here.link,
-            Tool::Bullets => here.list == Some(Listed::Bullets),
-            Tool::Numbers => here.list == Some(Listed::Numbers),
-            Tool::Tasks => here.list == Some(Listed::Tasks),
-            Tool::Quote => here.quote,
-            _ => false,
-        }
-    }
-
-    fn of(id: &str) -> Option<Tool> {
-        PROSE.iter().chain(CODE).flat_map(|g| g.tools).copied().find(|t| t.id() == id)
-    }
-}
-
-const TOOL_W: f32 = 28.;
-const TOOL_GAP: f32 = 2.;
-/// Between the tools and the place and zoom at the row's right end.
+/// Between the place and zoom at the row's right end and what is after it.
 const VIEW_GAP: f32 = 16.;
 /// The way a file is seen, two segments at the row's right end.
 const EYE_W: f32 = 26.;
 const EYE_H: f32 = 22.;
 const EYE_PAD: f32 = 3.;
 const WAYS_W: f32 = (EYE_W + EYE_PAD) * 2.;
-/// Between two groups, the hairline in its middle.
-const GROUP_GAP: f32 = 17.;
-/// The row and the room over and under it.
-const BAR_H: f32 = TOOL_W + 12.;
+/// Between two buttons.
+const TOOL_GAP: f32 = 2.;
 
-/// What gives way in a row of names as the room goes, in order: the count
-/// of words, the zoom's two buttons, the names' place in the middle, the
-/// room round them, their words, and all but the one showing.
-const GIVING: [(bool, bool, Dress, bool); 7] =
-    [(true, true, Dress::Roomy, true), (false, true, Dress::Roomy, true), (false, false, Dress::Roomy, true), (false, false, Dress::Roomy, false), (false, false, Dress::Tight, false), (false, false, Dress::Icons, false), (false, false, Dress::One, false)];
-
-/// How wide a row is with the groups up to `gives` each one button.
-fn bar_w(groups: &[Group], gives: usize) -> f32 {
-    let each = groups.iter().map(|g| {
-        let n = if g.gives > 0 && g.gives <= gives { 1 } else { g.tools.len() } as f32;
-        n * TOOL_W + (n - 1.) * TOOL_GAP
-    });
-    each.sum::<f32>() + (groups.len() as f32 - 1.) * GROUP_GAP
-}
-
-/// How many groups give way in this much room.
-fn giving(groups: &[Group], room: f32) -> usize {
-    (0..=4).find(|g| bar_w(groups, *g) <= room).unwrap_or(4)
-}
+/// What gives way in a row of pages as the room goes, in order: the count
+/// of words, the room round the pages, the zoom's two buttons, the pages'
+/// place in the middle, their names one at a time, and all but the one showing.
+const GIVING: [(bool, bool, Dress, bool); 6] = [
+    (true, true, Dress::Roomy, true),
+    (false, true, Dress::Roomy, true),
+    (false, true, Dress::Tight, true),
+    (false, false, Dress::Tight, true),
+    (false, false, Dress::Icons, false),
+    (false, false, Dress::One, false),
+];
 
 impl Viewer {
-    fn tool_groups(&self, cx: &App) -> Option<&'static [Group]> {
-        match self.pane.clone()?.read(cx).tool_set() {
-            ToolSet::Prose => Some(PROSE),
-            ToolSet::Code => Some(CODE),
-            ToolSet::Grid | ToolSet::Word | ToolSet::Pages | ToolSet::None => None,
-        }
-    }
-
     /// Whether the file showing has a row: any tools, a panel beside it or
     /// two ways to be seen. One still being read keeps the row's room, so
     /// its sheet stands where it will.
@@ -244,7 +41,7 @@ impl Viewer {
         let p = pane.read(cx);
         let Some(v) = p.view.as_ref() else { return false };
         match &v.body {
-            FileBody::Reading => true,
+            FileBody::Reading | FileBody::Notebook(_) => true,
             _ => p.tool_set() != ToolSet::None || shows_two_ways(v) || self.beside(cx).is_some(),
         }
     }
@@ -270,39 +67,39 @@ impl Viewer {
     pub fn tools_h(&self, cx: &App) -> f32 {
         match (self.has_row(cx), self.paged(cx)) {
             (false, _) => 0.,
-            (_, true) => crate::ribbon::NAMES_H + self.stood(cx).unwrap_or(BAR_H),
-            _ => BAR_H,
+            (_, true) => ribbon::NAMES_H + self.stood(cx),
+            _ => self.stood(cx),
         }
     }
 
-    /// How tall the rows of tools of a file in pages stand, as they were
-    /// just drawn.
-    fn stood(&self, cx: &App) -> Option<f32> {
-        let pane = self.pane.clone()?;
+    /// How tall the rows of tools stand, as they were just drawn.
+    fn stood(&self, cx: &App) -> f32 {
+        let Some(pane) = self.pane.clone() else { return ribbon::FIRST_H };
         let p = pane.read(cx);
         if let Some(word) = p.word_here() {
-            return Some(word.read(cx).kept().stood());
+            return word.read(cx).kept().stood();
         }
         if let Some(deck) = p.deck() {
-            return Some(deck.read(cx).kept().stood());
+            return deck.read(cx).kept().stood();
         }
-        p.grid().map(|g| g.read(cx).kept().stood())
+        p.grid().map_or_else(|| p.kept().stood(), |g| g.read(cx).kept().stood())
     }
 
     /// The rows of a file whose tools are in pages: at the left what
     /// puts the panel out, saves and undoes, the pages' names in the
     /// middle, the place and the zoom at the right, and under them the
     /// tools of the page showing, in the middle too.
-    fn render_pages<V: Ribbon>(&self, of: &Entity<V>, dirty: bool, whole: f32, wide: impl Fn(&V, bool, bool) -> f32, view: impl FnOnce(&mut V, bool, bool, &mut Context<V>) -> AnyElement, cx: &mut Context<Self>) -> AnyElement {
+    fn render_pages<V: Ribbon>(&self, of: &Entity<V>, dirty: bool, whole: f32, id: &'static str, wide: impl Fn(&V, bool, f32, &App) -> f32, view: impl FnOnce(&mut V, bool, f32, &mut Context<V>) -> AnyElement, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let beside = self.render_beside(cx);
-        let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
+        let save = self.save_button(dirty, cx);
         let step = crate::office_ui::STEP;
         let left = if beside.is_some() { step + crate::office_ui::HAIRLINE } else { 0. } + step + ribbon::history_w(of.read(cx));
-        let fits = |&(count, full, dress, middle): &(bool, bool, Dress, bool)| ribbon::fits(of.read(cx), whole, (left, wide(of.read(cx), count, full)), dress, middle, cx);
-        let (count, full, dress, _) = GIVING.into_iter().find(fits).unwrap_or(GIVING[6]);
-        let right = wide(of.read(cx), count, full);
-        let (history, names, tools, view) = of.update(cx, |v, cx| (ribbon::history(v, cx), ribbon::names(v, whole, (left, right), dress, cx), ribbon::tools(v, whole, cx), view(v, count, full, cx)));
+        let fits = |&(count, full, dress, middle): &(bool, bool, Dress, bool)| ribbon::fits(of.read(cx), whole, (left, wide(of.read(cx), count, if full { 1. } else { 0. }, cx)), dress, middle, cx);
+        let (count, full, dress, _) = GIVING.into_iter().find(fits).unwrap_or(GIVING[5]);
+        let share = crate::office_ui::zoom_share(id, full);
+        let (right, least, aside) = (wide(of.read(cx), count, share, cx), wide(of.read(cx), false, 0., cx), self.aside);
+        let (history, names, tools, view) = of.update(cx, |v, cx| (ribbon::history(v, cx), ribbon::names(v, whole, aside, (left, right), least, dress, cx), ribbon::tools(v, whole, aside, cx), view(v, count, share, cx)));
         let ends = h_flex().gap(px(TOOL_GAP)).when_some(beside, |d, b| d.child(b).child(crate::office_ui::divider(&theme))).child(save).child(history);
         v_flex()
             .w_full()
@@ -318,68 +115,105 @@ impl Viewer {
         if !self.has_row(cx) {
             return None;
         }
-        let groups = self.tool_groups(cx);
         if let Some(word) = self.pane.clone().and_then(|p| p.read(cx).word_here()) {
             let dirty = word.read(cx).dirty();
-            return Some(self.render_pages(&word, dirty, whole, |w, count, full| w.view_wide(count, full), |w, count, full, cx| w.view_strip(count, full, cx), cx));
+            return Some(self.render_pages(&word, dirty, whole, "word-zoom-out", |w, count, share, cx| w.view_wide(count, share, cx), |w, count, share, cx| w.view_strip(count, share, cx), cx));
         }
         if let Some(deck) = self.pane.clone().and_then(|p| p.read(cx).deck().cloned()) {
             let dirty = deck.read(cx).dirty();
-            return Some(self.render_pages(&deck, dirty, whole, |d, _, full| d.view_wide(full), |d, _, full, cx| d.view_strip(full, cx), cx));
+            return Some(self.render_pages(&deck, dirty, whole, "deck-zoom-out", |d, _, share, cx| d.view_wide(share, cx), |d, _, share, cx| d.view_strip(share, cx), cx));
         }
         let sheet = self.pane.clone().and_then(|p| p.read(cx).grid().cloned());
         if let Some(book) = sheet.as_ref().filter(|s| s.read(cx).data.book().is_some()) {
             let dirty = book.read(cx).dirty(cx);
-            return Some(self.render_pages(book, dirty, whole, |s, _, full| s.view_wide(full), |s, _, full, cx| s.view_strip(full, cx), cx));
+            return Some(self.render_pages(book, dirty, whole, "sheet-zoom-out", |s, _, share, cx| s.view_wide(share, cx), |s, _, share, cx| s.view_strip(share, cx), cx));
         }
-        let reader = self.pane.clone().and_then(|p| p.read(cx).reader.clone());
-        // What stands at the two ends, and the room between them. With no
-        // place and zoom the ends are one width, so the tools have the
-        // row's own middle.
-        let beside = self.render_beside(cx);
-        let ways = self.render_ways(cx);
-        let ends = (if beside.is_some() { TOOL_W } else { 0. }, if ways.is_some() { WAYS_W } else { 0. });
-        let level = groups.is_some() && whole >= 760.;
-        let ends = if level { (ends.0.max(ends.1), ends.0.max(ends.1)) } else { ends };
-        let gap = |w: f32| if w > 0. { w + VIEW_GAP } else { 0. };
-        let room = whole - gap(ends.0) - gap(ends.1);
-        // The pages' place and zoom stand at the right end, the tools in
-        // the room before them.
+        // Every other kind has one page of tools: a row of them between what
+        // stands at its ends.
+        let pane = self.pane.clone()?;
+        pane.update(cx, |p, cx| p.bar_sync(cx));
         let step = crate::office_ui::STEP;
-        // Short of room the zoom is its percent alone.
-        let full = whole >= 760.;
-        let (row, view): (AnyElement, Option<AnyElement>) = match groups {
-            _ if sheet.is_some() => {
-                let sheet = sheet.expect("there is one");
-                let dirty = sheet.read(cx).dirty(cx);
-                let save = self.tool_button(Tool::Save, &Here::default(), dirty, cx);
-                let left = room - sheet.read(cx).view_wide(full) - VIEW_GAP - step;
-                let view = sheet.update(cx, |s, cx| s.view_strip(full, cx));
-                (h_flex().id("sheet-tools").max_w_full().overflow_x_scroll().gap(px(TOOL_GAP)).child(save).child(sheet.update(cx, |s, cx| s.strip(left, cx))).into_any_element(), Some(view))
-            }
-            _ if reader.is_some() => {
-                let reader = reader.expect("there is one");
-                let left = room - reader.read(cx).view_wide(full) - VIEW_GAP;
-                let view = reader.update(cx, |r, cx| r.view_strip(full, cx));
-                (h_flex().id("pdf-tools").max_w_full().overflow_x_scroll().child(reader.update(cx, |r, cx| r.strip(left, cx))).into_any_element(), Some(view))
-            }
-            Some(groups) => (self.render_groups(groups, room, cx), None),
-            None => (div().into_any_element(), None),
+        let (mut left, mut left_w, mut right, mut right_w) = (h_flex().gap(px(TOOL_GAP)), 0., h_flex(), 0.);
+        if let Some(beside) = self.render_beside(cx) {
+            (left, left_w) = (left.child(beside), step);
+        }
+        let (dirty, writes) = match &sheet {
+            Some(sheet) => (sheet.read(cx).dirty(cx), true),
+            None => (pane.read(cx).bar_dirty(), pane.read(cx).bar_writes()),
         };
-        let bar = h_flex()
-            .w_full()
-            .h(px(BAR_H))
-            .flex_shrink_0()
-            .px(px(SHEET_MARGIN))
-            .items_center()
-            // Off the tools it is the page's margin: a press there leaves
-            // the keyboard where it is.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .when(ends.0 > 0., |d| d.child(h_flex().w(px(gap(ends.0))).flex_shrink_0().children(beside)))
-            .child(div().flex_1().min_w_0().h_full().flex().justify_center().items_center().child(row))
-            .children(view.map(|v| div().flex_shrink_0().pl(px(VIEW_GAP)).child(v)))
-            .when(ends.1 > 0., |d| d.child(h_flex().w(px(gap(ends.1))).flex_shrink_0().justify_end().children(ways)));
-        Some(bar.into_any_element())
+        if writes {
+            if left_w > 0. {
+                (left, left_w) = (left.child(crate::office_ui::divider(cx.theme())), left_w + crate::office_ui::HAIRLINE);
+            }
+            let (history, wide) = match &sheet {
+                Some(sheet) => sheet.update(cx, |s, cx| (ribbon::history(s, cx), ribbon::history_w(s))),
+                None => pane.update(cx, |p, cx| (ribbon::history(p, cx), ribbon::history_w(p))),
+            };
+            left = left.child(self.save_button(dirty, cx)).child(history);
+            left_w += step + wide;
+        }
+        let reader = pane.read(cx).reader.clone();
+        let ways = self.render_ways(cx);
+        let size = pane.read(cx).bar_page();
+        // Short of room the names beside the icons go first, then the zoom's
+        // two buttons, then tools. The room the buttons leave (`spare`)
+        // brings no name back: a window drawn in never does.
+        let zooms = if sheet.is_some() { Some("sheet-zoom-out") } else if reader.is_some() { Some("pdf-out") } else { size.map(|_| "page-out") };
+        let after = 8. + if ways.is_some() { VIEW_GAP + WAYS_W } else { 0. };
+        let share = zooms.map_or(1., |id| {
+            let full = match (&sheet, &reader) {
+                (Some(sheet), _) => ribbon::icons_fit(sheet.read(cx), whole, (left_w, sheet.read(cx).view_wide(1., cx) + after), cx),
+                (_, Some(reader)) => ribbon::icons_fit(pane.read(cx), whole, (left_w, reader.read(cx).view_wide(1., cx) + after), cx),
+                _ => ribbon::icons_fit(pane.read(cx), whole, (left_w, crate::office_ui::zoom_w(1., cx) + after), cx),
+            };
+            crate::office_ui::zoom_share(id, full)
+        });
+        let spare = crate::office_ui::ZOOM_ENDS * (1. - share);
+        let view = match (&sheet, reader, size) {
+            (Some(sheet), ..) => Some(sheet.update(cx, |s, cx| (s.view_strip(share, cx), s.view_wide(share, cx)))),
+            (_, Some(reader), _) => Some(reader.update(cx, |r, cx| (r.view_strip(share, cx), r.view_wide(share, cx)))),
+            (_, _, Some(size)) => Some((self.render_page_size(size, share, cx), crate::office_ui::zoom_w(share, cx))),
+            _ => None,
+        };
+        if let Some((view, wide)) = view {
+            (right, right_w) = (right.child(view), wide);
+            if ways.is_some() {
+                (right, right_w) = (right.child(div().w(px(VIEW_GAP))), right_w + VIEW_GAP);
+            }
+        }
+        if let Some(ways) = ways {
+            (right, right_w) = (right.child(ways), right_w + WAYS_W);
+        }
+        // Between the last tool and them, for the button to the other rows.
+        let ends = ((left.into_any_element(), left_w), (div().pl(px(8.)).child(right).into_any_element(), right_w + 8.));
+        let aside = self.aside;
+        let row = match &sheet {
+            Some(sheet) => sheet.update(cx, |s, cx| ribbon::bar(s, whole, aside, ends.0, ends.1, spare, cx)),
+            None => pane.update(cx, |p, cx| ribbon::bar(p, whole, aside, ends.0, ends.1, spare, cx)),
+        };
+        // Off the tools it is the page's margin: a press there leaves the
+        // keyboard where it is.
+        Some(div().w_full().flex_shrink_0().px(px(SHEET_MARGIN)).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(row).into_any_element())
+    }
+
+    /// How large a page of HTML is: the same control as every file's.
+    fn render_page_size(&self, size: f32, share: f32, cx: &mut Context<Self>) -> AnyElement {
+        let Some(pane) = self.pane.clone() else { return div().into_any_element() };
+        let anchors = pane.read(cx).anchors.clone();
+        let [out, how, closer] = crate::office_ui::zoom_parts(["page-out", "page-size", "page-in"], (crate::size::Fit::At(size), size, ""), true, &anchors, cx);
+        let does = |act: fn(&mut Pane, &mut Context<Pane>)| {
+            let pane = pane.clone();
+            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                swallow_click(window, cx);
+                pane.update(cx, |p, cx| {
+                    act(p, cx);
+                    cx.notify();
+                });
+            }
+        };
+        let how = how.on_click(does(|p, cx| p.drop_page_sizes(cx))).into_any_element();
+        let parts = vec![out.on_click(does(|p, _| p.page_zoom_step(Some(false)))).into_any_element(), how, closer.on_click(does(|p, _| p.page_zoom_step(Some(true)))).into_any_element()];
+        crate::office_ui::view_row(parts, share).into_any_element()
     }
 
     /// The panel beside the file out or away: lit while it is out, pale
@@ -461,61 +295,13 @@ impl Viewer {
         )
     }
 
-    fn render_groups(&self, groups: &'static [Group], room: f32, cx: &mut Context<Self>) -> AnyElement {
-        let (here, dirty) = match self.pane.clone() {
-            Some(p) => p.update(cx, |p, cx| (p.here(cx), p.dirty(cx))),
-            None => Default::default(),
-        };
-        let theme = cx.theme().clone();
-        let ink = if theme.mode.is_dark() { theme.foreground.opacity(0.14) } else { theme.border };
-        let gives = giving(groups, room);
-        let mut row = h_flex().items_center();
-        for (ix, group) in groups.iter().enumerate() {
-            if ix > 0 {
-                row = row.child(div().w(px(GROUP_GAP)).flex().justify_center().child(div().w(px(1.)).h(px(16.)).bg(ink)));
-            }
-            let tools: Vec<AnyElement> = if group.gives > 0 && group.gives <= gives {
-                vec![self.group_button(group, &here, dirty, cx)]
-            } else {
-                group.tools.iter().map(|tool| self.tool_button(*tool, &here, dirty, cx)).collect()
-            };
-            row = row.child(h_flex().gap(px(TOOL_GAP)).children(tools));
-        }
-        row.into_any_element()
-    }
-
-    /// One tool: lit on a wash of the accent where the words at the caret
-    /// have what it gives, pale where it has nothing to act on.
-    fn tool_button(&self, tool: Tool, here: &Here, dirty: bool, cx: &mut Context<Self>) -> AnyElement {
-        let takes = self.pane.clone().is_some_and(|p| p.read(cx).tool_takes(tool, here, dirty));
-        let keys = tool.keys();
-        let words = if keys.is_empty() { tool.name().to_string() } else { format!("{} ({keys})", tool.name()) };
-        self.tool_cell(tool.id(), tool.icon(), words.into(), tool.lit(here), takes, cx)
-            .when(takes, |d| {
-                d.on_click(cx.listener(move |this, _, window, cx| {
+    /// What is in the file written to it, pale while there is nothing new.
+    fn save_button(&self, dirty: bool, cx: &mut Context<Self>) -> AnyElement {
+        self.tool_cell("tool-save", "icons/device-floppy.svg", format!("{} (⌘S)", t("Save")).into(), false, dirty, cx)
+            .when(dirty, |d| {
+                d.on_click(cx.listener(|this, _, window, cx| {
                     swallow_click(window, cx);
-                    this.run_tool(tool, window, cx);
-                }))
-            })
-            .into_any_element()
-    }
-
-    /// A group as one button, lit while any of its tools is, which drops
-    /// them as a menu.
-    fn group_button(&self, group: &'static Group, here: &Here, dirty: bool, cx: &mut Context<Self>) -> AnyElement {
-        let lit = group.tools.iter().any(|t| t.lit(here));
-        let takes = self.pane.clone().is_some_and(|p| group.tools.iter().any(|t| p.read(cx).tool_takes(*t, here, dirty)));
-        let here = *here;
-        self.tool_cell(group.id, group.icon, group.name().into(), lit, takes, cx)
-            .child(crate::widgets::anchor(&self.anchors, group.id))
-            .when(takes, |d| {
-                d.on_click(cx.listener(move |this, _, window, cx| {
-                    swallow_click(window, cx);
-                    let entries = group.tools.iter().map(|t| Entry::Choice { id: t.id().into(), icon: t.icon(), label: t.name().into(), picture: false, chosen: t.lit(&here) }).collect();
-                    if let Some(under) = this.anchors.borrow().get(group.id).copied() {
-                        this.menus.show_under("tools", under, entries);
-                    }
-                    cx.notify();
+                    this.save(window, cx);
                 }))
             })
             .into_any_element()
@@ -523,35 +309,5 @@ impl Viewer {
 
     fn tool_cell(&self, id: &'static str, icon: &'static str, words: SharedString, lit: bool, takes: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         crate::office_ui::strip_button(id, icon, words, if lit { crate::office_ui::Lit::On } else { crate::office_ui::Lit::Off }, takes, cx.theme())
-    }
-
-    pub(super) fn run_tool(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(pane) = self.pane.clone() {
-            pane.update(cx, |p, cx| p.tool(tool, window, cx));
-        }
-        cx.notify();
-    }
-
-    /// A choice of a group's menu.
-    pub(super) fn tool_pick(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tool) = Tool::of(id) {
-            self.run_tool(tool, window, cx);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{bar_w, giving, Tool, CODE, PROSE};
-
-    #[test]
-    fn the_groups_give_way_one_at_a_time_and_every_tool_is_found() {
-        assert!((1..=4).all(|g| bar_w(PROSE, g) < bar_w(PROSE, g - 1)));
-        assert_eq!(giving(PROSE, bar_w(PROSE, 0)), 0);
-        assert_eq!(giving(PROSE, bar_w(PROSE, 0) - 1.), 1);
-        assert_eq!(giving(PROSE, 0.), 4);
-        for tool in PROSE.iter().chain(CODE).flat_map(|g| g.tools) {
-            assert_eq!(Tool::of(tool.id()), Some(*tool));
-        }
     }
 }

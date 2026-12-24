@@ -140,7 +140,7 @@ impl SheetPane {
                         Entry::Rule,
                         find("blanks", "icons/border-none.svg", phrase("Empty Cells")),
                         find("constants", "icons/typography.svg", phrase("Written Values")),
-                        find("formulas", "icons/math-function.svg", phrase("Formulas")),
+                        find("formulas", "icons/calculator.svg", phrase("Formulas")),
                         find("numbers", "icons/number-123.svg", phrase("Numbers")),
                         find("errors", "icons/alert-triangle.svg", phrase("Errors")),
                         Entry::Rule,
@@ -161,7 +161,7 @@ impl SheetPane {
 
     pub(super) fn insert_more(&self) -> Vec<Set<Self>> {
         vec![under(Hue::Put, vec![
-            call("sheet-head-foot", "icons/box-align-top.svg", phrase("Header and Footer…"), |this: &mut Self, w, cx| this.ask_for(Asked::Ends, "sheet-head-foot", w, cx)),
+            call("sheet-head-foot", "icons/app-window.svg", phrase("Header and Footer…"), |this: &mut Self, w, cx| this.ask_for(Asked::Ends, "sheet-head-foot", w, cx)),
             call("sheet-old-note", "icons/notes.svg", phrase("Note"), |this: &mut Self, w, cx| this.ask_for(Asked::Note, "sheet-old-note", w, cx)).live(!self.noted_here()),
         ])]
     }
@@ -240,7 +240,7 @@ impl SheetPane {
                 .lit(p.title_rows.is_some() || p.title_cols.is_some()),
                 does("sheet-print-lines", "icons/border-all.svg", phrase("Print Gridlines"), "pageLayout.printGridlines", json!({"on": !p.gridlines})).lit(p.gridlines),
                 does("sheet-print-names", "icons/hash.svg", phrase("Print Row and Column Names"), "pageLayout.printHeadings", json!({"on": !p.headings})).lit(p.headings),
-                call("sheet-page-ends", "icons/box-align-top.svg", phrase("Header and Footer…"), |this: &mut Self, w, cx| this.ask_for(Asked::Ends, "sheet-page-ends", w, cx)).lit(!p.header.is_empty() || !p.footer.is_empty()),
+                call("sheet-page-ends", "icons/app-window.svg", phrase("Header and Footer…"), |this: &mut Self, w, cx| this.ask_for(Asked::Ends, "sheet-page-ends", w, cx)).lit(!p.header.is_empty() || !p.footer.is_empty()),
             ]),
             under(Hue::Look, vec![
                 call("sheet-theme", "icons/palette.svg", phrase("Theme"), |this: &mut Self, w, cx| this.drop_themes("sheet-theme", w, cx)),
@@ -334,7 +334,8 @@ impl SheetPane {
 
     pub(super) fn view_more(&self) -> Vec<Set<Self>> {
         vec![set(Hue::Data, vec![
-            call("sheet-whole", "icons/zoom-reset.svg", phrase("Actual Size"), |this: &mut Self, _, cx| this.zoom_to(1., None, cx)).lit((self.zoom - 1.).abs() < 0.005),
+            call("sheet-fit", "icons/focus-2.svg", phrase("Fit Page"), |this: &mut Self, _, cx| this.fit_page(cx)).lit(self.shown == Fit::Page),
+            call("sheet-whole", "icons/zoom-reset.svg", phrase("Actual Size"), |this: &mut Self, _, cx| this.zoom_to(1., None, cx)).lit(self.shown == Fit::At(1.)),
             call("sheet-near", "icons/zoom-in-area.svg", phrase("Zoom to These Cells"), |this: &mut Self, _, cx| this.zoom_here(cx)),
         ])]
     }
@@ -440,7 +441,7 @@ impl SheetPane {
             under(Hue::Put, vec![
                 menu(
                     "sheet-pivot-chart",
-                    "icons/chart-bar.svg",
+                    "icons/chart-pie.svg",
                     phrase("Chart of This Report"),
                     [("column", "icons/chart-bar.svg", phrase("Column")), ("bar", "icons/chart-bar-horizontal.svg", phrase("Bar")), ("line", "icons/chart-line.svg", phrase("Line")), ("pie", "icons/chart-pie.svg", phrase("Pie"))].into_iter().map(|(kind, icon, words)| row("insert.pivotChart", json!({ "type": kind }), icon, t(words))).collect(),
                 ),

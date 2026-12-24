@@ -43,8 +43,9 @@ mod words;
 mod work;
 
 use file::{Dest, Doc, Goes, Link, Shut};
-use crate::magnet::{Magnet, To};
-use layout::{Fit, Layout};
+use crate::magnet::Magnet;
+use crate::size::{self, Fit};
+use layout::Layout;
 use places::{Beside, Place};
 use tiles::{Look, Made, Part, Shelf, Task};
 use words::Words;
@@ -82,12 +83,23 @@ pub(crate) enum ReaderEvent {
 pub enum ReadDo {
     Copy,
     SelectAll,
-    Width,
-    Page,
-    Zoom(f32),
+    Size(Fit),
     Two,
     Turn,
     Night,
+}
+
+/// What a reader's tools are drawn from.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Now {
+    pub(crate) live: bool,
+    pub(crate) two: bool,
+    pub(crate) night: bool,
+    pub(crate) find: bool,
+    pub(crate) fit: Fit,
+    pub(crate) sel: bool,
+    pub(crate) back: bool,
+    pub(crate) forward: bool,
 }
 
 /// Where the view is over the pages. The scrollbar moves it too, so it is
@@ -167,7 +179,6 @@ pub(crate) struct Reader {
     motion: Motion,
     anchors: crate::widgets::Anchors,
     /// The strip's tools that went to its More menu, short of room.
-    spilled: std::cell::RefCell<Vec<(&'static str, MenuDo)>>,
 
     // -- how it is laid out
     /// The pane's room, and the screen's pixels a point.
@@ -181,7 +192,7 @@ pub(crate) struct Reader {
     night: bool,
     layout: Layout,
     /// What the layout was made for.
-    made_for: Option<(u64, Fit, u8, bool, (f32, f32), f32)>,
+    made_for: Option<(u64, Fit, u8, bool, (f32, f32), f32, f32)>,
     roll: Roll,
     /// Where to stand once the pages are laid out: after opening, or after
     /// the file was written anew.
@@ -314,11 +325,10 @@ impl Reader {
             password_input,
             motion: Motion::default(),
             anchors: Default::default(),
-            spilled: Default::default(),
             room: (0., 0.),
             card: 0.,
             scale: window.scale_factor(),
-            fit: Fit::Width,
+            fit: Fit::Page,
             turn: 0,
             two: false,
             night: false,
@@ -353,7 +363,7 @@ impl Reader {
             _subs: subs,
         };
         if let Some(place) = places::kept().of(path).cloned() {
-            (me.fit, me.turn, me.two) = (place.fit(), place.turn % 4, place.two);
+            (me.turn, me.two) = (place.turn % 4, place.two);
             me.side.set(place.beside);
             me.due = Some((place.page, place.down));
             me.kept = place;
@@ -526,7 +536,8 @@ impl Reader {
         let view = self.view_room();
         // The find's card comes over pages as large as they were.
         let room = (view.0, self.room.1.max(80.));
-        let want = (doc.id, self.fit, self.turn, self.two, room, self.scale);
+        let beside = self.side.takes();
+        let want = (doc.id, self.fit, self.turn, self.two, room, beside, self.scale);
         self.roll.0.view.set(Bounds::new(self.roll.0.view.get().origin, size(px(view.0), px(view.1))));
         if self.made_for == Some(want) && self.due.is_none() {
             return;
@@ -534,7 +545,7 @@ impl Reader {
         let was = self.made_for;
         let stood = (self.layout.len() > 0).then(|| (self.standing(), self.roll.at().0 + room.0 as f64 / 2., self.layout.width));
         let zoom = self.layout.zoom;
-        self.layout = Layout::new(&doc.sizes, self.fit, self.turn, self.two, room, self.scale);
+        self.layout = Layout::new(&doc.sizes, self.fit, self.turn, self.two, room, beside, self.scale);
         self.made_for = Some(want);
         self.roll.0.size.set((self.layout.width, self.layout.height));
         // The window dragged wider: sharp once it stands still.
@@ -623,7 +634,7 @@ impl Reader {
     }
 
     /// Back to where the last jump was from, or forward again.
-    fn history(&mut self, back: bool, cx: &mut Context<Self>) {
+    pub(crate) fn history(&mut self, back: bool, cx: &mut Context<Self>) {
         let here = self.standing();
         let (from, to) = if back { (&mut self.back, &mut self.forward) } else { (&mut self.forward, &mut self.back) };
         let Some((page, down)) = from.pop() else { return };
@@ -635,7 +646,7 @@ impl Reader {
     }
 
     /// To a page counted from 0, the first or the last where it is past them.
-    fn go_page(&mut self, page: i64, far: bool, cx: &mut Context<Self>) {
+    pub(crate) fn go_page(&mut self, page: i64, far: bool, cx: &mut Context<Self>) {
         let last = self.layout.len().saturating_sub(1) as i64;
         self.go((page.clamp(0, last) as usize, None), far, cx);
     }
@@ -684,9 +695,9 @@ impl Reader {
 
     /// The pages at another size, with what is under a point of the view
     /// staying under it.
-    fn zoom_at(&mut self, fit: Fit, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+    fn zoom_at(&mut self, to: Fit, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
         if self.layout.len() == 0 {
-            self.fit = fit;
+            self.fit = to;
             return;
         }
         let room = self.view_room();
@@ -696,7 +707,7 @@ impl Reader {
         let page = self.layout.nearest(x, y);
         let [left, top, ..] = self.layout.page(page);
         let unit = ((x - left) / self.layout.zoom as f64, (y - top) / self.layout.zoom as f64);
-        self.fit = fit;
+        self.fit = to;
         self.lay_out(cx);
         let [left, top, ..] = self.layout.page(page);
         let z = self.layout.zoom as f64;
@@ -705,32 +716,46 @@ impl Reader {
         cx.notify();
     }
 
-    /// A pinch, or ⌘ and the wheel: through every size, held at 100% and at
-    /// the room's width (`magnet.rs`).
+    /// How far the pages' middle is from the window's, for the tools.
+    pub(crate) fn aside_in(&mut self, wide: f32, cx: &mut Context<Self>) -> f32 {
+        self.room.0 = wide;
+        self.side.step(wide);
+        self.lay_out(cx);
+        if self.layout.len() == 0 { 0. } else { size::aside(self.view_room().0, self.side.takes(), self.layout.row as f32) }
+    }
+
+    /// A pinch, or ⌘ and the wheel: through every size, held at the page by
+    /// itself, at 100% and at the room's width (`magnet.rs`).
     fn zoom_by(&mut self, by: f32, at: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let wide = Layout::new(&doc.sizes, Fit::Width, self.turn, self.two, self.view_room(), self.scale).zoom;
-        let to = match self.magnet.turn(self.layout.zoom, by, &[1., wide], (layout::LEAST, layout::MOST)) {
-            To::Notch(0) => Fit::Zoom(1.),
-            To::Notch(_) => Fit::Width,
-            To::Size(to) => Fit::Zoom(to),
-        };
+        let of = |how| Layout::new(&doc.sizes, how, self.turn, self.two, self.view_room(), self.side.takes(), self.scale).zoom;
+        let notches = size::notches(of(Fit::Page), None, of(Fit::Width));
+        let to = size::turned(self.magnet.turn(self.layout.zoom, by, &notches.iter().map(|n| n.1).collect::<Vec<_>>(), (layout::LEAST, layout::MOST)), &notches);
         if to != self.fit {
             self.on_its_way(cx);
             self.zoom_at(to, Some(at), cx);
         }
     }
 
-    /// ⌘+ and ⌘-, and with none ⌘0: the width filled.
+    /// ⌘+ and ⌘-, and with none ⌘0: as the file opened.
     pub(crate) fn zoom_step(&mut self, closer: Option<bool>, cx: &mut Context<Self>) {
-        let fit = closer.map_or(Fit::Width, |closer| Fit::Zoom(layout::step(self.layout.zoom, closer)));
-        self.zoom_at(fit, None, cx);
+        let to = closer.map_or(Fit::Page, |closer| Fit::At(layout::step(self.layout.zoom, closer)));
+        self.zoom_at(to, None, cx);
     }
 
-    fn turn_by(&mut self, quarters: u8, cx: &mut Context<Self>) {
+    pub(crate) fn turn_by(&mut self, quarters: u8, cx: &mut Context<Self>) {
         self.due = Some((self.page_now(), -0.01));
         self.turn = (self.turn + quarters) % 4;
         cx.notify();
+    }
+
+    pub(crate) fn two_turn(&mut self, cx: &mut Context<Self>) {
+        self.set_two(!self.two, cx);
+    }
+
+    /// What the tools are drawn from.
+    pub(crate) fn now(&self) -> Now {
+        Now { live: self.is_open(), two: self.two, night: self.night, find: self.find.open, fit: self.fit, sel: self.sel.is_some(), back: !self.back.is_empty(), forward: !self.forward.is_empty() }
     }
 
     fn set_two(&mut self, two: bool, cx: &mut Context<Self>) {
@@ -741,7 +766,7 @@ impl Reader {
 
     /// Dark pages on or off, kept apart for the light appearance and the
     /// dark.
-    fn toggle_night(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_night(&mut self, cx: &mut Context<Self>) {
         {
             let mut kept = places::kept();
             let on = if cx.theme().mode.is_dark() { &mut kept.night } else { &mut kept.night_by_day };
@@ -833,14 +858,14 @@ impl Reader {
         (self.drag, self.pulled) = (None, None);
     }
 
-    fn select_all(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn select_all(&mut self, cx: &mut Context<Self>) {
         self.sel = self.doc().map(|d| ((0, 0), (d.len() - 1, usize::MAX)));
         cx.notify();
     }
 
     /// What is selected to the clipboard. Pages not read yet are, off the
     /// main thread.
-    fn copy(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn copy(&mut self, cx: &mut Context<Self>) {
         let (Some((from, to)), Some(doc)) = (self.sel, self.doc().cloned()) else { return };
         let gather = move |doc: &Doc| {
             let mut out = String::new();
@@ -915,9 +940,8 @@ impl Reader {
         match what {
             ReadDo::Copy => self.copy(cx),
             ReadDo::SelectAll => self.select_all(cx),
-            ReadDo::Width => self.zoom_at(Fit::Width, None, cx),
-            ReadDo::Page => self.fit_page(cx),
-            ReadDo::Zoom(to) => self.zoom_at(Fit::Zoom(to), None, cx),
+            ReadDo::Size(Fit::Whole) => self.whole_page(cx),
+            ReadDo::Size(to) => self.zoom_at(to, None, cx),
             ReadDo::Two => self.set_two(!self.two, cx),
             ReadDo::Turn => self.turn_by(1, cx),
             ReadDo::Night => self.toggle_night(cx),
@@ -925,9 +949,9 @@ impl Reader {
     }
 
     /// The whole page in the room, the one read now at its top.
-    fn fit_page(&mut self, cx: &mut Context<Self>) {
+    fn whole_page(&mut self, cx: &mut Context<Self>) {
         let page = self.page_now();
-        self.fit = Fit::Page;
+        self.fit = Fit::Whole;
         self.due = Some((page, 0.));
         self.lay_out(cx);
         let [_, top, ..] = self.layout.page(page);
@@ -980,9 +1004,7 @@ impl Reader {
 
     fn place(&self) -> Place {
         let (page, down) = self.standing();
-        let mut place = Place { page, down, turn: self.turn, two: self.two, beside: self.side.what(), ..self.kept.clone() };
-        place.set_fit(self.fit);
-        place
+        Place { page, down, turn: self.turn, two: self.two, beside: self.side.what(), ..self.kept.clone() }
     }
 
     fn keep_place(&mut self, cx: &mut App) {

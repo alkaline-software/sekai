@@ -33,6 +33,7 @@ use serde_json::{json, Value};
 use crate::i18n::{phrase, t, tf};
 use crate::panel::{heads_by_level, Beside, Panel, Paneled};
 use crate::reader::places;
+use crate::size::{self, Fit};
 use crate::menu::MenuDo;
 use crate::office_ui::{Picked, Picker};
 
@@ -268,7 +269,7 @@ pub struct DeckPane {
     /// The sheet's room, as the pane was last given it.
     pub room: (f32, f32),
     /// Over the slide as large as the room has it.
-    zoom: f32,
+    fit: Fit,
     magnet: crate::magnet::Magnet,
     stage_scroll: ScrollHandle,
     /// The slides beside the one showing, small or by their titles.
@@ -334,8 +335,6 @@ pub struct DeckPane {
 /// Letters typed with less than this between them are one step to undo.
 const TYPED: Duration = Duration::from_secs(2);
 const NOTES: (f32, f32, f32) = (36., 88., 320.);
-pub const ZOOM_MOST: f32 = 8.;
-const ZOOM_LEAST: f32 = 0.25;
 
 impl EventEmitter<DeckEvent> for DeckPane {}
 
@@ -423,7 +422,7 @@ impl DeckPane {
             side: Side::Stage,
             alt: false,
             room: (0., 0.),
-            zoom: 1.,
+            fit: Fit::Page,
             magnet: Default::default(),
             stage_scroll: ScrollHandle::new(),
             list_scroll: beside.scroll.clone(),
@@ -1394,16 +1393,6 @@ impl DeckPane {
         self.list_in_view();
     }
 
-    pub fn zoom(&mut self, closer: Option<bool>, cx: &mut Context<Self>) {
-        let to = match closer {
-            Some(true) => self.zoom * 1.25,
-            Some(false) => self.zoom / 1.25,
-            None => 1.,
-        };
-        let to = if (to - 1.).abs() < 0.02 { 1. } else { to };
-        self.zoom_to(to, None, cx);
-    }
-
     /// Words typed by a script, as an input method gives them.
     pub fn type_in(&mut self, words: &str, cx: &mut Context<Self>) {
         self.typed(words, false, cx);
@@ -1430,13 +1419,12 @@ impl DeckPane {
             "edit.duplicate" => {
                 self.as_one("Duplicate", duplicate, cx);
             }
-            "zoom-fit" => self.zoom_to(1., None, cx),
+            "zoom-fit" => self.zoom_to(Fit::Page, None, cx),
+            "zoom-width" => self.zoom_to(Fit::Width, None, cx),
+            "zoom-whole" => self.zoom_to(Fit::Whole, None, cx),
             id if id.starts_with("zoom-") => {
                 if let Ok(p) = id[5..].parse::<f32>() {
-                    let now = self.percent();
-                    if now > 0. {
-                        self.zoom_to(self.zoom * p / 100. / now, None, cx);
-                    }
+                    self.zoom_to(Fit::At(p / 100.), None, cx);
                 }
             }
             "slide.hide" | "slide.duplicate" | "slide.delete" | "slide.new" | "slide.reset" => {

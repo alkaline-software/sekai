@@ -61,11 +61,11 @@ impl Here {
     pub(super) fn looks(self) -> (&'static str, &'static str) {
         match self {
             Here::Table => ("icons/insert-table.svg", phrase("Table")),
-            Here::Equation => ("icons/math-function.svg", phrase("Equation")),
-            Here::Header => ("icons/box-align-top.svg", phrase("Header")),
+            Here::Equation => ("icons/equation.svg", phrase("Equation")),
+            Here::Header => ("icons/app-window.svg", phrase("Header")),
             Here::Picture => ("icons/photo.svg", phrase("Picture")),
             Here::Shape => ("icons/shapes.svg", phrase("Shape")),
-            Here::Chart => ("icons/chart-bar.svg", phrase("Chart")),
+            Here::Chart => ("icons/chart-pie.svg", phrase("Chart")),
             Here::Diagram => ("icons/sitemap.svg", phrase("Diagram")),
         }
     }
@@ -101,7 +101,7 @@ impl Ribbon for WordPane {
     }
     fn thing(&self) -> Option<(&'static str, &'static str)> {
         match self.here()? {
-            Here::Header if self.part_kind() == Some(PartKind::Footer) => Some(("icons/box-align-bottom.svg", phrase("Footer"))),
+            Here::Header if self.part_kind() == Some(PartKind::Footer) => Some(("icons/panel-bottom.svg", phrase("Footer"))),
             here => Some(here.looks()),
         }
     }
@@ -263,13 +263,13 @@ impl WordPane {
                 call("word-link", "icons/link.svg", phrase("Link (⌘K)"), Self::ask_link),
             ]),
             set(Hue::Data, vec![
-                does("word-equation", "icons/math-function.svg", phrase("Equation"), "insert.equation", json!({})),
+                does("word-equation", "icons/equation.svg", phrase("Equation"), "insert.equation", json!({})),
                 call("word-symbol", "icons/omega.svg", phrase("Symbol"), Self::drop_symbols),
                 menu("word-date", "icons/calendar.svg", phrase("Date"), dates()),
             ]),
             set(Hue::Lay, vec![
-                does("word-header", "icons/box-align-top.svg", phrase("Header"), "insert.editHeader", json!({})),
-                does("word-footer", "icons/box-align-bottom.svg", phrase("Footer"), "insert.editFooter", json!({})),
+                does("word-header", "icons/app-window.svg", phrase("Header"), "insert.editHeader", json!({})),
+                does("word-footer", "icons/panel-bottom.svg", phrase("Footer"), "insert.editFooter", json!({})),
                 menu("word-number", "icons/number-123.svg", phrase("Page Number"), page_numbers()),
             ]),
             set(Hue::Look, vec![
@@ -401,9 +401,9 @@ impl WordPane {
                 does("word-bibliography", "icons/book-open.svg", phrase("Bibliography"), "references.bibliography", json!({"title": t("References")})).live(!self.session.doc.sources.is_empty()),
             ]),
             set(Hue::Data, vec![
-                menu("word-caption", "icons/text-caption.svg", phrase("Caption"), vec![caption("Figure", phrase("Figure"), "icons/photo.svg"), caption("Table", phrase("Table"), "icons/insert-table.svg"), caption("Equation", phrase("Equation"), "icons/math-function.svg")]),
+                menu("word-caption", "icons/text-caption.svg", phrase("Caption"), vec![caption("Figure", phrase("Figure"), "icons/photo.svg"), caption("Table", phrase("Table"), "icons/insert-table.svg"), caption("Equation", phrase("Equation"), "icons/equation.svg")]),
                 call("word-cross", "icons/arrow-ramp-right-2.svg", phrase("Cross-reference"), Self::drop_targets),
-                menu("word-figures", "icons/list-details.svg", phrase("Table of Figures"), vec![figures("Figure", phrase("Figures"), "icons/photo.svg"), figures("Table", phrase("Tables"), "icons/insert-table.svg"), figures("Equation", phrase("Equations"), "icons/math-function.svg")]),
+                menu("word-figures", "icons/list-details.svg", phrase("Table of Figures"), vec![figures("Figure", phrase("Figures"), "icons/photo.svg"), figures("Table", phrase("Tables"), "icons/insert-table.svg"), figures("Equation", phrase("Equations"), "icons/equation.svg")]),
             ]),
             set(Hue::Plain, vec![call("word-refresh", "icons/refresh.svg", phrase("Update All"), Self::update_all)]),
         ]
@@ -589,8 +589,8 @@ impl WordPane {
         let odd = self.session.doc.settings.even_odd_headers;
         vec![
             set(Hue::Lay, vec![
-                does("word-hf-header", "icons/box-align-top.svg", phrase("Header"), "insert.editHeader", json!({})).lit(!footer),
-                does("word-hf-footer", "icons/box-align-bottom.svg", phrase("Footer"), "insert.editFooter", json!({})).lit(footer),
+                does("word-hf-header", "icons/app-window.svg", phrase("Header"), "insert.editHeader", json!({})).lit(!footer),
+                does("word-hf-footer", "icons/panel-bottom.svg", phrase("Footer"), "insert.editFooter", json!({})).lit(footer),
             ]),
             set(Hue::Data, vec![
                 menu(

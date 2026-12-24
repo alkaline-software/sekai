@@ -1,5 +1,5 @@
-//! Where each PDF was left: its page, how far down it, how large, how
-//! turned and laid out, and what of it stood beside it, by the file's path;
+//! Where each PDF was left: its page, how far down it, how turned and laid
+//! out, and what of it stood beside it, by the file's path;
 //! a Word document's panel by its path too; and what holds for every file,
 //! whether pages are dark and how wide the panel beside them is. `state/pages.json`.
 
@@ -8,8 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
-
-use super::layout::Fit;
 
 /// How many files' places are kept.
 const MOST: usize = 400;
@@ -29,31 +27,11 @@ pub(crate) struct Place {
     pub(crate) page: usize,
     /// How far down the page the view begins, of its height.
     pub(crate) down: f32,
-    /// None fits the width, 0 the whole page, anything else is the size.
-    pub(super) zoom: Option<f32>,
     pub(crate) turn: u8,
     pub(crate) two: bool,
     pub(crate) beside: Beside,
     /// Counted on at each change, the last changed the highest.
     pub(super) at: u64,
-}
-
-impl Place {
-    pub(crate) fn fit(&self) -> Fit {
-        match self.zoom {
-            None => Fit::Width,
-            Some(0.) => Fit::Page,
-            Some(z) => Fit::Zoom(z),
-        }
-    }
-
-    pub(crate) fn set_fit(&mut self, fit: Fit) {
-        self.zoom = match fit {
-            Fit::Width => None,
-            Fit::Page => Some(0.),
-            Fit::Zoom(z) => Some(z),
-        };
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -131,13 +109,12 @@ mod tests {
     #[test]
     fn a_place_is_kept_by_its_file_and_the_oldest_goes() {
         let mut kept = Kept::default();
-        let mut place = Place { page: 7, down: 0.25, turn: 1, two: true, ..Default::default() };
-        place.set_fit(Fit::Zoom(1.5));
+        let place = Place { page: 7, down: 0.25, turn: 1, two: true, ..Default::default() };
         assert!(kept.put(Path::new("/a.pdf"), place.clone()));
         assert!(!kept.put(Path::new("/a.pdf"), place.clone()));
         let back: Kept = serde_json::from_value(serde_json::to_value(&kept).unwrap()).unwrap();
         assert_eq!(back, kept);
-        assert_eq!(back.of(Path::new("/a.pdf")).unwrap().fit(), Fit::Zoom(1.5));
+        assert_eq!(back.of(Path::new("/a.pdf")).unwrap().page, 7);
         for n in 0..MOST {
             kept.put(&PathBuf::from(format!("/{n}.pdf")), Place { page: n, ..Default::default() });
         }

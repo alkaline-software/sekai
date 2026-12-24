@@ -267,12 +267,6 @@ impl SheetPane {
         if self.proof_act(id, window, cx) {
             return;
         }
-        // A tool of the strip, from a folded group's menu or from More: one
-        // that drops a card drops it under More.
-        if let Some(tool) = ["columns", "record", "find"].into_iter().find(|t| *t == id) {
-            crate::office_ui::under_more(&self.anchors, tool, "more");
-            return self.tool_act(tool, window, cx);
-        }
         // A key or the app's own menu, while words are being written: they
         // are the field's.
         let field = self.focus_handle(cx);
@@ -425,6 +419,8 @@ impl SheetPane {
             self.reread(sep, cx);
         } else if let Some(p) = id.strip_prefix("zoom-").and_then(|s| s.parse::<f32>().ok()) {
             self.zoom_to(p / 100., None, cx);
+        } else if id == "fit-page" {
+            self.fit_page(cx);
         } else if let Some((what, ix)) = id.strip_prefix("tab-").and_then(|s| s.split_once('-')).and_then(|(w, ix)| Some((w.to_string(), ix.parse::<usize>().ok()?))) {
             match what.as_str() {
                 "rename" => return self.open_ask(AskFor::Rename(ix), window, cx),

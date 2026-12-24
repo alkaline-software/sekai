@@ -12,17 +12,12 @@ use gpui_component::{Icon, IconName, Sizable as _};
 
 use super::*;
 use crate::widgets::Lights as _;
-use crate::magnet::To;
 use crate::widgets::swallow_click;
 
-/// Room around the slide at its fitted size.
-const PAD: f32 = 22.;
 /// How many of the window's points one of a slide's is at 100%.
 const FULL: f32 = 4. / 3.;
-
-fn pad_of(w: f32) -> f32 {
-    PAD.min(w * 0.04).max(10.)
-}
+/// The least and the most a zoom goes to.
+const ENDS: (f32, f32) = (0.1, 8.);
 /// How near a press is to a handle to be on it.
 const NEAR: f64 = 4.;
 /// The outline and the handles, the same on any slide in both appearances.
@@ -117,40 +112,62 @@ impl DeckPane {
         self.fitted(self.stage_room()).0 / FULL
     }
 
-    fn fitted(&self, (w, h): (f32, f32)) -> (f32, (f32, f32)) {
-        let size = self.deck().map(|d| (d.slide_size.width as f32, d.slide_size.height as f32)).unwrap_or((960., 540.));
-        let pad = pad_of(w);
-        let fit = ((w - pad * 2.) / size.0.max(1.)).min((h - pad * 2.) / size.1.max(1.)).max(0.02);
-        let scale = fit * self.zoom;
-        (scale, ((size.0 * scale + pad * 2.).max(w), (size.1 * scale + pad * 2.).max(h)))
+    fn slide_size(&self) -> (f32, f32) {
+        self.deck().map(|d| (d.slide_size.width as f32, d.slide_size.height as f32)).unwrap_or((960., 540.))
     }
 
-    /// A pinch, or ⌘ and the wheel: through every size, held where the slide
-    /// is whole in its room, as wide as it, and at 100% (`magnet.rs`).
+    /// How many of the window's points one of a slide's is at a size. One
+    /// slide shows at a time, so by itself it is whole in its room too.
+    fn scale_of(&self, fit: Fit, (w, h): (f32, f32)) -> f32 {
+        let slide = self.slide_size();
+        let wide = size::wide(w) / slide.0.max(1.);
+        let whole = wide.min((h - 2. * size::SIDE) / slide.1.max(1.)).max(0.02);
+        match fit {
+            Fit::Page => whole.min(size::PAGE / slide.0.max(1.)),
+            Fit::Width => wide,
+            Fit::Whole => whole,
+            Fit::At(z) => z * FULL,
+        }
+    }
+
+    fn fitted(&self, (w, h): (f32, f32)) -> (f32, (f32, f32)) {
+        let (slide, scale) = (self.slide_size(), self.scale_of(self.fit, (w, h)));
+        (scale, ((slide.0 * scale + 2. * size::SIDE).max(w), (slide.1 * scale + 2. * size::SIDE).max(h)))
+    }
+
+    /// How far the slide's middle is from the window's, for the tools.
+    pub(crate) fn aside_in(&mut self, wide: f32) -> f32 {
+        self.room.0 = wide;
+        self.beside.step(wide);
+        let room = self.stage_room();
+        size::aside(room.0, self.beside.takes(), self.slide_size().0 * self.fitted(room).0)
+    }
+
+    /// A pinch, or ⌘ and the wheel: through every size, held at the slide by
+    /// itself, whole in its room, as wide as it, and at 100% (`magnet.rs`).
     fn zoom_by(&mut self, by: f32, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let room = self.stage_at.get().size;
-        let room = (f32::from(room.width), f32::from(room.height));
-        let whole = self.fitted(room).0 / self.zoom;
-        let wide = self.deck().map_or(whole, |d| (room.0 - pad_of(room.0) * 2.) / (d.slide_size.width as f32).max(1.)) / whole;
-        let notches = [1., wide, FULL / whole];
-        let to = match self.magnet.turn(self.zoom, by, &notches, (ZOOM_LEAST, ZOOM_MOST)) {
-            To::Notch(ix) => notches[ix],
-            To::Size(to) => to,
-        };
+        let of = |size| self.scale_of(size, self.stage_room()) / FULL;
+        let notches = size::notches(of(Fit::Page), Some(of(Fit::Whole)), of(Fit::Width));
+        let to = size::turned(self.magnet.turn(self.percent(), by, &notches.iter().map(|n| n.1).collect::<Vec<_>>(), ENDS), &notches);
         self.zoom_to(to, Some(at), cx);
     }
 
-    pub(super) fn zoom_to(&mut self, to: f32, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
-        let to = to.clamp(ZOOM_LEAST, ZOOM_MOST);
-        let by = to / self.zoom;
-        if (by - 1.).abs() < 0.001 {
+    /// Larger, smaller, or with none as the file opened.
+    pub fn zoom(&mut self, closer: Option<bool>, cx: &mut Context<Self>) {
+        let to = closer.map_or(Fit::Page, |closer| Fit::At(size::step(self.percent(), closer, ENDS)));
+        self.zoom_to(to, None, cx);
+    }
+
+    pub(super) fn zoom_to(&mut self, to: Fit, at: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        if to == self.fit {
             return;
         }
+        let by = self.scale_of(to, self.stage_room()) / self.scale_of(self.fit, self.stage_room());
         // What is under the pointer, or in the middle, stays there.
         let room = self.stage_at.get();
         let at = at.unwrap_or(room.center()) - room.origin;
         let off = self.stage_scroll.offset();
-        self.zoom = to;
+        self.fit = to;
         let keep = |off: Pixels, at: Pixels| (off - at) * by + at;
         self.stage_scroll.set_offset(point(keep(off.x, at.x).min(px(0.)), keep(off.y, at.y).min(px(0.))));
         cx.notify();
@@ -682,7 +699,7 @@ impl DeckPane {
         let Some(deck) = self.deck().cloned() else { return div().into_any_element() };
         let at = self.slide();
         let (sw, sh) = (deck.slide_size.width as f32 * scale, deck.slide_size.height as f32 * scale);
-        let left = ((inner_w - sw) / 2.).round();
+        let left = size::left(w, self.beside.takes(), sw).round();
         let top = ((inner_h - sh) / 2.).round();
         let dense = window.scale_factor();
 

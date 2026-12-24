@@ -42,7 +42,7 @@ mod cells;
 mod making;
 
 pub use cells::{CellAt, Scope, TableFacts};
-pub use making::{Here, Listed, Make};
+pub use making::{Block, Here, Listed, Make};
 
 actions!(
     live,

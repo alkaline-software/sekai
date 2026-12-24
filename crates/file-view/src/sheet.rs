@@ -29,8 +29,9 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _, Sizable as _};
 use gridcraft_model::LineIndex;
 
 use crate::i18n::{t, tf};
-use crate::magnet::{Magnet, To};
+use crate::magnet::Magnet;
 use crate::menu::Menus;
+use crate::size::{self, Fit};
 use crate::widgets::{Anchors, Motion};
 
 mod borders;
@@ -242,6 +243,13 @@ enum Grab {
 
 type Kept = (u64, Arc<RenderImage>);
 
+/// The least and the most a zoom goes to.
+const ENDS: (f32, f32) = (0.25, 4.);
+/// How small a table is made to bring all its columns into the room.
+const LEAST_FIT: f32 = 0.8;
+/// What the scrollbar at the right has of the room.
+const BAR_ROOM: f32 = 14.;
+
 pub struct SheetPane {
     pub path: PathBuf,
     pub mtime: Option<std::time::SystemTime>,
@@ -267,6 +275,13 @@ pub struct SheetPane {
     /// Where the whole drawing is in the window.
     frame: Rc<Cell<Bounds<Pixels>>>,
     pub zoom: f32,
+    /// How that was come to: by the room (`Fit::Page`), or chosen.
+    shown: Fit,
+    /// The sheet's room across, said before each draw, and what the table
+    /// takes of it at 100% as it was when it was last fitted: a column
+    /// written in or pulled wider does not turn the size of the rest.
+    pub(crate) wide: f32,
+    table_w: Option<f32>,
     magnet: Magnet,
     geo: RefCell<Option<(GeoKey, Rc<Geo>)>>,
     size: Option<(bool, u32, f32)>,
@@ -310,7 +325,6 @@ pub struct SheetPane {
     shots: RefCell<HashMap<u32, Kept>>,
     anchors: Anchors,
     /// The strip's groups that went to its More menu, short of room.
-    spilled: std::cell::RefCell<Vec<crate::menu::Entry>>,
     motion: Motion,
     bar_tall: bool,
     was_dirty: bool,
@@ -381,6 +395,7 @@ impl SheetPane {
     pub fn new(path: &Path, read: Read, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let (data, warnings) = Data::new(read);
+        let first = if data.book().is_some() { tools::Tab::Home } else { tools::Tab::Text };
         let (whole, said_first) = told(&data, &warnings);
         if data.book().is_some() {
             crate::office_faces::read_in(cx);
@@ -467,6 +482,9 @@ impl SheetPane {
             at: Default::default(),
             frame: Default::default(),
             zoom: 1.,
+            shown: Fit::Page,
+            wide: 0.,
+            table_w: None,
             magnet: Magnet::default(),
             geo: Default::default(),
             size: None,
@@ -484,7 +502,7 @@ impl SheetPane {
             carried: None,
             inside: None,
             noted: Default::default(),
-            pages: crate::ribbon::Kept::new(tools::Tab::Home),
+            pages: crate::ribbon::Kept::new(first),
             was_here: None,
             series_at: 0,
             asked: None,
@@ -501,7 +519,6 @@ impl SheetPane {
             figures: Default::default(),
             shots: Default::default(),
             anchors: Default::default(),
-            spilled: Default::default(),
             motion: Motion::default(),
             bar_tall: false,
             was_dirty: false,
@@ -517,14 +534,14 @@ impl SheetPane {
     }
 
     /// Where a file opens: a text's first cell of data, a workbook where it
-    /// was left.
+    /// was left. How large it was is the file's to keep, and no size it
+    /// opens at: every file opens at the size that fits (`fit_on`).
     fn land(&mut self) {
         if let Some(b) = self.data.book() {
             let (at, top) = (b.doc().selection.active, b.sheet().view_top_left);
             self.sel = Sel::at(at.row, at.col);
             let g = self.whole(self.sel.last());
             self.sel.ranges = vec![g];
-            self.zoom = (b.sheet().zoom as f32 / 100.).clamp(0.25, 4.);
             let geo = self.geo();
             let held = geo.held_px();
             self.at.set(((geo.x(top.col) - held.0).max(0.), (geo.y(top.row) - held.1).max(0.)));
@@ -1628,19 +1645,62 @@ impl SheetPane {
         cx.notify();
     }
 
-    /// A pinch, or ⌘ and the wheel: through every size, held at 100%
-    /// (`magnet.rs`). A table has no width of its own to fit.
+    /// How large the table is where it fits the room by itself: 100%, and
+    /// in a room too narrow for all its columns as much smaller as brings
+    /// them in, down to where it is still read well. What is wider than that
+    /// is scrolled across.
+    fn fitted(&mut self) -> f32 {
+        let (geo, zoom) = (self.geo(), self.zoom as f64);
+        let cols = self.data.filled().1.min(geo.n.1);
+        let table = *self.table_w.get_or_insert_with(|| (geo.x(cols) / zoom) as f32);
+        if self.wide <= 0. || table <= 0. {
+            return self.zoom;
+        }
+        ((self.wide - geo.num_w - BAR_ROOM) / table).clamp(LEAST_FIT, 1.)
+    }
+
+    /// The size kept to the room, before each draw.
+    fn fit_on(&mut self) {
+        if self.shown != Fit::Page {
+            return;
+        }
+        let to = self.fitted();
+        if (to - self.zoom).abs() > 1e-4 {
+            let (at, k) = (self.at.get(), (to / self.zoom) as f64);
+            self.zoom = to;
+            self.at.set((at.0 * k, at.1 * k));
+        }
+    }
+
+    /// As the file opened: the size its room gives it.
+    pub fn fit_page(&mut self, cx: &mut Context<Self>) {
+        (self.shown, self.table_w) = (Fit::Page, None);
+        cx.notify();
+    }
+
+    /// A pinch, or ⌘ and the wheel: through every size, held at 100% and at
+    /// the one that fits (`magnet.rs`).
     fn zoom_by(&mut self, by: f32, about: Point<Pixels>, cx: &mut Context<Self>) {
-        let to = match self.magnet.turn(self.zoom, by, &[1.], (0.25, 4.)) {
-            To::Notch(_) => 1.,
-            To::Size(to) => to,
-        };
-        self.zoom_to(to, Some(about), cx);
+        let fit = self.fitted();
+        let notches = size::notches(fit, None, fit);
+        match size::turned(self.magnet.turn(self.zoom, by, &notches.iter().map(|n| n.1).collect::<Vec<_>>(), ENDS), &notches) {
+            Fit::At(to) => self.zoom_to(to, Some(about), cx),
+            // Come to by hand, about the pointer, and kept to the room.
+            _ => {
+                self.zoom_to(fit, Some(about), cx);
+                self.shown = Fit::Page;
+                cx.notify();
+            }
+        }
     }
 
     /// Larger or smaller about a point of the window, or about the view's
-    /// top left.
+    /// top left, and so until another size is chosen.
     pub fn zoom_to(&mut self, to: f32, about: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        if self.shown != Fit::At(to) {
+            self.shown = Fit::At(to);
+            cx.notify();
+        }
         if (to - self.zoom).abs() < 1e-4 {
             return;
         }
@@ -1655,15 +1715,12 @@ impl SheetPane {
         cx.notify();
     }
 
-    /// One of the steps a zoom key takes.
+    /// One of the steps a zoom key takes, or with none as the file opened.
     pub fn zoom_step(&mut self, by: i32, cx: &mut Context<Self>) {
-        const STEPS: [f32; 12] = [0.25, 0.5, 0.67, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 2., 3., 4.];
-        let to = match by {
-            0 => 1.,
-            b if b > 0 => STEPS.into_iter().find(|s| *s > self.zoom + 0.01).unwrap_or(4.),
-            _ => STEPS.into_iter().rev().find(|s| *s < self.zoom - 0.01).unwrap_or(0.25),
-        };
-        self.zoom_to(to, None, cx);
+        if by == 0 {
+            return self.fit_page(cx);
+        }
+        self.zoom_to(size::step(self.zoom, by > 0, ENDS), None, cx);
     }
 
     /// Another sheet of the workbook, each with its own place.
@@ -1678,7 +1735,7 @@ impl SheetPane {
         }
         b.grown = (0, 0);
         self.places.insert(was, (self.sel.clone(), self.at.get()));
-        self.object = None;
+        (self.object, self.table_w) = (None, None);
         match self.places.get(&ix).cloned() {
             Some((sel, at)) => {
                 self.sel = sel;
@@ -1704,6 +1761,7 @@ impl SheetPane {
 impl Render for SheetPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drag_on(window, cx);
+        self.fit_on();
         let theme = cx.theme().clone();
         let geo = self.geo();
         // Held to the grid, which may have got shorter or the window larger.

@@ -31,9 +31,10 @@ use wordcraft_engine::{EditSnapshot, Session};
 use wordcraft_layout::DocLayout;
 
 use crate::i18n::{phrase, t, tf};
-use crate::magnet::{Magnet, To};
+use crate::magnet::Magnet;
 use crate::menu::Menus;
 use crate::office_ui::{Picked, Picker};
+use crate::size::{self, Fit};
 
 mod ask;
 mod cells;
@@ -96,33 +97,23 @@ pub enum WordEvent {
     Done(String),
 }
 
-/// Room around the pages and between them, in points of the window.
+/// Room over the first page and under the last, and between two, in points
+/// of the window.
 const PAD: f32 = 18.;
 const GAP: f32 = 12.;
 /// A page is drawn again for a new width once the width has stood still
 /// this long; until then the one there is stretched.
 const STILL: Duration = Duration::from_millis(200);
-/// A point of the page in the window's at 100%, and the most a page is
-/// widened to on its own.
+/// A point of the page in the window's at 100%.
 const FULL: f32 = 4. / 3.;
-const FIT_MOST: f32 = 1.5;
-/// The steps the zoom keys take.
-const ZOOMS: [f32; 12] = [0.25, 0.5, 0.67, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 2., 3., 4.];
+/// The least and the most a zoom goes to.
+const ENDS: (f32, f32) = (0.25, 4.);
 
 struct Drawn {
     rev: u64,
     look: side::Look,
     px_w: u32,
     image: Arc<RenderImage>,
-}
-
-/// How large the pages are: as wide as their room up to a point, whole in
-/// it, or so many times their size.
-#[derive(Clone, Copy, PartialEq)]
-enum Zoom {
-    Width,
-    Page,
-    At(f32),
 }
 
 pub struct WordPane {
@@ -160,7 +151,7 @@ pub struct WordPane {
     /// The document as last told of, and as last handed to the drafts.
     told: u64,
     drafted: RefCell<Option<(u64, Arc<crate::pane::Office>)>>,
-    zoom: Zoom,
+    fit: Fit,
     /// How tall the pages' room is.
     tall: Rc<Cell<f32>>,
     picker: Entity<Picker>,
@@ -268,7 +259,7 @@ impl WordPane {
             session,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
-            zoom: Zoom::Width,
+            fit: Fit::Page,
             tall: Rc::new(Cell::new(0.)),
             picker,
             menus: Menus::default(),
@@ -451,32 +442,33 @@ impl WordPane {
 
     /// How many window points a point of the page is.
     fn zoom(&self, layout: &DocLayout) -> f32 {
-        self.zoom_of(self.zoom, layout)
+        self.zoom_of(self.fit, layout)
     }
 
-    fn zoom_of(&self, zoom: Zoom, layout: &DocLayout) -> f32 {
+    fn zoom_of(&self, fit: Fit, layout: &DocLayout) -> f32 {
         // The width most pages have: a landscape section's few wider pages
         // move sideways and leave the rest as large as they fit.
         let mut widths: Vec<f32> = layout.pages.iter().map(|p| p.w).collect();
         widths.sort_by(f32::total_cmp);
         let usual = widths.get(widths.len() / 2).copied().unwrap_or(1.).max(1.);
-        let wide = (self.room.get() - 2. * PAD).max(120.) / usual;
-        match zoom {
-            Zoom::Width => wide.min(FULL * FIT_MOST),
-            Zoom::Page => {
+        let wide = size::wide(self.room.get()) / usual;
+        match fit {
+            Fit::Page => size::page(self.room.get()) / usual,
+            Fit::Width => wide.min(ENDS.1 * FULL),
+            Fit::Whole => {
                 let tallest = layout.pages.iter().map(|p| p.h).fold(1., f32::max);
                 wide.min((self.tall.get() - 2. * PAD).max(120.) / tallest)
             }
-            Zoom::At(by) => by * FULL,
+            Fit::At(by) => by * FULL,
         }
     }
 
     /// Larger or smaller, the place under the pointer staying where it is,
     /// or the middle of the view.
-    fn zoom_to(&mut self, to: Zoom, about: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+    fn zoom_to(&mut self, to: Fit, about: Option<Point<Pixels>>, cx: &mut Context<Self>) {
         let layout = self.session.layout();
         let was = self.zoom(&layout);
-        self.zoom = to;
+        self.fit = to;
         let by = self.zoom(&layout) / was;
         let view = self.scroll.bounds();
         let p = about.map_or(view.center(), |p| p) - view.origin;
@@ -502,30 +494,37 @@ impl WordPane {
         }
     }
 
-    /// A step of the zoom keys, or with none the width of the room.
+    /// Where a page so wide begins in the pages' room (`size.rs`).
+    fn page_left(&self, wide: f32) -> f32 {
+        size::left(self.room.get(), self.side.panel.takes(), wide)
+    }
+
+    /// How far the pages' middle is from the window's, for the tools.
+    pub(crate) fn aside_in(&mut self, wide: f32) -> f32 {
+        self.sheet.0 = wide;
+        self.side.panel.step(wide);
+        self.room.set((wide - self.side.panel.takes()).max(80.));
+        let layout = self.session.layout();
+        size::aside(self.room.get(), self.side.panel.takes(), layout.pages.first().map_or(0., |p| p.w) * self.zoom(&layout))
+    }
+
+    /// A step of the zoom keys, or with none as the file opened.
     pub fn zoom_step(&mut self, closer: Option<bool>, cx: &mut Context<Self>) {
         let layout = self.session.layout();
         let now = self.zoom(&layout) / FULL;
-        let to = match closer {
-            Some(true) => Zoom::At(ZOOMS.into_iter().find(|z| *z > now + 0.01).unwrap_or(4.)),
-            Some(false) => Zoom::At(ZOOMS.into_iter().rev().find(|z| *z < now - 0.01).unwrap_or(0.25)),
-            None => Zoom::Width,
-        };
+        let to = closer.map_or(Fit::Page, |closer| Fit::At(size::step(now, closer, ENDS)));
         self.zoom_to(to, None, cx);
     }
 
-    /// A pinch, or ⌘ and the wheel: through every size, held at 100% and at
-    /// the room's width (`magnet.rs`).
+    /// A pinch, or ⌘ and the wheel: through every size, held at the page by
+    /// itself, at 100% and at the room's width (`magnet.rs`).
     fn zoom_by(&mut self, by: f32, about: Point<Pixels>, cx: &mut Context<Self>) {
         let layout = self.session.layout();
         let now = self.zoom(&layout) / FULL;
-        let wide = self.zoom_of(Zoom::Width, &layout) / FULL;
-        let to = match self.magnet.turn(now, by, &[1., wide], (0.25, 4.)) {
-            To::Notch(0) => Zoom::At(1.),
-            To::Notch(_) => Zoom::Width,
-            To::Size(to) => Zoom::At(to),
-        };
-        if to != self.zoom {
+        let of = |size| self.zoom_of(size, &layout) / FULL;
+        let notches = size::notches(of(Fit::Page), None, of(Fit::Width));
+        let to = size::turned(self.magnet.turn(now, by, &notches.iter().map(|n| n.1).collect::<Vec<_>>(), ENDS), &notches);
+        if to != self.fit {
             self.zoom_to(to, Some(about), cx);
         }
     }
@@ -578,7 +577,7 @@ impl WordPane {
         }
         // Sideways too, where the page is wider than its room.
         let wide = f32::from(self.scroll.bounds().size.width);
-        let x = ((self.room.get() - layout.pages[caret.page].w * zoom) / 2.).max(PAD) + caret.x * zoom;
+        let x = self.page_left(layout.pages[caret.page].w * zoom) + caret.x * zoom;
         let (left, aside) = (-f32::from(off.x), 48f32.min(wide / 4.));
         if x - aside < left {
             off.x = px(-(x - aside).max(0.));
@@ -983,7 +982,6 @@ impl Render for WordPane {
         let line = self.ruler_line(&layout);
         let (over, accent) = (Rc::new(over), theme.primary);
         let (entity, focus) = (cx.entity(), self.focus.clone());
-        let view_w = self.room.get();
         // The pages in view and near it are made and no other, each at its
         // own place down the document; the caret's too, wherever it is,
         // since what is typed is heard through it.
@@ -995,7 +993,7 @@ impl Render for WordPane {
             // Where every page is, made or not, by sum; one that is made
             // says it again as it is laid out.
             let from = self.scroll.bounds().origin + self.scroll.offset();
-            let place = |(top, p): (&f32, &wordcraft_layout::Page)| Bounds::new(from + point(px(((view_w - p.w * zoom) / 2.).max(PAD)), px(*top)), size(px(p.w * zoom), px(p.h * zoom)));
+            let place = |(top, p): (&f32, &wordcraft_layout::Page)| Bounds::new(from + point(px(self.page_left(p.w * zoom)), px(*top)), size(px(p.w * zoom), px(p.h * zoom)));
             *self.places.borrow_mut() = tops.iter().zip(&layout.pages).map(place).collect();
         }
         let pages = made.into_iter().map(|ix| (ix, &layout.pages[ix])).map(|(ix, page)| {
@@ -1006,10 +1004,10 @@ impl Render for WordPane {
                 .id(("word-page", ix))
                 .absolute()
                 .top(px(tops[ix]))
-                // In the middle of the room, or from its left edge where
-                // it is wider: a landscape page among portrait ones moves
+                // In the middle of the window, or from the room's left edge
+                // where it is wider: a landscape page among portrait ones moves
                 // sideways and the rest stay in view.
-                .left(px(((view_w - w) / 2.).max(PAD)))
+                .left(px(self.page_left(w)))
                 .w(px(w))
                 .h(px(h))
                 .bg(gpui::white())
@@ -1062,7 +1060,7 @@ impl Render for WordPane {
         let pages: Vec<_> = pages.collect();
         let tall = self.tall.clone();
         // Wider than its room, a page moves sideways.
-        let wide = layout.pages.iter().map(|p| p.w).fold(1., f32::max) * zoom + 2. * PAD;
+        let wide = layout.pages.iter().map(|p| p.w).fold(1., f32::max) * zoom + 2. * size::SIDE;
         self.note_page(&layout, zoom, cx);
         let find = self.render_find(&theme, cx);
         let (ask, comment) = (crate::asking::render(self, window, cx), self.render_comment(window, cx));

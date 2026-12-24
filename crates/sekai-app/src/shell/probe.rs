@@ -181,6 +181,23 @@ impl Shell {
                 }
             }
             "home" => self.show(None, window, cx),
+            // The window drawn to a size, or, with a count after it, there in
+            // so many steps, as its edge is dragged.
+            "size" => {
+                let n: Vec<f32> = with.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+                if let [w, h, ref rest @ ..] = n[..] {
+                    let (from, steps) = (window.bounds().size, rest.first().map_or(1, |n| *n as usize).max(1));
+                    cx.spawn_in(window, async move |_, cx| {
+                        for at in 1..=steps {
+                            let k = at as f32 / steps as f32;
+                            let to = size(from.width + (px(w) - from.width) * k, from.height + (px(h) - from.height) * k);
+                            let _ = cx.update(|window, _| window.resize(to));
+                            cx.background_executor().timer(Duration::from_millis(16)).await;
+                        }
+                    })
+                    .detach();
+                }
+            }
             "open" => self.open_path(Path::new(with), window, cx),
             "tab" => self.tab_at(with.parse().unwrap_or(1), window, cx),
             "close" => {

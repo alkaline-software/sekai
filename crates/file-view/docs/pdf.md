@@ -1,6 +1,6 @@
 # PDF
 
-A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document has: the file's `Pane` makes it (`sync_reader`), gives it the sheet's room before each draw, and hands it the window's zoom, find, Navigation and Escape. Its strip stands in the tools' row, its page and zoom at the row's right end as every pane's are.
+A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document has: the file's `Pane` makes it (`sync_reader`), gives it the sheet's room before each draw, and hands it the window's zoom, find, Navigation and Escape. Its tools are in the tools' row (`pane/bar.rs`), its page and zoom at the row's right end as every pane's are. It opens at Fit Page (`viewer.md`), by the width most of its pages have, and one wider page among them is whole in the room.
 
 | File | What is in it |
 |---|---|
@@ -10,7 +10,7 @@ A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document ha
 | `reader/tiles.rs` | what is drawn and in what order (`plan`), and the shelf it is kept on |
 | `reader/work.rs` | the threads that draw and read, and cutting a drawing into squares |
 | `reader/words.rs` `search.rs` `find.rs` | a page's letters in reading order; the folding a search goes by; the find and its card |
-| `reader/view.rs` `side.rs` `strip.rs` | what is drawn: the pages and links, the panel beside them (`panel.rs`), the strip |
+| `reader/view.rs` `side.rs` `strip.rs` | what is drawn: the pages and links, the panel beside them (`panel.rs`), the page and the zoom |
 | `reader/places.rs` | where each file was left (`state/pages.json`) |
 | `reader/faces.rs` | the system's faces for Chinese, Japanese and Korean that a file names and does not carry |
 | `vendor/hayro/` | the rasterizer, with our changes (its `UPSTREAM.md`) |
@@ -25,7 +25,7 @@ A PDF has a pane of its own (`Reader` in `src/reader.rs`), as a Word document ha
 
 ## What it does
 
-- **Keys.** Those a person may change are the PDF group of `shortcuts.rs`, heard only here: ⌥↓ and ⌥↑ the next page and the one before, ⌘[ and ⌘] back and forward, ⌥⌘G go to page, ⌥⌘0 the whole page, ⌘L and ⌘R rotate, ⌥⌘2 two pages, ⌥⌘I dark pages. The window's own ⌘+, ⌘-, ⌘0 (the width filled) and ⌘F come through the pane. The rest are in `Reader::key`: Space and ⇧Space or the page keys for a screen, Home and End or ⌘↑ and ⌘↓, the arrows.
+- **Keys.** Those a person may change are the PDF group of `shortcuts.rs`, heard only here: ⌥↓ and ⌥↑ the next page and the one before, ⌘[ and ⌘] back and forward, ⌥⌘G go to page, ⌥⌘0 the whole page, ⌘L and ⌘R rotate, ⌥⌘2 two pages, ⌥⌘I dark pages. The window's own ⌘+, ⌘-, ⌘0 (Fit Page) and ⌘F come through the pane. The rest are in `Reader::key`: Space and ⇧Space or the page keys for a screen, Home and End or ⌘↑ and ⌘↓, the arrows.
 - **Back** has the places jumped from: a link, a heading, a small page, a page asked for, the first and the last. Scrolling and turning a page add none.
 - **Dark pages** are on in the dark appearance and off in the light one, and each is remembered by itself. A paint is changed as it is painted, its hue kept; a picture is left, a scan of a page is darkened.
 - **A link** shows its address, or its page, in a tooltip. Only `http`, `https` and `mailto` open (`file::opens`).

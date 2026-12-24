@@ -17,7 +17,7 @@ pub trait Host: 'static {
 
     fn keep(&self, kept: Kept);
 
-    /// Which tools the rows of Word, Excel and PowerPoint have. A page with
+    /// Which tools the rows of every kind of file have. A page with
     /// none of its tools listed is not there, and what is in no row is
     /// still done by its keys and its menus.
     fn tools(&self) -> Tools {
@@ -42,6 +42,12 @@ pub enum Tools {
 /// The tools most reached for, a row a page: what a product shows where a
 /// file is beside its own work and not the work itself.
 pub const BASIC: Tools = Tools::Only(&[
+    // A text, code, a table that is a text, a PDF: what stands in their one
+    // row.
+    "tool-h1", "tool-h2", "tool-h3", "tool-bold", "tool-italic", "tool-underline", "tool-strike", "tool-code", "tool-link", "tool-bullets", "tool-numbers", "tool-tasks", "tool-quote", "tool-outdent", "tool-indent", "tool-table", "tool-picture",
+    "tool-comment", "tool-up", "tool-down", "tool-duplicate", "tool-find",
+    "table-row-above", "table-row-below", "table-col-left", "table-col-right", "table-sort", "table-filter", "table-find",
+    "pdf-two", "pdf-turn", "pdf-night", "pdf-search",
     // Word: words, what is put in, what others said of it.
     "word-style", "word-font", "word-size", "word-bold", "word-italic", "word-underline", "word-strike", "word-ink", "word-marker", "word-clear", "word-left", "word-center", "word-right", "word-justify", "word-spacing", "word-bullets", "word-numbers", "word-outdent", "word-indent",
     "word-table", "word-picture", "word-link", "word-equation", "word-symbol", "word-header", "word-footer", "word-number", "word-newpage",
@@ -80,7 +86,9 @@ pub const BASIC: Tools = Tools::Only(&[
 pub struct Kept {
     /// The contents beside a text are out.
     pub contents: Option<bool>,
-    /// Every row of an Office file's tools shows, and Word's rulers do.
+    /// Every row of tools shows, in every kind of file: one value for all of
+    /// them, which nothing but the button at a row's end changes. And Word's
+    /// rulers do.
     pub all_tools: Option<bool>,
     pub ruler: Option<bool>,
     /// A deck's notes show under its slide.
@@ -204,7 +212,7 @@ mod tests {
     /// What the short list names is a tool there is.
     #[test]
     fn every_basic_tool_is_one() {
-        let all = [include_str!("word/tools.rs"), include_str!("word/more.rs"), include_str!("sheet/tools.rs"), include_str!("sheet/more.rs"), include_str!("deck/tools.rs"), include_str!("deck/more.rs")].concat();
+        let all = [include_str!("word/tools.rs"), include_str!("word/more.rs"), include_str!("sheet/tools.rs"), include_str!("sheet/more.rs"), include_str!("deck/tools.rs"), include_str!("deck/more.rs"), include_str!("pane/bar.rs"), include_str!("sheet/strip.rs")].concat();
         let super::Tools::Only(ids) = super::BASIC else { panic!() };
         let none: Vec<_> = ids.iter().filter(|id| !all.contains(&format!("\"{id}\""))).collect();
         assert!(none.is_empty(), "{none:?}");
@@ -231,11 +239,25 @@ mod tests {
         assert!(still.is_empty(), "nothing to play: {still:?}; name them in the icons' draw/motion.txt, and a segment's in on.txt too");
     }
 
+    /// Every page of tools has an icon that is filled in and moves as the
+    /// page is turned to, a thing's too.
+    #[test]
+    fn a_pages_icon_turns() {
+        let pages = [include_str!("word/tools.rs"), include_str!("deck/tools.rs"), include_str!("sheet/tools.rs")].map(|src| {
+            let lines = src.split("#[cfg(test)]").next().unwrap().lines().map(str::trim);
+            let of = lines.filter(|l| l.starts_with("(Tab::") || l.starts_with("Here::") && l.contains("(\"icons/"));
+            of.filter_map(|l| l.split('"').nth(1)).collect::<Vec<_>>()
+        });
+        assert!(pages.iter().all(|p| p.len() > 9), "{pages:?}");
+        let still: Vec<_> = pages.concat().into_iter().filter(|icon| !icons::moving::turns(icon)).collect();
+        assert!(still.is_empty(), "name them in the icons' draw/motion.txt and on.txt: {still:?}");
+    }
+
     /// One thing has one icon, in every menu and every row. The names listed
     /// say two things.
     #[test]
     fn a_name_has_one_icon() {
-        const SAID_OF_TWO: &[&str] = &["center", "custom", "fill", "group", "insert", "layout", "left", "line", "matrix", "next", "next slide", "open", "previous", "right", "size", "square", "system"];
+        const SAID_OF_TWO: &[&str] = &["center", "custom", "fill", "group", "insert", "layout", "left", "line", "matrix", "next", "next slide", "note", "open", "previous", "right", "size", "square", "system"];
         let apart: Vec<_> = icons::told_apart(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).into_iter().filter(|(name, _)| !SAID_OF_TWO.contains(&name.as_str())).collect();
         assert!(apart.is_empty(), "{apart:#?}");
     }

@@ -148,7 +148,7 @@ impl Config {
     }
 
     fn on_disk() -> Config {
-        paths::read_json(&paths::config_file()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+        paths::read_as(&paths::config_file())
     }
 
     /// Change the file on disk. It starts from the file, not from `load`,

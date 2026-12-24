@@ -55,7 +55,9 @@ The code editor's editing is the studio's (`file_core::editing` and its table `e
 
 ## The tools' row
 
-`shell/tools.rs` draws the row and `pane/tools.rs` does the work. What a row holds is by `Pane::tool_set`: prose, code, a grid, or Word's own strip in the same place. On raw prose a tool is run on a rendered editor held for it and the difference is put in the code editor, so one way of making a list serves both. In a narrow window the groups fold into a button each, one at a time (`giving`).
+`pane/bar.rs` says what the row holds, by `Pane::tool_set`, and `pane/tools.rs` does the work; `ribbon.rs` draws it (`viewer.md`). A tool the language has nothing for is left out (LaTeX has no lists here), and one with nothing to act on at the caret is pale. On raw prose a tool is run on a rendered editor held for it and the difference is put in the code editor (`Pane::make`), so one way of making a list serves both.
+
+What is put in on lines of its own is a `Block` (`live/editor/making.rs`): code, an equation, a rule, a callout (Quarto's `:::` in a `.qmd` or `.Rmd`, GitHub's `> [!NOTE]` elsewhere) and a footnote, whose mark goes after the word the caret is in and whose note goes after the last line, with the caret in it. Tidy Up is the formatter a save uses, run where the text stands and with no save (`Pane::form`); it is there for a language that has one, whether a save formats it or not.
 
 ## Keys
 

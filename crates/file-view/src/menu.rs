@@ -18,6 +18,7 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _};
 
+use crate::size::Fit;
 use crate::widgets::Lights as _;
 use crate::widgets::{float_shadow, swallow_click, MENU_IN, MENU_OUT};
 
@@ -101,9 +102,10 @@ impl MenuDo {
             MenuDo::Read(crate::reader::ReadDo::Two, _) => "icons/book-open.svg",
             MenuDo::Read(crate::reader::ReadDo::Turn, _) => "icons/rotate-clockwise.svg",
             MenuDo::Read(crate::reader::ReadDo::Night, _) => "icons/moon.svg",
-            MenuDo::Read(crate::reader::ReadDo::Width, _) => "icons/width-wide.svg",
-            MenuDo::Read(crate::reader::ReadDo::Page, _) => "icons/file.svg",
-            MenuDo::Read(crate::reader::ReadDo::Zoom(_), _) => "icons/search.svg",
+            MenuDo::Read(crate::reader::ReadDo::Size(Fit::Page), _) => "icons/focus-2.svg",
+            MenuDo::Read(crate::reader::ReadDo::Size(Fit::Width), _) => "icons/width-wide.svg",
+            MenuDo::Read(crate::reader::ReadDo::Size(Fit::Whole), _) => "icons/file.svg",
+            MenuDo::Read(crate::reader::ReadDo::Size(Fit::At(_)), _) => "icons/search.svg",
             MenuDo::Note(_) | MenuDo::Rule => "",
         }
     }

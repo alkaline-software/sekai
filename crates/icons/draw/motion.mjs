@@ -5,7 +5,7 @@
 //
 // motion.txt names them, by the names of tools.tsv or own.tsv; one that on.txt
 // has too is taken filled as well. One of own.tsv says in its last column how it
-// moves, as Kubai says it of the icon nearest to it (`fx` in its file).
+// moves (`fx`), as Kubai says it of the icon nearest to it (`fx` in its file).
 // A file is the icon with {0}, {1} … where something
 // changes, then a line a frame of what stands there, by tabs. The last frame is
 // followed by the icon at rest.
@@ -24,14 +24,14 @@ const out = join(process.argv[4] ? resolve(process.argv[4]) : join(here, '../ass
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const list = (name) => (existsSync(join(tables, name)) ? readFileSync(join(tables, name), 'utf8').trim().split('\n') : []);
 const table = Object.fromEntries(list('tools.tsv').slice(1).map((l) => l.split('\t')));
-const own = Object.fromEntries(list('own.tsv').slice(1).map((l) => l.split('\t')).filter((r) => r[4]).map(([icon, lines, dots, solid, fx]) => {
+const own = Object.fromEntries(list('own.tsv').slice(1).map((l) => l.split('\t')).filter((r) => r[4]).map(([icon, lines, dots, solid, fx, on]) => {
   const round = dots.split(' ').filter(Boolean).map((d) => { const [x, y] = d.split(',').map(Number); return `M${x - 1.05} ${y}A1.05 1.05 0 1 1 ${x + 1.05} ${y}A1.05 1.05 0 1 1 ${x - 1.05} ${y}Z`; }).join('');
-  const parts = [lines && { d: lines, k: 'line', key: 'lines', part: '#0' }, (round || solid) && { d: round + solid, k: 'solid', key: 'solid', part: '#1' }].filter(Boolean);
+  const parts = on ? [{ d: lines, k: 'shell', key: 'lines', part: '#0' }, { d: on, k: 'line', key: 'on', part: '#1', on: 'lines' }] : [lines && { d: lines, k: 'line', key: 'lines', part: '#0' }, (round || solid) && { d: round + solid, k: 'solid', key: 'solid', part: '#1' }].filter(Boolean);
   const drawn = { o: parts, f: parts, x: [], a: [] };
   return [icon, `import{line}from'/line.js';export default line(${JSON.stringify(icon)},${JSON.stringify({ name: icon, w: { 2: drawn, 1.5: drawn, 2.5: drawn }, fx: JSON.parse(fx) })})`];
 }));
 const filled = new Set(list('on.txt'));
-const wanted = list('motion.txt').flatMap((icon) => [[icon, table[icon] ?? icon, 'outline'], ...(filled.has(icon) ? [[`on-${icon}`, table[icon], 'fill']] : [])]);
+const wanted = list('motion.txt').flatMap((icon) => [[icon, table[icon] ?? icon, 'outline'], ...(filled.has(icon) ? [[`on-${icon}`, table[icon] ?? icon, 'fill']] : [])]);
 mkdirSync(out, { recursive: true });
 
 const page = `<!doctype html><body><script type="module">

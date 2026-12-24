@@ -28,13 +28,14 @@ crates/file-view/          a file shown and written in, the same crate in every 
   src/drafts.rs              what is typed and not saved, every pane's, written down
   src/fresh.rs               the kinds of new file, which names can be begun, and what an empty file of each kind holds
   src/panel.rs               the panel beside a file: headings, or pages drawn small
-  src/magnet.rs              the sizes a zoom by hand holds at
+  src/size.rs                how large a file is shown, and where a page stands across the window
+  src/magnet.rs              a zoom by hand held at the sizes there are names for
   src/pane.rs                a file open in a tab (`Pane`): read, kept, drawn
-  src/pane/                  deck (a deck in the pane), body (what a kind shows as), doc (the rendered editor in the pane), grid, zoom, page (the web view), heads, marks (git), find, save, tools, menus, turn (from rendered to raw and back)
+  src/pane/                  deck (a deck in the pane), body (what a kind shows as), doc (the rendered editor in the pane), grid, zoom, page (the web view), heads, marks (git), find, save, bar (the tools of a text, code, a PDF and a page of HTML), tools (what they do), menus, turn (from rendered to raw and back)
   src/live.rs live/          the rendered editor
   src/sublime.rs shortcuts.rs  Sublime Text's commands; the commands whose keys may change, and how they are kept, drawn and bound
   src/grammars.rs queries/   a fetched language compiled and registered, and the pill that fetches it; the queries of carried languages whose crates have none
-  src/ribbon.rs              the rows of tools in Word, Excel and PowerPoint: pages, the rows dealt out and set to one width, inks, folding, the menu at a row's end
+  src/ribbon.rs              the rows of tools of every kind of file: pages in Word, Excel and PowerPoint, one row between its two ends in the rest, the rows dealt out and set to one width, inks, folding, the menu at a row's end
   src/asking.rs              the card of fields their tools ask with
   src/word.rs word/          the Word document's pane: tools (the pages of tools), more (the tools under the first row), ruler, strip, parts (headers, links, equations, pictures), cells (a block of cells), clip (copying and pasting), kept (what is in the file), emoji, ask (a card of fields), comments, maths, side (headings and small pages), find, menus (`crates/file-view/docs/word.md`)
   src/sheet.rs sheet/        the grid for tables and workbooks: tools (a workbook's pages of tools), more (the tools under the first row), objects (charts, pictures and shapes over the cells), letters (turned words), borders, data, paint, edit, menus, filter, find, side, strip, pull (`crates/file-view/docs/sheet.md`)

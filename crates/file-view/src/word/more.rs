@@ -259,7 +259,7 @@ impl WordPane {
                 does("word-blank", "icons/file-plus.svg", phrase("Blank Page"), "insert.blankPage", json!({})),
             ]),
             under(Hue::Data, vec![
-                menu("word-chart", "icons/chart-bar.svg", phrase("Chart"), charts().map(|(kind, icon, words)| row("insert.chart", json!({"type": kind, "legend": "bottom"}), icon, t(words))).collect()),
+                menu("word-chart", "icons/chart-pie.svg", phrase("Chart"), charts().map(|(kind, icon, words)| row("insert.chart", json!({"type": kind, "legend": "bottom"}), icon, t(words))).collect()),
                 menu("word-diagram", "icons/sitemap.svg", phrase("Diagram"), diagrams().map(|(kind, icon, words)| row("insert.smartArt", json!({ "layout": kind }), icon, t(words))).collect()),
                 menu(
                     "word-art",
@@ -466,10 +466,11 @@ impl WordPane {
     }
 
     pub(super) fn view_page(&self) -> Vec<Set<Self>> {
-        let zoom = |id: &'static str, icon: &'static str, words: &'static str, to: Zoom| Tool { lit: if self.zoom == to { crate::office_ui::Lit::On } else { crate::office_ui::Lit::Off }, ..call(id, icon, words, match to {
-            Zoom::Width => |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.zoom_to(Zoom::Width, None, cx),
-            Zoom::Page => |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.zoom_to(Zoom::Page, None, cx),
-            Zoom::At(_) => |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.zoom_to(Zoom::At(1.), None, cx),
+        let zoom = |id: &'static str, icon: &'static str, words: &'static str, to: Fit| Tool { lit: if self.fit == to { crate::office_ui::Lit::On } else { crate::office_ui::Lit::Off }, ..call(id, icon, words, match to {
+            Fit::Page => |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.zoom_to(Fit::Page, None, cx),
+            Fit::Width => |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.zoom_to(Fit::Width, None, cx),
+            Fit::Whole => |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.zoom_to(Fit::Whole, None, cx),
+            Fit::At(_) => |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.zoom_to(Fit::At(1.), None, cx),
         }) }
         .reads();
         vec![
@@ -479,7 +480,7 @@ impl WordPane {
                 call("word-navigate", "icons/layout-sidebar.svg", phrase("Navigation"), |this: &mut Self, _, cx| this.toggle_side(cx)).lit(self.side_out()).reads(),
                 does("word-view-changes", "icons/eye.svg", phrase("Show Changes"), "review.markup", json!({})).lit(self.session.view.show_markup).reads(),
             ]),
-            set(Hue::Data, vec![zoom("word-view-whole", "icons/zoom-reset.svg", phrase("Actual Size"), Zoom::At(1.)), zoom("word-view-wide", "icons/width-wide.svg", phrase("Fit Width"), Zoom::Width), zoom("word-view-page", "icons/file.svg", phrase("Fit Page"), Zoom::Page)]),
+            set(Hue::Data, vec![zoom("word-view-fit", "icons/focus-2.svg", phrase("Fit Page"), Fit::Page), zoom("word-view-whole", "icons/zoom-reset.svg", phrase("Actual Size"), Fit::At(1.)), zoom("word-view-wide", "icons/width-wide.svg", phrase("Fit Width"), Fit::Width), zoom("word-view-page", "icons/file.svg", phrase("Whole Page"), Fit::Whole)]),
             set(Hue::Plain, vec![call("word-view-find", "icons/search.svg", phrase("Find (⌘F)"), |this: &mut Self, w, cx| this.find_open(false, w, cx)).short(phrase("Find")).reads()]),
         ]
     }

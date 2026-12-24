@@ -46,6 +46,7 @@ pub mod ribbon;
 pub mod scroll;
 pub mod sheet;
 pub mod shortcuts;
+pub mod size;
 mod spelling;
 pub mod sublime;
 pub mod sys;

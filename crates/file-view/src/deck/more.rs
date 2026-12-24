@@ -221,7 +221,6 @@ impl DeckPane {
     }
 
     pub(super) fn view_page(&self) -> Vec<Set<Self>> {
-        let now = self.percent();
         let go = |id: &'static str, icon: &'static str, words: &'static str, cmd: &'static str| Self::act(id, icon, words, cmd);
         vec![
             set(Hue::Lay, vec![
@@ -235,14 +234,10 @@ impl DeckPane {
                 .lit(notes_out()),
             ]),
             set(Hue::Data, vec![
-                call("deck-view-whole", "icons/zoom-reset.svg", phrase("Actual Size"), |this: &mut Self, _, cx| {
-                    let now = this.percent();
-                    if now > 0. {
-                        this.zoom_to(this.zoom / now, None, cx);
-                    }
-                })
-                .lit((now - 1.).abs() < 0.005),
-                call("deck-view-fit", "icons/focus-2.svg", phrase("Fit Slide"), |this: &mut Self, _, cx| this.zoom_to(1., None, cx)).lit((self.zoom - 1.).abs() < 0.001),
+                call("deck-view-fit", "icons/focus-2.svg", phrase("Fit Page"), |this: &mut Self, _, cx| this.zoom_to(Fit::Page, None, cx)).lit(self.fit == Fit::Page),
+                call("deck-view-actual", "icons/zoom-reset.svg", phrase("Actual Size"), |this: &mut Self, _, cx| this.zoom_to(Fit::At(1.), None, cx)).lit(self.fit == Fit::At(1.)),
+                call("deck-view-wide", "icons/width-wide.svg", phrase("Fit Width"), |this: &mut Self, _, cx| this.zoom_to(Fit::Width, None, cx)).lit(self.fit == Fit::Width),
+                call("deck-view-whole", "icons/file.svg", phrase("Whole Slide"), |this: &mut Self, _, cx| this.zoom_to(Fit::Whole, None, cx)).lit(self.fit == Fit::Whole),
             ]),
             set(Hue::Lay, vec![go("deck-first", "icons/arrow-bar-to-left.svg", phrase("First Slide"), "slide.first"), go("deck-last", "icons/arrow-bar-to-right.svg", phrase("Last Slide"), "slide.last")]),
         ]
