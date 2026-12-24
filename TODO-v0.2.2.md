@@ -17,7 +17,7 @@ Aptos comes first: it is what a new Office document is written in.
 
 ## Rules
 
-- **No face of Microsoft's is carried, uploaded or offered for download.** That holds for a subset of one, and for its outlines in any other form.
+- **No face of Microsoft's is carried in the app or served by us.** That holds for a subset of one, and for its outlines in any other form. One that Microsoft itself offers is fetched from Microsoft, by the person's press, under its terms.
 - **The license is read before a face is measured.** Each face's own terms (its `name` table, 13 and 14, and Office's license) are looked at first, and what they say is written down beside the numbers. A face whose terms forbid it is left out, and stays as it is now.
 - **Numbers alone are kept:** how wide a character is, and how tall a line. No outline, no hinting, no kerning table copied whole.
 - **A face that is there wins.** The person's own, then the document's, then Office's, then a stand-in with the numbers. Nothing changes where Office is installed.
@@ -51,14 +51,29 @@ Aptos comes first: it is what a new Office document is written in.
 - [ ] PowerPoint: the same for `ppt/fonts/*.fntdata`, a format of its own. Find out first how it is packed and whether it can be read.
 - [ ] A face from a file is data from a stranger: it is checked before it is loaded, has a limit to its size, and serves that document alone. It is never installed.
 
-### 4. Closer stand-ins, fetched when they are wanted
+### 4. Office's fonts in Settings
 
-- [ ] An open face near each of Aptos, Microsoft YaHei, DengXian and SimSun, chosen by eye beside the original, with its license.
-- [ ] Added to the packs the app fetches already (`sekai_core::faces`), so the app grows by nothing. The Mac's own face is used until one has come.
+A group of its own on the Fonts page, "Office documents", with cards like those above it: a sample, the name, what it is for, and a download on each or on all of the group at once.
+
+What can stand there, as Microsoft's pages said on December 24, 2026:
+
+| Card | Where it comes from | Terms |
+|---|---|---|
+| Aptos | Microsoft's own server, 2.8 MB ([its page](https://www.microsoft.com/en-us/download/details.aspx?id=106087)) | offered for installing on Windows and a Mac, for apps without Office's font service; the page shows no license, so what is in the zip is read first |
+| Selawik, for Segoe UI | Microsoft's repository | OFL |
+| Open faces near Microsoft YaHei, DengXian and SimSun, chosen by eye beside the original | our packs (`sekai_core::faces`) | each with its license |
+
+Calibri, Cambria, Candara, Corbel, Constantia, Microsoft YaHei and SimSun are not offered for download: they come with Windows and Office alone. Their cards say they are here when they are, and what stands in for them when they are not.
+
+- [ ] Read the license in Aptos's zip. In-app download is built only if it allows a person to have the font this way; where it asks to be agreed to, the person sees it and agrees. Otherwise the card opens Microsoft's page.
+- [ ] Aptos goes from Microsoft's server to the person's computer. We keep no copy, in the repository, in a release or on a server of ours.
+- [ ] The file is held to a checksum we know, and a changed address or file sends the person to Microsoft's page.
+- [ ] Office's cloud fonts are left alone: they are for subscribers, in Office's own apps.
+- [ ] The app grows by nothing, and a document already open is laid out anew once a font has come.
 
 ### 5. Saying so
 
-- [ ] Where a document's face is not here, the name in the face's field says what it is set in, in every language.
+- [ ] Where a document's face is not here, the name in the face's field says what it is set in, in every language, and leads to its card where there is one.
 - [ ] A face the person installs is taken up without a restart.
 
 ## Before it is done
