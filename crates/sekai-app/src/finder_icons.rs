@@ -130,7 +130,8 @@ fn look_of(own: &Path, icons: &str) {
 /// it goes on showing those, by the type, for as long as it runs. It is asked
 /// to quit as its own menu would, so with a copy under way it may say no, and
 /// stays. Off the main thread, since it waits: for what is still being drawn,
-/// and for the Finder to have gone, which the system tells.
+/// and for the Finder and what it had beside it to have gone, which the
+/// system tells.
 #[cfg(target_os = "macos")]
 pub fn reopen_finder() {
     // One given away in the Finder itself is met here first.
@@ -139,16 +140,62 @@ pub fn reopen_finder() {
     reopen("com.apple.finder", "/System/Library/CoreServices/Finder.app");
 }
 
+/// An app quit and opened again, with what it had beside it (its services, the
+/// extensions in it) gone in between. They end a moment after the app does,
+/// and till then the Dock marks it as running in the background; the Finder
+/// opened again before they are gone keeps that mark for as long as the Dock
+/// runs.
 #[cfg(target_os = "macos")]
 fn reopen(id: &str, path: &str) -> bool {
     use objc2_app_kit::NSRunningApplication;
     use objc2_foundation::NSString;
+    use std::time::{Duration, Instant};
     let gone = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(id)).iter().all(|app| {
-        let watch = Exit::of(app.processIdentifier());
-        app.terminate() && watch.is_none_or(|w| w.wait(std::time::Duration::from_secs(20)))
+        let pid = app.processIdentifier();
+        let group = group_of(pid);
+        let watch = Exit::of(pid);
+        if !app.terminate() || !watch.is_none_or(|w| w.wait(Duration::from_secs(20))) {
+            return false;
+        }
+        let till = Instant::now() + Duration::from_secs(5);
+        for left in group.map(beside).unwrap_or_default() {
+            if let Some(w) = Exit::of(left) {
+                w.wait(till.saturating_duration_since(Instant::now()));
+            }
+        }
+        // The Dock hears of the last one a moment after it.
+        std::thread::sleep(Duration::from_millis(400));
+        true
     });
     // Behind what is in front.
     gone && sekai_core::process::command("/usr/bin/open").args(["-g", path]).status().is_ok_and(|s| s.success())
+}
+
+/// The group the system keeps a process in with all that was started for it
+/// (its coalition, the one memory is counted by).
+#[cfg(target_os = "macos")]
+fn group_of(pid: i32) -> Option<u64> {
+    // `PROC_PIDCOALITIONINFO`: the two groups' numbers, and three words kept
+    // for later.
+    const ASK: i32 = 20;
+    let mut told = [0u64; 5];
+    let size = std::mem::size_of_val(&told) as i32;
+    // SAFETY: room for what is asked, and its size.
+    let took = unsafe { libc::proc_pidinfo(pid, ASK, 0, told.as_mut_ptr().cast(), size) };
+    (took >= 16 && told[1] != 0).then_some(told[1])
+}
+
+/// Every process in a group.
+#[cfg(target_os = "macos")]
+fn beside(group: u64) -> Vec<i32> {
+    // SAFETY: asked with no room, it says how many there are.
+    let many = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) }.max(0) as usize + 64;
+    let mut pids = vec![0i32; many];
+    // SAFETY: room for that many, and its size.
+    let had = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), (many * 4) as i32) }.max(0) as usize;
+    pids.truncate(had);
+    pids.retain(|pid| *pid > 0 && group_of(*pid) == Some(group));
+    pids
 }
 
 /// A process's end, told by the system.
@@ -200,6 +247,29 @@ mod tests {
         let mut late = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
         assert!(!Exit::of(late.id() as i32).unwrap().wait(std::time::Duration::from_millis(100)));
         let _ = (late.kill(), late.wait());
+    }
+
+    /// What an app has beside it is found by its group, or the Finder is
+    /// opened again too soon and the Dock says it runs in the background.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn what_is_beside_an_app_is_found() {
+        let mut child = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let (own, pid) = (std::process::id() as i32, child.id() as i32);
+        let found = beside(group_of(own).unwrap());
+        assert!(found.contains(&own) && found.contains(&pid));
+        let _ = (child.kill(), child.wait());
+        assert!(!beside(group_of(own).unwrap()).contains(&pid));
+    }
+
+    /// `REOPEN=<id>,<path>`: an app of one's own quit and opened again.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "quits and opens the app it is given"]
+    fn an_app_is_reopened() {
+        let of = std::env::var("REOPEN").unwrap();
+        let (id, path) = of.split_once(',').unwrap();
+        assert!(id != "com.apple.finder" && reopen(id, path));
     }
 
     #[test]
