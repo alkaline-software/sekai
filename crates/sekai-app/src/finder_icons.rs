@@ -137,25 +137,50 @@ pub fn reopen_finder() {
     // One given away in the Finder itself is met here first.
     look();
     drop(DRAWING.lock());
-    reopen("com.apple.finder", "/System/Library/CoreServices/Finder.app");
+    reopen(FINDER, "/System/Library/CoreServices/Finder.app");
 }
 
 /// An app quit and opened again, with what it had beside it (its services, the
 /// extensions in it) gone in between. They end a moment after the app does,
 /// and till then the Dock marks it as running in the background; the Finder
 /// opened again before they are gone keeps that mark for as long as the Dock
-/// runs.
+/// runs. Where something stays all the same, an app that an extension in the
+/// Finder keeps going, the Dock is started again and looks anew.
 #[cfg(target_os = "macos")]
 fn reopen(id: &str, path: &str) -> bool {
-    use objc2_app_kit::NSRunningApplication;
-    use objc2_foundation::NSString;
+    let Some(held) = quit(id) else { return false };
+    // Behind what is in front.
+    let opened = sekai_core::process::command("/usr/bin/open").args(["-g", path]).status().is_ok_and(|s| s.success());
+    if held && opened && id == FINDER {
+        for dock in running("com.apple.dock") {
+            // SAFETY: a plain request to end; the system starts it again.
+            unsafe { libc::kill(dock.processIdentifier(), libc::SIGTERM) };
+        }
+    }
+    opened
+}
+
+#[cfg(target_os = "macos")]
+const FINDER: &str = "com.apple.finder";
+
+#[cfg(target_os = "macos")]
+fn running(id: &str) -> objc2::rc::Retained<objc2_foundation::NSArray<objc2_app_kit::NSRunningApplication>> {
+    objc2_app_kit::NSRunningApplication::runningApplicationsWithBundleIdentifier(&objc2_foundation::NSString::from_str(id))
+}
+
+/// An app asked to quit, and waited for with what it had beside it. None
+/// where it stays; else whether the system still keeps it in its list, for
+/// something of its own that goes on running.
+#[cfg(target_os = "macos")]
+fn quit(id: &str) -> Option<bool> {
     use std::time::{Duration, Instant};
-    let gone = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(id)).iter().all(|app| {
+    let mut held = false;
+    for app in running(id) {
         let pid = app.processIdentifier();
         let group = group_of(pid);
         let watch = Exit::of(pid);
         if !app.terminate() || !watch.is_none_or(|w| w.wait(Duration::from_secs(20))) {
-            return false;
+            return None;
         }
         let till = Instant::now() + Duration::from_secs(5);
         for left in group.map(beside).unwrap_or_default() {
@@ -165,10 +190,16 @@ fn reopen(id: &str, path: &str) -> bool {
         }
         // The Dock hears of the last one a moment after it.
         std::thread::sleep(Duration::from_millis(400));
-        true
-    });
-    // Behind what is in front.
-    gone && sekai_core::process::command("/usr/bin/open").args(["-g", path]).status().is_ok_and(|s| s.success())
+        held |= listed(id, pid);
+    }
+    Some(held)
+}
+
+/// Whether a process is in the system's list of apps, where one that has
+/// ended is only while something of its own still runs.
+#[cfg(target_os = "macos")]
+fn listed(id: &str, pid: i32) -> bool {
+    sekai_core::process::command("/usr/bin/lsappinfo").args(["info", id]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("pid = {pid} ")))
 }
 
 /// The group the system keeps a process in with all that was started for it
@@ -263,13 +294,21 @@ mod tests {
     }
 
     /// `REOPEN=<id>,<path>`: an app of one's own quit and opened again.
+    /// `HELD=<id>,<true or false>`: one quit, that leaves something running or
+    /// does not.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "quits and opens the app it is given"]
     fn an_app_is_reopened() {
-        let of = std::env::var("REOPEN").unwrap();
-        let (id, path) = of.split_once(',').unwrap();
-        assert!(id != "com.apple.finder" && reopen(id, path));
+        if let Ok(of) = std::env::var("HELD") {
+            let (id, held) = of.split_once(',').unwrap();
+            assert!(id != FINDER);
+            assert_eq!(quit(id), Some(held == "true"));
+        }
+        if let Ok(of) = std::env::var("REOPEN") {
+            let (id, path) = of.split_once(',').unwrap();
+            assert!(id != FINDER && reopen(id, path));
+        }
     }
 
     #[test]
