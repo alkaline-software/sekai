@@ -4273,7 +4273,7 @@ dependencies = [
 
 [[package]]
 name = "document-icons"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "icons",
  "png 0.18.1",
@@ -11973,7 +11973,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -12010,7 +12010,7 @@ dependencies = [
 
 [[package]]
 name = "sekai-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",

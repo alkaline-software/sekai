@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.2.0
+
+1. **Tools for every kind of file, drawn one way.** Markdown, code, tables and PDFs have the rows Word, Excel and PowerPoint have, colored by what they do. In a narrow window names go first and the rest waits under a …
+2. **Every file opens at one width.** Fit Page follows the window as you resize it, and a size you set by hand stays. The panel at the side no longer pushes the page off its tools.
+3. **Windows and tabs.** ⌘⇧N opens another window and ⌘T a new tab. ⌘W closes one tab at a time, and the window only when nothing is left in it.
+4. **A file browser of its own**, with your recent folders and what Sekai cannot open in gray. The system's is still there in Settings.
+5. **Parquet, edited like a CSV** and saved as Parquet, its column types kept.
+6. **Unsaved Word, Excel and PowerPoint work comes back** after a crash, as text already did.
+7. **New icons and cursors.** Every kind of file has its own icon, in the window and in the Finder, and the pointer says what a press will do.
+8. **Lists number the way you write them.** Return goes on counting, and a number you type yourself is kept.
+9. **New File in seven groups**, with a card of every kind, and your name and picture on the first page.
+10. **Faster typing in long files**, and memory given back when a window closes.
+
+**Fixes**
+
+- Saving keeps more of what it does not show: chart sheets, grouped shapes and data bars in Excel, chart styles in PowerPoint, footnotes in `.odt` and `.rtf`, extra cells in markdown tables, and Windows line endings.
+- Wide tables, large equations and zoomed Word pages scroll sideways.
+- Empty lines are as tall as written ones, so the caret no longer jumps, with an input method too.
+- A file that is gone says so, and can be taken off the recent list.
+- One setting that cannot be read no longer resets the others.
+
 ## v0.1.0
 
 1. **Every text file in one window.** Markdown, Quarto, R Markdown, Word, Excel, PowerPoint, LaTeX, Typst, code, tables and notebooks to write in, as they read or as they are written; PDF and web pages to look at.
