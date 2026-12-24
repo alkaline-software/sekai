@@ -27,7 +27,7 @@ The names never change, so `releases/latest/download/<name>` links stay valid. T
 
 ### 1. Bump the version
 
-`version = "X.Y.Z"` in the root `Cargo.toml`; both crates inherit it. Write the same number in the lock's two entries, `sekai-app` and `sekai-core`, by hand, before anything builds, then check that the lock agrees with the manifests without letting Cargo change it (`--locked` stops with an error where it would) and that nothing else moved:
+`version = "X.Y.Z"` in the root `Cargo.toml`; the product's own crates inherit it. Write the same number in the lock's three entries, `sekai-app`, `sekai-core` and `document-icons`, by hand, before anything builds, then check that the lock agrees with the manifests without letting Cargo change it (`--locked` stops with an error where it would) and that nothing else moved:
 
 ```
 cargo metadata --locked --format-version 1 >/dev/null && git diff --stat Cargo.lock
@@ -173,7 +173,7 @@ The client secret expires within two years. `Get-AuthenticodeSignature .\Sekai-w
 Every failure met while cutting a release gets a line here once it is solved, with what would have caught it.
 
 - **"No Keychain password item found for profile"** while the profile is in place: the screen is locked, and the profile's keychain opens only while it is unlocked. Keep the display on (step 3) and notarize while the person is at the Mac.
-- **gpui's build fails, or the lock names other commits, after a version bump**: Cargo re-resolved the members' dependencies and fetched gpui's newest commit. Put back the lock as the last commit has it and write the new version in its two entries by hand (step 1).
+- **gpui's build fails, or the lock names other commits, after a version bump**: Cargo re-resolved the members' dependencies and fetched gpui's newest commit. Put back the lock as the last commit has it and write the new version in its entries by hand (step 1).
 - **A test passes here and fails on Windows or Linux**: wait for `rust.yml` before tagging (step 4). For v0.1.0 it was a row's height: Windows' Calibri and Office's on a Mac are two files with two heights.
 - **A Mac job of `release.yml` is cancelled after about 15 minutes with no step run** ("The job was not acquired by Runner of type hosted"): GitHub had no Mac to give. Nothing is wrong with the tag or the code; run it again with `gh run rerun <run-id> --failed`, which keeps the jobs that passed.
 - **A runner stops with "received a shutdown signal" and exit code 143, no test failed** (v0.2.0, Linux on ARM, twice at the same crate): it ran out of memory. The compilers of `file-view`'s and the app's tests hold 10 GB at once, and the linker takes more on top for the debugging information. `rust.yml` builds with none and gives Linux 8 GB of swap. Once may be GitHub's; twice at one place is not, so read the log's last lines before running it again.
