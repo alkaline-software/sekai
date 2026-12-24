@@ -39,6 +39,12 @@ impl Me {
         if self.you.name.is_empty() { ACCOUNT.with(|a| a.clone()) } else { self.you.name.clone() }
     }
 
+    /// The person as a line of a menu.
+    pub fn entry(&self, id: &'static str) -> Entry {
+        let me = self.clone();
+        Entry::Person { id: id.into(), name: self.name().into(), face: Rc::new(move |size, theme| me.face(size, theme).into_any_element()) }
+    }
+
     /// The picture on a disc of that size, or the name's first letter on
     /// the accent when there is none.
     pub fn face(&self, size: f32, theme: &gpui_component::Theme) -> Div {
@@ -103,7 +109,7 @@ impl Shell {
             .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
                 swallow_click(window, cx);
                 let entries = vec![
-                    Entry::Person { id: "person".into(), me: this.me.clone() },
+                    this.me.entry("person"),
                     Entry::Rule,
                     Entry::Keyed { id: "settings".into(), icon: "icons/settings.svg", label: t("Settings").into(), keys: "⌘,".into() },
                     Entry::choice("about", "icons/info-circle.svg", t("About Sekai")),
@@ -129,7 +135,7 @@ impl Shell {
 
     /// Ask in the file browser for a picture, and keep it.
     pub(crate) fn pick_picture(&mut self, cx: &mut Context<Self>) {
-        let ask = crate::browser::pictures(false, cx);
+        let ask = file_view::ask::pictures(false, cx);
         cx.spawn(async move |this, cx| {
             let Some(paths) = ask.await else { return };
             let Some(from) = paths.into_iter().next() else { return };

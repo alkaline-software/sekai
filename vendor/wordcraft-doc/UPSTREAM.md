@@ -11,6 +11,7 @@ Each is marked `(Studio addition.)` where it is made.
 3. **Spaces that add up** (`Settings::spaces_add_up`): the document's word for adding the space after a paragraph to the next one's before.
 4. **Seven more underlines and seventeen more borders** (`Underline`, `BorderStyle`): upstream read them as a near one, and saved that in their place.
 5. **The document's compatibility switches** (`Settings::compat_on`, `compat_set`), kept as they were read.
+6. **A paragraph deleted whole leaves the next as it was** (`delete_range` in `edit.rs`): upstream gave what followed the deleted one's form, so the text under a heading taken out became a heading.
 
 ## Taking a newer one
 

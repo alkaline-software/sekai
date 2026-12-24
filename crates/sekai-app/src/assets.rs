@@ -1,12 +1,12 @@
-//! The pictures the window draws, from three places in turn.
+//! The pictures the window draws, from four places in turn.
 //!
 //! `Icon::new(IconName::…)` and `Icon::default().path(…)` resolve through
 //! the app's `AssetSource`, and this one asks:
 //!
 //! - what the product carries itself, in `assets/`: `icon/`, the app's own
 //!   icon at each size `scripts/make-icon.sh` writes, and `icons/`, what it
-//!   alone draws: the tools of an Office document (`scripts/icons/own.tsv`)
-//!   and the first page's globe (`scripts/globe.R`);
+//!   alone draws: the first page's globe (`scripts/globe.R`);
+//! - the tools of a document (`file_view::load`);
 //! - the studio's icons (`icons`), the same in every product;
 //! - the toolkit's own set.
 //!
@@ -27,7 +27,7 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if let Some(own) = Own::get(path).map(|f| f.data).or_else(|| icons::load(path)) {
+        if let Some(own) = Own::get(path).map(|f| f.data).or_else(|| file_view::load(path)).or_else(|| icons::load(path)) {
             return Ok(Some(own));
         }
         gpui_component_assets::Assets.load(path)
@@ -68,6 +68,14 @@ mod tests {
         const SAID_OF_TWO: &[&str] = &["center", "custom", "fill", "group", "insert", "layout", "left", "line", "matrix", "next", "next slide", "open", "previous", "right", "size", "square", "system"];
         let apart: Vec<_> = icons::told_apart(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).into_iter().filter(|(name, _)| !SAID_OF_TWO.contains(&name.as_str())).collect();
         assert!(apart.is_empty(), "{apart:#?}");
+    }
+
+    /// Nothing is written in a way that blinks, and no menu is the system's.
+    #[test]
+    fn the_window_is_drawn_as_its_files_are() {
+        let src = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+        let found = [file_view::widgets::blinks(src), file_view::menu::of_the_system(src)].concat();
+        assert!(found.is_empty(), "\n{}", found.join("\n"));
     }
 
     /// A cursor is named for what a press does (`cursors::Cursor`).

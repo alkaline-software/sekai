@@ -18,6 +18,91 @@ use crate::write::{
 };
 use crate::xml::{encode_xstring, esc, esc_attr, num};
 
+/// The drawing of a sheet's pictures, charts and shapes, with what is kept of it; the id it is related by. `still`: the sheet is a chart. (Studio change: upstream's stood in `write_sheet`.)
+fn write_objects(wb: &Workbook, si: usize, kept: &crate::passthrough::SheetKept<'_>, rels: &mut Rels, out: &mut Out, still: bool) -> Option<String> {
+    let sheet = wb.sheet(si)?;
+    if sheet.images.is_empty() && sheet.charts.is_empty() && sheet.shapes.is_empty() {
+        return None;
+    }
+    out.drawings += 1;
+    let dn = out.drawings;
+    let mut drels = Rels::default();
+    // What is kept of it refers to these by the ids it had. (Studio addition.)
+    for r in crate::kept::drawing_rels(sheet) {
+        if let Some(target) = crate::passthrough::rel_target(r, &kept.names) {
+            drels.add_kept(&r.id, &r.rel_type, &target, r.external);
+        }
+    }
+    let mut objs: Vec<Obj<'_>> = vec![];
+    for img in &sheet.images {
+        if img.data.is_empty() {
+            continue;
+        }
+        out.images += 1;
+        let ext = image_ext(&img.mime, &img.data);
+        let name = format!("xl/media/image{}.{ext}", out.images);
+        out.default_type(ext, image_content_type(ext));
+        out.part(&name, None, img.data.clone());
+        let rid = drels.add("image", &format!("../media/image{}.{ext}", out.images));
+        objs.push(Obj::Image(img, rid));
+    }
+    for ch in &sheet.charts {
+        out.charts += 1;
+        let rid = if crate::chartex::is_chartex(ch.kind) {
+            let n = out.charts;
+            let part = format!("xl/charts/chartEx{n}.xml");
+            // (Studio addition.)
+            if let Some(raw) = crate::chartex::kept(sheet, ch, &mut out.chart_names) {
+                if let Some(own) = crate::kept::rels_of(sheet, &crate::chart::slot(ch.id)) {
+                    out.part(&crate::passthrough::rels_part_name(&part), None, crate::passthrough::part_rels_xml(own, &kept.names).into_bytes());
+                }
+                out.part(&part, Some(crate::chartex::CT_CHARTEX), raw.into_bytes());
+                objs.push(Obj::Chart(ch, drels.add_uri(crate::chartex::REL_CHARTEX, &format!("../charts/chartEx{n}.xml"))));
+                continue;
+            }
+            let xml = crate::chartex::write_chartex(wb, si, ch, &mut out.chart_names);
+            out.part(&format!("xl/charts/chartEx{n}.xml"), Some(crate::chartex::CT_CHARTEX), xml.into_bytes());
+            // Excel expects a chartex part's style and colour parts.
+            out.part(&format!("xl/charts/style{n}.xml"), Some(crate::chartex::CT_STYLE), crate::chartex::style_xml().into_bytes());
+            out.part(&format!("xl/charts/colors{n}.xml"), Some(crate::chartex::CT_COLORS), crate::chartex::colors_xml().into_bytes());
+            let mut crels = Rels::default();
+            crels.add_uri(crate::chartex::REL_STYLE, &format!("style{n}.xml"));
+            crels.add_uri(crate::chartex::REL_COLORS, &format!("colors{n}.xml"));
+            out.part(&format!("xl/charts/_rels/chartEx{n}.xml.rels"), None, crels.xml().into_bytes());
+            drels.add_uri(crate::chartex::REL_CHARTEX, &format!("../charts/chartEx{n}.xml"))
+        } else {
+            let name = format!("xl/charts/chart{}.xml", out.charts);
+            let as_read = crate::chart::kept(sheet, ch);
+            if let Some(own) = crate::kept::rels_of(sheet, &crate::chart::slot(ch.id)).filter(|_| as_read.is_some()) {
+                out.part(&crate::passthrough::rels_part_name(&name), None, crate::passthrough::part_rels_xml(own, &kept.names).into_bytes());
+            }
+            out.part(&name, Some(CT_CHART), as_read.unwrap_or_else(|| crate::chart::write_chart(wb, si, ch)).into_bytes());
+            drels.add("chart", &format!("../charts/chart{}.xml", out.charts))
+        };
+        objs.push(Obj::Chart(ch, rid));
+    }
+    for sh in &sheet.shapes {
+        objs.push(Obj::Shape(sh));
+    }
+    out.part(&format!("xl/drawings/drawing{dn}.xml"), Some(CT_DRAWING), crate::drawing::write_drawing(sheet, &wb.theme, &objs, still).into_bytes());
+    if !drels.is_empty() {
+        out.part(&format!("xl/drawings/_rels/drawing{dn}.xml.rels"), None, drels.xml().into_bytes());
+    }
+    let rid = rels.add("drawing", &format!("../drawings/drawing{dn}.xml"));
+    Some(rid)
+}
+
+/// A sheet that is a chart, as its file has it with its chart written again. None where it is no such sheet, or has something in its cells. (Studio addition.)
+pub fn write_chartsheet(wb: &Workbook, si: usize, out: &mut Out) -> Option<(String, Rels)> {
+    let sheet = wb.sheet(si)?;
+    let (raw, drawing) = crate::kept::as_chartsheet(sheet)?;
+    let mut rels = Rels::default();
+    let kept = crate::passthrough::SheetKept::write(sheet, &mut rels, out);
+    let rid = write_objects(wb, si, &kept, &mut rels, out, true)?;
+    let xml = crate::passthrough::map_rel_ids(raw, &mut |id| if id == drawing { Some(rid.clone()) } else { kept.ids.get(id).cloned() })?;
+    Some((format!("{XML_DECL}{xml}"), rels))
+}
+
 fn sqref(ranges: &[RangeRef]) -> String {
     ranges.iter().map(|r| r.a1()).collect::<Vec<_>>().join(" ")
 }
@@ -362,16 +447,19 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> (
             *p = rank as u32 + 1;
         }
     }
+    let mut newer = crate::kept::Rules::default();
     for (i, cf) in sheet.cond_formats.iter().enumerate() {
         if cf.ranges.is_empty() {
             continue;
         }
-        let _ = write!(
-            s,
-            "<conditionalFormatting sqref=\"{}\">{}</conditionalFormatting>",
-            sqref(&cf.ranges),
-            cf_rule_xml(cf, prio.get(i).copied().unwrap_or(1), out)
-        );
+        let mut rule = cf_rule_xml(cf, prio.get(i).copied().unwrap_or(1), out);
+        // What a newer Excel says of it stands in the sheet's extensions. (Studio addition.)
+        if let Some(named) = newer.of(sheet, &cf.rule, &sqref(&cf.ranges), &mut out.rule_ids) {
+            if let Some(at) = rule.rfind("</cfRule>") {
+                rule.insert_str(at, &named);
+            }
+        }
+        let _ = write!(s, "<conditionalFormatting sqref=\"{}\">{rule}</conditionalFormatting>", sqref(&cf.ranges));
     }
     let vals: Vec<&Validation> = sheet.validations.iter().filter(|v| !v.ranges.is_empty()).collect();
     if !vals.is_empty() {
@@ -486,52 +574,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> (
     }
 
     // Drawing: pictures, charts, shapes.
-    if !sheet.images.is_empty() || !sheet.charts.is_empty() || !sheet.shapes.is_empty() {
-        out.drawings += 1;
-        let dn = out.drawings;
-        let mut drels = Rels::default();
-        let mut objs: Vec<Obj<'_>> = vec![];
-        for img in &sheet.images {
-            if img.data.is_empty() {
-                continue;
-            }
-            out.images += 1;
-            let ext = image_ext(&img.mime, &img.data);
-            let name = format!("xl/media/image{}.{ext}", out.images);
-            out.default_type(ext, image_content_type(ext));
-            out.part(&name, None, img.data.clone());
-            let rid = drels.add("image", &format!("../media/image{}.{ext}", out.images));
-            objs.push(Obj::Image(img, rid));
-        }
-        for ch in &sheet.charts {
-            out.charts += 1;
-            let rid = if crate::chartex::is_chartex(ch.kind) {
-                let n = out.charts;
-                let xml = crate::chartex::write_chartex(wb, si, ch, &mut out.chart_names);
-                out.part(&format!("xl/charts/chartEx{n}.xml"), Some(crate::chartex::CT_CHARTEX), xml.into_bytes());
-                // Excel expects a chartex part's style and colour parts.
-                out.part(&format!("xl/charts/style{n}.xml"), Some(crate::chartex::CT_STYLE), crate::chartex::style_xml().into_bytes());
-                out.part(&format!("xl/charts/colors{n}.xml"), Some(crate::chartex::CT_COLORS), crate::chartex::colors_xml().into_bytes());
-                let mut crels = Rels::default();
-                crels.add_uri(crate::chartex::REL_STYLE, &format!("style{n}.xml"));
-                crels.add_uri(crate::chartex::REL_COLORS, &format!("colors{n}.xml"));
-                out.part(&format!("xl/charts/_rels/chartEx{n}.xml.rels"), None, crels.xml().into_bytes());
-                drels.add_uri(crate::chartex::REL_CHARTEX, &format!("../charts/chartEx{n}.xml"))
-            } else {
-                let name = format!("xl/charts/chart{}.xml", out.charts);
-                out.part(&name, Some(CT_CHART), crate::chart::kept(sheet, ch).unwrap_or_else(|| crate::chart::write_chart(wb, si, ch)).into_bytes());
-                drels.add("chart", &format!("../charts/chart{}.xml", out.charts))
-            };
-            objs.push(Obj::Chart(ch, rid));
-        }
-        for sh in &sheet.shapes {
-            objs.push(Obj::Shape(sh));
-        }
-        out.part(&format!("xl/drawings/drawing{dn}.xml"), Some(CT_DRAWING), crate::drawing::write_drawing(sheet, &wb.theme, &objs).into_bytes());
-        if !drels.is_empty() {
-            out.part(&format!("xl/drawings/_rels/drawing{dn}.xml.rels"), None, drels.xml().into_bytes());
-        }
-        let rid = rels.add("drawing", &format!("../drawings/drawing{dn}.xml"));
+    if let Some(rid) = write_objects(wb, si, &kept, &mut rels, out, false) {
         let _ = write!(s, "<drawing r:id=\"{rid}\"/>");
     }
     // Notes: comments part + VML so Excel shows them. Threaded comments also get a legacy note
@@ -573,9 +616,12 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> (
         }
         let _ = write!(s, "<tableParts count=\"{}\">{parts}</tableParts>", tables.len());
     }
-    // Sparklines (Excel 2010 extension).
+    // Sparklines (Excel 2010 extension), those of one group together, and the rules' newer looks. (Studio change.)
+    let mut ext = newer.ext(sheet, &mut out.rule_ids);
     if !sheet.sparklines.is_empty() {
-        s.push_str("<extLst><ext uri=\"{05C60535-1F16-4fd2-B633-F4F36F0B64E0}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:sparklineGroups xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">");
+        ext.push_str("<ext uri=\"{05C60535-1F16-4fd2-B633-F4F36F0B64E0}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:sparklineGroups xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">");
+        let groups = crate::kept::Sparks::new(sheet);
+        let mut kept: BTreeMap<usize, String> = BTreeMap::new();
         for sp in &sheet.sparklines {
             let ty = match sp.kind {
                 SparklineKind::Line => "",
@@ -584,16 +630,33 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> (
             };
             let src =
                 if sp.source.contains('!') { sp.source.clone() } else { format!("{}!{}", gridcraft_formula::quote_sheet(&sheet.name), sp.source) };
+            let one = format!("<x14:sparkline><xm:f>{}</xm:f><xm:sqref>{}</xm:sqref></x14:sparkline>", esc(&src), sp.cell.a1());
+            let looks = |g: &crate::xml::El| {
+                let kind = match g.attr("type") {
+                    Some("column") => SparklineKind::Column,
+                    Some("stacked") => SparklineKind::WinLoss,
+                    _ => SparklineKind::Line,
+                };
+                (kind, g.flag("markers", false)) == (sp.kind, sp.markers) && g.child("colorSeries").map(|c| crate::styles::read_color(c, &crate::tables::INDEXED)).unwrap_or_default() == sp.color
+            };
+            if let Some(at) = groups.group(sp, looks) {
+                kept.entry(at).or_default().push_str(&one);
+                continue;
+            }
             let color = if sp.color == Color::Auto { "rgb=\"FF376092\"".to_string() } else { color_attrs(&sp.color) };
             let _ = write!(
-                s,
-                "<x14:sparklineGroup displayEmptyCellsAs=\"gap\"{ty}{}><x14:colorSeries {color}/><x14:sparklines><x14:sparkline><xm:f>{}</xm:f><xm:sqref>{}</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup>",
+                ext,
+                "<x14:sparklineGroup displayEmptyCellsAs=\"gap\"{ty}{}><x14:colorSeries {color}/><x14:sparklines>{one}</x14:sparklines></x14:sparklineGroup>",
                 if sp.markers { " markers=\"1\"" } else { "" },
-                esc(&src),
-                sp.cell.a1()
             );
         }
-        s.push_str("</x14:sparklineGroups></ext></extLst>");
+        for (at, charts) in kept {
+            ext.push_str(&groups.write(at, &charts).unwrap_or_default());
+        }
+        ext.push_str("</x14:sparklineGroups></ext>");
+    }
+    if !ext.is_empty() {
+        let _ = write!(s, "<extLst>{ext}</extLst>");
     }
     s.push_str("</worksheet>");
     (s, rels)
@@ -687,7 +750,11 @@ fn write_cell(
             let _ = write!(s, "><v>{}</v></c>", num(*n));
         }
         Value::Text(t) => {
-            let i = out.sst.index(t);
+            // Words with looks of their own are a string of their own. (Studio addition.)
+            let i = match crate::kept::looks_of(&out.rich, t) {
+                Some(raw) => out.sst.index_raw(raw),
+                None => out.sst.index(t),
+            };
             let _ = write!(s, " t=\"s\"><v>{i}</v></c>");
         }
         Value::Bool(b) => {

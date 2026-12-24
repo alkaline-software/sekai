@@ -1,6 +1,5 @@
 //! Every main window that is open, and what they are one in: the settings,
-//! the files opened lately, the person, a newer version found, and the
-//! drafts, which are one file for the whole app. A window is a `Shell` of
+//! the files opened lately, the person and a newer version found. A window is a `Shell` of
 //! its own with its own tabs; what it changes of these is told to the
 //! others the moment it says it changed (`tell`), so nothing that changes a
 //! setting has to know there are others.
@@ -8,14 +7,12 @@
 //! A file is open in one window at a time (`Shell::open_path`): two editors
 //! over one file would each write over the other's words.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui::*;
 use sekai_core::config::Config;
 use sekai_core::you::You;
 
-use crate::pane::Draft;
 use crate::shell::Shell;
 
 /// What every window shows the same.
@@ -32,13 +29,6 @@ pub(crate) struct Windows {
     /// In the order they were last in front, the newest last.
     open: Vec<(WeakEntity<Shell>, AnyWindowHandle)>,
     shared: Option<Shared>,
-    /// The drafts as last written, every window's, and the turn they were
-    /// written in.
-    pub drafts: (u64, HashMap<PathBuf, Draft>),
-    /// Whether they are being written, and whether something was typed
-    /// meanwhile.
-    pub writing: bool,
-    pub again: bool,
 }
 
 impl Global for Windows {}

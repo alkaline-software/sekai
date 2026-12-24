@@ -160,14 +160,14 @@ fn rewritten(r: &PreservedRel) -> bool {
     !r.external && REWRITTEN.contains(&kind(&r.rel_type).to_ascii_lowercase().as_str())
 }
 
-fn rels_part_name(part: &str) -> String {
+pub(crate) fn rels_part_name(part: &str) -> String {
     let (dir, file) = package::split_dir(part);
     if dir.is_empty() { format!("_rels/{file}.rels") } else { format!("{dir}/_rels/{file}.rels") }
 }
 
 /// A part's relationships with full type URIs. `Ok(vec![])` when it has none; an error when the
 /// rels part is damaged or too large (its part then can't be kept faithfully).
-fn raw_rels(cx: &mut Ctx<'_>, part: &str) -> Result<Vec<PreservedRel>, String> {
+pub(crate) fn raw_rels(cx: &mut Ctx<'_>, part: &str) -> Result<Vec<PreservedRel>, String> {
     let name = rels_part_name(part);
     let bytes = match cx.pkg.read_limited(&name, MAX_META) {
         Ok(Some(b)) => b,
@@ -203,7 +203,12 @@ pub struct KeptReader {
     overrides: HashMap<String, String>,
     budget: usize,
     parts_left: usize,
+    /// What an object of a drawing refers to is being kept: its chart comes with it. (Studio addition.)
+    drawn: bool,
 }
+
+/// What an object of a drawing may bring that is written anew when it is not kept. (Studio addition.)
+const DRAWN: &[&str] = &["chart", "chartex", "chartstyle", "chartcolorstyle", "chartusershapes"];
 
 impl KeptReader {
     pub fn new(cx: &mut Ctx<'_>) -> KeptReader {
@@ -214,6 +219,7 @@ impl KeptReader {
             overrides: HashMap::new(),
             budget: kept_total(),
             parts_left: MAX_KEPT_PARTS,
+            drawn: false,
         };
         if let Ok(root) = raw_rels(cx, "")
             && root.iter().any(|r| r.rel_type.starts_with("http://purl.oclc.org/"))
@@ -239,6 +245,28 @@ impl KeptReader {
         k
     }
 
+    fn rewritten(&self, r: &PreservedRel) -> bool {
+        rewritten(r) && !(self.drawn && is_kind(r, DRAWN))
+    }
+
+    /// The parts behind what an object of a drawing refers to, all or none. (Studio addition.)
+    pub(crate) fn within(&mut self, cx: &mut Ctx<'_>, p: &Preserved, roots: &[PreservedRel]) -> Result<Vec<PreservedPart>, String> {
+        if !self.on {
+            return Err("nothing is kept of such a file".into());
+        }
+        let mut seen: HashSet<String> = p.parts.iter().map(|q| normalize(&q.name)).collect();
+        let mut out = vec![];
+        self.drawn = true;
+        let all = roots.iter().try_for_each(|r| {
+            let parts = self.closure(cx, r, &seen)?;
+            seen.extend(parts.iter().map(|q| normalize(&q.name)));
+            out.extend(parts);
+            Ok(())
+        });
+        self.drawn = false;
+        all.map(|()| out)
+    }
+
     fn content_type(&self, part: &str) -> Option<String> {
         let key = normalize(part);
         if let Some(t) = self.overrides.get(&key) {
@@ -255,7 +283,7 @@ impl KeptReader {
         if root.external {
             return Ok(vec![]);
         }
-        if rewritten(root) {
+        if self.rewritten(root) {
             return Err(format!("it refers to {}", kind(&root.rel_type)));
         }
         let mut parts = vec![];
@@ -285,7 +313,7 @@ impl KeptReader {
             }
             let rels = raw_rels(cx, &name)?;
             for r in rels.iter().filter(|r| !r.external) {
-                if rewritten(r) {
+                if self.rewritten(r) {
                     return Err(format!("it refers to {}", kind(&r.rel_type)));
                 }
                 queue.push_back((r.target.clone(), depth + 1));
@@ -320,7 +348,7 @@ impl KeptReader {
     pub fn workbook(&mut self, cx: &mut Ctx<'_>, wb_part: &str, wb_xml: &xml::El) -> Option<Arc<Preserved>> {
         if !self.on {
             if self.strict {
-                cx.warn("unmodelled content of a Strict Open XML workbook (custom XML, links, controls…) is not kept on save");
+                cx.lost("unmodelled content of a Strict Open XML workbook (custom XML, links, controls…) is not kept on save");
             }
             return None;
         }
@@ -335,14 +363,14 @@ impl KeptReader {
                         p.parts.extend(q.parts);
                         p.package_rels.extend(q.rels);
                     }
-                    Err(why) => cx.warn(format!("{} was dropped: {why}", kind(&r.rel_type))),
+                    Err(why) => cx.lost(format!("{} was dropped: {why}", kind(&r.rel_type))),
                 }
             }
         }
         let wb_rels = raw_rels(cx, wb_part).unwrap_or_default();
         for r in wb_rels.iter().filter(|r| is_kind(r, WORKBOOK_ROOTS)) {
             if let Err(why) = self.keep(cx, &mut p, std::slice::from_ref(r), &mut seen) {
-                cx.warn(format!("{} part {} was dropped: {why}", kind(&r.rel_type), r.target));
+                cx.lost(format!("{} part {} was dropped: {why}", kind(&r.rel_type), r.target));
             }
         }
         // Links to external workbooks: `[1]` in formulas is the position in <externalReferences>,
@@ -366,7 +394,7 @@ impl KeptReader {
                     p.elements.push(PreservedXml { slot: "externalReferences".into(), xml: x });
                     cx.warn("links to external workbooks were kept; they are not followed or refreshed");
                 }
-                Err(why) => cx.warn(format!("links to external workbooks were dropped: {why}")),
+                Err(why) => cx.lost(format!("links to external workbooks were dropped: {why}")),
             }
         }
         (!p.is_empty()).then(|| Arc::new(p))
@@ -380,7 +408,7 @@ impl KeptReader {
         let rels = match raw_rels(cx, part) {
             Ok(r) => r,
             Err(e) => {
-                cx.warn(format!("sheet \"{name}\": relationships could not be read ({e}); unmodelled content was dropped"));
+                cx.lost(format!("sheet \"{name}\": relationships could not be read ({e}); unmodelled content was dropped"));
                 return None;
             }
         };
@@ -388,7 +416,7 @@ impl KeptReader {
         let mut seen = HashSet::new();
         for r in rels.iter().filter(|r| is_kind(r, SHEET_ROOTS)) {
             if let Err(why) = self.keep(cx, &mut p, std::slice::from_ref(r), &mut seen) {
-                cx.warn(format!("sheet \"{name}\": {} was dropped: {why}", kind(&r.rel_type)));
+                cx.lost(format!("sheet \"{name}\": {} was dropped: {why}", kind(&r.rel_type)));
             }
         }
         if rels.iter().any(|r| is_kind(r, SHEET_ELEMENT_KINDS)) {
@@ -403,7 +431,7 @@ impl KeptReader {
             _ => None,
         };
         let Some(scan) = scan else {
-            cx.warn(format!("sheet \"{name}\": controls and embedded objects could not be read and were dropped"));
+            cx.lost(format!("sheet \"{name}\": controls and embedded objects could not be read and were dropped"));
             return;
         };
         // Printer settings (a binary part per sheet) hang off <pageSetup r:id>.
@@ -424,7 +452,7 @@ impl KeptReader {
                     p.vml = Some(vml);
                 }
                 Err(why) => {
-                    cx.warn(format!("sheet \"{name}\": controls and embedded objects were dropped: {why}"));
+                    cx.lost(format!("sheet \"{name}\": controls and embedded objects were dropped: {why}"));
                     frags.retain(|(slot, _)| slot == "picture");
                 }
             }
@@ -444,7 +472,7 @@ impl KeptReader {
             };
             match kept {
                 Ok(()) => p.elements.push(PreservedXml { slot, xml: x }),
-                Err(why) => cx.warn(format!("sheet \"{name}\": {slot} were dropped: {why}")),
+                Err(why) => cx.lost(format!("sheet \"{name}\": {slot} were dropped: {why}")),
             }
         }
         if p.elements.iter().any(|e| e.slot == "oleObjects" || e.slot == "controls") {
@@ -780,14 +808,14 @@ impl KeptOut {
 }
 
 /// Original part name (normalized) → written part name.
-type NameMap = HashMap<String, String>;
+pub(crate) type NameMap = HashMap<String, String>;
 
-fn rel_target(r: &PreservedRel, names: &NameMap) -> Option<String> {
+pub(crate) fn rel_target(r: &PreservedRel, names: &NameMap) -> Option<String> {
     if r.external { Some(r.target.clone()) } else { names.get(&normalize(&r.target)).map(|n| format!("/{n}")) }
 }
 
 /// A kept part's relationships, ids unchanged, targets renamed.
-fn part_rels_xml(rels: &[PreservedRel], names: &NameMap) -> String {
+pub(crate) fn part_rels_xml(rels: &[PreservedRel], names: &NameMap) -> String {
     let mut s = format!("{XML_DECL}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
     for r in rels {
         let Some(target) = rel_target(r, names) else { continue };
@@ -806,11 +834,13 @@ fn part_rels_xml(rels: &[PreservedRel], names: &NameMap) -> String {
 
 fn write_parts(out: &mut Out, parts: &[PreservedPart]) -> NameMap {
     let mut names = NameMap::new();
-    for p in parts {
+    // One with no type is no part of the package (`kept.rs`).
+    let parts: Vec<&PreservedPart> = parts.iter().filter(|p| !p.content_type.is_empty()).collect();
+    for p in &parts {
         names.entry(normalize(&p.name)).or_insert_with(|| out.kept.claim(&p.name));
     }
     let mut written = HashSet::new();
-    for p in parts {
+    for p in &parts {
         let Some(new) = names.get(&normalize(&p.name)).cloned() else { continue };
         if !written.insert(new.clone()) {
             continue;
@@ -863,8 +893,8 @@ pub fn write_package_rels(root: &mut Rels, out: &mut Out) {
 /// A sheet's kept content being written.
 pub struct SheetKept<'a> {
     p: Option<&'a Preserved>,
-    names: NameMap,
-    ids: HashMap<String, String>,
+    pub(crate) names: NameMap,
+    pub(crate) ids: HashMap<String, String>,
 }
 
 impl<'a> SheetKept<'a> {

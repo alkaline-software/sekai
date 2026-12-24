@@ -3,130 +3,26 @@
 //! question a file with changes not saved is asked.
 
 use super::*;
-use crate::panel::heads_by_level;
 
 const NOTICE_H: f32 = 30.;
 
-/// What a file has beside it, and the pane that draws it: none while the
-/// file is still being read.
-pub(super) enum BesideOf {
-    Pdf(Option<Entity<crate::reader::Reader>>),
-    Word(Option<Entity<crate::word::WordPane>>),
-    Deck(Option<Entity<crate::deck::DeckPane>>),
-    /// A text's headings, which the window draws.
-    Text,
-}
-
 impl Shell {
-    // -- beside the file --------------------------------------------------------
-
-    /// What the file showing has beside it, by its kind.
-    pub(super) fn beside(&self, cx: &App) -> Option<BesideOf> {
-        use crate::pane::FileBody;
-        let pane = self.shown_pane()?;
-        let p = pane.read(cx);
-        Some(match &p.view.as_ref()?.body {
-            FileBody::Pdf => BesideOf::Pdf(p.reader.clone().filter(|r| r.read(cx).is_open())),
-            FileBody::Word => BesideOf::Word(p.word.clone()),
-            FileBody::Deck => BesideOf::Deck(p.deck().cloned()),
-            FileBody::Markdown(_) => BesideOf::Text,
-            _ => return None,
-        })
-    }
-
-    pub(super) fn toggle_contents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.beside(cx) {
-            Some(BesideOf::Pdf(Some(reader))) => reader.update(cx, |r, cx| r.toggle_side(cx)),
-            Some(BesideOf::Word(Some(word))) => word.update(cx, |w, cx| w.toggle_side(cx)),
-            Some(BesideOf::Deck(Some(deck))) => deck.update(cx, |d, cx| d.toggle_side(cx)),
-            Some(BesideOf::Text) => {
-                self.heads.turn(if self.heads.is_out() { Beside::None } else { Beside::Contents });
-                self.save_ui(window, cx);
-            }
-            _ => return,
-        }
-        cx.notify();
-    }
-
-    pub(super) fn toggle_raw(&mut self, cx: &mut Context<Self>) {
-        if let Some(pane) = self.shown_pane() {
-            pane.update(cx, |p, cx| p.toggle_raw(cx));
-        }
-        cx.notify();
-    }
-
-    /// The headings of the text showing, in the panel beside its sheet, the
-    /// one the reader is under lit. A text with none yet keeps the panel's
-    /// room, so the first one written moves nothing.
-    fn render_heads(&mut self, h: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.heads.takes() <= 0. {
-            return None;
-        }
-        let pane = self.shown_pane()?;
-        let heads = pane.update(cx, |p, cx| p.heads_now(cx));
-        let same = match (&self.heads_of, &heads) {
-            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
-            (None, None) => true,
-            _ => false,
-        };
-        if !same {
-            let list = heads.iter().flat_map(|h| h.iter()).map(|h| (h.level as usize, h.title.clone()));
-            self.heads.take_heads(heads_by_level(list), None);
-            self.heads_of = heads.clone();
-        }
-        let theme = cx.theme().clone();
-        let under = heads.as_ref().and_then(|h| pane.read(cx).head_at(h, cx));
-        // Not read yet is not the same as none: nothing is said until it is.
-        let none = heads.as_ref().is_some_and(|h| h.is_empty());
-        let ground = crate::look::sheet_ground(&theme).blend(theme.muted.opacity(0.25));
-        let nothing = none.then(|| crate::empty::nothing_in(&self.heads_fig, t("Headings go here…").into(), 1., ground, &theme, cx.entity_id()));
-        let list = div().relative().size_full().children(nothing).child(self.heads.draw_heads(under, h, cx)).into_any_element();
-        if let Some(list) = self.heads.scroller() {
-            self.scrollers.name(&list);
-        }
-        self.heads.filter.as_ref()?;
-        Some(self.heads.draw(false, Beside::Contents, list, None, cx))
-    }
-
     // -- the page -------------------------------------------------------------------
 
     /// The file showing on its sheet, under its tools, or the first page.
     /// `w` and `h` are the card's room under the strip.
     pub(super) fn render_body(&mut self, w: f32, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        self.card_w = w;
-        let Some(pane) = self.shown_pane() else {
+        if self.shown.is_none() {
             return self.render_home(w, h, cx);
-        };
-        self.heads.step(w);
-        let bar = self.render_tools(w - SHEET_MARGIN * 2., cx);
-        let bar_h = self.tools_h(cx);
-        // The sheet fills the card under the strip and the tools, edge to
-        // edge: a ring of the card round it was room that held nothing. Its
-        // one line is the top, under the tabs or the tools.
-        let sheet_h = (h - bar_h).max(80.).round();
-        let text = matches!(self.beside(cx), Some(BesideOf::Text));
-        let heads = text.then(|| self.render_heads(sheet_h - 1., cx)).flatten();
-        let sheet_w = (w - if heads.is_some() { self.heads.takes() } else { 0. }).max(80.).round();
-        let covered = self.menus.open.is_some() || self.field_menu_open() || self.ask.is_some() || pane.read(cx).peek.is_some();
-        let body = pane.update(cx, |p, cx| {
-            p.room = (sheet_w, sheet_h - 1.);
-            p.covered = covered;
-            p.sync(window, cx);
-            p.draw(px(sheet_w), cx)
-        });
-        let ground = crate::look::sheet_ground(&theme);
-        let sheet = div().relative().w(px(sheet_w)).h_full().flex_shrink_0().bg(ground).overflow_hidden().child(body);
-        v_flex()
-            .size_full()
-            .children(bar)
-            .child(h_flex().w_full().h(px(sheet_h)).flex_shrink_0().items_stretch().border_t_1().border_color(theme.border).bg(ground).children(heads).child(sheet))
-            .into_any_element()
+        }
+        let covered = self.menus.open.is_some() || self.field_menu_open() || self.ask.is_some();
+        self.viewer.update(cx, |v, cx| v.draw(w, h, covered, window, cx))
     }
 
-    /// Something said: a pill hung under the strip over the page, in the
-    /// danger's ink where a thing did not go. It takes no room, and fades
-    /// where it stands.
+    /// Something said: a pill hung over the page, under the tools of a file,
+    /// in the danger's ink where a thing did not go. It takes no room, and
+    /// fades where it stands. Over the tools it took the presses meant for
+    /// them.
     pub(super) fn render_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let notice = self.notice.as_ref()?;
         let age = notice.at.elapsed();
@@ -139,10 +35,11 @@ impl Shell {
         let moving = moving_in || goes > 0.;
         let (icon, ink) = if notice.bad { ("icons/triangle-alert.svg", theme.danger) } else { ("icons/check.svg", theme.primary) };
         let words = notice.words.clone();
+        let tools = if self.shown.is_some() { self.viewer.read(cx).tools_h(cx) } else { 0. };
         Some(
             div()
                 .absolute()
-                .top(px(8. - 6. * (1. - comes)))
+                .top(px(tools + 8. - 6. * (1. - comes)))
                 .left_0()
                 .right_0()
                 .flex()
@@ -176,24 +73,37 @@ impl Shell {
         )
     }
 
-    /// The question asked of a file with changes not saved, over the whole
-    /// window, the keyboard its own while it is up.
+    /// The question asked, of a file with changes not saved or of one that is
+    /// not there, over the whole window, the keyboard its own while it is up.
     pub(super) fn render_ask(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let ask = self.ask.as_ref()?;
         let theme = cx.theme().clone();
         if !self.ask_focus.is_focused(window) {
             window.focus(&self.ask_focus, cx);
         }
-        let name = ask.pane.read(cx).name();
         let answer = |answer: Answer| {
             cx.listener(move |this, _: &ClickEvent, window, cx| {
                 swallow_click(window, cx);
                 this.answer(answer, window, cx);
             })
         };
-        let discard = choice_pill("ask-discard", "icons/trash.svg", t("Don't Save"), Press::Danger, false, &theme).on_click(answer(Answer::Discard));
-        let cancel = choice_pill("ask-cancel", "icons/close.svg", t("Cancel"), Press::Quiet, false, &theme).on_click(answer(Answer::Cancel));
-        let save = choice_pill("ask-save", "icons/device-floppy.svg", t("Save"), Press::Primary, false, &theme).on_click(answer(Answer::Save));
+        let cancel = |word| choice_pill("ask-cancel", "icons/close.svg", word, Press::Quiet, false, &theme).on_click(answer(Answer::Cancel));
+        // Its picture, what it asks, what is to be known of it, the place it
+        // is about, the buttons at its left and right, and what ↩ answers.
+        let (scene, title, words, place, left, right, enter) = match &ask.of {
+            Asked::Unsaved { pane, .. } => {
+                let discard = choice_pill("ask-discard", "icons/trash.svg", t("Don't Save"), Press::Danger, false, &theme).on_click(answer(Answer::Discard));
+                let save = choice_pill("ask-save", "icons/device-floppy.svg", t("Save"), Press::Primary, false, &theme).on_click(answer(Answer::Save));
+                ("scenes/unsaved.svg", tf("Do you want to save the changes you made to {name}?", &[("name", &pane.read(cx).name())]), t("Your changes will be lost if you don't save them."), None, Some(discard), vec![cancel(t("Cancel")), save], Answer::Save)
+            }
+            Asked::Missing(path) => {
+                let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let forget = self.recent.contains(path).then(|| choice_pill("ask-forget", "icons/trash.svg", t("Remove from Recent"), Press::Quiet, false, &theme).on_click(answer(Answer::Forget)));
+                let fine = choice_pill("ask-fine", "icons/check.svg", t("OK"), Press::Primary, false, &theme).on_click(answer(Answer::Cancel));
+                ("scenes/unopened.svg", tf("{name} cannot be opened", &[("name", &name)]), t("It was deleted or moved, or cannot be reached right now."), path.parent().map(crate::tabs::folder_words), forget, vec![fine], Answer::Cancel)
+            }
+        };
+        let saves = enter == Answer::Save;
         Some(
             div()
                 .id("ask-overlay")
@@ -208,11 +118,11 @@ impl Shell {
                 .items_center()
                 .pt(px(120.))
                 .on_click(|_, window, cx| swallow_click(window, cx))
-                .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
                     let answer = match e.keystroke.key.as_str() {
-                        "enter" => Answer::Save,
+                        "enter" => enter,
                         // As every Mac app's question has it.
-                        "d" if e.keystroke.modifiers.secondary() => Answer::Discard,
+                        "d" if saves && e.keystroke.modifiers.secondary() => Answer::Discard,
                         _ => return,
                     };
                     cx.stop_propagation();
@@ -236,17 +146,18 @@ impl Shell {
                                 .w_full()
                                 .gap(px(12.))
                                 .items_start()
-                                .child(icons::icon("scenes/unsaved.svg", px(48.)).flex_shrink_0())
+                                .child(icons::icon(scene, px(48.)).flex_shrink_0())
                                 .child(
                                     v_flex()
                                         .flex_1()
                                         .min_w_0()
                                         .gap(px(6.))
-                                        .child(div().w_full().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(tf("Do you want to save the changes you made to {name}?", &[("name", &name)])))
-                                        .child(div().w_full().text_size(px(12.5)).line_height(px(19.)).text_color(theme.muted_foreground).child(t("Your changes will be lost if you don't save them."))),
+                                        .child(div().w_full().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                                        .child(div().w_full().text_size(px(12.5)).line_height(px(19.)).text_color(theme.muted_foreground).child(words))
+                                        .children(place.map(|place| div().w_full().truncate().text_size(px(12.)).line_height(px(18.)).text_color(theme.muted_foreground).child(place))),
                                 ),
                         )
-                        .child(h_flex().w_full().pt(px(2.)).gap(px(8.)).child(discard).child(div().flex_1()).child(cancel).child(save))
+                        .child(h_flex().w_full().pt(px(2.)).gap(px(8.)).children(left).child(div().flex_1()).children(right))
                         .with_animation(ElementId::Name(format!("ask-in-{}", ask.serial).into()), Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()), |d, t| d.opacity(t).mt(px(-6. * (1. - t)))),
                 )
                 .into_any_element(),
@@ -256,7 +167,7 @@ impl Shell {
     /// Files let go over the window: pictures go into a text being written
     /// where they are let go on it, and everything else opens.
     pub(super) fn dropped(&mut self, files: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
-        let pictures = !files.is_empty() && files.iter().all(|f| crate::pane::is_picture(f));
+        let pictures = !files.is_empty() && files.iter().all(|f| file_view::pane::is_picture(f));
         if let Some(pane) = self.shown_pane().filter(|p| pictures && p.read(cx).takes_pictures()) {
             pane.update(cx, |p, cx| p.put_files(files, window, cx));
             return;
@@ -264,26 +175,6 @@ impl Shell {
         for path in files {
             self.open_path(path, window, cx);
         }
-    }
-
-    /// Larger, smaller, or as it was (`None`): a picture and a page by
-    /// themselves, words by the size their kind is set in, everywhere.
-    pub(super) fn zoom(&mut self, closer: Option<bool>, cx: &mut Context<Self>) {
-        let Some(pane) = self.shown_pane() else { return };
-        if pane.read(cx).zooms() {
-            pane.update(cx, |p, cx| p.zoom_step(closer, cx));
-            return;
-        }
-        use sekai_core::config::TextSizes;
-        let written = pane.read(cx).writes_here();
-        let whole = TextSizes::default();
-        self.change(
-            move |c| {
-                let (size, own) = if written { (&mut c.app.size.editor, whole.editor) } else { (&mut c.app.size.preview, whole.preview) };
-                *size = closer.map_or(own, |up| TextSizes::step(*size, up));
-            },
-            cx,
-        );
     }
 
     /// The tab `by` places on from the one showing, around the ends.
@@ -362,24 +253,6 @@ impl TabHost for Shell {
     }
 }
 
-impl Paneled for Shell {
-    fn panel(&mut self) -> &mut Panel {
-        &mut self.heads
-    }
-
-    fn panel_room(&self) -> f32 {
-        self.card_w
-    }
-
-    fn panel_head(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(pane) = self.shown_pane() {
-            pane.update(cx, |p, cx| p.head_go(ix, window, cx));
-        }
-    }
-
-    fn panel_page(&mut self, _: usize, _: &mut Window, _: &mut Context<Self>) {}
-}
-
 impl Focusable for Shell {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -456,30 +329,23 @@ impl Render for Shell {
             cx.notify();
         });
         // The settings window's are drawn there.
-        let ours = |m: &crate::menu::Menu| ["doing", "tools", "file", "you"].contains(&m.what);
+        let ours = |m: &crate::menu::Menu| ["file", "you"].contains(&m.what);
         let menu = if self.menus.open.as_ref().is_some_and(ours) || (self.menus.open.is_none() && self.menus.gone.as_ref().is_some_and(|(m, _)| ours(m))) { self.menus.render(pick, close, cx) } else { None };
         let ask = self.render_ask(window, cx);
         let fields = self.render_field_menu(window, cx);
-        // What git has where a mark in the margin was pressed.
-        let peek = self.shown_pane().filter(|p| p.read(cx).peek.is_some()).map(|p| p.update(cx, |p, cx| p.render_peek(window, cx)));
-        // A Word document's menus and cards, over the sheet.
-        let word = self.shown_pane().and_then(|p| p.read(cx).word.clone());
-        let word_over = word.as_ref().map(|w| w.update(cx, |w, cx| w.over(cx))).unwrap_or_default();
-        // A table's menus and cards.
-        let grid = self.shown_pane().and_then(|p| p.read(cx).grid().cloned());
-        let sheet_over = grid.as_ref().map(|s| s.update(cx, |s, cx| s.over(window, cx))).unwrap_or_default();
-        // A deck's, over its stage.
-        let deck = self.shown_pane().and_then(|p| p.read(cx).deck().cloned());
-        let deck_over = deck.as_ref().map(|d| d.update(cx, |d, cx| d.over(window, cx))).unwrap_or_default();
+        // What stands over the window for the file showing.
+        let file = self.viewer.update(cx, |v, cx| v.over(window, cx));
         // Over the window nothing under it scrolls.
-        if grid.is_some_and(|s| s.read(cx).is_over(cx)) || word.is_some_and(|w| w.read(cx).is_over(cx)) || deck.is_some_and(|d| d.read(cx).is_over(cx)) || ask.is_some() || self.menus.open.as_ref().is_some_and(ours) || self.field_menu_open() || self.begin.open() {
+        if ask.is_some() || self.begin.open() {
             self.scrollers.over();
         }
+        if self.menus.open.as_ref().is_some_and(ours) {
+            self.menus.name(&self.scrollers);
+        }
+        self.name_field_menu(window);
         let every = self.render_every(window, cx);
-        let this = cx.entity().downgrade();
         let ambient = self.ambient.clone();
-        div()
-            .id("shell")
+        Viewer::serve(&self.viewer, div().id("shell"))
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .size_full()
@@ -494,11 +360,6 @@ impl Render for Shell {
             .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| this.dropped(files.paths(), window, cx)))
             .on_action(cx.listener(|this, _: &NewFile, window, cx| this.begin_here(window, cx)))
             .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.ask_open(window, cx)))
-            .on_action(cx.listener(|this, _: &Save, window, cx| {
-                if let Some(pane) = this.shown_pane() {
-                    pane.update(cx, |p, cx| p.save(window, cx));
-                }
-            }))
             .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
                 if let Some(pane) = this.shown_pane() {
                     this.ask_save_as(pane, None, window, cx);
@@ -507,15 +368,8 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_showing(window, cx)))
             .on_action(cx.listener(|this, _: &NewTab, window, cx| this.show(None, window, cx)))
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleRaw, _, cx| this.toggle_raw(cx)))
-            .on_action(cx.listener(|this, _: &ToggleContents, window, cx| this.toggle_contents(window, cx)))
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(Some(true), cx)))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(Some(false), cx)))
-            .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.zoom(None, cx)))
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.tab_by(1, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.tab_by(-1, window, cx)))
-            .on_action(cx.listener(|this, _: &FindHere, window, cx| this.find(false, window, cx)))
-            .on_action(cx.listener(|this, _: &ReplaceHere, window, cx| this.find(true, window, cx)))
             .on_action(cx.listener(|this, _: &Tab1, window, cx| this.tab_at(1, window, cx)))
             .on_action(cx.listener(|this, _: &Tab2, window, cx| this.tab_at(2, window, cx)))
             .on_action(cx.listener(|this, _: &Tab3, window, cx| this.tab_at(3, window, cx)))
@@ -530,55 +384,17 @@ impl Render for Shell {
                     this.answer(Answer::Cancel, window, cx);
                 } else if this.menus.open.is_some() {
                     this.menus.close(cx);
-                } else if let Some(pane) = this.shown_pane() {
-                    pane.update(cx, |p, cx| {
-                        if p.peek.take().is_none() {
-                            p.unselect(window, cx);
-                        }
-                    });
+                } else {
+                    this.viewer.update(cx, |v, cx| v.escape(window, cx));
                 }
                 cx.notify();
             }))
-            // The scroll router, a raw listener in the capture phase,
-            // registered at paint, before any scroller hears the wheel; and
-            // the clock's step, asked for at the end of the frame.
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |_, _, window, cx| {
-                        let router = this.clone();
-                        window.on_mouse_event(move |e: &ScrollWheelEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Capture {
-                                match router.update(cx, |s, _| s.scrollers.route(e)) {
-                                    Ok(crate::scroll::Route::Stop) => {
-                                        cx.stop_propagation();
-                                        let _ = router.update(cx, |_, cx| cx.notify());
-                                    }
-                                    Ok(crate::scroll::Route::Give(wheel, zooms)) => {
-                                        cx.stop_propagation();
-                                        let mut e = e.clone();
-                                        if !zooms {
-                                            // A scroll, whatever is held now.
-                                            e.modifiers = Modifiers::default();
-                                        }
-                                        wheel(&e, window, cx);
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        });
-                        ambient::after_frame(&ambient, window, cx);
-                    },
-                )
-                .absolute()
-                .size_0(),
-            )
+            .child(crate::scroll::router(&self.scrollers, cx.entity_id()))
+            // The clock's step, asked for at the end of the frame.
+            .child(canvas(|_, _, _| (), move |_, _, window, cx| ambient::after_frame(&ambient, window, cx)).absolute().size_0())
             .child(card)
             .children(crate::csd::chrome(window, px(1.) + TITLEBAR_H / 2. - px(12.), |window, cx| window.dispatch_action(Box::new(crate::CloseWindow), cx), cx))
-            .children(peek)
-            .children(word_over)
-            .children(deck_over)
-            .children(sheet_over)
+            .children(file)
             .children(self.begin_off(cx))
             .children(every)
             .children(menu)
@@ -589,12 +405,6 @@ impl Render for Shell {
 }
 
 impl Shell {
-    fn find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(pane) = self.shown_pane() {
-            pane.update(cx, |p, cx| p.find(replace, window, cx));
-        }
-    }
-
     /// The strip the window is dragged by, but for a press a tab took.
     fn strip_drag(&self, el: Div, cx: &mut Context<Self>) -> Div {
         el.on_mouse_down(

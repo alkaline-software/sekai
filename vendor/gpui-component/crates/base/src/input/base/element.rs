@@ -17,7 +17,7 @@ use std::{ops::Range, rc::Rc};
 
 use crate::{
     Scrollbar,
-    input::{RopeExt as _, blink_cursor::CURSOR_WIDTH, display_map::LineLayout},
+    input::{RopeExt as _, blink_cursor::{CARET, CURSOR_WIDTH}, display_map::LineLayout},
 };
 
 use super::{
@@ -50,14 +50,14 @@ const BOTTOM_MARGIN_ROWS: usize = 3;
 pub(super) const RIGHT_MARGIN: Pixels = px(10.);
 // With fold marks the chevron's own box is the room before the text;
 // without them `PLAIN_GUTTER_GAP` is added, to upstream's ten points.
-// (Emaki: upstream 10, which with the marks' lane and the fold marks
+// (Studio: upstream 10, which with the marks' lane and the fold marks
 // stood the text 42 points off its line numbers; VS Code has 28.)
 pub(super) const LINE_NUMBER_RIGHT_MARGIN: Pixels = px(2.);
 const PLAIN_GUTTER_GAP: Pixels = px(8.);
 const FOLD_ICON_WIDTH: Pixels = px(14.);
 /// Room between the line numbers and the fold marks for the
 /// application's marks (`GutterMark`), so a bar stands clear of both.
-/// (Emaki addition.)
+/// (Studio addition.)
 /// As wide as a mark and a little air at each side: wider, with the
 /// fold marks' box after it, the text stood far off its numbers.
 const MARK_LANE: Pixels = px(8.);
@@ -65,10 +65,10 @@ const MARK_LANE: Pixels = px(8.);
 const MARK_INSET: Pixels = px(4.);
 /// The strip at a code editor's right edge that its scrollbar runs in,
 /// with the application's marks and the cursor's line shown small down
-/// it. (Emaki addition.)
+/// it. (Studio addition.)
 pub(super) const RULER_WIDTH: Pixels = px(12.);
 /// How long the fold marks take to come and go with the pointer.
-/// (Emaki addition.)
+/// (Studio addition.)
 const FOLD_FADE: f32 = 0.15;
 const FOLD_ICON_HITBOX_WIDTH: Pixels = px(14.);
 const MAX_HIGHLIGHT_LINE_LENGTH: usize = 10_000;
@@ -256,7 +256,9 @@ impl<M: InputModeKind> Element for EditorScrollbar<M> {
             scroll_handle.set_offset(snapshot.cursor_scroll_offset);
         }
 
-        let mut scrollbar = if !snapshot.soft_wrap {
+        // A field that grows with its words has no bar along its foot: it
+        // stood over the one line there is. (Studio change.)
+        let mut scrollbar = if !snapshot.soft_wrap && code_editor {
             Scrollbar::new(&scroll_handle)
         } else {
             Scrollbar::vertical(&scroll_handle)
@@ -265,7 +267,7 @@ impl<M: InputModeKind> Element for EditorScrollbar<M> {
         .scroll_size(snapshot.layout.scroll_size)
         .click_when_hidden(code_editor)
         // A code editor's bar is the width of the strip it runs in, over
-        // the marks shown there (Emaki addition).
+        // the marks shown there (Studio addition).
         .styles(|s| {
             if code_editor {
                 // Square, its corners eased, as an editor's is.
@@ -482,7 +484,7 @@ impl<M: InputModeKind> TextElement<M> {
         last_layout: &LastLayout,
         bounds: &mut Bounds<Pixels>,
         scroll_size: Size<Pixels>,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> (Option<Bounds<Pixels>>, Point<Pixels>, Option<usize>) {
         let state = self.state.read(cx);
@@ -539,7 +541,7 @@ impl<M: InputModeKind> TextElement<M> {
             // A line that is not laid out, off the screen: its row comes
             // from the wrap map, so the end of a long wrapped paragraph
             // is where it is and not at the paragraph's first row.
-            // (Emaki addition.)
+            // (Studio addition.)
             let wrap = state.display_map.offset_to_wrap_display_point(offset);
             let row = state
                 .display_map
@@ -585,7 +587,7 @@ impl<M: InputModeKind> TextElement<M> {
                     // As far as it takes to bring the cursor in, not one
                     // line: upstream stepped a line per change, which
                     // follows typing and leaves the cursor out of sight
-                    // after a paste or a dictated paragraph. (Emaki
+                    // after a paste or a dictated paragraph. (Studio
                     // addition.)
                     scroll_offset.y = if scroll_offset.y + cursor_pos.y
                         > bounds.size.height - top_bottom_margin
@@ -625,7 +627,11 @@ impl<M: InputModeKind> TextElement<M> {
             }
 
             // cursor bounds
-            let cursor_height = 0.85 * line_height;
+            // As tall as the letters it stands among, by their size, whatever
+            // room there is between the lines. Upstream's went by the line.
+            // (Studio change.)
+            let letters = window.text_style().font_size.to_pixels(window.rem_size());
+            let cursor_height = (letters * CARET).min(line_height);
 
             // Match the caret to the deferred scroll target (applied below) that
             // the text paints at; otherwise the caret follows the cursor-scroll
@@ -1003,7 +1009,7 @@ impl<M: InputModeKind> TextElement<M> {
         // As many columns as the last line's number has, and two at the
         // least, so a short file's text does not step aside at its tenth
         // line. The room at the numbers' left is the editor's own
-        // padding. (Emaki: upstream kept one column more, empty, which
+        // padding. (Studio: upstream kept one column more, empty, which
         // with that padding left the widest number far from the edge.)
         let line_number_len = (total_lines.max(1).ilog10() as usize + 1).max(2);
 
@@ -1031,7 +1037,7 @@ impl<M: InputModeKind> TextElement<M> {
 
         if state.mode.is_folding() {
             // Add extra space for fold icons, and for the marks before
-            // them (Emaki addition).
+            // them (Studio addition).
             line_number_width += FOLD_ICON_HITBOX_WIDTH + MARK_LANE
         } else if state.is_code_editor() {
             line_number_width += PLAIN_GUTTER_GAP
@@ -1297,7 +1303,7 @@ impl<M: InputModeKind> TextElement<M> {
                     .into_any_element()
                 });
             // A mark that is not folded shows while the pointer is in the
-            // margin, and comes and goes over a moment (Emaki addition).
+            // margin, and comes and goes over a moment (Studio addition).
             let fade = if info.is_folded { 1. } else { fold_fade };
             let mut icon = gpui::div()
                 .id(("fold", ix))
@@ -1348,7 +1354,7 @@ impl<M: InputModeKind> TextElement<M> {
         // Shown while the pointer is in the margin, as VS Code has them,
         // and a folded one always. They fade in and out: the pointer's
         // coming or going is noted here, and the marks are drawn at the
-        // strength that calls for until the fade is done (Emaki
+        // strength that calls for until the fade is done (Studio
         // addition; upstream showed them at once, and on the cursor's
         // line too).
         let is_hovered = fold_icon_layout.line_number_hitbox.is_hovered(window);
@@ -2207,7 +2213,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
             editor_style.background
         };
 
-        // A fold opening or closing (Emaki addition): where its lines
+        // A fold opening or closing (Studio addition): where its lines
         // are covered from, and how far the lines under them have still
         // to go.
         let fold_move = self.state.read(cx).fold_anim.get().and_then(|a| {
@@ -2321,7 +2327,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
         let mut cursor_row_y = None;
 
         // A folded line says so after its last word, as VS Code does:
-        // dots where what it holds went. (Emaki addition.)
+        // dots where what it holds went. (Studio addition.)
         let folded_rows: Vec<usize> = {
             let state = self.state.read(cx);
             if state.mode.is_folding() {
@@ -2441,7 +2447,7 @@ impl<M: InputModeKind> Element for TextElement<M> {
 
             // The application's marks, between the numbers and the fold
             // marks: a bar down each marked line, a wedge where lines
-            // were taken out. (Emaki addition.)
+            // were taken out. (Studio addition.)
             let (gutter_marks, folding, last_line, clickable) = {
                 let state = self.state.read(cx);
                 (state.gutter_marks.clone(), state.mode.is_folding(), state.text.lines_len().saturating_sub(1), state.gutter_click.is_some())
@@ -3291,7 +3297,7 @@ mod tests {
 }
 
 /// How strongly the fold marks show now, from none to full: the pointer
-/// came into the margin, or left it, `FOLD_FADE` ago at most. (Emaki
+/// came into the margin, or left it, `FOLD_FADE` ago at most. (Studio
 /// addition.)
 fn fold_fade_value(fade: &std::cell::Cell<(bool, Option<std::time::Instant>)>) -> f32 {
     let (shown, since) = fade.get();
@@ -3301,7 +3307,7 @@ fn fold_fade_value(fade: &std::cell::Cell<(bool, Option<std::time::Instant>)>) -
 
 /// A fold part way open or shut, as the painting needs it: the lines
 /// it shows (`first` to `last`) are drawn down to `clip_y` and no
-/// further, and every line under them `dy` off its place. (Emaki
+/// further, and every line under them `dy` off its place. (Studio
 /// addition.)
 struct FoldMove {
     first: usize,

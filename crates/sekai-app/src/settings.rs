@@ -32,7 +32,8 @@ use crate::widgets::{chosen, hover_layer, lit, mix, weighted, Lights as _};
 use crate::i18n::{phrase, t, tf, weave};
 use crate::menu::Entry;
 use crate::shell::{Escape, OpenSettings, Outcome, Shell};
-use crate::widgets::{choice_pill, kanji, page_in, small_pill, tip, wordmark, Press};
+use crate::mark::{kanji, wordmark};
+use crate::widgets::{choice_pill, page_in, small_pill, tip, Press};
 
 /// The window's size as it opens, and the least it is dragged to. It is
 /// never narrower than it opens: the rows are laid out for that width,
@@ -391,7 +392,7 @@ impl Shell {
             )),
             "apps" if crate::defaults::CAN_SET => Some(self.motion.segments_of(
                 "apps-of",
-                sekai_core::kinds::Group::ALL.iter().map(|g| (g.key(), crate::begin::group_icon(*g), t(crate::begin::group_name(*g)).into())).collect(),
+                sekai_core::kinds::Group::ALL.iter().map(|g| (g.key(), crate::fresh::group_icon(*g), t(crate::fresh::group_name(*g)).into())).collect(),
                 self.set.apps_group.key(),
                 false,
                 px(7.),

@@ -576,8 +576,23 @@ impl LineWrapper {
         matches!(c, '\u{1E00}'..='\u{1EFF}') || // Latin Extended Additional
         matches!(c, '\u{0300}'..='\u{036F}') || // Combining Diacritical Marks
 
-        // Bengali (https://en.wikipedia.org/wiki/Bengali_(Unicode_block))
-        matches!(c, '\u{0980}'..='\u{09FF}') ||
+        // The other scripts that part their words with spaces (Studio
+        // addition: upstream has Bengali alone of them, and a word of Greek,
+        // Hebrew, Arabic or Hindi was cut in its middle at a line's end).
+        // Chinese, Japanese and Thai are written without spaces, and Korean
+        // may break inside a word: those stay out.
+        matches!(c, '\u{0250}'..='\u{02FF}') || // The phonetic alphabet
+        matches!(c, '\u{0370}'..='\u{03FF}' | '\u{1F00}'..='\u{1FFF}') || // Greek
+        matches!(c, '\u{0500}'..='\u{058F}') || // More Cyrillic, Armenian
+        // Hebrew, Arabic, Syriac, Thaana and N'Ko, and the first two's
+        // letters as presentation forms.
+        matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}') ||
+        matches!(c, '\u{0900}'..='\u{0DFF}') || // Devanagari, Bengali and the scripts of India and Sri Lanka
+        matches!(c, '\u{10A0}'..='\u{10FF}' | '\u{1C90}'..='\u{1CBF}') || // Georgian
+        matches!(c, '\u{1200}'..='\u{139F}') || // Ethiopic
+        matches!(c, '\u{2C60}'..='\u{2C7F}' | '\u{A720}'..='\u{A7FF}') || // More Latin
+        // The joiners a word of those has inside it.
+        matches!(c, '\u{200C}' | '\u{200D}') ||
 
         // Some other known special characters that should be treated as word characters,
         // e.g. `a-b`, `var_name`, `I'm`/`won’t`, '@mention`, `#hashtag`, `100%`, `3.1415`,
@@ -1326,6 +1341,12 @@ mod tests {
         assert_word("ƀƁƂƃƄƅƆƇƈƉƊƋƌƍƎƏ");
         // Cyrillic
         assert_word("АБВГДЕЖЗИЙКЛМНОП");
+        // The other scripts that part words with spaces (Studio addition)
+        for word in ["όταν", "Ἀθῆναι", "Հայերեն", "עברית", "שָׁלוֹם", "العربية", "می\u{200C}خواهم", "हिन्दी", "தமிழ்", "ქართული", "አማርኛ"] {
+            assert_word(word);
+        }
+        assert_not_word("ไทย");
+        assert_not_word("한국어");
         // Vietnamese (https://github.com/zed-industries/zed/issues/23245)
         assert_word("ThậmchíđếnkhithuachạychúngcònnhẫntâmgiếtnốtsốđôngtùchínhtrịởYênBáivàCaoBằng");
         // Bengali

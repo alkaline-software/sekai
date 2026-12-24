@@ -127,14 +127,3 @@ pub fn save(folder: PathBuf, name: &str, takes: fn(&str) -> bool, cx: &mut App) 
     let asked = files(file_browser::ask(Ask::new("save", Want::Save { name: name.into() }, t("Save As"), "icons/device-floppy.svg", t("Save")).takes(takes).start(Some(folder)), cx));
     async move { asked.await?.into_iter().next() }
 }
-
-/// Pictures to put in a file, or one.
-pub fn pictures(many: bool, cx: &mut App) -> impl std::future::Future<Output = Option<Vec<PathBuf>>> + use<> {
-    files(file_browser::ask(Ask::new("picture", Want::Files { many }, t("Insert Picture"), "icons/photo.svg", t("Insert")).takes(pictures::is_picture), cx))
-}
-
-/// One file of these names, for a tool of a document.
-pub fn one(key: &'static str, takes: fn(&str) -> bool, cx: &mut App) -> impl std::future::Future<Output = Option<PathBuf>> + use<> {
-    let asked = files(file_browser::ask(Ask::new(key, Want::Files { many: false }, t("Open File"), "icons/folder-open.svg", t("Open")).takes(takes), cx));
-    async move { asked.await?.into_iter().next() }
-}

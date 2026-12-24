@@ -25,7 +25,7 @@ pub struct Textarea {
     /// An optional context menu builder to allow a custom context menu.
     ///
     /// If set, this overrides the built-in context menu.
-    /// (Emaki addition.)
+    /// (Studio addition.)
     secondary_click: Option<Rc<dyn Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App)>>,
     size: Option<crate::Size>,
 }
@@ -96,7 +96,7 @@ impl Textarea {
 }
 
 impl Textarea {
-    /// As `Input::on_secondary_click`. (Emaki addition.)
+    /// As `Input::on_secondary_click`. (Studio addition.)
     pub fn on_secondary_click(
         mut self,
         f: impl Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,

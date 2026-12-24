@@ -26,13 +26,10 @@ pub struct UiState {
     pub window: Option<Rect>,
     /// The settings' section last shown, where they open again.
     pub settings_section: Option<String>,
-    /// The contents beside a file are out.
-    pub contents: Option<bool>,
-    /// Every row of an Office file's tools shows, and Word's rulers do.
-    pub all_tools: Option<bool>,
-    pub ruler: Option<bool>,
-    /// A deck's notes show under its slide.
-    pub notes: Option<bool>,
+    /// How the files' panes were left: the contents out beside one, every
+    /// row of tools showing.
+    #[serde(flatten)]
+    pub files: file_view::Kept,
     /// The file browser as it was left: its view, its columns, its places.
     pub browser: file_browser::Kept,
     /// The files open, in the tabs' order, in the window last in front,
@@ -70,5 +67,23 @@ impl UiState {
         if let Ok(v) = serde_json::to_value(self) {
             let _ = paths::write_json(&file(), &v);
         }
+    }
+}
+
+/// What the files' panes ask of Sekai (`file_view::Host`).
+pub struct Files;
+
+impl file_view::Host for Files {
+    fn kept(&self) -> file_view::Kept {
+        UiState::load().files
+    }
+
+    fn keep(&self, kept: file_view::Kept) {
+        UiState::edit(|ui| ui.files = kept);
+    }
+
+    /// Never with Sekai itself, which could only show it the same way again.
+    fn open_elsewhere(&self, path: &std::path::Path) {
+        crate::sys::open_elsewhere(path);
     }
 }

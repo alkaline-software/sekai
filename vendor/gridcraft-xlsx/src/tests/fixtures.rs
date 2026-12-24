@@ -66,7 +66,8 @@ fn workbook_settings_names_and_states() {
         ("xl/worksheets/sheet3.xml", ws.as_bytes()),
     ]);
     let (wb, rep) = read_xlsx(&bytes).unwrap();
-    assert_eq!(wb.sheets.len(), 3);
+    // The chart sheet has its place, though its part is not there. (Studio change.)
+    assert_eq!(wb.sheets.len(), 4);
     assert_eq!(wb.date_system, DateSystem::D1904);
     assert!(wb.protected_structure);
     // The legacy structure password ("password" hashes to 83AF) is kept and really verifies.
@@ -76,17 +77,17 @@ fn workbook_settings_names_and_states() {
     assert!(wb.calc.iterative);
     assert_eq!(wb.calc.max_iterations, 50);
     assert_eq!(wb.sheet(1).unwrap().visibility, Visibility::VeryHidden);
-    assert_eq!(wb.sheet(2).unwrap().visibility, Visibility::Hidden);
+    assert_eq!(wb.sheet(3).unwrap().visibility, Visibility::Hidden);
     let p = &wb.sheet(0).unwrap().print;
     assert_eq!(p.print_area, RangeRef::parse("A1:C10"));
     assert_eq!(p.title_rows, Some((0, 1)));
     assert_eq!(p.title_cols, Some((0, 1)));
     assert_eq!(wb.names.len(), 3);
     let local = wb.names.iter().find(|n| n.name == "Local").unwrap();
-    assert_eq!(local.scope, Some(2), "localSheetId maps past the skipped chart sheet");
+    assert_eq!(local.scope, Some(3), "localSheetId counts the chart sheet");
     assert_eq!(wb.names.iter().find(|n| n.name == "Rate").unwrap().comment, "tax");
     assert_eq!(wb.names.iter().find(|n| n.name == "Fut").unwrap().formula, "XLOOKUP(1,A!A:A,A!B:B)");
-    assert!(rep.warnings.iter().any(|w| w.contains("chartsheet")));
+    assert!(rep.warnings.iter().any(|w| w.starts_with(crate::LOST) && w.contains("chart sheet")));
 }
 
 #[test]

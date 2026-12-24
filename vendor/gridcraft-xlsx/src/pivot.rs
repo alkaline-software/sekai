@@ -1079,13 +1079,13 @@ fn item_label_el(e: &El, sys: DateSystem) -> String {
 fn read_cache(cx: &mut Ctx<'_>, part: &str, sheet_name: &str) -> Option<CacheIn> {
     let x = cx.optional_xml(part).ok().flatten()?;
     if x.name != "pivotCacheDefinition" {
-        cx.warn(format!("{part} is not a pivot cache definition; its PivotTable was kept as plain cells"));
+        cx.lost(format!("{part} is not a pivot cache definition; its PivotTable was kept as plain cells"));
         return None;
     }
     let src = x.child("cacheSource");
     let ty = src.and_then(|s| s.attr("type")).unwrap_or("worksheet");
     if ty != "worksheet" {
-        cx.warn(format!("PivotTables with a {ty} data source are not supported; kept as plain cells"));
+        cx.lost(format!("PivotTables with a {ty} data source are not supported; kept as plain cells"));
         return None;
     }
     let ws = src.and_then(|s| s.child("worksheetSource"));
@@ -1097,14 +1097,14 @@ fn read_cache(cx: &mut Ctx<'_>, part: &str, sheet_name: &str) -> Option<CacheIn>
             }
             let r = w.attr("ref").map(|r| r.replace('$', "")).and_then(|r| RangeRef::parse(&r));
             let Some(r) = r else {
-                cx.warn("a PivotTable's source reference is missing or invalid; kept as plain cells");
+                cx.lost("a PivotTable's source reference is missing or invalid; kept as plain cells");
                 return None;
             };
             let sheet = w.attr("sheet").filter(|s| !s.is_empty()).unwrap_or(sheet_name);
             format!("{}!{}", quote_sheet(sheet), abs_range(&r))
         }
         None => {
-            cx.warn("a PivotTable's cache has no worksheet source; kept as plain cells");
+            cx.lost("a PivotTable's cache has no worksheet source; kept as plain cells");
             return None;
         }
     };
@@ -1135,7 +1135,7 @@ fn read_cache(cx: &mut Ctx<'_>, part: &str, sheet_name: &str) -> Option<CacheIn>
         }
     }
     if fields.is_empty() {
-        cx.warn("a PivotTable's cache has no fields; kept as plain cells");
+        cx.lost("a PivotTable's cache has no fields; kept as plain cells");
         return None;
     }
     Some(CacheIn { source, fields })
@@ -1148,7 +1148,7 @@ pub fn read_pivots(cx: &mut Ctx<'_>, caches: &mut CachesIn, sheet_part: &str, sh
     for rel in rels.iter().filter(|r| r.kind == "pivotTable" && !r.external) {
         let Some(x) = cx.optional_xml(&rel.target)? else { continue };
         if x.name != "pivotTableDefinition" {
-            cx.warn(format!("{} is not a PivotTable definition; skipped", rel.target));
+            cx.lost(format!("{} is not a PivotTable definition; skipped", rel.target));
             continue;
         }
         // The cache: the table's own relationship, else the workbook's cache id.
@@ -1159,7 +1159,7 @@ pub fn read_pivots(cx: &mut Ctx<'_>, caches: &mut CachesIn, sheet_part: &str, sh
             .map(|r| r.target.clone())
             .or_else(|| x.attr_u32("cacheId").and_then(|id| caches.by_id.get(&id).cloned()));
         let Some(cache_part) = cache_part else {
-            cx.warn(format!("PivotTable in {} has no cache; kept as plain cells", rel.target));
+            cx.lost(format!("PivotTable in {} has no cache; kept as plain cells", rel.target));
             continue;
         };
         let cache = match caches.parsed.get(&cache_part) {
@@ -1188,7 +1188,7 @@ fn items_of(e: &El) -> Vec<&El> {
 fn field_ref(cx: &mut Ctx<'_>, cache: &CacheIn, i: usize) -> Option<(String, PivotDateGroup)> {
     let f = cache.fields.get(i)?;
     if f.formula.is_some() {
-        cx.warn("calculated PivotTable fields are not supported");
+        cx.lost("calculated PivotTable fields are not supported");
         return None;
     }
     match &f.group {
@@ -1196,7 +1196,7 @@ fn field_ref(cx: &mut Ctx<'_>, cache: &CacheIn, i: usize) -> Option<(String, Piv
             let by = match by {
                 Some(b) => *b,
                 None => {
-                    cx.warn(format!("PivotTable grouping of \"{}\" is not supported; the field is ungrouped", f.name));
+                    cx.lost(format!("PivotTable grouping of \"{}\" is not supported; the field is ungrouped", f.name));
                     PivotDateGroup::None
                 }
             };
@@ -1204,7 +1204,7 @@ fn field_ref(cx: &mut Ctx<'_>, cache: &CacheIn, i: usize) -> Option<(String, Piv
             Some((base_name, by))
         }
         None if !f.database => {
-            cx.warn(format!("PivotTable field \"{}\" (grouped items) is not supported", f.name));
+            cx.lost(format!("PivotTable field \"{}\" (grouped items) is not supported", f.name));
             None
         }
         None => Some((f.name.clone(), PivotDateGroup::None)),
@@ -1220,7 +1220,7 @@ fn read_table(cx: &mut Ctx<'_>, x: &El, cache: &CacheIn, id: u32) -> Option<Pivo
     }
     pt.source = cache.source.clone();
     let Some(loc) = x.child("location").and_then(|l| l.attr("ref")).and_then(|r| RangeRef::parse(&r.replace('$', ""))) else {
-        cx.warn(format!("PivotTable \"{}\" has no valid location; kept as plain cells", pt.name));
+        cx.lost(format!("PivotTable \"{}\" has no valid location; kept as plain cells", pt.name));
         return None;
     };
     let pfs: Vec<&El> = x.child("pivotFields").map(|p| p.kids("pivotField").collect()).unwrap_or_default();
@@ -1257,7 +1257,7 @@ fn read_table(cx: &mut Ctx<'_>, x: &El, cache: &CacheIn, id: u32) -> Option<Pivo
         cx.warn(format!("PivotTable \"{}\": values on rows are shown on columns", pt.name));
     }
     if x.child("calculatedItems").is_some() || x.path(&["filters", "filter"]).is_some() {
-        cx.warn(format!("PivotTable \"{}\": calculated items and label/value filters are not supported", pt.name));
+        cx.lost(format!("PivotTable \"{}\": calculated items and label/value filters are not supported", pt.name));
     }
 
     let mut filters: Vec<PivotFilter> = Vec::new();
@@ -1328,7 +1328,7 @@ fn read_table(cx: &mut Ctx<'_>, x: &El, cache: &CacheIn, id: u32) -> Option<Pivo
             let func = match d.attr("subtotal") {
                 None => PivotFunc::Sum,
                 Some(s) => func_from(s).unwrap_or_else(|| {
-                    cx.warn(format!("PivotTable function {s} is not supported; using Sum"));
+                    cx.lost(format!("PivotTable function {s} is not supported; using Sum"));
                     PivotFunc::Sum
                 }),
             };
@@ -1341,7 +1341,7 @@ fn read_table(cx: &mut Ctx<'_>, x: &El, cache: &CacheIn, id: u32) -> Option<Pivo
             let show_as = match (ext.as_deref(), d.attr("showDataAs")) {
                 (Some("rankDescending"), _) => PivotShowAs::Rank,
                 (Some(other), _) => {
-                    cx.warn(format!("PivotTable show-values-as {other} is not supported"));
+                    cx.lost(format!("PivotTable show-values-as {other} is not supported"));
                     PivotShowAs::Normal
                 }
                 (None, None | Some("normal")) => PivotShowAs::Normal,
@@ -1350,7 +1350,7 @@ fn read_table(cx: &mut Ctx<'_>, x: &El, cache: &CacheIn, id: u32) -> Option<Pivo
                 (None, Some("percentOfRow")) => PivotShowAs::PercentOfRowTotal,
                 (None, Some("runTotal")) => PivotShowAs::RunningTotal,
                 (None, Some(other)) => {
-                    cx.warn(format!("PivotTable show-values-as {other} is not supported"));
+                    cx.lost(format!("PivotTable show-values-as {other} is not supported"));
                     PivotShowAs::Normal
                 }
             };

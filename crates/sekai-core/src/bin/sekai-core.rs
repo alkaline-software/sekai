@@ -4,6 +4,7 @@
 use sekai_core::{config::Config, paths, update};
 
 fn main() {
+    sekai_core::install();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(String::as_str) {
         Some("paths") => {

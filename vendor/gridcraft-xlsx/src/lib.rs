@@ -20,6 +20,7 @@ mod csv;
 mod drawing;
 mod feature_bags;
 mod fmla;
+mod kept;
 mod ods;
 mod package;
 mod passthrough;
@@ -30,6 +31,8 @@ mod sheet_read;
 mod sheet_write;
 mod styles;
 mod tables;
+
+pub use kept::{Looks, copy_tables, copy_to, is_stranger, left_behind, restyle};
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 mod theme;
@@ -63,6 +66,9 @@ pub enum IoError {
     TooLarge(String),
 }
 
+/// What a warning begins with when it is of something a save would leave out: who has the file asks for another name instead of writing over it. (Studio addition.)
+pub const LOST: &str = "not kept: ";
+
 /// What a lenient read skipped or repaired.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ReadReport {
@@ -70,6 +76,11 @@ pub struct ReadReport {
 }
 
 impl ReadReport {
+    /// Something of the file that will not be in it again once it is written here. (Studio addition.)
+    pub(crate) fn lost(&mut self, what: impl std::fmt::Display) {
+        self.warn(format!("{LOST}{what}"));
+    }
+
     pub(crate) fn warn(&mut self, msg: impl Into<String>) {
         let m = msg.into();
         if self.warnings.len() < 1000 && !self.warnings.contains(&m) {

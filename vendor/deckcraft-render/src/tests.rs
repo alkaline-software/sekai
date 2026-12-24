@@ -179,6 +179,12 @@ fn table_rows_of_zero_height_grow_to_fit_text() {
     let mut tall = t;
     tall.rows[1].height = 200.0;
     assert_eq!(crate::table::row_heights(&ctx, &tall, &deckcraft_text::NoFields)[1], 200.0);
+    // Words joined over two rows make the second of them grow. (Studio addition.)
+    let mut joined = tall.clone();
+    joined.merge(1, 0, 2, 0);
+    joined.cell_mut(1, 0).unwrap().text = TextBody::from_text(&"line\n".repeat(20));
+    let grown = crate::table::row_heights(&ctx, &joined, &deckcraft_text::NoFields);
+    assert!(grown[1] == 200.0 && grown[2] > 200.0, "{grown:?}");
     // The PDF text layer gets every cell's text, rows one below the other.
     let placed = place_slide(&p, 0);
     let top = |s: &str| {

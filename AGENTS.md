@@ -4,14 +4,14 @@
 
 **Sekai** (世界, Japanese for "world") is an Alkaline Software app for reading and writing every kind of text file: markdown and Quarto, Word, Excel and PowerPoint, LaTeX and Typst, code, tables, notebooks, with PDF and web pages to look at. It is an editor of single files: it opens no folder, and no picture, video or sound of its own, while those inside a document are drawn as ever. A file that can be drawn as it reads shows two ways, rendered and raw, one text under both. It can be made the default app of any kind of file it opens, and its settings choose the default app of any kind for any app. Rust and GPUI, for macOS, Windows and Linux. There is no iPhone or iPad build.
 
-Where it comes from: the file pane, the rendered editor, the Word pane's beginning, the web view and Sublime Text's keys are Emaki's; the tabs' row, the tools' row and the font tiles are Onyx's; the window, the settings and the release are the studio's standards. A fault found in one of those parts is usually there too: say so.
+How a file is shown and written in is the studio's, in `crates/file-core` and `crates/file-view`: one source for every product, kept in the standards' template. A change to them, as to `icons`, `cursors`, `file-browser` and `vendor/`, names no product and is brought back there in the same session (`Rscript scripts/shared.R --take ../sekai` in the standards; their `docs/components.md`).
 
 This file is the map: what the product is, the rules in a line each, and which doc to read before touching what. The detail is in `docs/`, each rule's whole story in `docs/principles.md`.
 
 ## Rules that hold everywhere
 
-- What a person typed is never lost: nothing closes, quits or is written over with changes in it unasked, and a draft is written down every second. (`docs/files.md`)
-- A new file is given its place and written there first, then opened. (`docs/files.md`)
+- What a person typed is never lost: nothing closes, quits or is written over with changes in it unasked, and a draft is written down every second. (`crates/file-view/docs/files.md`)
+- A new file is given its place and written there first, then opened. (`crates/file-view/docs/files.md`)
 - A test never changes the default app of a real kind of file; a made-up extension is fine. (`docs/platform.md`)
 - Nothing jumps, a hover, a press and a motion turned round part way included: `widgets::Lights`, `chosen` and `Glide`, never gpui's `hover` style or a clock of its own; `cargo test -p sekai-app` fails otherwise. (`docs/principles.md`)
 - Only what is on top answers the pointer.
@@ -19,7 +19,7 @@ This file is the map: what the product is, the rules in a line each, and which d
 - No sharp corners. (`docs/probing.md`)
 - A motion that repeats runs on the window's clock (`ambient::phase`), never `Animation::repeat`.
 - A motion keeps no id.
-- A zoom by hand (a pinch, ⌘ and the wheel) goes through `magnet.rs`. (`docs/window.md`)
+- A zoom by hand (a pinch, ⌘ and the wheel) goes through `magnet.rs`. (`crates/file-view/docs/viewer.md`)
 - No room holds nothing: no frame, ring or gutter round the card or the sheet. (`docs/design.md`)
 - The top strip holds the tabs and the plus alone; what acts on the file showing is in the tools' row under it.
 - Nothing slow is asked while a frame is built, and the main thread never waits. (`docs/probing.md`, `docs/optimize.md`)
@@ -37,13 +37,14 @@ This file is the map: what the product is, the rules in a line each, and which d
 
 | You are about to touch | Read first |
 |---|---|
-| What a kind of file shows as, reading and saving, pictures | `docs/files.md` |
-| A table or a workbook: the grid, its keys, saving it | `docs/sheet.md` |
-| A Word document: its pages, its strip, Office's faces | `docs/word.md` |
-| The PDF reader: drawing, the find, links, dark pages, its keys | `docs/pdf.md` |
-| A PowerPoint deck: its slides, its strip, saving it, presenting it | `docs/deck.md` |
-| The rendered editor, formulas, the code editor, the tools' row, spelling | `docs/editor.md` |
-| The window: the first page, tabs, the strip, the panel beside a file, zooming by hand, questions and notices | `docs/window.md` |
+| What a kind of file shows as, reading and saving, pictures | `crates/file-view/docs/files.md` |
+| A table or a workbook: the grid, its keys, saving it | `crates/file-view/docs/sheet.md` |
+| A Word document: its pages, its strip, Office's faces | `crates/file-view/docs/word.md` |
+| The PDF reader: drawing, the find, links, dark pages, its keys | `crates/file-view/docs/pdf.md` |
+| A PowerPoint deck: its slides, its strip, saving it, presenting it | `crates/file-view/docs/deck.md` |
+| The rendered editor, formulas, the code editor, the tools' row, spelling | `crates/file-view/docs/editor.md` |
+| How the window shows a file: the tools' row, the panel beside it, zooming by hand, which tools there are | `crates/file-view/docs/viewer.md` |
+| The window: the first page, tabs, the strip, questions and notices | `docs/window.md` |
 | Default apps, files handed by the system, the bundle's kinds, what files wear in the Finder, per-system code | `docs/platform.md` |
 | Anything a person sees | `docs/design.md` |
 | Checking a change in the window from a script, measuring a speed | `docs/probing.md` |

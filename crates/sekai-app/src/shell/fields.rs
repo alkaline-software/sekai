@@ -27,7 +27,7 @@ impl Shell {
             // Asked from inside the field's own update.
             window.defer(cx, move |window, cx| {
                 let Some(shell) = windows::of(window.window_handle(), cx) else { return };
-                let mut items = crate::pane::edit_items(selection, focus, cx);
+                let mut items = file_view::pane::edit_items(selection, focus, cx);
                 if !writes {
                     items.retain(|(_, what)| !matches!(what, MenuDo::Edit(EditDo::Cut | EditDo::Paste, _)));
                 }
@@ -48,10 +48,8 @@ impl Shell {
         if key.key != "escape" || key.modifiers.modified() {
             return false;
         }
-        if let Some(word) = self.shown_pane().and_then(|p| p.read(cx).word_here()).filter(|_| self.fields.menus.open.is_none()) {
-            if word.update(cx, |w, cx| w.close_menu(cx)) {
-                return true;
-            }
+        if self.fields.menus.open.is_none() && self.viewer.update(cx, |v, cx| v.close_menu(cx)) {
+            return true;
         }
         let menus = if self.fields.menus.open.is_some() { &mut self.fields.menus } else { &mut self.menus };
         let open = menus.open.is_some();
@@ -66,6 +64,14 @@ impl Shell {
         self.fields.menus.open.is_some()
     }
 
+    /// The menu's own scroller said to this window's router, and that
+    /// nothing under it scrolls, where the menu is this window's.
+    pub(super) fn name_field_menu(&self, window: &Window) {
+        if self.fields.window == Some(window.window_handle()) {
+            self.fields.menus.name(&self.scrollers);
+        }
+    }
+
     /// The menu, over everything the window it was asked for in draws, its
     /// cards too.
     pub(crate) fn render_field_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -76,7 +82,7 @@ impl Shell {
             this.fields.menus.close(cx);
             cx.notify();
             if let Some((_, what)) = id.parse::<usize>().ok().and_then(|ix| this.fields.items.get(ix).cloned()) {
-                this.do_it(what, window, cx);
+                what.anywhere(window, cx);
             }
         });
         let close = Rc::new(|this: &mut Self, cx: &mut Context<Self>| {
@@ -85,32 +91,5 @@ impl Shell {
         });
         let menu = self.fields.menus.render(pick, close, cx)?;
         Some(deferred(menu).with_priority(4).into_any_element())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    /// Every right click is answered by a menu of the app's own. The
-    /// toolkit's menus, which are the system's on a Mac, are in no view.
-    #[test]
-    fn no_menu_is_the_systems() {
-        fn look(dir: &std::path::Path, bad: &mut Vec<String>) {
-            for entry in std::fs::read_dir(dir).unwrap().flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    look(&path, bad);
-                } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("shell/fields.rs") {
-                    for (n, line) in std::fs::read_to_string(&path).unwrap().lines().enumerate() {
-                        let code = line.trim_start();
-                        if !code.starts_with("//") && ["NativeMenu", "PopupMenu", ".context_menu(", ".dropdown_menu("].iter().any(|w| code.contains(w)) {
-                            bad.push(format!("{}:{}: {code}", path.display(), n + 1));
-                        }
-                    }
-                }
-            }
-        }
-        let mut bad = Vec::new();
-        look(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut bad);
-        assert!(bad.is_empty(), "menus are `menu.rs`'s, and a field's needs nothing written for it (`shell/fields.rs`):\n{}", bad.join("\n"));
     }
 }

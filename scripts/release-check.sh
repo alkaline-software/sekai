@@ -41,13 +41,14 @@ cargo check --locked -p sekai-app -p sekai-core 2>&1 | tail -1
 [[ -z "$(git status --porcelain)" ]] || fail "uncommitted changes; the tag would not hold them"
 git rev-parse -q --verify "refs/tags/v$v" > /dev/null && fail "the tag v$v exists already (docs/release.md, redoing a release)"
 
-cargo test --locked -p sekai-core 2>&1 | grep -E "^test result|FAILED|panicked" || true
-cargo test --locked -p sekai-core > /dev/null 2>&1 || fail "the core tests fail"
+cargo test --locked -p sekai-core -p file-core 2>&1 | grep -E "^test result|FAILED|panicked" || true
+cargo test --locked -p sekai-core -p file-core > /dev/null 2>&1 || fail "the core tests fail"
+cargo test --locked -p sekai-app -p file-view -p file-browser -p icons -p cursors -p document-icons > /dev/null 2>&1 || fail "the app's tests fail"
 # Again with the stack Windows gives a thread, a megabyte: a reader that
 # recurses as deep as its input is nested passes on a Mac's 8 MB and
 # overflows in CI's Windows jobs. The tests' own binaries only, as cargo's
 # compiler needs more than that.
-tests=$(cargo test --locked -p sekai-core --no-run --message-format=json 2>/dev/null | python3 -c '
+tests=$(cargo test --locked -p sekai-core -p file-core --no-run --message-format=json 2>/dev/null | python3 -c '
 import sys, json
 for line in sys.stdin:
     try: m = json.loads(line)
@@ -62,7 +63,7 @@ cargo build --locked -p sekai-app 2>&1 | tail -1
 # catches what breaks it most, a line gated for the wrong platform.
 if rustup target list --installed | grep -q x86_64-pc-windows-gnu && command -v x86_64-w64-mingw32-gcc > /dev/null; then
   CARGO_TARGET_DIR=target/xwingnu CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc \
-    cargo check --locked -p sekai-app -p sekai-core --tests --target x86_64-pc-windows-gnu 2>&1 | tail -1 \
+    cargo check --locked -p sekai-app -p sekai-core -p file-core -p file-view -p document-icons --tests --target x86_64-pc-windows-gnu 2>&1 | tail -1 \
     || fail "the Windows type check fails"
 else
   fail "no Windows type check: brew install mingw-w64 && rustup target add x86_64-pc-windows-gnu"

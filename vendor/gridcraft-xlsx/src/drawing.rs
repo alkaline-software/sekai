@@ -31,7 +31,7 @@ fn ext_px(e: Option<&El>) -> (f32, f32) {
     }
 }
 
-fn read_anchor(a: &El, sheet: &Sheet) -> Option<Anchor> {
+pub(crate) fn read_anchor(a: &El, sheet: &Sheet) -> Option<Anchor> {
     match a.name.as_str() {
         "twoCellAnchor" => {
             let (cell, dx, dy) = marker(a.child("from")?);
@@ -122,29 +122,22 @@ fn mime_for(name: &str) -> &'static str {
 pub fn read_drawing(cx: &mut Ctx<'_>, part: &str, sheet: &mut Sheet) -> Result<(), IoError> {
     let Some(x) = cx.optional_xml(part)? else { return Ok(()) };
     let rels = cx.pkg.rels(part)?;
-    for a in &x.children {
+    // Each anchor as it is written, to be put back so where nothing of it changes. (Studio addition.)
+    let text = cx.pkg.read(part)?.and_then(|b| String::from_utf8(crate::xml::to_utf8(&b).into_owned()).ok());
+    let raws = text.and_then(|t| crate::kept::children(&t)).filter(|r| r.len() == x.children.len());
+    let whole = crate::passthrough::raw_rels(cx, part).unwrap_or_default();
+    for (at, a) in x.children.iter().enumerate() {
         let Some(anchor) = read_anchor(a, sheet) else { continue };
-        // Objects in markup-compatibility blocks: the first choice (chartex frames), else the
-        // fallback.
-        let objs: Vec<&El> = a
-            .children
-            .iter()
-            .flat_map(|o| match o.name.as_str() {
-                "AlternateContent" => o
-                    .child("Choice")
-                    .filter(|c| c.child("graphicFrame").is_some())
-                    .or_else(|| o.child("Fallback"))
-                    .map(|c| c.children.iter().collect())
-                    .unwrap_or_default(),
-                _ => vec![o],
-            })
-            .collect();
+        let before = cx.next_id;
+        let mut main: Option<String> = None;
+        let objs = objects(a);
+        let any = !objs.is_empty() || a.child("AlternateContent").is_some();
         for obj in objs {
             match obj.name.as_str() {
                 "pic" => {
                     let Some(rid) = obj.path(&["blipFill", "blip"]).and_then(|b| b.attr("embed")) else { continue };
                     let Some(rel) = rels.iter().find(|r| r.id == rid && !r.external) else {
-                        cx.warn("a linked (not embedded) picture was skipped");
+                        cx.warn("a linked (not embedded) picture is not shown");
                         continue;
                     };
                     let target = rel.target.clone();
@@ -152,6 +145,7 @@ pub fn read_drawing(cx: &mut Ctx<'_>, part: &str, sheet: &mut Sheet) -> Result<(
                         cx.warn(format!("missing picture {target}"));
                         continue;
                     };
+                    main = Some(rid.to_string());
                     let alt = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("descr")).unwrap_or("").to_string();
                     let id = cx.next_object_id();
                     sheet.images.push(Image { id, anchor, data, mime: mime_for(&target).to_string(), alt });
@@ -168,18 +162,18 @@ pub fn read_drawing(cx: &mut Ctx<'_>, part: &str, sheet: &mut Sheet) -> Result<(
                                 Some(mut ch) => {
                                     ch.id = cx.next_object_id();
                                     ch.anchor = anchor;
-                                    if !chartex {
-                                        crate::chart::keep(cx, &target, ch.id, sheet);
-                                    }
+                                    main = Some(rid.to_string());
+                                    let keep = if chartex { crate::chartex::keep } else { crate::chart::keep };
+                                    keep(cx, &target, ch.id, sheet);
                                     sheet.charts.push(ch);
                                 }
-                                None => cx.warn(format!("chart {target} has no supported plot and was skipped")),
+                                None => cx.warn(format!("chart {target} has no supported plot and is not shown")),
                             }
                         }
                     } else if uri.contains("chartex") || uri.contains("chartEx") {
-                        cx.warn("a histogram, waterfall, treemap… chart without its chart part was skipped");
+                        cx.warn("a histogram, waterfall, treemap… chart without its chart part is not shown");
                     } else {
-                        cx.warn("an embedded object (SmartArt, OLE…) was skipped");
+                        cx.warn("an embedded object (SmartArt, OLE…) is not shown");
                     }
                 }
                 "sp" | "cxnSp" => {
@@ -188,12 +182,49 @@ pub fn read_drawing(cx: &mut Ctx<'_>, part: &str, sheet: &mut Sheet) -> Result<(
                         sheet.shapes.push(Shape { id, ..s });
                     }
                 }
-                "grpSp" => cx.warn("grouped shapes are not supported and were skipped"),
+                "grpSp" => cx.warn("grouped shapes are not shown"),
                 _ => {}
             }
         }
+        // (Studio addition.)
+        let raw = raws.as_ref().and_then(|r| r.get(at)).map(|r| r.1.as_str());
+        let kept = |slot: String, main: Option<&str>, cx: &mut Ctx<'_>, sheet: &mut Sheet| match raw {
+            Some(raw) if raw.contains("/slicer") || raw.contains("/timeslicer") => Err("a slicer's cells".to_string()),
+            Some(raw) => crate::kept::object(cx, sheet, &whole, raw, main, slot),
+            None => Err("its XML is damaged".into()),
+        };
+        match cx.next_id - before {
+            0 if any => match kept(crate::kept::slot(before), None, cx, sheet) {
+                Ok(()) => {
+                    let id = cx.next_object_id();
+                    sheet.shapes.push(crate::kept::stranger(id, anchor));
+                }
+                Err(why) => cx.lost(format!("an object on \"{}\": {why}", sheet.name)),
+            },
+            // Written from the model where it cannot be kept.
+            1 => {
+                if kept(crate::kept::slot(before), main.as_deref(), cx, sheet).is_ok() {
+                    crate::kept::mark_file(sheet, before);
+                }
+            }
+            _ => {}
+        }
     }
     Ok(())
+}
+
+/// What an anchor holds. In markup-compatibility blocks: the first choice (chartex frames), else the fallback.
+fn objects(a: &El) -> Vec<&El> {
+    a.children
+        .iter()
+        .flat_map(|o| match o.name.as_str() {
+            "AlternateContent" => {
+                o.child("Choice").filter(|c| c.child("graphicFrame").is_some()).or_else(|| o.child("Fallback")).map(|c| c.children.iter().collect()).unwrap_or_default()
+            }
+            "from" | "to" | "pos" | "ext" | "clientData" => vec![],
+            _ => vec![o],
+        })
+        .collect()
 }
 
 fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
@@ -273,11 +304,16 @@ fn read_text_format(body: Option<&El>) -> ShapeFormat {
 /// is not the default: omitted for "Move and size with cells", `editAs="oneCell"` for "Move but
 /// don't size", `editAs="absolute"` for "Don't move or size". (Excel writes pictures this way;
 /// the standalone `oneCellAnchor`/`absoluteAnchor` elements are read on import but not written.)
-/// Returns the opening tag and the matching closing tag.
-fn anchor_open(sheet: &Sheet, a: &Anchor) -> (String, &'static str) {
+/// Returns the opening tag and the matching closing tag. In a sheet that is a chart (`still`) an
+/// object stands at a place of the page. (Studio change.)
+fn anchor_open(sheet: &Sheet, a: &Anchor, still: bool) -> (String, &'static str) {
     let px = |v: f64| ((v.max(0.0)) * EMU_PER_PX).round() as i64;
     let x1 = sheet.col_left(a.cell.col) + a.dx as f64;
     let y1 = sheet.row_top(a.cell.row) + a.dy as f64;
+    if still {
+        let (w, h) = (px(a.width as f64), px(a.height as f64));
+        return (format!("<xdr:absoluteAnchor><xdr:pos x=\"{}\" y=\"{}\"/><xdr:ext cx=\"{w}\" cy=\"{h}\"/>", px(x1), px(y1)), "</xdr:absoluteAnchor>");
+    }
     let x2 = x1 + a.width.max(0.0) as f64;
     let y2 = y1 + a.height.max(0.0) as f64;
     let tc = sheet.col_at(x2);
@@ -318,17 +354,76 @@ pub enum Obj<'a> {
     Shape(&'a Shape),
 }
 
+impl Obj<'_> {
+    /// The object as its file has it, at the place it has now, where nothing else of it was changed. (Studio addition.)
+    fn again(&self, sheet: &Sheet, still: bool) -> Option<String> {
+        let (id, anchor) = match self {
+            Obj::Image(i, _) => (i.id, &i.anchor),
+            Obj::Chart(c, _) => (c.id, &c.anchor),
+            Obj::Shape(s) => (s.id, &s.anchor),
+        };
+        let raw = crate::kept::raw(sheet, id)?;
+        let el = crate::xml::parse(raw.as_bytes()).ok()?;
+        let obj = objects(&el);
+        let mut body = std::borrow::Cow::Borrowed(raw);
+        let none = El::default();
+        let main = match (self, obj.first().copied().unwrap_or(&none)) {
+            (Obj::Image(img, rid), pic) => {
+                // The same picture drawn finer beside it would show the old one.
+                if !crate::kept::same_file(sheet, img) {
+                    return None;
+                }
+                if pic.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("descr")).unwrap_or("") != img.alt {
+                    body = std::borrow::Cow::Owned(crate::kept::said(raw, &img.alt)?);
+                }
+                Some((pic.path(&["blipFill", "blip"])?.attr("embed")?, rid.as_str()))
+            }
+            (Obj::Chart(ch, rid), frame) => {
+                if crate::chartex::is_chartex(ch.kind) {
+                    crate::chartex::kept(sheet, ch, &mut vec![])?;
+                } else {
+                    crate::chart::kept(sheet, ch)?;
+                }
+                Some((frame.path(&["graphic", "graphicData", "chart"])?.attr("id")?, rid.as_str()))
+            }
+            (Obj::Shape(sh), _) if crate::kept::is_stranger(sh) => None,
+            (Obj::Shape(sh), obj) => {
+                if (Shape { id, ..read_shape(obj, sh.anchor)? }) != **sh {
+                    return None;
+                }
+                None
+            }
+        };
+        let was = read_anchor(&el, sheet)?;
+        let near = |a: f32, b: f32| (a - b).abs() < 0.6;
+        if (was.cell, was.mode) != (anchor.cell, anchor.mode) || ![(was.dx, anchor.dx), (was.dy, anchor.dy), (was.width, anchor.width), (was.height, anchor.height)].iter().all(|(a, b)| near(*a, *b)) {
+            let (open, close) = anchor_open(sheet, anchor, still);
+            body = std::borrow::Cow::Owned(crate::kept::moved(&body, &open, close)?);
+        }
+        crate::kept::again(sheet, &body, main)
+    }
+}
+
 /// The drawing part for a sheet's objects (relationship ids already assigned).
-pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
+pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>], still: bool) -> String {
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">",
     );
+    let mut again: Vec<Option<String>> = objs.iter().map(|o| o.again(sheet, still)).collect();
+    let first = crate::kept::last_id(again.iter().flatten().map(String::as_str)).max(1) + 1;
     for (i, o) in objs.iter().enumerate() {
-        let id = i + 2;
+        if let Some(raw) = again.get_mut(i).and_then(Option::take) {
+            s.push_str(&raw);
+            continue;
+        }
+        if matches!(o, Obj::Shape(s) if crate::kept::is_stranger(s)) {
+            continue;
+        }
+        let id = i + first;
         let close_tag;
         match o {
             Obj::Image(img, rid) => {
-                let (open, close) = anchor_open(sheet, &img.anchor);
+                let (open, close) = anchor_open(sheet, &img.anchor, still);
                 close_tag = close;
                 s.push_str(&open);
                 let _ = write!(
@@ -341,7 +436,7 @@ pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
             }
             Obj::Chart(ch, rid) if crate::chartex::is_chartex(ch.kind) => {
                 // Chartex frames come with a fallback for readers that don't know them.
-                let (open, close) = anchor_open(sheet, &ch.anchor);
+                let (open, close) = anchor_open(sheet, &ch.anchor, still);
                 close_tag = close;
                 s.push_str(&open);
                 let (prefix, ns) = crate::chartex::requires(ch.kind);
@@ -354,7 +449,7 @@ pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
                 );
             }
             Obj::Chart(ch, rid) => {
-                let (open, close) = anchor_open(sheet, &ch.anchor);
+                let (open, close) = anchor_open(sheet, &ch.anchor, still);
                 close_tag = close;
                 s.push_str(&open);
                 let _ = write!(
@@ -365,7 +460,7 @@ pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
                 );
             }
             Obj::Shape(sh) => {
-                let (open, close) = anchor_open(sheet, &sh.anchor);
+                let (open, close) = anchor_open(sheet, &sh.anchor, still);
                 close_tag = close;
                 s.push_str(&open);
                 let (prst, tx) = match sh.kind {

@@ -21,7 +21,7 @@ use super::{LanguageRegistry, SyntaxHighlighter};
 
 pub(crate) fn input_highlighter_factory() -> InputHighlighterFactory {
     Rc::new(|language| {
-        // Emaki: separated text has a highlighter of its own, with no
+        // Studio: separated text has a highlighter of its own, with no
         // grammar behind it.
         if language == "csv" || language == "tsv" {
             return Some(Box::new(super::delimited::DelimitedInputHighlighter::new(language))
@@ -75,7 +75,7 @@ impl InputHighlighter for TreeSitterInputHighlighter {
         const SYNC_PARSE_TIMEOUT: Duration = Duration::from_millis(2);
         const SYNC_PARSE_MAX_BYTES: usize = 256 * 1024;
         const PARSE_DEBOUNCE: Duration = Duration::from_millis(150);
-        // Emaki: a text read for the first time (a file just opened) is
+        // Studio: a text read for the first time (a file just opened) is
         // given long enough to be parsed before it is first drawn, and
         // where that is not enough the parse in the background starts at
         // once. Upstream gave it the two milliseconds a keystroke gets
@@ -222,7 +222,7 @@ fn extract_fold_ranges(tree: &tree_sitter::Tree, text: &Rope) -> Vec<FoldRange> 
 /// hides are the ones between its first and last, and a node that ends
 /// at the start of a line (an HTML block, a paragraph) takes the blank
 /// line after it along. One such fold hid a blank line and nothing else.
-/// (Emaki addition.)
+/// (Studio addition.)
 fn hides_words(text: &Rope, start: usize, end: usize) -> bool {
     (start + 1..end.min(text.lines_len())).any(|row| text.slice_line(row).chars().any(|c| !c.is_whitespace()))
 }
@@ -244,7 +244,7 @@ fn extract_fold_ranges_in_range(
         // A markdown list is not a fold of its own: it starts on the
         // line its first item does, one mark stands there, and that
         // mark is the item's, as every other item's is. With the list
-        // kept, the first item's mark folded every item. (Emaki
+        // kept, the first item's mark folded every item. (Studio
         // addition.)
         if node.kind() != "list" && hides_words(text, start, end) {
             ranges.push(FoldRange::new(start, end));

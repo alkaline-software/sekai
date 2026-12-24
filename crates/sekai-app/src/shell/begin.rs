@@ -10,7 +10,7 @@
 //! Among all the kinds the arrows go from tile to tile.
 
 use super::*;
-use crate::begin::{can, every, group_icon, group_name, MENUS};
+use crate::fresh::{can, every, group_icon, group_name, MENUS};
 use crate::widgets::{next_frame, press_off, small_pill, Flyout, Glide, Lights as _, Swap, MENU_IN};
 use gpui_component::input::{Input, InputEvent, InputState};
 use sekai_core::kinds::Group;
@@ -134,8 +134,8 @@ impl Shell {
 
     /// The tiles as the arrows go through them, and where each part begins:
     /// the card asks at every frame, so a group's are worked out once.
-    fn begin_tiles(&self, of: Group) -> (&'static [crate::begin::Tile], &'static [Part]) {
-        static LAID: [OnceLock<(Vec<crate::begin::Tile>, Vec<Part>)>; Group::ALL.len()] = [const { OnceLock::new() }; Group::ALL.len()];
+    fn begin_tiles(&self, of: Group) -> (&'static [crate::fresh::Tile], &'static [Part]) {
+        static LAID: [OnceLock<(Vec<crate::fresh::Tile>, Vec<Part>)>; Group::ALL.len()] = [const { OnceLock::new() }; Group::ALL.len()];
         let at = Group::ALL.iter().position(|g| *g == of).unwrap_or(0);
         let (tiles, parts) = LAID[at].get_or_init(|| {
             let (mut tiles, mut parts) = (Vec::new(), Vec::new());
@@ -290,7 +290,7 @@ impl Shell {
         }
         let made = cx.background_executor().spawn({
             let to = to.clone();
-            async move { crate::begin::make(&to) }
+            async move { crate::fresh::make(&to) }
         });
         cx.spawn_in(window, async move |this, cx| {
             let made = made.await;
@@ -578,8 +578,7 @@ impl Shell {
                     this.begin_turn(window, cx);
                 }))
             });
-        self.scrollers.over();
-        self.scrollers.name(&self.begin.scroll);
+        self.scrollers.name_over(&self.begin.scroll);
         let ground = theme.popover;
         let card = v_flex()
             .id("every")

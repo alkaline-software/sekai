@@ -10,7 +10,7 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 - **A row's call runs once a row a frame,** and a lookup made at every frame is answered from memory: the app's own writes go into the memory as they go to the disk, and the disk is looked at no more than every half second for another process's write.
 - **Made only when it is looked at.** What grows with a file (blocks, rows, pages, their pictures) is made for the pane and a little round it, its places kept as numbers. A new view of a long thing is opened with the long samples before it is done.
 - **A big file that is only read is mapped,** and what holds its bytes shares them (`FontData`).
-- **What is written again and again is written apart where it is long:** once for the same words, and with a rest after it by what it weighs (`docs/files.md`, the drafts).
+- **What is written again and again is written apart where it is long:** once for the same words, and with a rest after it by what it weighs (`crates/file-view/docs/files.md`, the drafts).
 - **A path is a name, not a look at the disk.** Whatever the path's root once did to the disk is done once a run.
 
 ## A pass
@@ -21,7 +21,7 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 4. Time each suspect.
 5. Fix the cause where every caller goes through.
 6. Time it again.
-7. Check nothing is lost: `cargo test -p sekai-core -p sekai-app -p file-browser -p icons -p cursors -p document-icons`, and a probe copy of each part changed.
+7. Check nothing is lost: `cargo test -p sekai-core -p sekai-app -p file-browser -p icons -p cursors -p file-core -p file-view -p document-icons`, and a probe copy of each part changed.
 8. Write the log entry: version and date, the commits covered, what was looked at, what was found with numbers before and after, what was left as it is and why, what was left for later.
 
 ## Log
@@ -44,7 +44,7 @@ Covers `v0.1.0..` the commit that adds this entry: the windows, the first page a
 
 **Found and done**
 
-- A long text's draft was in the list, which is written whole each second someone types. It has a file of its own now, and rests by its weight (`Draft::apart`, `docs/files.md`).
+- A long text's draft was in the list, which is written whole each second someone types. It has a file of its own now, and rests by its weight (`Draft::apart`, `crates/file-view/docs/files.md`).
 - The kinds of a group were worked out from every grammar at each frame of the card. Once a run now (`begin_tiles`).
 - The web page's cursors were drawn at four sizes for each page, of which it takes two. Once a run now (`cursors::for_web`).
 - A Word document's words were counted whole at each key. The paragraph written in is, and the rest are added up (`Tally`); a test holds it to the engine's count.
@@ -69,7 +69,7 @@ No pass, one thing left for later by the last and one met on the way. Sixty keys
 
 - A key in a line of 2 MB: 17 → 0.2, and 1.8 for the frame after it. The line is wrapped from the row before the one written in until its rows are the old ones again (`rewrap` in the toolkit's `text_wrapper.rs`, `wrap_line_after` in gpui's `line_wrapper.rs`), and a test holds that alike with wrapping it whole.
 - The settings opened and closed twenty times: the footprint went from 251 to 738 MB, and now from 314 to 289. gpui before zed `0eda7703` never freed a closed window (`docs/principles.md`, One copy of gpui), and v0.1.0 has it.
-- A key in a Word document of 300 pages with its draft written beside it (`docs/files.md`): 3.2 and 7.5, as before.
+- A key in a Word document of 300 pages with its draft written beside it (`crates/file-view/docs/files.md`): 3.2 and 7.5, as before.
 
 ### v0.1.0, 2026-12-23
 

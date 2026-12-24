@@ -42,7 +42,7 @@ pub use editor::Editor;
 /// (`Input::on_secondary_click`): the application's to draw, given what
 /// can be done in the field, its focus, and where the click was. Without
 /// one a right click shows nothing: the system's menus are not used.
-/// (Emaki addition.)
+/// (Studio addition.)
 #[derive(Clone)]
 #[allow(clippy::type_complexity)]
 pub struct FieldMenu(

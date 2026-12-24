@@ -176,6 +176,74 @@ pub fn page_lines(page: &Page, story: StoryRef) -> Vec<LineHit<'_>> {
     v
 }
 
+/// How far page x `gx` is from the room a line stands in, whatever its indents.
+fn off_line(l: &LineHit, gx: f32) -> f32 {
+    (l.x.min(l.left) - gx).max(gx - l.right).max(0.0)
+}
+
+/// The first of some lines in the document's order, or the last going up.
+fn first_line<'a, 'b>(of: &[&'a LineHit<'b>], down: bool) -> Option<&'a LineHit<'b>> {
+    let order = |a: &&&LineHit, b: &&&LineHit| (a.path, a.li).cmp(&(b.path, b.li));
+    if down { of.iter().min_by(order) } else { of.iter().max_by(order) }.copied()
+}
+
+/// The line a step up or down from paragraph `from` goes to, among a page's lines past it: the
+/// next in its own cell, else the cell of the table's next row that `gx` is in, else the next
+/// line past the table. (Studio addition.)
+fn next_line<'a, 'b>(past: &[&'a LineHit<'b>], from: &Path, down: bool, gx: f32) -> Option<&'a LineHit<'b>> {
+    let mut past = past.to_vec();
+    // A path is a block, then a row, a cell and a block for each table it is in.
+    for depth in (1..=from.depth()).rev() {
+        let (table, cell) = (&from.0[..depth * 3 - 2], &from.0[..depth * 3]);
+        let within: Vec<_> = past.iter().filter(|l| l.path.0.starts_with(cell)).copied().collect();
+        if let Some(l) = first_line(&within, down) {
+            return into_tables(&within, l, depth, down, gx);
+        }
+        let (rows, out): (Vec<&LineHit>, Vec<&LineHit>) = past.iter().partition(|l| l.path.0.starts_with(table));
+        let rows: Vec<_> = rows.into_iter().filter(|l| l.path.0[table.len()] != from.0[table.len()]).collect();
+        if !rows.is_empty() {
+            return row_line(&rows, depth, down, gx);
+        }
+        past = out;
+    }
+    let l = first_line(&past, down)?;
+    into_tables(&past, l, 0, down, gx)
+}
+
+/// `l`, or where it is in a table deeper than `depth`, the cell of its row that `gx` is in.
+fn into_tables<'a, 'b>(lines: &[&'a LineHit<'b>], l: &'a LineHit<'b>, depth: usize, down: bool, gx: f32) -> Option<&'a LineHit<'b>> {
+    if l.path.depth() <= depth {
+        return Some(l);
+    }
+    let table = &l.path.0[..depth * 3 + 1];
+    let rows: Vec<_> = lines.iter().filter(|o| o.path.0.starts_with(table)).copied().collect();
+    row_line(&rows, depth + 1, down, gx)
+}
+
+/// The line gone to in a table's rows, all at `depth`: in the nearest row's cell that `gx` is
+/// in. A row with a gap there is under a cell merged down, and is passed; past a short row's end
+/// its last cell is taken.
+fn row_line<'a, 'b>(lines: &[&'a LineHit<'b>], depth: usize, down: bool, gx: f32) -> Option<&'a LineHit<'b>> {
+    // The room between two cells' words, where `gx` is in one of them all the same.
+    const BETWEEN: f32 = 12.0;
+    let row_of = |l: &LineHit| l.path.0[depth * 3 - 2];
+    let mut rows: Vec<u32> = lines.iter().map(|l| row_of(l)).collect();
+    rows.sort_unstable();
+    rows.dedup();
+    if !down {
+        rows.reverse();
+    }
+    let nearest = |row: u32| lines.iter().filter(|l| row_of(l) == row).min_by(|a, b| off_line(a, gx).total_cmp(&off_line(b, gx))).copied();
+    let holds = |row: &&u32| {
+        let ends = lines.iter().filter(|l| row_of(l) == **row).map(|l| l.right).fold(f32::MIN, f32::max);
+        gx > ends || nearest(**row).is_some_and(|l| off_line(l, gx) <= BETWEEN)
+    };
+    let l = nearest(*rows.iter().find(holds).or(rows.first())?)?;
+    let cell = &l.path.0[..depth * 3];
+    let within: Vec<_> = lines.iter().filter(|o| o.path.0.starts_with(cell)).copied().collect();
+    into_tables(&within, first_line(&within, down)?, depth, down, gx)
+}
+
 /// The position in turned text (a table cell's text direction) of `story` under page point
 /// (x, y), if there is turned text there.
 fn turned_hit(page: &Page, story: StoryRef, x: f32, y: f32) -> Option<Pos> {
@@ -409,47 +477,32 @@ impl DocLayout {
     }
 
     /// The position one line up (`dir < 0`) or down from `pos`, keeping `goal_x` (page x).
+    ///
+    /// The next line is the next one in the document's order, so an indented line, a list's or a
+    /// quote's is never passed over, and a column's foot goes on at the next column's head. Only
+    /// across a table's rows does `goal_x` choose: the cell it is in, or the nearest.
+    /// (Studio addition: upstream took the nearest line whose own extent held `goal_x`.)
     pub fn vertical(&self, pos: &Pos, goal_x: Option<f32>, dir: i32, page_hint: usize) -> Option<(Pos, f32)> {
         let c = self.caret_on(pos, page_hint)?;
         let gx = goal_x.unwrap_or(c.x);
-        let page = self.pages.get(c.page)?;
-        let lines = page_lines(page, pos.story);
-        let cur_mid = c.top + c.height / 2.0;
-        let cands: Vec<&LineHit> = lines
-            .iter()
-            .filter(|l| {
-                let mid = (l.top + l.bottom) / 2.0;
-                if dir < 0 {
-                    mid < cur_mid - 1.0 && l.bottom <= c.top + c.height * 0.5
-                } else {
-                    mid > cur_mid + 1.0 && l.top >= c.top + c.height * 0.5
-                }
-            })
-            .collect();
-        let target = if dir < 0 {
-            cands
-                .iter()
-                .filter(|l| gx >= l.left - 2.0 && gx <= l.right + 2.0)
-                .max_by(|a, b| a.top.total_cmp(&b.top))
-                .or_else(|| cands.iter().max_by(|a, b| a.top.total_cmp(&b.top)))
-        } else {
-            cands
-                .iter()
-                .filter(|l| gx >= l.left - 2.0 && gx <= l.right + 2.0)
-                .min_by(|a, b| a.top.total_cmp(&b.top))
-                .or_else(|| cands.iter().min_by(|a, b| a.top.total_cmp(&b.top)))
-        };
-        if let Some(l) = target {
-            let off = l.para.off_at_x(l.li, gx - l.x);
-            return Some((Pos { story: l.story, path: l.path.clone(), off }, gx));
+        let down = dir >= 0;
+        let li = self.pieces(pos.story, &pos.path, page_hint).into_iter().find_map(|(_, it)| {
+            let Placed::Lines { para, l0, l1, .. } = it else { return None };
+            Some(para.line_of(pos.off)).filter(|li| li >= l0 && li < l1)
+        })?;
+        // Its own page first, then the ones after it that way: a section's blank page has no line.
+        let mut page = c.page;
+        loop {
+            let lines = page_lines(self.pages.get(page)?, pos.story);
+            let past = |l: &&LineHit| {
+                let at = (l.path, l.li).cmp(&(&pos.path, li));
+                if down { at.is_gt() } else { at.is_lt() }
+            };
+            if let Some(l) = next_line(&lines.iter().filter(past).collect::<Vec<_>>(), &pos.path, down, gx) {
+                return Some((Pos { story: l.story, path: l.path.clone(), off: l.para.off_at_x(l.li, gx - l.x) }, gx));
+            }
+            page = if down { page + 1 } else { page.checked_sub(1)? };
         }
-        // Next/previous page.
-        let np = if dir < 0 { c.page.checked_sub(1)? } else { c.page + 1 };
-        let p = self.pages.get(np)?;
-        let lines = page_lines(p, pos.story);
-        let l = if dir < 0 { lines.iter().max_by(|a, b| a.top.total_cmp(&b.top))? } else { lines.iter().min_by(|a, b| a.top.total_cmp(&b.top))? };
-        let off = l.para.off_at_x(l.li, gx - l.x);
-        Some((Pos { story: l.story, path: l.path.clone(), off }, gx))
     }
 
     /// Start and end of the visual line holding `pos` (Home / End).

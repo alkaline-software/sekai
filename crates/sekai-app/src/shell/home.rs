@@ -4,8 +4,9 @@
 //! among the files and ↩ opens the one lit.
 
 use super::*;
-use crate::fonts::Faced as _;
-use crate::widgets::{chosen, disc_pill, wordmark, Lights as _};
+use file_view::fonts::Faced as _;
+use crate::mark::wordmark;
+use crate::widgets::{chosen, disc_pill, Lights as _};
 
 const HOME_W: f32 = 640.;
 /// How many of the files opened lately are listed, and how many of them the
@@ -73,7 +74,7 @@ impl Shell {
 
     /// A file off the list of those opened lately; the next one after the
     /// last listed comes in at its end.
-    fn forget(&mut self, path: &Path, cx: &mut Context<Self>) {
+    pub(super) fn forget(&mut self, path: &Path, cx: &mut Context<Self>) {
         self.recent.retain(|p| p != path);
         self.home_at = None;
         self.keep_recent(cx);
@@ -203,7 +204,7 @@ impl Shell {
                 d.child(name).child(div().h(px(MARK_GAP)).flex_shrink_0())
             })
             .when(art, |d| d.child(globe::globe(&self.home_fig, width, &theme, cx.entity_id())).child(div().h(px(GAPS[0])).flex_shrink_0()))
-            .child(div().w(px(width)).h(px(TITLE_H)).flex_shrink_0().text_center().truncate().faced(crate::fonts::words_family(cx), cx).text_size(px(34.)).line_height(px(TITLE_H)).text_color(theme.foreground).child(greeting(&self.me.name())))
+            .child(div().w(px(width)).h(px(TITLE_H)).flex_shrink_0().text_center().truncate().faced(file_view::fonts::words_family(cx), cx).text_size(px(34.)).line_height(px(TITLE_H)).text_color(theme.foreground).child(greeting(&self.me.name())))
             .child(div().h(px(GAPS[1])).flex_shrink_0())
             .child(self.render_recent(width, cx))
             .child(div().h(px(GAPS[2])).flex_shrink_0())

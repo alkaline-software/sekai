@@ -28,7 +28,7 @@ const MAX_COALESCED_UPDATES_PER_PARSE: usize = 64;
 /// The longest text a full replacement parses on the main thread. Longer,
 /// it is parsed by the background task and shown when that is done: a
 /// markdown table of ten thousand rows took the parser over a second,
-/// a frame the window could not draw. (Emaki addition.)
+/// a frame the window could not draw. (Studio addition.)
 const SYNC_PARSE_MOST: usize = 256 * 1024;
 
 pub(crate) fn init(cx: &mut App) {
@@ -88,15 +88,15 @@ pub struct TextViewState {
     pub(super) is_selecting: bool,
     multi_click_selection: Option<TextViewMultiClickSelection>,
     selected_text_override: Option<String>,
-    /// Emaki: the words found in it, painted by each run (`find.rs`).
+    /// Studio: the words found in it, painted by each run (`find.rs`).
     pub(crate) find: Option<super::TextFind>,
-    /// Emaki: where its headings are painted (`find.rs`).
+    /// Studio: where its headings are painted (`find.rs`).
     pub(crate) headings: Option<super::HeadingSpots>,
-    /// Emaki: where its runs of text are painted (`find.rs`).
+    /// Studio: where its runs of text are painted (`find.rs`).
     pub(crate) hits: Option<super::TextHits>,
     /// Words with a wavy line under them (`find.rs`). (Studio addition.)
     pub(crate) waves: Option<super::TextWaves>,
-    /// Emaki: the caller's element in a block's place, and what a press
+    /// Studio: the caller's element in a block's place, and what a press
     /// on a block is handed to (`edit.rs`).
     pub(crate) edit: Option<super::EditSlot>,
     pub(crate) unit_click: Option<Arc<super::UnitClickFn>>,
@@ -269,13 +269,13 @@ impl TextViewState {
     }
 
     /// The blocks a caret can stand in, in the text's order, by where
-    /// each is in the text last parsed (`edit.rs`). (Emaki addition.)
+    /// each is in the text last parsed (`edit.rs`). (Studio addition.)
     pub fn units(&self) -> Vec<super::EditUnit> {
         super::edit::units_of(&self.parsed_content.document.blocks)
     }
 
     /// Whether what is drawn is the text last set: a long text is parsed
-    /// off the window's thread and shown when that is done. (Emaki
+    /// off the window's thread and shown when that is done. (Studio
     /// addition.)
     pub fn is_parsed(&self) -> bool {
         self.parsed_content.document.source.as_ref() == self.text.as_str()
@@ -552,7 +552,7 @@ impl TextViewState {
         self.selection_adapter.selection_points(cx)
     }
 
-    /// Emaki: the selection's ends with the points it keeps for them
+    /// Studio: the selection's ends with the points it keeps for them
     /// (`TextViewSelectionAdapter::selection_ends`).
     pub(crate) fn selection_ends(&self, cx: &App) -> Option<([(Point<Pixels>, Point<Pixels>); 2], bool)> {
         if !self.selectable {
@@ -561,7 +561,7 @@ impl TextViewState {
         self.selection_adapter.selection_ends(cx)
     }
 
-    /// Emaki: a double click's point as it is kept, and where that is in
+    /// Studio: a double click's point as it is kept, and where that is in
     /// the window now.
     pub(crate) fn multi_click_points(&self) -> Option<(Point<Pixels>, Point<Pixels>)> {
         self.multi_click_selection.map(|selection| (selection.pos, selection.pos + self.scroll_offset() + self.bounds.origin))
@@ -613,7 +613,7 @@ pub(crate) enum TextViewMultiClickKind {
     Word,
     Paragraph,
     /// The whole link under the point, from a right click on one.
-    /// (Emaki addition.)
+    /// (Studio addition.)
     Link,
 }
 
@@ -790,7 +790,7 @@ enum ParseMode {
     BaselineAck,
     Compatible,
     /// A full replacement too long to parse on the main thread, parsed
-    /// here and shown when done (`SYNC_PARSE_MOST`). (Emaki addition.)
+    /// here and shown when done (`SYNC_PARSE_MOST`). (Studio addition.)
     Replace,
 }
 
@@ -814,7 +814,7 @@ fn merge_pending_options(options: &mut UpdateOptions, rx: &Receiver<UpdateOption
 /// some inputs, and a panic here, on the main thread or in the parse
 /// task (gpui runs a task through `extern "C"`), aborts the app. A text
 /// the parser cannot take is shown as it is, in a block of code.
-/// (Emaki addition.)
+/// (Studio addition.)
 fn parse_content(
     format: TextViewFormat,
     content: ParsedContent,

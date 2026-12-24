@@ -138,6 +138,89 @@ pub fn read_chartex(root: &El) -> Option<Chart> {
     })
 }
 
+/// Keeps a chart of the newer kinds as its file has it, with its style and its colors. (Studio addition.)
+pub(crate) fn keep(cx: &mut crate::read::Ctx<'_>, part: &str, id: u32, sheet: &mut gridcraft_model::Sheet) {
+    let Ok(Some(raw)) = cx.pkg.read_limited(part, 4 << 20) else { return };
+    let Ok(raw) = String::from_utf8(raw) else { return };
+    let slot = crate::chart::slot(id);
+    if crate::kept::chart_rels(cx, part, sheet, slot.clone()).is_ok() {
+        let kept = std::sync::Arc::make_mut(sheet.preserved.get_or_insert_default());
+        kept.elements.push(gridcraft_model::PreservedXml { slot, xml: raw });
+    }
+}
+
+/// Where the formulas of a chart's own words stand.
+fn formulas(raw: &str) -> Vec<std::ops::Range<usize>> {
+    let mut out = vec![];
+    let mut from = 0;
+    while let Some(at) = raw[from..].find("<cx:f").map(|i| i + from) {
+        from = at + 5;
+        let own = raw[from..].starts_with(['>', ' ']);
+        let (Some(open), Some(shut)) = (raw[from..].find('>'), raw[from..].find("</cx:f>")) else { break };
+        if own && open < shut {
+            out.push(from + open + 1..from + shut);
+        }
+    }
+    out
+}
+
+fn said(raw: &str) -> String {
+    let words = raw.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
+    words.trim().trim_start_matches('=').to_string()
+}
+
+/// The hidden names a kept chart's formulas go by, made the cells they stand for. (Studio addition.)
+pub(crate) fn resolve_kept(sheet: &mut gridcraft_model::Sheet, names: &[(String, String)]) {
+    let Some(kept) = sheet.preserved.as_mut() else { return };
+    for e in std::sync::Arc::make_mut(kept).elements.iter_mut().filter(|e| e.slot.starts_with("chart:")) {
+        for at in formulas(&e.xml).into_iter().rev() {
+            let name = said(&e.xml[at.clone()]);
+            if let Some((_, cells)) = names.iter().find(|(n, _)| name.eq_ignore_ascii_case(n)) {
+                e.xml.replace_range(at, &esc(cells));
+            }
+        }
+    }
+}
+
+/// A chart's own file where nothing but its cells' places has changed since it was read, its formulas by names again. (Studio addition.)
+pub(crate) fn kept(sheet: &gridcraft_model::Sheet, ch: &Chart, names: &mut Vec<String>) -> Option<String> {
+    let slot = crate::chart::slot(ch.id);
+    let mut raw = sheet.preserved.as_ref()?.elements.iter().find(|e| e.slot == slot)?.xml.clone();
+    let mut was = read_chartex(&crate::xml::parse(raw.as_bytes()).ok()?)?;
+    (was.id, was.anchor, was.source, was.by_rows) = (ch.id, ch.anchor, ch.source.clone(), ch.by_rows);
+    if was.series.len() != ch.series.len() {
+        return None;
+    }
+    let mut moved: std::collections::HashMap<String, String> = Default::default();
+    for (a, b) in was.series.iter_mut().zip(&ch.series) {
+        for (old, new) in [(a.name.clone(), b.name.clone()), (a.categories.clone(), b.categories.clone()), (Some(a.values.clone()), Some(b.values.clone()))] {
+            match (old, new) {
+                (None, None) => {}
+                (Some(old), Some(new)) => {
+                    if moved.insert(said(&old), new.clone()).is_some_and(|other| other != new) {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
+        }
+        (a.name, a.categories, a.values) = (b.name.clone(), b.categories.clone(), b.values.clone());
+    }
+    if was != *ch {
+        return None;
+    }
+    let first = names.len();
+    for at in formulas(&raw).into_iter().rev() {
+        let Some(now) = moved.get(&said(&raw[at.clone()])) else {
+            names.truncate(first);
+            return None;
+        };
+        names.push(now.trim_start_matches('=').to_string());
+        raw.replace_range(at, &format!("{NAME_PREFIX}{}", names.len() - 1));
+    }
+    Some(raw)
+}
+
 // ---------------------------------------------------------------- writing
 
 /// Prefix of the hidden defined names chartex formulas go through: a chartex part refers to

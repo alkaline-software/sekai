@@ -5,6 +5,8 @@ How to look at a state of the window from a script, without the person's hands.
 ## Rules
 
 - Probe with a second copy, never the copy the person is using: `SEKAI_HOME` at a scratch folder.
+- A run with `SEKAI_GO` copies and pastes on a clipboard of its own, so cut, copy and paste are tried like any key.
+- `SEKAI_SHOT_WAIT` counts from the launch and ends the run: with less than the steps' waits add up to, the last steps never happen and look like dead keys.
 - Say what was checked and what was not. A synthetic click does not reach a click handler in a background window, so a picture of the state a click leads to does not show the click works.
 
 ## A copy
@@ -20,7 +22,7 @@ SEKAI_HOME=<scratch>/home SEKAI_GO=x SEKAI_SHOT=<file.png> ./target/debug/Sekai
 | `SEKAI_APPEARANCE` | `light` or `dark`, for this launch only; never written back |
 | `SEKAI_LANG` | a language's code (`de`, `zh-Hans`), over the system's |
 | `SEKAI_SETTINGS` | open the settings on that section (`appearance`, `general`, `about`) |
-| `SEKAI_GO` | steps, `;` between, `<step>=<with>`: `wait=<ms>`, `shot=<path>` (a picture there and then, of the file browser or the settings when one is open, with the window left open), `click=<x>,<y>`, `double=`, `right=`, `pageright=<x>,<y>` (in a web page, from its own corner), `wheel=<x>,<y>,<by>`, `key=<keys>`, `hold` (⌘ alone held, which shows the tabs' numbers, and `hold=0` let go), `zoomwheel=<x>,<y>,<by>` (the wheel with ⌘ held; `by` below zero is larger), `pinch=<x>,<y>,<by>`, `press=<x>,<y>`, `move=<x>,<y>`, `release=<x>,<y>`, `hover=<x>,<y>`, `cursor=<label>` (prints what the pointer looks like where it is), `new=<path>` (an empty file made there and opened, as the first page does it), `begin` (the card a new file is begun from), `every=<group>` (every kind of `office`, `documents`, `data`, `code`, `scripts`, `web` or `config`), `browse` (the file browser as ⌘O asks), `place=<name>` (as a new file of that name asks), `panel=panelgo:<folder>` (that folder in it), `open=<path>`, `home`, `tab=<n>`, `close`, `save`, `type=<words>`, `raw`, `contents`, `find`, `find=replace`, `scroll=<points>`, `drag=<x,y,x,y>`, `saveas=<path>`, `compose=<letters>` (an input method's, in a deck), `menu`, `peek`, `notice=<words>`, `bad=<words>`, `settings=<section>`, `fontlist=<words>`, `updatefound`, `checking`, `uptodate`, `checkfailed`, `downloading`, `installing`, `installfailed` (the states of the Updates row; nothing is fetched), `check` (a real check), `picture=<path>` (the person's picture, and none with no path), `window=<n>` (the steps after it are for the nth window by when each was last in front, 1 the one in front), `closewindow` (this one's red light; the steps after it are for the window left), `quit`; any value keeps the window over the others |
+| `SEKAI_GO` | steps, `;` between, `<step>=<with>`: `wait=<ms>`, `shot=<path>` (a picture there and then, of the file browser or the settings when one is open, with the window left open), `click=<x>,<y>`, `double=`, `right=`, `pageright=<x>,<y>` (in a web page, from its own corner), `wheel=<x>,<y>,<by>` (and `,<across>`), `key=<keys>`, `hold` (⌘ alone held, which shows the tabs' numbers, and `hold=0` let go), `zoomwheel=<x>,<y>,<by>` (the wheel with ⌘ held; `by` below zero is larger), `pinch=<x>,<y>,<by>`, `press=<x>,<y>`, `move=<x>,<y>`, `release=<x>,<y>`, `hover=<x>,<y>`, `cursor=<label>` (prints what the pointer looks like where it is), `new=<path>` (an empty file made there and opened, as the first page does it), `begin` (the card a new file is begun from), `every=<group>` (every kind of `office`, `documents`, `data`, `code`, `scripts`, `web` or `config`), `browse` (the file browser as ⌘O asks), `place=<name>` (as a new file of that name asks), `panel=panelgo:<folder>` (that folder in it), `open=<path>`, `home`, `tab=<n>`, `close`, `save`, `type=<words>`, `raw`, `contents`, `find`, `find=replace`, `scroll=<points>`, `drag=<x,y,x,y>`, `saveas=<path>`, `compose=<letters>` (an input method's not decided on), `lit` (the caret stands lit with the window behind another app's), `clip=<words>` (the clipboard given them), `clipboard` (what it holds, printed), `held=alt+shift` (held through the presses and drags after it, till `held=`), `menu`, `peek`, `notice=<words>`, `bad=<words>`, `settings=<section>`, `fontlist=<words>`, `updatefound`, `checking`, `uptodate`, `checkfailed`, `downloading`, `installing`, `installfailed` (the states of the Updates row; nothing is fetched), `check` (a real check), `picture=<path>` (the person's picture, and none with no path), `window=<n>` (the steps after it are for the nth window by when each was last in front, 1 the one in front), `closewindow` (this one's red light; the steps after it are for the window left), `quit`; any value keeps the window over the others |
 | `SEKAI_TIMING` | prints when each part of the launch was done and each of the first five frames was on the screen, from the start of the process |
 | `SEKAI_SHOT` | a picture of the window (the settings when they are open) after it is drawn, then quit; `SEKAI_SHOT_FRAME=1` keeps the system's shadow and rim; `SEKAI_SHOT_WAIT=<ms>` takes it that long after launch instead (7000 shows a note gone after its six seconds) |
 
@@ -50,6 +52,16 @@ Rscript scripts/languages.R <dir>/sheet.png files
 ```
 
 Run it after a change to what a page of the settings holds or to its words, and look at every one: nothing meets, nothing is cut, nothing passes the card's right edge.
+
+## A line written in
+
+An empty line, the same line with a letter, with what an input method is composing and with Chinese stand at one height, and nothing under it moves. A change to how lines, faces or carets are drawn is looked at so in every editor it reaches, at an empty line among others (`lit` keeps the caret drawn in every picture):
+
+```
+Rscript scripts/caret.R <dir>/sheet.png <a file> "click=600,135;wait=100"
+```
+
+It prints the box of what each state changed, which holds the line and no more. The caret is as tall as the letters, never the line; what is composed is underlined, and no mark of a spelling is on it. A Word document's line grows with a taller face, as Word's own does.
 
 ## A motion in frames
 

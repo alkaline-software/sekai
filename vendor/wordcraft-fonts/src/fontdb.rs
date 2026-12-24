@@ -1590,6 +1590,24 @@ impl FontDb {
         false
     }
 
+    /// The picture a face has for a glyph in place of an outline, an emoji's: the one drawn for
+    /// `px` pixels an em or the next larger. (Studio addition.)
+    pub fn glyph_picture(&self, face: &FontFace, gid: u32, px: f32) -> Option<GlyphPicture> {
+        use skrifa::bitmap::{BitmapData, BitmapFormat, Origin};
+        let font = face.skrifa()?;
+        let strikes = font.bitmap_strikes();
+        let g = strikes.glyph_for_size(Size::new(px), GlyphId::new(gid))?;
+        let BitmapData::Png(png) = g.data else { return None };
+        let (ex, ey) = (g.ppem_x.max(1.0), g.ppem_y.max(1.0));
+        let (w, h) = (g.width as f32 / ex, g.height as f32 / ey);
+        // The Mac sets its own emoji an eighth of an em under the line, whatever the file says.
+        let apple = strikes.format() == Some(BitmapFormat::Sbix)
+            && font.localized_strings(skrifa::string::StringId::POSTSCRIPT_NAME).any(|n| n.chars().eq("AppleColorEmoji".chars()));
+        let (x, y) = if apple { (0.0, 0.125) } else { (g.bearing_x / face.upem as f32, -g.bearing_y / face.upem as f32) };
+        let top = if g.placement_origin == Origin::BottomLeft { -h } else { 0.0 };
+        Some(GlyphPicture { png: png.to_vec(), x: x + g.inner_bearing_x / ex, y: y + top - g.inner_bearing_y / ey, w, h })
+    }
+
     /// Glyph outline in font units, y-down (flipped), cached per (face, glyph).
     pub fn outline(&self, face: &FontFace, gid: u32) -> Arc<BezPath> {
         let key = (face.id, gid);
@@ -1610,6 +1628,17 @@ impl FontDb {
         cache.insert(key, p.clone());
         p
     }
+}
+
+/// A glyph that is a picture, and where it stands from the glyph's place on the line, in ems, down
+/// being more. (Studio addition.)
+#[derive(Clone, Debug)]
+pub struct GlyphPicture {
+    pub png: Vec<u8>,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
 }
 
 struct FlipPen(BezPath);

@@ -1,4 +1,4 @@
-use crate::{FontId, GlyphId, Pixels, PlatformTextSystem, Point, SharedString, Size, point, px};
+use crate::{FontId, GlyphId, Pixels, PlatformTextSystem, Point, SharedString, Size, TextAlign, point, px};
 use collections::FxHashMap;
 use parking_lot::{Mutex, RwLock, RwLockUpgradableReadGuard};
 use smallvec::SmallVec;
@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-use super::LineWrapper;
+use super::{LineWrapper, bidi::{self, Bidi}};
 
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
@@ -289,6 +289,10 @@ pub struct WrappedLineLayout {
 
     /// The width of the line, if it was wrapped
     pub wrap_width: Option<Pixels>,
+
+    /// Where its letters stand, in a line that has words written from right
+    /// to left (`bidi.rs`). (Studio addition.)
+    pub(crate) bidi: Option<Box<Bidi>>,
 }
 
 /// A boundary at which a line was wrapped
@@ -379,6 +383,9 @@ impl WrappedLineLayout {
         closest: bool,
     ) -> Result<usize, usize> {
         let wrapped_line_ix = (position.y / line_height) as usize;
+        if let Some(bidi) = &self.bidi {
+            return bidi.index(wrapped_line_ix, position.x, closest);
+        }
 
         let wrapped_line_start_index;
         let wrapped_line_start_x;
@@ -429,8 +436,59 @@ impl WrappedLineLayout {
         }
     }
 
+    /// Whether it has words written from right to left, whose letters do not
+    /// stand in the text's order. (Studio addition.)
+    pub fn goes_back(&self) -> bool {
+        self.bidi.is_some()
+    }
+
+    /// The byte a wrapped row begins at. (Studio addition.)
+    pub fn row_start(&self, row: usize) -> Option<usize> {
+        if let Some(bidi) = &self.bidi {
+            return bidi.row_start(row);
+        }
+        let Some(ix) = row.checked_sub(1) else { return Some(0) };
+        self.wrap_boundaries.get(ix).map(|b| self.unwrapped_layout.runs[b.run_ix].glyphs[b.glyph_ix].index)
+    }
+
+    /// The stretches of a wrapped row that a range of the text takes, from
+    /// the row's left, in a line that goes back (`goes_back`): more than one
+    /// where words of both ways stand in it. (Studio addition.)
+    pub fn row_spans(&self, row: usize, range: &Range<usize>) -> SmallVec<[Range<Pixels>; 2]> {
+        self.bidi.as_ref().map(|bidi| bidi.spans(row, range)).unwrap_or_default()
+    }
+
+    /// Where a caret at a byte of a wrapped row stands, from the row's left,
+    /// in a line that goes back: at the byte a row begins with,
+    /// `position_for_index` answers for the end of the row above. (Studio
+    /// addition.)
+    pub fn row_caret(&self, row: usize, index: usize) -> Option<Pixels> {
+        self.bidi.as_ref().map(|bidi| bidi.x(row, index))
+    }
+
+    /// How far from the left of a box `width` wide the wrapped row `row` is
+    /// drawn when its text is set to the middle or the right. (Studio
+    /// addition.)
+    pub fn row_shift(&self, row: usize, align: TextAlign, width: Pixels) -> Pixels {
+        let x_of = |boundary: &WrapBoundary| self.unwrapped_layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix].position.x;
+        let spare = |row: usize| {
+            let from = row.checked_sub(1).and_then(|ix| self.wrap_boundaries.get(ix)).map_or(Pixels::ZERO, x_of);
+            let to = self.wrap_boundaries.get(row).map_or(self.unwrapped_layout.width, x_of);
+            width - (to - from)
+        };
+        match align {
+            TextAlign::Left => Pixels::ZERO,
+            TextAlign::Center => spare(row) / 2.,
+            TextAlign::Right => spare(row),
+        }
+    }
+
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
+        if let Some(bidi) = &self.bidi {
+            let row = bidi.row_of(index)?;
+            return Some(point(bidi.x(row, index), line_height * row as f32));
+        }
         let mut line_start_ix = 0;
         let mut line_end_indices = self
             .wrap_boundaries
@@ -647,10 +705,24 @@ impl LineLayoutCache {
             } else {
                 SmallVec::new()
             };
+            // (Studio addition.) Words written from right to left are
+            // wrapped in the text's order (`bidi.rs`).
+            let (unwrapped_layout, wrap_boundaries, bidi) = if !bidi::has_back(&text) {
+                (unwrapped_layout, wrap_boundaries, None)
+            } else if let Some(width) = wrap_width.filter(|_| !wrap_boundaries.is_empty()) {
+                match bidi::wrap(&text, &unwrapped_layout, width, max_lines, |range, back| self.shape_row(&text, range, back, font_size, runs)) {
+                    Some((layout, boundaries, bidi)) => (Arc::new(layout), boundaries, Some(Box::new(bidi))),
+                    None => (unwrapped_layout, wrap_boundaries, None),
+                }
+            } else {
+                let bidi = Bidi::whole(&text, &unwrapped_layout);
+                (unwrapped_layout, wrap_boundaries, Some(Box::new(bidi)))
+            };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
                 wrap_boundaries,
                 wrap_width,
+                bidi,
             });
             let key = Arc::new(CacheKey {
                 text,
@@ -668,6 +740,35 @@ impl LineLayoutCache {
 
             layout
         }
+    }
+
+    /// A stretch of a line shaped by itself, set the way the whole line goes:
+    /// a mark with no width before it says which, and is taken out again.
+    /// (Studio addition.)
+    fn shape_row(&self, text: &str, range: Range<usize>, back: bool, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
+        let mark = if back { '\u{200F}' } else { '\u{200E}' };
+        let lead = mark.len_utf8();
+        let row = format!("{mark}{}", &text[range.clone()]);
+        let mut at = 0;
+        let mut own: SmallVec<[FontRun; 4]> = runs
+            .iter()
+            .filter_map(|run| {
+                let (from, to) = (at.max(range.start), (at + run.len).min(range.end));
+                at += run.len;
+                (from < to).then(|| FontRun { len: to - from, font_id: run.font_id })
+            })
+            .collect();
+        if let Some(first) = own.first_mut() {
+            first.len += lead;
+        }
+        let mut layout = self.platform_text_system.layout_line(&row, font_size, &own);
+        snap_to_cells(&mut layout, &row, &own, font_size, &*self.platform_text_system);
+        for run in &mut layout.runs {
+            run.glyphs.retain(|glyph| glyph.index >= lead);
+            run.glyphs.iter_mut().for_each(|glyph| glyph.index -= lead);
+        }
+        layout.len = range.len();
+        layout
     }
 
     pub fn layout_line<Text>(
@@ -911,7 +1012,7 @@ impl LineLayoutCache {
 /// drawn in a block of code with one in it came out with its right edge
 /// out of line. Text in a face that is not monospace is left as shaped.
 /// (Studio addition.)
-fn snap_to_cells(layout: &mut LineLayout, text: &str, runs: &[FontRun], font_size: Pixels, platform: &dyn PlatformTextSystem) {
+pub(crate) fn snap_to_cells(layout: &mut LineLayout, text: &str, runs: &[FontRun], font_size: Pixels, platform: &dyn PlatformTextSystem) {
     use unicode_width::UnicodeWidthChar as _;
     if runs.is_empty() || layout.runs.is_empty() {
         return;

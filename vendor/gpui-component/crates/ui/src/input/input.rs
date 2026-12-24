@@ -128,7 +128,7 @@ pub struct Input {
     /// An optional context menu builder to allow a custom context menu on the input.
     ///
     /// If set, this overrides the built-in context menu.
-    /// What a right click does in place of any native menu. (Emaki
+    /// What a right click does in place of any native menu. (Studio
     /// addition.)
     secondary_click: Option<Rc<dyn Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App)>>,
 }
@@ -306,7 +306,7 @@ impl Input {
     /// A right click, at this point of the window, is the application's:
     /// the menu every field has (`FieldMenu`) is not shown. The
     /// cursor has already gone to the click unless it fell in the
-    /// selection. (Emaki addition.)
+    /// selection. (Studio addition.)
     pub fn on_secondary_click(
         mut self,
         f: impl Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
@@ -394,7 +394,7 @@ impl RenderOnce for Input {
                 editor_gutter_background: cx.theme().highlight_theme.style.editor_gutter_background,
                 // A plain mark, as VS Code's is: no plate under the
                 // pointer and none on a folded one. Upstream's was a
-                // ghost button. (Emaki addition.)
+                // ghost button. (Studio addition.)
                 fold_icon_renderer: Some(Rc::new({
                     let ink = cx.theme().muted_foreground;
                     move |_, is_folded| {
@@ -431,7 +431,7 @@ impl RenderOnce for Input {
         let menu_focus = state.presentation(cx).focus_handle().clone();
         state.on_context_menu(
             Rc::new(move |_, capabilities, position, window, cx| {
-                // (Emaki addition.) A field's menu is the application's to
+                // (Studio addition.) A field's menu is the application's to
                 // draw: the field's own answer, or the one every field has
                 // (`FieldMenu`). No menu of the system's is shown.
                 if let Some(own) = secondary_click.as_ref() {

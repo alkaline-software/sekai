@@ -360,7 +360,7 @@ mod tests {
         /// space (the proxy-anchored endpoint path).
         mid_gap: gpui::Pixels,
         first_style: crate::text::TextViewStyle,
-        /// (Emaki addition.) The view takes every click for itself, as a
+        /// (Studio addition.) The view takes every click for itself, as a
         /// pane of an app's does: it ends the selection and stops the
         /// mouse-up there.
         swallows_clicks: bool,
@@ -1730,7 +1730,7 @@ mod tests {
         assert!(!text.contains("Second message"), "got: {text:?}");
     }
 
-    /// (Emaki addition.) A click handler that swallows the mouse-up ends
+    /// (Studio addition.) A click handler that swallows the mouse-up ends
     /// the selection by hand (`TextSelection::end`). That must end the
     /// press too: left "prepared", every later press skipped the clearing
     /// and a word selected by a double click stayed selected for good.

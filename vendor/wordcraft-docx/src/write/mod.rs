@@ -340,10 +340,10 @@ pub(crate) fn write_parts(doc: &Document, flavor: Flavor) -> Result<Vec<(String,
     }
 
     rels.add(rt::STYLES, "styles.xml", false);
-    push_part(&mut entries, &mut overrides, "word/styles.xml", styles_xml(doc), &format!("{CT_WML}styles+xml"), PartRels::default());
+    push_part(&mut entries, &mut overrides, "word/styles.xml", crate::kept::part(doc, "styles", styles_xml(doc)), &format!("{CT_WML}styles+xml"), PartRels::default());
     if !doc.numbering.nums.is_empty() || !doc.numbering.abstracts.is_empty() {
         rels.add(rt::NUMBERING, "numbering.xml", false);
-        push_part(&mut entries, &mut overrides, "word/numbering.xml", numbering_xml(doc), &format!("{CT_WML}numbering+xml"), PartRels::default());
+        push_part(&mut entries, &mut overrides, "word/numbering.xml", crate::kept::part(doc, "numbering", numbering_xml(doc)), &format!("{CT_WML}numbering+xml"), PartRels::default());
     }
     rels.add(rt::SETTINGS, "settings.xml", false);
     // The attached template is an external relationship of the settings part (§17.15.1.6).
@@ -354,7 +354,7 @@ pub(crate) fn write_parts(doc: &Document, flavor: Flavor) -> Result<Vec<(String,
         &mut entries,
         &mut overrides,
         "word/settings.xml",
-        settings_xml(doc, notes_part(doc, &wr, true), notes_part(doc, &wr, false), template_rel.as_deref()),
+        crate::kept::part(doc, "settings", settings_xml(doc, notes_part(doc, &wr, true), notes_part(doc, &wr, false), template_rel.as_deref())),
         &format!("{CT_WML}settings+xml"),
         settings_rels,
     );
@@ -363,10 +363,14 @@ pub(crate) fn write_parts(doc: &Document, flavor: Flavor) -> Result<Vec<(String,
         &mut entries,
         &mut overrides,
         "word/theme/theme1.xml",
-        theme_xml(doc),
+        crate::kept::part(doc, "theme", theme_xml(doc)),
         "application/vnd.openxmlformats-officedocument.theme+xml",
         PartRels::default(),
     );
+    // What the file has that the model knows nothing of. (Studio addition.)
+    for (name, bytes, ct, prels) in crate::kept::others(doc, &mut rels) {
+        push_part(&mut entries, &mut overrides, &name, bytes, &ct, prels);
+    }
 
     // Media referenced by some drawing (orphan parts would make the package suspect).
     let mut media_types: BTreeMap<String, &str> = BTreeMap::new();
@@ -433,9 +437,9 @@ pub(crate) fn write_parts(doc: &Document, flavor: Flavor) -> Result<Vec<(String,
     root.add(rt::OFFICE_DOC, "word/document.xml", false);
     root.add(rt::CORE, "docProps/core.xml", false);
     root.add(rt::APP, "docProps/app.xml", false);
-    entries.push(("docProps/core.xml".into(), core_xml(doc)));
+    entries.push(("docProps/core.xml".into(), crate::kept::core(doc, core_xml(doc))));
     overrides.push(("/docProps/core.xml".into(), "application/vnd.openxmlformats-package.core-properties+xml".into()));
-    entries.push(("docProps/app.xml".into(), app_xml(doc)));
+    entries.push(("docProps/app.xml".into(), crate::kept::app(doc, app_xml(doc))));
     overrides.push(("/docProps/app.xml".into(), "application/vnd.openxmlformats-officedocument.extended-properties+xml".into()));
     if !doc.custom_props.is_empty() {
         root.add(rt::CUSTOM, "docProps/custom.xml", false);
@@ -642,7 +646,7 @@ fn file_style_name(name: &str) -> String {
     name.to_string()
 }
 
-fn styles_xml(doc: &Document) -> Vec<u8> {
+pub(crate) fn styles_xml(doc: &Document) -> Vec<u8> {
     let s = &doc.styles;
     let mut w = W::new();
     let ns = xml::body_ns();
@@ -785,7 +789,7 @@ fn style_xml(w: &mut W, st: &Style) {
     w.close("w:style");
 }
 
-fn numbering_xml(doc: &Document) -> Vec<u8> {
+pub(crate) fn numbering_xml(doc: &Document) -> Vec<u8> {
     let mut w = W::new();
     let ns = xml::body_ns();
     let ns_refs: Vec<(&str, &str)> = ns.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
@@ -881,7 +885,7 @@ fn notes_part(doc: &Document, wr: &Writer<'_>, foot: bool) -> bool {
 
 /// `w:settings`, its children in the schema's order (CT_Settings is a sequence). `template_rel`
 /// is the id of the attached template's relationship, when there is one.
-fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: Option<&str>) -> Vec<u8> {
+pub(crate) fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: Option<&str>) -> Vec<u8> {
     let s = &doc.settings;
     let s_notes = (&doc.footnote_separators, &doc.endnote_separators);
     let mut w = W::new();
@@ -983,7 +987,7 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: O
     w.into_bytes()
 }
 
-fn theme_xml(doc: &Document) -> Vec<u8> {
+pub(crate) fn theme_xml(doc: &Document) -> Vec<u8> {
     let s = &doc.settings;
     let names = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
     let mut w = W::new();

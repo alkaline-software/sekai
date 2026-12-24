@@ -60,7 +60,7 @@ pub struct SyntaxHighlighter {
     /// The last parsed tree.
     tree: Option<Tree>,
     /// Whether `tree` was parsed from `text` as it is, and not only
-    /// moved along with an edit. (Sekai addition.)
+    /// moved along with an edit. (Studio addition.)
     parsed: bool,
 
     /// Parsed injection trees.
@@ -509,7 +509,7 @@ impl SyntaxHighlighter {
     }
 
     /// The tree when it was parsed from the text as it is now: none
-    /// while a parse of the latest edit is still to come. (Sekai
+    /// while a parse of the latest edit is still to come. (Studio
     /// addition.)
     pub fn fresh_tree(&self) -> Option<&Tree> {
         self.tree.as_ref().filter(|_| self.parsed)
@@ -1690,7 +1690,7 @@ sidebar: false
 # No `title`: the hero sets the name itself, and a title here would put
 # Quarto's title block above it saying the same word again. `pagetitle` is
 # what the browser tab and the search index get instead.
-pagetitle: "Emaki"
+pagetitle: "Folio"
 toc: false
 page-layout: full
 anchor-sections: false
@@ -1700,7 +1700,7 @@ anchor-sections: false
 
 {{< include _hero.html >}}
 
-# Emaki [絵巻]{.hero-kanji}
+# Folio [絵巻]{.hero-kanji}
 
 ::: {.hero-lede}
 The agentic development environment.
@@ -1737,7 +1737,7 @@ edges, and there is no way to manage the agent's sessions at all.
 **ADE** agentic development environment
 :::
 
-Emaki, an agentic development environment, turns this around. The agent
+Folio, an agentic development environment, turns this around. The agent
 chat is the main panel, rendered with care, and four panels open beside it
 when you need them: files, outline, shell terminal and agent terminal.
 Sessions are listed under their projects, where you can manage them and

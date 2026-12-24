@@ -10,7 +10,8 @@ Each is marked `(Studio addition.)` or `(Studio change.)` where it is made.
 2. **Bytes are shared** (`FontData`, `FontFace::shared`, `FontDb::add_shared`): the same file serves this engine, the other one and the window, with no copy between them.
 3. **The fonts it ships** are in `fonts/` here, where upstream keeps them in its workspace's `assets/fonts/`.
 4. **A line's height as Windows measures it** (`FontFace::windows_metrics`), which the workbook's rows go by there.
-5. `Cargo.toml` writes out what upstream's takes from its workspace.
+5. **A glyph that is a picture** (`FontDb::glyph_picture`), an emoji's, and where it stands on the line. The renderer fills outlines alone, so file-view puts these on the page itself (`word/emoji.rs`).
+6. `Cargo.toml` writes out what upstream's takes from its workspace.
 
 ## Taking a newer one
 

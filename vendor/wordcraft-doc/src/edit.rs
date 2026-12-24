@@ -339,9 +339,13 @@ impl Document {
             if ib < bl.len() && ia < ib {
                 bl.drain(ia + 1..=ib);
             }
+            // Where nothing of the first paragraph is left, its mark is gone with it, and what
+            // follows keeps its own form: a list's first line cut whole left the next with none.
+            // (Studio addition.)
+            let gone = a.off == 0 && self.para(a.story, &a.path).is_some_and(|p| p.len() == 0);
+            let keep_props = if gone { tail.props.clone() } else { self.para_mut(a.story, &a.path)?.props.clone() };
             tail.props = ParaProps::default();
             let pa = self.para_mut(a.story, &a.path)?;
-            let keep_props = pa.props.clone();
             pa.append(tail);
             pa.props = keep_props;
             return Ok(a);
@@ -646,6 +650,24 @@ mod tests {
         let at = d.delete_range(&Pos::body(0, 5), &Pos::body(1, 0)).unwrap();
         assert_eq!(at, Pos::body(0, 5));
         assert_eq!(d.plain_text(StoryRef::Body), "Hello world");
+    }
+
+    /// A paragraph cut whole leaves the next as it was, and one cut from its middle takes it in.
+    /// (Studio addition.)
+    #[test]
+    fn what_follows_a_paragraph_deleted_whole_keeps_its_form() {
+        let styled = || {
+            let mut d = doc(&["Title", "Body"]);
+            d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().props.style = Some("Heading1".into());
+            d
+        };
+        let style = |d: &Document| d.para(StoryRef::Body, &Path::top(0)).unwrap().props.style.clone();
+        let mut d = styled();
+        d.delete_range(&Pos::body(0, 0), &Pos::body(1, 0)).unwrap();
+        assert_eq!((d.plain_text(StoryRef::Body).as_str(), style(&d)), ("Body", None));
+        let mut d = styled();
+        d.delete_range(&Pos::body(0, 2), &Pos::body(1, 2)).unwrap();
+        assert_eq!((d.plain_text(StoryRef::Body).as_str(), style(&d).as_deref()), ("Tidy", Some("Heading1")));
     }
 
     #[test]

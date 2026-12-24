@@ -131,7 +131,7 @@ mod tests {
     fn names_get_their_icons() {
         for (name, is) in [
             ("main.rs", "rust"), ("Cargo.toml", "cargo"), ("Cargo.lock", "cargo-lock"), ("README.md", "readme"), ("notes.md", "markdown"), ("notes.mkd", "markdown"), ("LICENSE", "license"), ("works.qmd", "quarto"),
-            ("trips.parquet", "parquet"), ("Sekai.AppImage", "package"), ("renv.lock", "lock"), ("model.rds", "rdata"), ("CLAUDE.md", "claude"), ("AGENTS.md", "agents"),
+            ("trips.parquet", "parquet"), ("Folio.AppImage", "package"), ("renv.lock", "lock"), ("model.rds", "rdata"), ("CLAUDE.md", "claude"), ("AGENTS.md", "agents"),
             // YAML is YAML's whatever it is for, Quarto's own config too.
             ("_quarto.yml", "yaml"),
             (".dockerignore", "docker-ignore"), (".gitignore", "git"), (".anyignore", "git"), ("Dockerfile.dev", "docker"), ("dev.Dockerfile", "docker"), (".env.local", "env"), (".zshrc", "bash"), ("DESCRIPTION", "r"), ("Snakefile", "snakemake"),

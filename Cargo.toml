@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sekai-core", "crates/sekai-app", "crates/file-browser", "crates/icons", "crates/cursors", "crates/document-icons"]
+members = ["crates/sekai-core", "crates/sekai-app", "crates/file-core", "crates/file-view", "crates/file-browser", "crates/icons", "crates/cursors", "crates/document-icons"]
 # The vendored crates are workspaces of their own; see each UPSTREAM.md.
 exclude = ["vendor"]
 
@@ -78,10 +78,12 @@ gpui-base = { path = "vendor/gpui-component/crates/base" }
 gpui-component-macros = { path = "vendor/gpui-component/crates/macros" }
 gpui-component-assets = { path = "vendor/gpui-component/crates/assets" }
 
-# Five of the Word engine's crates: a font's file mapped, the ligatures a run asks for, a pattern's shade under words, where Word breaks lines and pages, and the words of a Windows picture (each one's `UPSTREAM.md`).
+# Seven of the Word engine's crates: a font's file mapped, the ligatures a run asks for, a pattern's shade under words, where Word breaks lines and pages, the words of a Windows picture, the raised letters of an older .doc, and the notes of an .odt and an .rtf (each one's `UPSTREAM.md`).
 [patch."https://github.com/storytold/wordcraft"]
 wordcraft-doc = { path = "vendor/wordcraft-doc" }
+wordcraft-docbin = { path = "vendor/wordcraft-docbin" }
 wordcraft-fonts = { path = "vendor/wordcraft-fonts" }
+wordcraft-formats = { path = "vendor/wordcraft-formats" }
 wordcraft-docx = { path = "vendor/wordcraft-docx" }
 wordcraft-layout = { path = "vendor/wordcraft-layout" }
 wordcraft-metafile = { path = "vendor/wordcraft-metafile" }

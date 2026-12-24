@@ -248,18 +248,23 @@ pub fn read_chart(root: &El) -> Option<Chart> {
 /// The most of a chart's own file that is kept.
 const MOST_KEPT: usize = 4 * 1024 * 1024;
 
-fn slot(id: u32) -> String {
+pub(crate) fn slot(id: u32) -> String {
     format!("chart:{id}")
 }
 
-/// Keeps a chart as its file has it. The model holds a part of what Excel can say of one, and a chart written from it alone would lose its formats, its axes' ends and its dashes. One that refers to other files (a picture in it, another workbook) is not kept: what it refers to would be gone. (Studio addition.)
+/// Keeps a chart as its file has it. The model holds a part of what Excel can say of one, and a chart written from it alone would lose its formats, its axes' ends and its dashes. What it refers to (its style, a picture in it, another workbook) is kept with it. (Studio addition.)
 pub(crate) fn keep(cx: &mut crate::read::Ctx<'_>, part: &str, id: u32, sheet: &mut gridcraft_model::Sheet) {
     let Ok(Some(raw)) = cx.pkg.read_limited(part, MOST_KEPT as u64) else { return };
     let Ok(xml) = String::from_utf8(raw) else { return };
     // `r:id`, `r:embed`, `r:link`, `r:pict`.
     let refers = ["r:id=", "r:embed=", "r:link=", "r:pict="].iter().any(|a| xml.contains(a));
-    if refers || xml.contains("purl.oclc.org") {
+    if xml.contains("purl.oclc.org") {
         return;
+    }
+    if let Err(why) = crate::kept::chart_rels(cx, part, sheet, slot(id)) {
+        if refers {
+            return cx.lost(format!("a chart's own files: {why}"));
+        }
     }
     let kept = std::sync::Arc::make_mut(sheet.preserved.get_or_insert_default());
     kept.elements.push(gridcraft_model::PreservedXml { slot: slot(id), xml });

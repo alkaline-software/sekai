@@ -28,11 +28,18 @@ pub struct Ctx<'a> {
     pub num_fmts: std::collections::HashMap<u32, String>,
     /// Value metadata blocks, indexed by the worksheet's one-based `vm` attribute.
     pub cell_pictures: Vec<Option<Arc<CellPicture>>>,
+    /// What is kept as the file has it. Away while it is at work itself. (Studio addition.)
+    pub kept: Option<crate::passthrough::KeptReader>,
+    /// The rules of the sheet being read by the ids its extensions know them by. (Studio addition.)
+    pub rules: std::collections::HashMap<String, gridcraft_model::CfRule>,
 }
 
 impl Ctx<'_> {
     pub fn warn(&mut self, m: impl Into<String>) {
         self.report.warn(m);
+    }
+    pub fn lost(&mut self, what: impl std::fmt::Display) {
+        self.report.lost(what);
     }
     /// A fresh id for a chart, picture, shape or table.
     pub fn next_object_id(&mut self) -> u32 {
@@ -60,6 +67,14 @@ impl Ctx<'_> {
     }
 }
 
+fn visibility(sheet: &El) -> Visibility {
+    match sheet.attr("state") {
+        Some("hidden") => Visibility::Hidden,
+        Some("veryHidden") => Visibility::VeryHidden,
+        _ => Visibility::Visible,
+    }
+}
+
 pub fn find_rel<'r>(rels: &'r [Rel], kind: &str) -> Option<&'r Rel> {
     rels.iter().find(|r| r.kind == kind)
 }
@@ -79,6 +94,8 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         next_id: 1,
         num_fmts: Default::default(),
         cell_pictures: vec![],
+        kept: None,
+        rules: Default::default(),
     };
     let root_rels = cx.pkg.rels("")?;
     let wb_part = find_rel(&root_rels, "officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "xl/workbook.xml".into());
@@ -98,7 +115,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         return Err(IoError::Format(format!("unexpected root element <{}> in workbook part", wb_xml.name)));
     }
     let wb_rels = cx.pkg.rels(&wb_part)?;
-    let mut kept = crate::passthrough::KeptReader::new(&mut cx);
+    cx.kept = Some(crate::passthrough::KeptReader::new(&mut cx));
     cx.cell_pictures = match crate::richdata::read(&mut cx, &wb_rels) {
         Ok(pictures) => pictures,
         Err(error) => {
@@ -138,13 +155,19 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         match cx.pkg.read(&r.target)? {
             Some(b) => {
                 let mut sst = Vec::new();
+                let mut rich: Vec<(Arc<str>, String)> = vec![];
                 let res = xml::parse_streaming(&b, &["si"], &mut |si| {
-                    sst.push(Arc::from(xml::rich_text(&si)));
+                    let words: Arc<str> = Arc::from(xml::rich_text(&si));
+                    if crate::kept::is_rich(&si) {
+                        rich.push((words.clone(), crate::kept::string_xml(&si)));
+                    }
+                    sst.push(words);
                     Ok(())
                 });
                 if let Err(e) = res {
                     cx.warn(format!("shared strings are damaged ({e}); kept {} strings", sst.len()));
                 }
+                crate::kept::strings(&mut wb, rich);
                 cx.sst = sst;
             }
             None => cx.warn(format!("missing part {}", r.target)),
@@ -201,8 +224,20 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             file_to_model.push(None);
             continue;
         };
+        // A sheet that is a chart has a place among the others. (Studio addition.)
+        if rel.kind == "chartsheet" {
+            let name = unique_name(&wb, &name, i);
+            let mut sheet = Sheet::new(name.clone());
+            if let Err(why) = crate::kept::chartsheet(&mut cx, &rel.target, &mut sheet) {
+                cx.lost(format!("the chart sheet \"{name}\": {why}"));
+            }
+            sheet.visibility = visibility(se);
+            file_to_model.push(Some(wb.sheets.len()));
+            wb.sheets.push(Arc::new(sheet));
+            continue;
+        }
         if rel.kind != "worksheet" {
-            cx.warn(format!("sheet \"{name}\" is a {} and was skipped", rel.kind));
+            cx.lost(format!("the sheet \"{name}\", a {}", rel.kind));
             file_to_model.push(None);
             continue;
         }
@@ -220,17 +255,19 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             Err(IoError::TooLarge(m)) => return Err(IoError::TooLarge(m)),
             Err(e) => cx.warn(format!("PivotTables on sheet \"{name}\" could not be read: {e}")),
         }
-        // The charts as they were written, which the drawing left there. (Studio addition.)
-        let charts = sheet.preserved.take().map(|p| p.elements.clone()).unwrap_or_default();
-        sheet.preserved = kept.sheet(&mut cx, &rel.target, &name);
-        if !charts.is_empty() {
-            std::sync::Arc::make_mut(sheet.preserved.get_or_insert_default()).elements.extend(charts);
+        // The charts and the other objects as they were written, which the drawing left there. (Studio addition.)
+        let drawn = sheet.preserved.take();
+        if let Some(mut kept) = cx.kept.take() {
+            sheet.preserved = kept.sheet(&mut cx, &rel.target, &name);
+            cx.kept = Some(kept);
         }
-        sheet.visibility = match se.attr("state") {
-            Some("hidden") => Visibility::Hidden,
-            Some("veryHidden") => Visibility::VeryHidden,
-            _ => Visibility::Visible,
-        };
+        if let Some(drawn) = drawn {
+            let all = std::sync::Arc::make_mut(sheet.preserved.get_or_insert_default());
+            all.elements.extend(drawn.elements.iter().cloned());
+            all.parts.extend(drawn.parts.iter().cloned());
+            all.package_rels.extend(drawn.package_rels.iter().cloned());
+        }
+        sheet.visibility = visibility(se);
         file_to_model.push(Some(wb.sheets.len()));
         wb.sheets.push(Arc::new(sheet));
     }
@@ -292,6 +329,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             }
         };
         for sheet in wb.sheets.iter_mut().filter(|s| !s.charts.is_empty()) {
+            crate::chartex::resolve_kept(Arc::make_mut(sheet), &chart_names);
             for ch in Arc::make_mut(sheet).charts.iter_mut() {
                 for s in ch.series.iter_mut() {
                     resolve(&mut s.values);
@@ -332,7 +370,13 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             Err(e) => cx.warn(format!("macros (VBA project) could not be read and were dropped: {e}")),
         }
     }
-    wb.preserved = kept.workbook(&mut cx, &wb_part, &wb_xml);
+    let strings = wb.preserved.take();
+    if let Some(mut kept) = cx.kept.take() {
+        wb.preserved = kept.workbook(&mut cx, &wb_part, &wb_xml);
+    }
+    if let Some(strings) = strings {
+        std::sync::Arc::make_mut(wb.preserved.get_or_insert_default()).parts.extend(strings.parts.iter().cloned());
+    }
     // Calls of LAMBDA names are spelled like the names (the parser upper-cases them).
     wb.apply_name_call_case();
     wb.styles = cx.styles;

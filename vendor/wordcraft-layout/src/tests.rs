@@ -86,6 +86,63 @@ fn hit_and_caret_agree() {
     assert_eq!(up.path, Path::top(0));
 }
 
+/// Up and Down go through every line, an indented one too, and across a table by column.
+#[test]
+fn up_and_down_pass_over_nothing() {
+    use wordcraft_doc::Table;
+    let step = |d: &Document, from: Pos, dir: i32, n: usize| {
+        let l = lay(d);
+        let (mut at, mut gx) = (from, None);
+        for _ in 0..n {
+            let page = l.caret(&at).unwrap().page;
+            let (to, x) = l.vertical(&at, gx, dir, page).unwrap();
+            (at, gx) = (to, Some(x));
+        }
+        at.path.0
+    };
+    // A list between two plain lines, and one indented from both sides.
+    let mut d = Document::from_text("Intro.\nOne\nTwo\nThree\nEnd.");
+    for i in 1..4 {
+        let p = d.para_mut(StoryRef::Body, &Path::top(i)).unwrap();
+        (p.props.indent_left, p.props.indent_right) = (Some(72.0), Some(200.0));
+    }
+    for n in 1..5u32 {
+        assert_eq!(step(&d, Pos::body(0, 0), 1, n as usize), [n]);
+        assert_eq!(step(&d, Pos::body(4, 0), -1, n as usize), [4 - n]);
+    }
+    // A table: down a column and out of it, and up into its last row at the same column.
+    let mut d = Document::from_text("Before the table, a line of some length to stand in the last column of it all.\nAfter the table, a line of some length to stand in the last column of it all.");
+    d.body.insert(1, Arc::new(Block::Table(Table::new(3, 3, 450.0))));
+    let far = 70;
+    assert_eq!(step(&d, Pos::body(0, far), 1, 1), [1, 0, 2, 0]);
+    assert_eq!(step(&d, Pos::body(0, far), 1, 3), [1, 2, 2, 0]);
+    assert_eq!(step(&d, Pos::body(0, far), 1, 4), [2]);
+    assert_eq!(step(&d, Pos::body(0, 0), 1, 2), [1, 1, 0, 0]);
+    assert_eq!(step(&d, Pos::body(2, 0), -1, 1), [1, 2, 0, 0]);
+    assert_eq!(step(&d, Pos::body(2, far), -1, 4), [0]);
+}
+
+/// A column's foot goes on at the next column's head, and the last one's at the next page.
+#[test]
+fn down_goes_from_column_to_column_and_page_to_page() {
+    let mut d = Document::from_text(&"A line.\n".repeat(150));
+    d.last_section.columns.count = 2;
+    let l = lay(&d);
+    assert!(l.pages.len() > 1);
+    let (mut at, mut gx) = (Pos::body(0, 0), None);
+    for i in 1..150 {
+        let (to, x) = l.vertical(&at, gx, 1, l.caret(&at).unwrap().page).unwrap();
+        assert_eq!(to.path, Path::top(i));
+        (at, gx) = (to, Some(x));
+    }
+    for i in (0..149).rev() {
+        let (to, x) = l.vertical(&at, gx, -1, l.caret(&at).unwrap().page).unwrap();
+        assert_eq!(to.path, Path::top(i));
+        (at, gx) = (to, Some(x));
+    }
+    assert!(l.vertical(&at, gx, -1, 0).is_none());
+}
+
 #[test]
 fn deletions_leave_the_final_text_layout() {
     // "Keep " + deleted "DELETEDTEXT " (5..17) + inserted "INSERTED".

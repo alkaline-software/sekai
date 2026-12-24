@@ -265,6 +265,7 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
     }
     let mut doc = r.doc;
     doc.ensure_nonempty();
+    crate::kept::keep(&mut doc, pkg, &root_rels, &rels);
     Ok(doc)
 }
 

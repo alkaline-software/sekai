@@ -136,7 +136,7 @@ impl Shell {
                 .child(pill)
                 .into_any_element()
         });
-        group(Some(t(crate::begin::group_name(of)).into()), all, rows, &theme)
+        group(Some(t(crate::fresh::group_name(of)).into()), all, rows, &theme)
     }
 
     /// Any kind there is, by its extension.

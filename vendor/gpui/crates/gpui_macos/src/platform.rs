@@ -174,6 +174,13 @@ unsafe fn build_classes() {
     }
 }
 
+/// Studio addition: whether this run copies and pastes on a pasteboard of its
+/// own (`GPUI_OWN_PASTEBOARD`). A test of a product cuts and pastes, and the
+/// person's clipboard was written over by it.
+fn own_pasteboard() -> bool {
+    std::env::var_os("GPUI_OWN_PASTEBOARD").is_some()
+}
+
 pub struct MacPlatform(Mutex<MacPlatformState>, MainThreadMarker);
 
 pub(crate) struct MacPlatformState {
@@ -232,8 +239,8 @@ impl MacPlatform {
             background_executor: BackgroundExecutor::new(dispatcher.clone()),
             foreground_executor: ForegroundExecutor::new(dispatcher),
             renderer_context: renderer::Context::default(),
-            general_pasteboard: Pasteboard::general(),
-            find_pasteboard: Pasteboard::find(),
+            general_pasteboard: if own_pasteboard() { Pasteboard::unique() } else { Pasteboard::general() },
+            find_pasteboard: if own_pasteboard() { Pasteboard::unique() } else { Pasteboard::find() },
             reopen: None,
             quit: None,
             menu_command: None,

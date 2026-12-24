@@ -54,6 +54,16 @@ pub fn export(p: &Presentation) -> Result<Vec<u8>, PptxError> {
     write::export(p)
 }
 
+/// A chart's part read by itself. (Studio addition.)
+pub fn read_chart(bytes: &[u8]) -> Option<deckcraft_model::Chart> {
+    read::chart::read_chart_xml(bytes)
+}
+
+/// A chart written as a part by itself. (Studio addition.)
+pub fn write_chart(c: &deckcraft_model::Chart) -> Vec<u8> {
+    write::chart::chart_xml(c)
+}
+
 /// Content type for a file name's extension.
 pub(crate) fn mime_for(name: &str) -> &'static str {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();

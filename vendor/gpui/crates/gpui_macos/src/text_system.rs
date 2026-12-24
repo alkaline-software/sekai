@@ -6,7 +6,7 @@ use core_foundation::{
     attributed_string::CFMutableAttributedString,
     base::{CFRange, CFType, TCFType},
     number::CFNumber,
-    string::CFString,
+    string::{CFString, CFStringRef},
 };
 use core_graphics::{
     base::{CGGlyph, kCGImageAlphaPremultipliedLast},
@@ -15,7 +15,7 @@ use core_graphics::{
     display::CGPoint,
 };
 use core_text::{
-    font::CTFont,
+    font::{CTFont, CTFontRef},
     font_collection::CTFontCollectionRef,
     font_descriptor::{
         CTFontDescriptor, kCTFontSlantTrait, kCTFontSymbolicTrait, kCTFontWeightTrait,
@@ -63,12 +63,48 @@ struct FontKey {
     font_fallbacks: Option<FontFallbacks>,
 }
 
+/// (Studio addition.) What a font is known by when Core Text hands one back
+/// with a line it has set: its PostScript name, and how many glyphs it has
+/// and its version. Upstream knows it by the name alone. Two versions of
+/// one font on a Mac (one the app carries and one installed, a system font
+/// and a newer copy of it) have one name and number their glyphs otherwise,
+/// so a character found in the one was drawn from the other by the first
+/// one's number, as another character.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Face {
+    postscript_name: String,
+    glyph_count: isize,
+    version: String,
+}
+
+impl Face {
+    fn of(font: &CTFont, postscript_name: String) -> Self {
+        unsafe extern "C" {
+            fn CTFontCopyName(font: CTFontRef, name_key: CFStringRef) -> CFStringRef;
+            static kCTFontVersionNameKey: CFStringRef;
+        }
+        let version = unsafe {
+            let version = CTFontCopyName(font.as_concrete_TypeRef(), kCTFontVersionNameKey);
+            if version.is_null() {
+                String::new()
+            } else {
+                CFString::wrap_under_create_rule(version).to_string()
+            }
+        };
+        Self {
+            postscript_name,
+            glyph_count: font.glyph_count() as isize,
+            version,
+        }
+    }
+}
+
 struct MacTextSystemState {
     memory_source: MemSource,
     system_source: SystemSource,
     fonts: Vec<FontKitFont>,
     font_selections: HashMap<Font, FontId>,
-    font_ids_by_postscript_name: HashMap<String, FontId>,
+    font_ids_by_face: HashMap<Face, FontId>,
     font_ids_by_font_key: HashMap<FontKey, SmallVec<[FontId; 4]>>,
     postscript_names_by_font_id: HashMap<FontId, String>,
 }
@@ -81,7 +117,7 @@ impl MacTextSystem {
             system_source: SystemSource::new(),
             fonts: Vec::new(),
             font_selections: HashMap::default(),
-            font_ids_by_postscript_name: HashMap::default(),
+            font_ids_by_face: HashMap::default(),
             font_ids_by_font_key: HashMap::default(),
             postscript_names_by_font_id: HashMap::default(),
         }))
@@ -359,7 +395,7 @@ impl MacTextSystemState {
             // Dedup is scoped to this single `load_family` call (issue #55472).
             // The same family can be reloaded later under a different `FontKey`
             // (different features/fallbacks); a global check against
-            // `font_ids_by_postscript_name` would skip every already-registered
+            // `font_ids_by_face` would skip every already-registered
             // font and leave the second call's `font_ids` empty.
             if !postscript_names_seen.insert(postscript_name.clone()) {
                 log::warn!(
@@ -373,8 +409,8 @@ impl MacTextSystemState {
             }
             let font_id = FontId(self.fonts.len());
             font_ids.push(font_id);
-            self.font_ids_by_postscript_name
-                .insert(postscript_name.clone(), font_id);
+            let face = Face::of(&font.native_font(), postscript_name.clone());
+            self.font_ids_by_face.insert(face, font_id);
             self.postscript_names_by_font_id
                 .insert(font_id, postscript_name);
             self.fonts.push(font);
@@ -394,12 +430,12 @@ impl MacTextSystemState {
 
     fn id_for_native_font(&mut self, requested_font: CTFont) -> FontId {
         let postscript_name = requested_font.postscript_name();
-        if let Some(font_id) = self.font_ids_by_postscript_name.get(&postscript_name) {
+        let face = Face::of(&requested_font, postscript_name.clone());
+        if let Some(font_id) = self.font_ids_by_face.get(&face) {
             *font_id
         } else {
             let font_id = FontId(self.fonts.len());
-            self.font_ids_by_postscript_name
-                .insert(postscript_name.clone(), font_id);
+            self.font_ids_by_face.insert(face, font_id);
             self.postscript_names_by_font_id
                 .insert(font_id, postscript_name);
             self.fonts

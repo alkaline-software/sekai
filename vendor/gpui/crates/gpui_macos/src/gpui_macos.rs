@@ -55,8 +55,9 @@ pub(crate) use keyboard::*;
 pub(crate) use platform::*;
 pub(crate) use window::*;
 
+// (Studio addition.) Open to a test off the main thread.
 #[cfg(feature = "font-kit")]
-pub(crate) use text_system::*;
+pub use text_system::MacTextSystem;
 
 pub use platform::MacPlatform;
 

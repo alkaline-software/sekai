@@ -16,6 +16,7 @@ pub const NS_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/
 pub const XML_DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
 pub const CT_WORKSHEET: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+pub const CT_CHARTSHEET: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml";
 pub const CT_DRAWING: &str = "application/vnd.openxmlformats-officedocument.drawing+xml";
 pub const CT_CHART: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
 pub const CT_TABLE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml";
@@ -37,7 +38,7 @@ pub struct Rels {
 impl Rels {
     /// Adds a relationship of type `kind` (last segment, e.g. `worksheet`); returns its id.
     pub fn add(&mut self, kind: &str, target: &str) -> String {
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.next();
         let ty = match kind {
             "core-properties" => "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties".to_string(),
             // The VBA project relationship lives in the Microsoft-documented namespace, not the
@@ -49,21 +50,29 @@ impl Rels {
         id
     }
     pub fn add_external(&mut self, kind: &str, target: &str) -> String {
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.next();
         self.items.push((id.clone(), format!("{NS_REL}/{kind}"), target.to_string(), true));
         id
     }
     /// Adds a Microsoft extension relationship with its complete namespace URI.
     pub fn add_uri(&mut self, ty: &str, target: &str) -> String {
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.next();
         self.items.push((id.clone(), ty.to_string(), target.to_string(), false));
         id
     }
     /// Adds a relationship with its complete type URI, internal or external (kept content).
     pub fn add_raw(&mut self, ty: &str, target: &str, external: bool) -> String {
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.next();
         self.items.push((id.clone(), crate::xml::esc_attr(ty), target.to_string(), external));
         id
+    }
+    /// Adds one under the id it had, before any other is added: what refers to it says that id. (Studio addition.)
+    pub fn add_kept(&mut self, id: &str, ty: &str, target: &str, external: bool) {
+        self.items.push((crate::xml::esc_attr(id), crate::xml::esc_attr(ty), target.to_string(), external));
+    }
+    /// An id none has. (Studio change: upstream's was the count alone.)
+    fn next(&self) -> String {
+        (self.items.len() + 1..).map(|n| format!("rId{n}")).find(|id| !self.items.iter().any(|(i, ..)| i == id)).unwrap_or_default()
     }
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
@@ -88,10 +97,23 @@ impl Rels {
 pub struct Sst {
     list: Vec<String>,
     map: HashMap<String, u32>,
+    raw: HashMap<String, u32>,
     pub count: u64,
 }
 
 impl Sst {
+    /// One written as it is, with the looks of its runs. (Studio addition.)
+    pub fn index_raw(&mut self, raw: &str) -> u32 {
+        self.count += 1;
+        if let Some(&i) = self.raw.get(raw) {
+            return i;
+        }
+        let i = self.list.len() as u32;
+        self.list.push(String::new());
+        self.raw.insert(raw.to_string(), i);
+        i
+    }
+
     pub fn index(&mut self, s: &str) -> u32 {
         self.count += 1;
         if let Some(&i) = self.map.get(s) {
@@ -123,6 +145,9 @@ pub struct Out {
     pub table_id: u32,
     pub dynamic_arrays: bool,
     pub needs_calc: bool,
+    /// The looks of words that have their own, by where the words are (`kept.rs`). (Studio addition.)
+    pub rich: HashMap<usize, String>,
+    pub rule_ids: crate::kept::Ids,
     pub cell_pictures: crate::richdata::PicturesOut,
     /// Kept (pass-through) parts written so far.
     pub kept: crate::passthrough::KeptOut,
@@ -184,6 +209,8 @@ pub fn write_xlsx(wb: &Workbook, kind: XlsxKind) -> Result<Vec<u8>, IoError> {
         table_id: 0,
         dynamic_arrays: false,
         needs_calc: false,
+        rich: crate::kept::rich(wb).into_iter().map(|(at, raw)| (at, raw.to_string())).collect(),
+        rule_ids: Default::default(),
         cell_pictures: Default::default(),
         kept: Default::default(),
     };
@@ -202,14 +229,20 @@ pub fn write_xlsx(wb: &Workbook, kind: XlsxKind) -> Result<Vec<u8>, IoError> {
     let mut pivots = crate::pivot::PivotWriter::default();
     let mut sheets_xml = String::new();
     for (i, sheet) in wb.sheets.iter().enumerate() {
-        let (xml, mut rels) = crate::sheet_write::write_sheet(wb, i, i == active, &mut out);
-        pivots.add_sheet(wb, i, &mut out, &mut rels);
-        let name = format!("xl/worksheets/sheet{}.xml", i + 1);
-        out.part(&name, Some(CT_WORKSHEET), xml.into_bytes());
+        // A sheet that is a chart goes back as one. (Studio addition.)
+        let (kind, ct, xml, rels) = match crate::sheet_write::write_chartsheet(wb, i, &mut out) {
+            Some((xml, rels)) => ("chartsheet", CT_CHARTSHEET, xml, rels),
+            None => {
+                let (xml, mut rels) = crate::sheet_write::write_sheet(wb, i, i == active, &mut out);
+                pivots.add_sheet(wb, i, &mut out, &mut rels);
+                ("worksheet", CT_WORKSHEET, xml, rels)
+            }
+        };
+        out.part(&format!("xl/{kind}s/sheet{}.xml", i + 1), Some(ct), xml.into_bytes());
         if !rels.is_empty() {
-            out.part(&format!("xl/worksheets/_rels/sheet{}.xml.rels", i + 1), None, rels.xml().into_bytes());
+            out.part(&format!("xl/{kind}s/_rels/sheet{}.xml.rels", i + 1), None, rels.xml().into_bytes());
         }
-        let rid = wb_rels.add("worksheet", &format!("worksheets/sheet{}.xml", i + 1));
+        let rid = wb_rels.add(kind, &format!("{kind}s/sheet{}.xml", i + 1));
         let state = match sheet.visibility {
             Visibility::Visible => "",
             _ if !any_visible && i == active => "",
@@ -325,8 +358,14 @@ pub fn write_xlsx(wb: &Workbook, kind: XlsxKind) -> Result<Vec<u8>, IoError> {
     );
     wb_rels.add("theme", "theme/theme1.xml");
     let mut sst = format!("{XML_DECL}<sst xmlns=\"{NS_MAIN}\" count=\"{}\" uniqueCount=\"{}\">", out.sst.count, out.sst.list.len());
-    for t in &out.sst.list {
-        let _ = write!(sst, "<si>{}</si>", crate::xml::t_el(t));
+    let raws: HashMap<u32, &String> = out.sst.raw.iter().map(|(raw, i)| (*i, raw)).collect();
+    for (i, t) in out.sst.list.iter().enumerate() {
+        match raws.get(&(i as u32)) {
+            Some(raw) => sst.push_str(raw),
+            None => {
+                let _ = write!(sst, "<si>{}</si>", crate::xml::t_el(t));
+            }
+        }
     }
     sst.push_str("</sst>");
     out.part("xl/sharedStrings.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"), sst.into_bytes());

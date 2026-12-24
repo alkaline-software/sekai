@@ -302,7 +302,7 @@ impl<M: OverlayMode> InputOverlayHost<M> {
         self.search
             .update(cx, |panel, _| panel.sync_session(&search_session));
 
-        // Emaki: shown anew at an open, not at each change of the query:
+        // Studio: shown anew at an open, not at each change of the query:
         // the panel's own typing changes it, and showing it again
         // selected what was typed, so the next letter replaced it.
         let search_signature = (search_open, search_session.opened);

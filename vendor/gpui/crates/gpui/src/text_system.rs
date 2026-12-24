@@ -1,5 +1,6 @@
 mod font_fallbacks;
 mod font_features;
+mod bidi;
 mod line;
 mod line_layout;
 mod line_wrapper;
@@ -446,16 +447,16 @@ impl TextSystem {
     pub fn layout_width(&self, font_id: FontId, font_size: Pixels, ch: char) -> Pixels {
         let mut buffer = [0; 4];
         let buffer = ch.encode_utf8(&mut buffer);
-        self.platform_text_system
-            .layout_line(
-                buffer,
-                font_size,
-                &[FontRun {
-                    len: buffer.len(),
-                    font_id,
-                }],
-            )
-            .width
+        let runs = [FontRun {
+            len: buffer.len(),
+            font_id,
+        }];
+        let mut layout = self.platform_text_system.layout_line(buffer, font_size, &runs);
+        // As a line with it in is laid out: a Chinese character among code
+        // takes two cells there, and measured at its own advance a line was
+        // broken past the edge of its room. (Studio addition.)
+        snap_to_cells(&mut layout, buffer, &runs, font_size, &*self.platform_text_system);
+        layout.width
     }
 
     /// Returns the width of an `em`.

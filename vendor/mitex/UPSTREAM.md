@@ -6,7 +6,7 @@ MiTeX, which writes LaTeX math as Typst's, copied from crates.io at 0.2.4 (https
 
 Each is marked `(Studio addition.)` where it is made.
 
-1. **The table given is the one the Typst is written by.** Upstream's `convert_inner` reads with the table it is given and writes with its own default one, so a command given a new name in a table of one's own came out under its old name. Sekai's (`spec` in `sekai-core/src/math.rs`) gives the symbols Typst renamed after MiTeX's table was written their new names; with an old one Typst sets nothing of the formula.
+1. **The table given is the one the Typst is written by.** Upstream's `convert_inner` reads with the table it is given and writes with its own default one, so a command given a new name in a table of one's own came out under its old name. The product's (`spec` in `sekai-core/src/math.rs`) gives the symbols Typst renamed after MiTeX's table was written their new names; with an old one Typst sets nothing of the formula.
 2. `Cargo.toml` has no bench and no dev-dependency.
 
 ## Taking a newer one

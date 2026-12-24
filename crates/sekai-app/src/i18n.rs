@@ -97,8 +97,7 @@ pub fn chosen(saved: &str) -> String {
 /// toolkit's with it. A probe's `SEKAI_LANG` stands over a choice.
 pub fn set(choice: &str) {
     let lang = if choice == "system" || std::env::var_os("SEKAI_LANG").is_some() { system_lang() } else { pick([choice]) };
-    let toolkit = LANGS.iter().find(|(c, _, _)| *c == lang).map_or("en", |(_, t, _)| *t);
-    gpui_component::set_locale(toolkit);
+    file_view::i18n::set(lang);
     if let Ok(mut words) = WORDS.write() {
         *words = Some((lang, words_for(lang)));
     }
@@ -121,9 +120,10 @@ fn words_for(lang: &str) -> HashMap<&'static str, &'static str> {
 }
 
 /// A phrase in the language in use: a literal in the code, or a phrase
-/// the core hands the window (each such list is named in the test).
+/// the core hands the window (each such list is named in the test). One the
+/// panes have (`file_view`) is theirs, and is not in this table too.
 pub fn t(en: &str) -> &str {
-    WORDS.read().ok().and_then(|w| w.as_ref().and_then(|(_, words)| words.get(en).copied())).unwrap_or(en)
+    WORDS.read().ok().and_then(|w| w.as_ref().and_then(|(_, words)| words.get(en).copied())).unwrap_or_else(|| file_view::i18n::t(en))
 }
 
 /// A phrase with its blanks filled: `{name}` in it, in either language,
@@ -134,16 +134,6 @@ pub fn tf(en: &str, values: &[(&str, &dyn std::fmt::Display)]) -> String {
         s = s.replace(&format!("{{{name}}}"), &value.to_string());
     }
     s
-}
-
-/// A count with its noun: `one` or `many` in English (`"{n} prompt"`,
-/// `"{n} prompts"`), by the language's own rule for which, then put in
-/// that language with `{n}` filled.
-pub fn count(n: usize, one: &str, many: &str) -> String {
-    // French takes the singular for none and one; the others here use
-    // one for one alone, or have no plural.
-    let single = if lang() == "fr" { n <= 1 } else { n == 1 };
-    tf(if single { one } else { many }, &[("n", &n)])
 }
 
 /// A phrase kept somewhere other than where it is drawn (a constant, a
@@ -174,25 +164,6 @@ pub fn weave(sentence: &str, mut things: Vec<(&str, gpui::AnyElement)>, row: Div
         row = row.child(rest.to_string().into_any_element());
     }
     row
-}
-
-/// A count with its thousands set apart as the person's language sets
-/// them: 1257 is "1,257", "1.257" in German and Spanish, "1 257" in French.
-pub fn thousands(n: usize) -> String {
-    let mark = match lang() {
-        "de" | "es" => '.',
-        "fr" => '\u{202f}',
-        _ => ',',
-    };
-    let digits = n.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (ix, c) in digits.chars().enumerate() {
-        if ix > 0 && (digits.len() - ix) % 3 == 0 {
-            out.push(mark);
-        }
-        out.push(c);
-    }
-    out
 }
 
 #[cfg(test)]
@@ -241,67 +212,6 @@ mod tests {
         }
     }
 
-    /// The phrases a source asks for: the literal first argument of each
-    /// `t(`, `tf(` and `phrase(`, and both of `count(`'s.
-    fn asked_in(src: &str, asked: &mut Vec<String>) {
-        for call in ["t", "tf", "count", "phrase"] {
-            let opener = format!("{call}(");
-            let mut from = 0;
-            while let Some(at) = src[from..].find(&opener).map(|i| i + from) {
-                from = at + opener.len();
-                // A call of its own, not the end of another name.
-                if src[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
-                    continue;
-                }
-                let rest = &src[from..];
-                if call == "count" {
-                    // count(n, "one", "many"): the two literals after the
-                    // number, which may itself hold calls (`x.len()`).
-                    let mut depth = 0;
-                    let Some(comma) = rest.char_indices().find_map(|(i, c)| {
-                        match c {
-                            '(' | '[' => depth += 1,
-                            ')' | ']' if depth == 0 => return Some(None),
-                            ')' | ']' => depth -= 1,
-                            ',' if depth == 0 => return Some(Some(i)),
-                            _ => {}
-                        }
-                        None
-                    }).flatten() else { continue };
-                    let mut after = rest[comma + 1..].trim_start();
-                    for _ in 0..2 {
-                        let Some(lit) = after.strip_prefix('"') else { break };
-                        let Some(end) = literal_end(lit) else { break };
-                        asked.push(unescape(&lit[..end]));
-                        after = lit[end + 1..].trim_start().trim_start_matches(',').trim_start();
-                    }
-                } else if let Some(lit) = rest.strip_prefix('"') {
-                    if let Some(end) = literal_end(lit) {
-                        asked.push(unescape(&lit[..end]));
-                    }
-                }
-            }
-        }
-    }
-
-    /// Where a string literal's body ends: the first quote not escaped.
-    fn literal_end(s: &str) -> Option<usize> {
-        let bytes = s.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'\\' => i += 2,
-                b'"' => return Some(i),
-                _ => i += 1,
-            }
-        }
-        None
-    }
-
-    fn unescape(s: &str) -> String {
-        s.replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\")
-    }
-
     /// Every phrase the app asks for is in the table, and every phrase in
     /// the table is asked for: each `t("…")`, `tf("…"`, `phrase("…")` and
     /// `count(…, "…", "…")` in the window's sources, and the words the core
@@ -309,27 +219,15 @@ mod tests {
     #[test]
     fn every_phrase_asked_for_is_in_the_table() {
         let table = table();
-        let mut asked: Vec<String> = Vec::new();
-        let mut folders = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
-        while let Some(dir) = folders.pop() {
-            for entry in std::fs::read_dir(dir).unwrap().flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    folders.push(path);
-                } else {
-                    // A source up to its tests, less its comments.
-                    let src = std::fs::read_to_string(&path).unwrap();
-                    let src = src.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
-                    asked_in(&src.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n"), &mut asked);
-                }
-            }
-        }
+        let mut asked = file_view::i18n::asked(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
         // The words the core hands the window: the kinds' names that are
         // words, the languages writing is checked in, the formatters'.
         let named = sekai_core::kinds::KINDS.iter().map(|k| k.name).chain(sekai_core::check::LANGUAGES.iter().map(|l| l.1)).chain(sekai_core::format::LANGS.iter().map(|l| l.name));
         asked.extend(named.filter(|n| table.contains_key(n)).map(str::to_string));
+        let twice: Vec<&&str> = table.keys().filter(|k| file_view::i18n::has(k)).collect();
+        assert!(twice.is_empty(), "the panes' table has them: {twice:#?}");
         asked.extend(crate::look::ACCENTS.iter().map(|a| a.name.to_string()));
-        let missing: Vec<&String> = asked.iter().filter(|p| !p.is_empty() && !table.contains_key(p.as_str())).collect();
+        let missing: Vec<&String> = asked.iter().filter(|p| !p.is_empty() && !table.contains_key(p.as_str()) && !file_view::i18n::has(p)).collect();
         assert!(missing.is_empty(), "not in locales/words.json: {missing:#?}");
         let unused: Vec<&&str> = table.keys().filter(|k| !asked.iter().any(|a| a == *k)).collect();
         assert!(unused.is_empty(), "in locales/words.json but never asked for: {unused:#?}");

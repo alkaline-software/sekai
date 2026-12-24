@@ -23,9 +23,9 @@ use sekai_core::{kinds, recent, update};
 use crate::ambient::{self, Ambient};
 use crate::i18n::{t, tf};
 use crate::menu::{EditDo, Entry, MenuDo, Menus};
-use crate::pane::{Draft, Pane, PaneEvent};
-use sekai_core::watch::Watch;
-use crate::panel::{Beside, Panel, Paneled};
+use file_view::drafts::{self, Draft};
+use file_view::pane::{Pane, PaneEvent};
+use file_view::{Settings, Viewer, ViewerEvent};
 use crate::scroll::Scrollers;
 use crate::settings::Said;
 use crate::tabs::{Item, TabHost, Tabs};
@@ -39,7 +39,6 @@ mod frame;
 mod globe;
 mod home;
 mod probe;
-mod tools;
 mod you;
 
 pub(crate) use you::Me;
@@ -47,7 +46,7 @@ pub(crate) use you::Me;
 actions!(
     sekai,
     [
-        OpenSettings, Escape, NewFile, OpenFile, Save, SaveAs, NewTab, CloseTab, ReopenTab, ToggleRaw, ToggleContents, ZoomIn, ZoomOut, ZoomReset, NextTab, PreviousTab, FindHere, ReplaceHere, Tab1, Tab2, Tab3, Tab4, Tab5,
+        OpenSettings, Escape, NewFile, OpenFile, SaveAs, NewTab, CloseTab, ReopenTab, NextTab, PreviousTab, Tab1, Tab2, Tab3, Tab4, Tab5,
         Tab6, Tab7, Tab8, Tab9
     ]
 );
@@ -65,9 +64,6 @@ const TRAFFIC_W: f32 = 78.;
 pub const MIN_W: Pixels = px(560.);
 pub const MIN_H: Pixels = px(420.);
 
-/// The room the tools' row keeps from the card's sides. The sheet a file
-/// stands on keeps none: it fills the card under it.
-const SHEET_MARGIN: f32 = 12.;
 const STRIP_PAD: f32 = 8.;
 /// How long a notice stands.
 const NOTICE: Duration = Duration::from_secs(8);
@@ -95,31 +91,36 @@ enum Then {
     Quit,
 }
 
-/// The question asked of a file with changes not saved.
+/// What stands over the window until it is answered.
 struct Ask {
-    pane: Entity<Pane>,
-    then: Then,
+    of: Asked,
     serial: u64,
+}
+
+enum Asked {
+    /// A file with changes not saved, and what was being done to it.
+    Unsaved { pane: Entity<Pane>, then: Then },
+    /// A file that is not where it was, or cannot be reached.
+    Missing(PathBuf),
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Answer {
     Save,
     Discard,
+    /// The file that is not there, off the list of those opened lately.
+    Forget,
     Cancel,
 }
 
 pub struct Shell {
     pub(crate) cfg: Config,
-    /// The settings as every pane has them, made again at each change.
-    shared: Rc<Config>,
+    /// The file showing, with its tools and what stands beside and over it.
+    viewer: Entity<Viewer>,
     pub(crate) motion: Motion,
     scrollers: Rc<Scrollers>,
     pub(crate) menus: Menus,
     fields: fields::Fields,
-    /// What each line of a file's own menu does, by its place, and whose.
-    doing: Vec<(&'static str, MenuDo)>,
-    doing_for: Option<WeakEntity<Pane>>,
     /// The file a tab's or a row's menu is about.
     menu_path: Option<PathBuf>,
     /// Where each control that drops a menu was last drawn (`widgets::anchor`).
@@ -143,20 +144,6 @@ pub struct Shell {
     trail: Vec<EntityId>,
     closed: Vec<PathBuf>,
     recent: Vec<PathBuf>,
-    /// The drafts are to be written a moment from now.
-    drafts_due: bool,
-    /// And whether an Office file's next one waits for its rest to end.
-    drafts_rest: bool,
-    /// Tells of a change to the file showing (`look`).
-    watch: Option<Watch>,
-    /// The headings of a text, beside it. A PDF, a Word document and a deck
-    /// have a panel of their own, the same one (`panel.rs`).
-    heads: Panel,
-    /// Whose headings the panel has.
-    heads_of: Option<Rc<Vec<crate::pane::FileHead>>>,
-    heads_fig: Rc<RefCell<Fig>>,
-    /// The card's room, as it was last drawn.
-    card_w: f32,
     home_at: Option<usize>,
     home_scroll: ScrollHandle,
     home_fig: Rc<RefCell<Fig>>,
@@ -239,12 +226,16 @@ pub enum Opens {
     New,
 }
 
-/// A link followed from the file showing in a window. False with no view to
-/// follow it.
-pub(crate) fn follow(url: &str, window: &mut Window, cx: &mut App) -> bool {
-    let Some(pane) = windows::of(window.window_handle(), cx).and_then(|s| s.read(cx).shown_pane()) else { return false };
-    pane.update(cx, |p, cx| p.open_link(url, window, cx));
-    true
+/// The settings a file goes by.
+fn files_of(cfg: &Config) -> Settings {
+    let (app, size) = (&cfg.app, cfg.app.text_sizes());
+    Settings {
+        preview: size.preview,
+        editor: size.editor,
+        raw: app.file_view == "raw",
+        writing: app.check_writing.then(|| app.writing_language.clone()),
+        formats: if app.format_on_save { app.format_langs.clone() } else { Vec::new() },
+    }
 }
 
 /// Whether Sekai opens this file: what is not is dimmed in the panel for
@@ -272,20 +263,18 @@ impl Shell {
             Some(s) => (s.cfg, s.recent, s.you, s.found),
             None => (Config::load(), recent::load().into_iter().filter(|p| openable(p)).collect(), sekai_core::you::read(), None),
         };
-        crate::proof::follow(&cfg, cx);
-        let filter = cx.new(|cx| gpui_component::input::InputState::new(window, cx).placeholder(t("Filter")));
-        cx.observe(&filter, |_, _, cx| cx.notify()).detach();
-        let mut heads = Panel::new(Some(filter));
-        heads.set(if ui.contents.unwrap_or(false) { Beside::Contents } else { Beside::None });
+        file_view::pane::set(files_of(&cfg), cx);
+        let scrollers = Rc::new(Scrollers::default());
+        let viewer = cx.new(|cx| Viewer::new(scrollers.clone(), window, cx));
+        cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&viewer, Self::asked).detach();
         let mut shell = Self {
-            shared: Rc::new(cfg.clone()),
+            viewer,
             cfg,
             motion: Motion::default(),
-            scrollers: Rc::new(Scrollers::default()),
+            scrollers,
             menus: Menus::default(),
             fields: Default::default(),
-            doing: Vec::new(),
-            doing_for: None,
             menu_path: None,
             anchors: Default::default(),
             focus: cx.focus_handle(),
@@ -299,13 +288,6 @@ impl Shell {
             trail: Vec::new(),
             closed: Vec::new(),
             recent,
-            drafts_due: false,
-            drafts_rest: false,
-            watch: None,
-            heads,
-            heads_of: None,
-            heads_fig: Default::default(),
-            card_w: 0.,
             home_at: None,
             home_fig: Default::default(),
             begin: begin::Begin::new(window, cx),
@@ -362,24 +344,9 @@ impl Shell {
         for path in &files {
             shell.open_path(path, window, cx);
         }
-        // The file showing changed on the disk, as the system says it.
-        let (tell, mut told) = futures::channel::mpsc::unbounded::<()>();
-        shell.watch = Watch::new(move || tell.unbounded_send(()).is_ok());
-        shell.watch_shown(cx);
-        cx.spawn(async move |this, cx| {
-            use futures::StreamExt as _;
-            while told.next().await.is_some() {
-                if this.update(cx, |this, cx| this.look(cx)).is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
-        // A change made on another machine's disk is told by nobody.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 windows::front(window.window_handle(), cx);
-                this.look(cx);
                 this.read_you(cx);
             }
         })
@@ -391,7 +358,7 @@ impl Shell {
         .detach();
         windows::tell(&shell, cx.entity_id(), cx);
         // Those taken up are this launch's now, and written as its own.
-        shell.drafts_soon(cx);
+        drafts::soon(cx);
         if first && shell.cfg.app.check_updates {
             shell.check_updates_later(cx);
         }
@@ -437,26 +404,8 @@ impl Shell {
 
     /// The settings as they are now, handed to every open file.
     fn share_cfg(&mut self, cx: &mut Context<Self>) {
-        self.shared = Rc::new(self.cfg.clone());
         crate::browser::take(&self.cfg.app.file_browser);
-        for tab in &self.tabs {
-            let cfg = self.shared.clone();
-            tab.pane.update(cx, |p, cx| p.set_cfg(cfg, cx));
-        }
-    }
-
-    /// The file showing looked at on the disk.
-    fn look(&mut self, cx: &mut Context<Self>) {
-        if let Some(pane) = self.shown_pane() {
-            pane.update(cx, |p, cx| p.tick(cx));
-        }
-    }
-
-    /// Has the system tell of what the tab showing is known by on the disk.
-    fn watch_shown(&self, cx: &App) {
-        if let Some(watch) = &self.watch {
-            watch.on(self.shown_pane().map(|p| p.read(cx).watched()).unwrap_or_default());
-        }
+        file_view::pane::set(files_of(&self.cfg), cx);
     }
 
     /// A setting changed: written, and every open file told.
@@ -465,7 +414,6 @@ impl Shell {
         if let Err(e) = Config::edit(|c| change(c)) {
             self.say(tf("The settings could not be written: {e}", &[("e", &e)]), true, cx);
         }
-        crate::proof::follow(&self.cfg, cx);
         self.share_cfg(cx);
         cx.notify();
     }
@@ -502,7 +450,6 @@ impl Shell {
         ui.window = first.window.or(ui.window);
         ui.tabs = first.tabs;
         ui.others = all.collect();
-        ui.contents = Some(self.heads.is_out());
         ui.settings_section = Some(self.settings_section.to_string());
         ui.save();
     }
@@ -546,10 +493,8 @@ impl Shell {
     }
 
     fn add_tab(&mut self, path: &Path, draft: Option<Draft>, window: &mut Window, cx: &mut Context<Self>) -> Entity<Pane> {
-        let (cfg, scrollers) = (self.shared.clone(), self.scrollers.clone());
-        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let untitled = *path == crate::pane::untitled_path(&name);
-        let pane = cx.new(|cx| if untitled { Pane::untitled(&name, cfg, scrollers, draft.map(|d| d.text.to_string()).unwrap_or_default(), window, cx) } else { Pane::open(path, cfg, scrollers, draft, window, cx) });
+        let scrollers = self.scrollers.clone();
+        let pane = cx.new(|cx| Pane::open(path, scrollers, draft, window, cx));
         self.take_in(pane.clone(), cx);
         pane
     }
@@ -574,7 +519,12 @@ impl Shell {
             return;
         }
         if !path.is_file() {
-            self.say(tf("There is no file at {path}", &[("path", &path.display())]), true, cx);
+            // A question already asked is answered first.
+            if matches!(self.ask, Some(Ask { of: Asked::Unsaved { .. }, .. })) {
+                self.say(tf("There is no file at {path}", &[("path", &path.display())]), true, cx);
+            } else {
+                self.question(Asked::Missing(path), cx);
+            }
             return;
         }
         if !openable(&path) {
@@ -625,17 +575,6 @@ impl Shell {
 
     /// A tab brought forward, or the first page.
     fn show(&mut self, id: Option<EntityId>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shown != id {
-            if let Some(was) = self.shown_pane() {
-                was.update(cx, |p, cx| {
-                    p.shown = false;
-                    p.html_web_sync(window, cx);
-                    if let Some(reader) = p.reader.clone() {
-                        reader.update(cx, |r, cx| r.away(cx));
-                    }
-                });
-            }
-        }
         self.shown = id;
         self.home_at = None;
         self.begin_away(cx);
@@ -644,15 +583,13 @@ impl Shell {
                 let id = pane.entity_id();
                 self.trail.retain(|t| *t != id);
                 self.trail.push(id);
-                pane.update(cx, |p, cx| {
-                    p.shown = true;
-                    p.focus_due = true;
-                    p.tick(cx);
-                });
+                self.viewer.update(cx, |v, cx| v.show(Some(pane), window, cx));
             }
-            None => window.focus(&self.focus, cx),
+            None => {
+                self.viewer.update(cx, |v, cx| v.show(None, window, cx));
+                window.focus(&self.focus, cx);
+            }
         }
-        self.watch_shown(cx);
         cx.notify();
     }
 
@@ -672,28 +609,17 @@ impl Shell {
 
     /// What a file asks of the window.
     fn heard(&mut self, pane: &Entity<Pane>, ev: &PaneEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.drafts_soon(cx);
         match ev {
             PaneEvent::Bad(words) => self.say(words.clone(), true, cx),
-            PaneEvent::Menu(at, items) => {
-                if items.is_empty() {
-                    return;
-                }
-                self.menus.show("doing", *at, MenuDo::entries(items));
-                self.doing = items.clone();
-                self.doing_for = Some(pane.downgrade());
-            }
+            PaneEvent::Done(words) => self.say(words.clone(), false, cx),
             // A link to a picture or an archive goes to the app that has it.
             PaneEvent::Open(path) if !openable(path) => crate::sys::open_elsewhere(path),
             PaneEvent::Open(path) => self.open_path(path, window, cx),
-            PaneEvent::Moved { to } => {
-                self.remember(to, cx);
-                self.watch_shown(cx);
-            }
-            PaneEvent::Watch => return self.watch_shown(cx),
+            PaneEvent::Moved { to } => self.remember(to, cx),
             PaneEvent::Gone => self.shut(pane.entity_id(), window, cx),
             PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
-            PaneEvent::Changed => {}
+            // The viewer's, which hears the file too.
+            PaneEvent::Menu(..) | PaneEvent::Watch | PaneEvent::Changed => {}
             PaneEvent::Saved => {
                 if let Some((waiting, then)) = self.after_save.take() {
                     // Not saved after all: the notice says why, and
@@ -705,20 +631,25 @@ impl Shell {
                     }
                 }
             }
-            PaneEvent::Colored(key) => {
-                self.colored(key, cx);
-                for (other, _) in windows::others(cx.entity_id(), cx) {
-                    other.update(cx, |s, cx| s.colored(key, cx));
-                }
-            }
         }
         cx.notify();
     }
 
-    /// A language's grammar came: the files in it are colored.
-    fn colored(&mut self, key: &'static str, cx: &mut Context<Self>) {
-        for tab in &self.tabs {
-            tab.pane.update(cx, |p, cx| p.grammar_ready(key, cx));
+    /// What the file showing asks of the window by its tools.
+    fn asked(&mut self, _: Entity<Viewer>, ev: &ViewerEvent, cx: &mut Context<Self>) {
+        match ev {
+            ViewerEvent::Bad(words) => self.say(words.clone(), true, cx),
+            ViewerEvent::Size { written, closer } => {
+                use sekai_core::config::TextSizes;
+                let (written, closer, whole) = (*written, *closer, TextSizes::default());
+                self.change(
+                    move |c| {
+                        let (size, own) = if written { (&mut c.app.size.editor, whole.editor) } else { (&mut c.app.size.preview, whole.preview) };
+                        *size = closer.map_or(own, |up| TextSizes::step(*size, up));
+                    },
+                    cx,
+                );
+            }
         }
     }
 
@@ -752,15 +683,15 @@ impl Shell {
     fn close(&mut self, pane: Entity<Pane>, window: &mut Window, cx: &mut Context<Self>) {
         if pane.read(cx).dirty(cx) {
             self.show(Some(pane.entity_id()), window, cx);
-            self.question(pane, Then::Close, cx);
+            self.question(Asked::Unsaved { pane, then: Then::Close }, cx);
             return;
         }
         self.shut(pane.entity_id(), window, cx);
     }
 
-    fn question(&mut self, pane: Entity<Pane>, then: Then, cx: &mut Context<Self>) {
+    fn question(&mut self, of: Asked, cx: &mut Context<Self>) {
         self.asks += 1;
-        self.ask = Some(Ask { pane, then, serial: self.asks });
+        self.ask = Some(Ask { of, serial: self.asks });
         cx.notify();
     }
 
@@ -769,8 +700,7 @@ impl Shell {
         let Some(ix) = self.tabs.iter().position(|t| t.pane.entity_id() == id) else { return };
         let tab = self.tabs.remove(ix);
         let (path, untitled) = tab.pane.update(cx, |p, cx| {
-            p.shown = false;
-            p.html_web_sync(window, cx);
+            p.behind(window, cx);
             (p.path.clone(), p.untitled.is_some())
         });
         if !untitled {
@@ -781,7 +711,7 @@ impl Shell {
             self.show(self.latest(ix), window, cx);
         }
         self.save_ui(window, cx);
-        self.drafts_soon(cx);
+        drafts::soon(cx);
         cx.notify();
     }
 
@@ -800,17 +730,8 @@ impl Shell {
     pub(crate) fn may_go(&mut self, quit: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.save_ui(window, cx);
         let Some(pane) = self.tabs.iter().map(|t| &t.pane).find(|p| p.read(cx).dirty(cx)).cloned() else {
-            // Written here and now, as the app may be about to end: an Office
-            // file of another window's stays as it was last written, and is
-            // written again after.
-            let (turn, mut left) = (crate::pane::drafts_turn(), self.drafts_elsewhere(cx));
-            let last = &cx.default_global::<windows::Windows>().drafts.1;
-            left.retain(|path, d| d.written_or(last.get(path)));
-            let _ = crate::pane::write_drafts(turn, &left);
-            cx.default_global::<windows::Windows>().drafts = (turn, left);
-            if let Some((other, _)) = windows::others(cx.entity_id(), cx).into_iter().next() {
-                other.update(cx, |s, cx| s.drafts_soon(cx));
-            }
+            // Written here and now, as the app may be about to end.
+            drafts::settle(cx);
             if !quit {
                 self.going = true;
                 self.save_ui(window, cx);
@@ -818,40 +739,54 @@ impl Shell {
             return true;
         };
         self.show(Some(pane.entity_id()), window, cx);
-        self.question(pane, if quit { Then::Quit } else { Then::CloseWindow }, cx);
+        self.question(Asked::Unsaved { pane, then: if quit { Then::Quit } else { Then::CloseWindow } }, cx);
         false
     }
 
     fn answer(&mut self, answer: Answer, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ask) = self.ask.take() else { return };
         cx.notify();
-        ask.pane.update(cx, |p, _| p.focus_due = true);
+        let (pane, then) = match ask.of {
+            Asked::Unsaved { pane, then } => (pane, then),
+            Asked::Missing(path) => {
+                if answer == Answer::Forget {
+                    self.forget(&path, cx);
+                }
+                // The keyboard back to what had it.
+                match self.shown_pane() {
+                    Some(pane) => pane.update(cx, |p, _| p.focus_due = true),
+                    None => window.focus(&self.focus, cx),
+                }
+                return;
+            }
+        };
+        pane.update(cx, |p, _| p.focus_due = true);
         match answer {
-            Answer::Cancel => return,
+            Answer::Cancel | Answer::Forget => return,
             Answer::Save => {
-                if ask.pane.read(cx).saves_elsewhere(cx) {
-                    self.ask_save_as(ask.pane, Some(ask.then), window, cx);
+                if pane.read(cx).saves_elsewhere(cx) {
+                    self.ask_save_as(pane, Some(then), window, cx);
                     return;
                 }
-                ask.pane.update(cx, |p, cx| {
+                pane.update(cx, |p, cx| {
                     p.closing = true;
                     p.save(window, cx)
                 });
                 // Its formatter is still at it: what was being done goes
                 // on when the file is written (`PaneEvent::Saved`).
-                if ask.pane.read(cx).formatting {
-                    self.after_save = Some((ask.pane, ask.then));
+                if pane.read(cx).formatting {
+                    self.after_save = Some((pane, then));
                     return;
                 }
                 // Not saved after all (the file changed on disk, or could
                 // not be written): the notice says why, and nothing goes on.
-                if ask.pane.read(cx).dirty(cx) {
+                if pane.read(cx).dirty(cx) {
                     return;
                 }
             }
-            Answer::Discard => ask.pane.update(cx, |p, cx| p.revert(window, cx)),
+            Answer::Discard => pane.update(cx, |p, cx| p.revert(window, cx)),
         }
-        self.go_on(ask.then, &ask.pane, window, cx);
+        self.go_on(then, &pane, window, cx);
     }
 
     fn go_on(&mut self, then: Then, pane: &Entity<Pane>, window: &mut Window, cx: &mut Context<Self>) {
@@ -865,84 +800,6 @@ impl Shell {
             // Every file is asked about again, and every window.
             Then::Quit => crate::quit(cx),
         }
-    }
-
-    /// What is typed and not saved is written down a second from now, so a
-    /// second of it is the most a crash takes. Nothing runs while nothing is
-    /// typed.
-    fn drafts_soon(&mut self, cx: &mut Context<Self>) {
-        if std::mem::replace(&mut self.drafts_due, true) {
-            return;
-        }
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_secs(1)).await;
-            let Ok(Some((turn, all))) = this.update(cx, |this, cx| this.drafts_now(cx)) else { return };
-            let kept = all.clone();
-            let wrote = cx.background_executor().spawn(async move { crate::pane::write_drafts(turn, &all) }).await;
-            // The app's to end, since the window may have gone meanwhile.
-            let again = cx.update(|cx| {
-                let all = cx.default_global::<windows::Windows>();
-                all.writing = false;
-                if wrote.is_ok() && turn > all.drafts.0 {
-                    all.drafts = (turn, kept);
-                }
-                // A full disk may have room again.
-                std::mem::take(&mut all.again) || wrote.is_err()
-            });
-            if again {
-                cx.update(|cx| {
-                    if let Some((shell, _)) = windows::latest(cx) {
-                        shell.update(cx, |s, cx| s.drafts_soon(cx));
-                    }
-                });
-            }
-        })
-        .detach();
-    }
-
-    /// What is typed and not saved in this window's files.
-    fn drafts_here(&self, cx: &App) -> impl Iterator<Item = (PathBuf, Draft)> {
-        let last = cx.try_global::<windows::Windows>().map(|w| &w.drafts.1);
-        let of = |pane: &Pane| Some((pane.path.clone(), pane.unsaved(last.and_then(|l| l.get(&pane.path)), cx)?));
-        self.tabs.iter().filter_map(|t| of(t.pane.read(cx))).collect::<Vec<_>>().into_iter()
-    }
-
-    /// And in every other window's.
-    fn drafts_elsewhere(&self, cx: &Context<Self>) -> HashMap<PathBuf, Draft> {
-        windows::others(cx.entity_id(), cx).iter().flat_map(|(s, _)| s.read(cx).drafts_here(cx)).collect()
-    }
-
-    /// The drafts as they are, every window's since they are one file, where
-    /// they are not the ones written last. One writing at a time, and an
-    /// Office file that took a while to write stays as it was written until
-    /// its rest is over (`Office::settled`).
-    fn drafts_now(&mut self, cx: &mut Context<Self>) -> Option<(u64, HashMap<PathBuf, Draft>)> {
-        self.drafts_due = false;
-        if cx.default_global::<windows::Windows>().writing {
-            cx.default_global::<windows::Windows>().again = true;
-            return None;
-        }
-        let mut all = self.drafts_elsewhere(cx);
-        all.extend(self.drafts_here(cx));
-        let last = &cx.default_global::<windows::Windows>().drafts.1;
-        let rest = all.iter_mut().filter_map(|(path, d)| d.held_by(last.get(path)?)).min();
-        let same = all.len() == last.len() && all.iter().all(|(path, d)| last.get(path).is_some_and(|k| k.is(d)));
-        // The rest is that file's alone: what is typed in another meanwhile
-        // is written down as ever.
-        if let Some(rest) = rest.filter(|_| !std::mem::replace(&mut self.drafts_rest, true)) {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(rest).await;
-                let _ = this.update(cx, |this, cx| {
-                    this.drafts_rest = false;
-                    this.drafts_soon(cx);
-                });
-            })
-            .detach();
-        }
-        (!same).then(|| {
-            cx.default_global::<windows::Windows>().writing = true;
-            (crate::pane::drafts_turn(), all)
-        })
     }
 
     // -- menus ------------------------------------------------------------------
@@ -980,12 +837,6 @@ impl Shell {
         self.menus.close(cx);
         cx.notify();
         match what {
-            "doing" => {
-                if let Some((_, what)) = id.parse::<usize>().ok().and_then(|ix| self.doing.get(ix).cloned()) {
-                    self.do_it(what, window, cx);
-                }
-            }
-            "tools" => self.tool_pick(&id, window, cx),
             "you" => self.you_pick(&id, window, cx),
             "file" => {
                 let Some(path) = self.menu_path.take() else { return };
@@ -1021,31 +872,6 @@ impl Shell {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// A choice of a file's own menu.
-    fn do_it(&mut self, what: MenuDo, window: &mut Window, cx: &mut Context<Self>) {
-        use gpui_component::input::{Copy, Cut, Paste, SelectAll};
-        let pane = self.doing_for.as_ref().and_then(|p| p.upgrade());
-        match what {
-            MenuDo::Copy(words) | MenuDo::CopyAs(_, words) => cx.write_to_clipboard(ClipboardItem::new_string(words)),
-            MenuDo::CopyImage(path) => match crate::pictures::for_clipboard(&path) {
-                Some(image) => cx.write_to_clipboard(ClipboardItem::new_image(&image)),
-                None => self.say(t("This picture could not be read.").into(), true, cx),
-            },
-            MenuDo::Edit(what, focus) => match what {
-                EditDo::Cut => focus.dispatch_action(&Cut, window, cx),
-                EditDo::Copy => focus.dispatch_action(&Copy, window, cx),
-                EditDo::Paste => focus.dispatch_action(&Paste, window, cx),
-                EditDo::SelectAll => focus.dispatch_action(&SelectAll, window, cx),
-            },
-            MenuDo::Rule | MenuDo::Note(_) => {}
-            what => {
-                if let Some(pane) = pane {
-                    pane.update(cx, |p, cx| p.do_it(what, window, cx));
-                }
-            }
         }
     }
 

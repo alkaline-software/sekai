@@ -58,6 +58,14 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
         cx.warn(format!("sheet \"{name}\": {} cells or rows outside the 1,048,576 × 16,384 grid were dropped", st.dropped));
     }
     drop(bytes);
+    cx.rules.clear();
+    // Neither is written here: a sheet with one is saved under another name. (Studio addition.)
+    if rels.iter().any(|r| matches!(r.kind.as_str(), "slicer" | "timeline")) {
+        cx.lost(format!("the slicers of \"{name}\""));
+    }
+    if root.child("legacyDrawingHF").is_some() {
+        cx.lost(format!("the picture in the header or footer of \"{name}\""));
+    }
 
     let mut fit_to_page = false;
     for e in &root.children {
@@ -192,7 +200,13 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                     }
                 }
             }
-            "extLst" => read_ext(cx, e, &mut sheet),
+            "extLst" => {
+                read_ext(cx, e, &mut sheet);
+                if e.kids("ext").flat_map(|x| &x.children).any(|c| matches!(c.name.as_str(), "sparklineGroups" | "conditionalFormattings")) {
+                    let rules = std::mem::take(&mut cx.rules);
+                    crate::kept::extras(cx, part, &mut sheet, &rules);
+                }
+            }
             "protectedRanges" => read_protected_ranges(e, &mut sheet),
             _ => {}
         }
@@ -441,7 +455,7 @@ fn read_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &El, pos
     });
     if let Some(picture) = picture {
         if c.child("f").is_some() {
-            cx.warn("formula-generated cell pictures were imported as static pictures; their formulas were not retained");
+            cx.lost("formula-generated cell pictures were imported as static pictures; their formulas were not retained");
         }
         sheet.set_picture(pos, picture);
         sheet.set_style(pos, style);
@@ -493,7 +507,7 @@ fn read_formula(cx: &mut Ctx<'_>, st: &mut RowState, f: &El, pos: CellRef, dynam
             Some(fm)
         }
         "dataTable" => {
-            cx.warn("what-if data tables are not supported; kept their values");
+            cx.lost("what-if data tables are not supported; kept their values");
             None
         }
         _ => {
@@ -645,10 +659,13 @@ fn read_cf(cx: &mut Ctx<'_>, e: &El, sheet: &mut Sheet) {
                 }
             }
             other => {
-                cx.warn(format!("conditional format type \"{other}\" is not supported"));
+                cx.lost(format!("conditional format type \"{other}\" is not supported"));
                 continue;
             }
         };
+        if let Some(id) = r.child("extLst").and_then(|l| l.kids("ext").find_map(|x| x.child("id"))) {
+            cx.rules.insert(id.text.trim().to_string(), rule.clone());
+        }
         sheet.cond_formats.push(CondFormat {
             ranges: ranges.clone(),
             rule,
@@ -771,7 +788,7 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
                 Some("aboveAverage") => FilterCriterion::AboveAverage(true),
                 Some("belowAverage") => FilterCriterion::AboveAverage(false),
                 _ => {
-                    cx.warn("date filters in AutoFilters are not supported");
+                    cx.lost("date filters in AutoFilters are not supported");
                     continue;
                 }
             }
@@ -953,7 +970,6 @@ fn read_ext(cx: &mut Ctx<'_>, e: &El, sheet: &mut Sheet) {
                         }
                     }
                 }
-                "conditionalFormattings" => cx.warn("some Excel 2010 conditional format extensions were skipped"),
                 _ => {}
             }
         }

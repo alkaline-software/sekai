@@ -129,26 +129,38 @@ pub(crate) fn cell_body(rctx: &Ctx, t: &Table, r: usize, c: usize, cell: &Cell) 
 
 /// Heights the rows are drawn at. A stored row height (`a:tr/@h`) is a minimum: the row grows so the
 /// text of each of its cells fits, as in PowerPoint. Files from pandoc or python-pptx store 0.
-/// Cells spanning several rows and vertical text keep the stored height.
+/// Vertical text keeps the stored height. A cell over several rows makes the last of them grow, once
+/// the others are as tall as their own cells need. (Studio change: upstream left such a cell out, and
+/// its text ran over the rows under it.)
 pub fn row_heights(rctx: &Ctx, t: &Table, fields: &dyn Fields) -> Vec<f64> {
     let xs = edges(&t.cols);
     let mut out = Vec::with_capacity(t.rows.len());
+    let need = |ri: usize, ci: usize, cell: &deckcraft_model::table::Cell, h: f64| -> Option<f64> {
+        if cell.is_covered() || !matches!(cell.vertical, None | Some(TextDir::Horizontal)) {
+            return None;
+        }
+        let c1 = ci.saturating_add(cell.grid_span.max(1) as usize).min(t.cols.len());
+        let (x0, x1) = (xs.get(ci)?, xs.get(c1)?);
+        let body = cell_body(rctx, t, ri, ci, cell);
+        let tmp = Shape { text: Some(body.clone()), ..Default::default() };
+        let need = deckcraft_text::fit_height(rctx, &tmp, &body, Rect::new(*x0, 0.0, *x1, h.max(1.0)), fields);
+        need.is_finite().then_some(need.min(20_000.0))
+    };
     for (ri, row) in t.rows.iter().enumerate() {
         let mut h = row.height.max(0.0);
-        for (ci, cell) in row.cells.iter().enumerate().take(t.cols.len()) {
-            if cell.is_covered() || cell.row_span > 1 || !matches!(cell.vertical, None | Some(TextDir::Horizontal)) {
-                continue;
-            }
-            let c1 = ci.saturating_add(cell.grid_span.max(1) as usize).min(t.cols.len());
-            let (Some(x0), Some(x1)) = (xs.get(ci), xs.get(c1)) else { continue };
-            let body = cell_body(rctx, t, ri, ci, cell);
-            let tmp = Shape { text: Some(body.clone()), ..Default::default() };
-            let need = deckcraft_text::fit_height(rctx, &tmp, &body, Rect::new(*x0, 0.0, *x1, h.max(1.0)), fields);
-            if need.is_finite() {
-                h = h.max(need.min(20_000.0));
-            }
+        for (ci, cell) in row.cells.iter().enumerate().take(t.cols.len()).filter(|(_, c)| c.row_span <= 1) {
+            h = h.max(need(ri, ci, cell, h).unwrap_or(0.0));
         }
         out.push(h);
+    }
+    for (ri, row) in t.rows.iter().enumerate() {
+        for (ci, cell) in row.cells.iter().enumerate().take(t.cols.len()).filter(|(_, c)| c.row_span > 1) {
+            let last = ri.saturating_add(cell.row_span as usize).min(out.len());
+            let have: f64 = out.get(ri..last).map_or(0.0, |rows| rows.iter().sum());
+            if let (Some(need), Some(h)) = (need(ri, ci, cell, have), last.checked_sub(1).and_then(|r| out.get_mut(r))) {
+                *h += (need - have).max(0.0);
+            }
+        }
     }
     out
 }

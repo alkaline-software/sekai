@@ -1,52 +1,26 @@
 // A release build on Windows has no console window beside it.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod ambient;
-mod asking;
 mod assets;
-mod begin;
 mod browser;
 mod csd;
-mod deck;
 mod defaults;
-mod editing;
-mod empty;
-mod fetch;
 mod finder_icons;
 mod fonts;
-mod grammars;
-mod html_shot;
-mod html_web;
 mod i18n;
-mod links;
-mod live;
 mod look;
-mod magnet;
-mod menu;
-mod office_faces;
-mod office_ui;
-mod pane;
-mod ole;
-mod panel;
-mod pictures;
-mod proof;
-mod prose;
-mod reader;
-mod ribbon;
-mod scroll;
+mod mark;
 mod settings;
 mod shell;
 mod shortcuts;
-mod spelling;
-mod sublime;
 mod sys;
 mod tabs;
 mod ui_state;
-mod widgets;
-mod sheet;
-mod word;
 mod windows;
-mod words;
+
+/// What Sekai draws with is what its files are drawn with, the studio's
+/// (`crates/file-view`).
+use file_view::{ambient, fresh, menu, pictures, scroll, widgets};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -64,7 +38,7 @@ actions!(sekai_app, [Quit, NewWindow, CloseWindow, Hide, HideOthers, ShowAll, Mi
 /// A shortcut is named as the Mac has it and bound as `secondary-<key>`,
 /// which gpui makes ⌘ on a Mac and Ctrl elsewhere.
 fn key_bindings() -> Vec<KeyBinding> {
-    use pane::{FindClose, FindNextHere, FindPreviousHere, FIND_CONTEXT, PANE_CONTEXT};
+    use file_view::{FindHere, ReplaceHere, Save};
     use shell::*;
     // The commands whose keys Settings, Shortcuts, changes, first: a
     // binding of the same keys after them is asked first.
@@ -83,13 +57,9 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("escape", Escape, window),
         KeyBinding::new("escape", Escape, Some(ASK_CONTEXT)),
         KeyBinding::new("escape", Escape, Some(settings::SETTINGS_CONTEXT)),
-        KeyBinding::new("escape", FindClose, Some(PANE_CONTEXT)),
-        KeyBinding::new("escape", FindClose, Some(FIND_CONTEXT)),
         KeyBinding::new("secondary-s", Save, window),
         KeyBinding::new("secondary-f", FindHere, window),
         KeyBinding::new(if cfg!(target_os = "macos") { "cmd-alt-f" } else { "ctrl-h" }, ReplaceHere, window),
-        KeyBinding::new("secondary-g", FindNextHere, Some(PANE_CONTEXT)),
-        KeyBinding::new("secondary-shift-g", FindPreviousHere, Some(PANE_CONTEXT)),
         KeyBinding::new("secondary-,", OpenSettings, None),
         // One global binding: a context-bound one loses to a global one
         // whenever the focus sits deeper than the window's view.
@@ -100,9 +70,9 @@ fn key_bindings() -> Vec<KeyBinding> {
     if cfg!(target_os = "macos") {
         keys.extend([KeyBinding::new("secondary-h", Hide, None), KeyBinding::new("secondary-alt-h", HideOthers, None), KeyBinding::new("secondary-m", Minimize, None), KeyBinding::new("ctrl-secondary-f", ToggleFullScreen, None)]);
     }
-    keys.extend(live::key_bindings());
-    // Sublime Text's, while the keyboard is in the code editor.
-    keys.extend(sublime::bindings());
+    // Those of a file: the find's, the rendered editor's, and Sublime
+    // Text's while the keyboard is in the code editor.
+    keys.extend(file_view::key_bindings());
     keys
 }
 
@@ -110,6 +80,7 @@ fn key_bindings() -> Vec<KeyBinding> {
 /// change.
 pub(crate) fn app_menus() -> Vec<Menu> {
     use gpui_component::input;
+    use file_view::{FindHere, ReplaceHere, Save, ToggleContents, ToggleRaw, ZoomIn, ZoomOut, ZoomReset};
     use shell::*;
     let mac = cfg!(target_os = "macos");
     let mut app_items = vec![MenuItem::action(t("Settings…"), OpenSettings), MenuItem::separator()];
@@ -215,12 +186,12 @@ const WINDOW: Size<Pixels> = Size { width: px(1120.), height: px(780.) };
 /// others where the settings have files opened again.
 fn open_first(files: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<()> {
     let ui = UiState::load();
-    let mut drafts = pane::load_drafts();
+    let mut drafts = file_view::drafts::load();
     let mut others = if files.is_empty() && Config::load().app.reopen { ui.others } else { Vec::new() };
     others.retain(|k| k.tabs.iter().any(|p| p.is_file()));
     // What was typed in another window is typed in it again; the rest, and
     // all of it where the others are not opened, is the first's.
-    let typed: Vec<HashMap<PathBuf, pane::Draft>> = others.iter().map(|k| k.tabs.iter().filter(|p| p.is_file() && !ui.tabs.contains(p)).filter_map(|p| Some((p.clone(), drafts.remove(p)?))).collect()).collect();
+    let typed: Vec<HashMap<PathBuf, file_view::drafts::Draft>> = others.iter().map(|k| k.tabs.iter().filter(|p| p.is_file() && !ui.tabs.contains(p)).filter_map(|p| Some((p.clone(), drafts.remove(p)?))).collect()).collect();
     let first = open_window(Opens::First(files, drafts), remembered_bounds(ui.window, cx), true, cx)?;
     if !others.is_empty() {
         for (kept, typed) in others.into_iter().zip(typed) {
@@ -389,20 +360,18 @@ pub(crate) fn quit(cx: &mut App) {
     });
 }
 
-/// When the process began, for `SEKAI_TIMING`.
-static BEGAN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-
 /// With `SEKAI_TIMING` set, prints how long after the process began a part
 /// of the launch was done.
 pub(crate) fn timed(what: &str) {
     static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("SEKAI_TIMING").is_some());
     if *ON {
-        eprintln!("sekai: {what} at {} ms", BEGAN.get().map_or(0, |b| b.elapsed().as_millis()));
+        eprintln!("sekai: {what} at {} ms", file_view::BEGAN.get().map_or(0, |b| b.elapsed().as_millis()));
     }
 }
 
 fn main() {
-    let _ = BEGAN.set(std::time::Instant::now());
+    let _ = file_view::BEGAN.set(std::time::Instant::now());
+    sekai_core::install();
     // Velopack's installer runs the app with a hook to answer before
     // anything else.
     #[cfg(windows)]
@@ -410,6 +379,11 @@ fn main() {
     // The files named on the command line, as Windows and Linux open a
     // file with an app.
     hand(std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists()).map(|p| std::path::absolute(&p).unwrap_or(p)));
+    // A run a script drives leaves the person's clipboard alone.
+    if std::env::var_os("SEKAI_GO").is_some() {
+        // SAFETY: nothing else has been started that reads the environment.
+        unsafe { std::env::set_var("GPUI_OWN_PASTEBOARD", "1") };
+    }
     let app = gpui_platform::application().with_assets(assets::Assets);
     let (tell, mut told) = futures::channel::mpsc::unbounded::<()>();
     app.on_open_urls(move |urls| {
@@ -425,14 +399,15 @@ fn main() {
         timed("toolkit");
         gpui_component::tooltip::set_label(|text, window, cx| widgets::tip(text, window, cx));
         sys::install_dock_icon();
+        sys::hover_only_in_sight();
         timed("dock icon");
         let cfg = Config::load();
         i18n::set(&i18n::chosen(&cfg.app.language));
         fonts::install(&cfg.app, cx);
         timed("fonts");
-        look::install_languages();
-        grammars::install_here();
-        timed("languages");
+        shortcuts::install();
+        file_view::install(std::rc::Rc::new(ui_state::Files), cx);
+        timed("files");
         look::install(&cfg.app, cx);
         look::apply(&cfg.app.appearance, None, cx);
         timed("look");
@@ -465,14 +440,7 @@ fn main() {
             });
         });
 
-        // For a picture a file shows from an address (`fetch.rs`).
-        cx.set_http_client(std::sync::Arc::new(fetch::Fetcher));
         cx.bind_keys(key_bindings());
-        word::bind_keys(cx);
-        deck::bind_keys(cx);
-        asking::bind_keys(cx);
-        office_ui::bind_keys(cx);
-        reader::bind_keys(cx);
         browser::take(&cfg.app.file_browser);
         browser::install(cx);
         set_menus(cx);
