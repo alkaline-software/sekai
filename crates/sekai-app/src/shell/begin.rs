@@ -411,7 +411,7 @@ impl Shell {
             .gap(px(8.))
             .items_center()
             .rounded(px(6.))
-            .bg(if dark { theme.background } else { theme.muted })
+            .bg(gpui_component::input::ground(&theme))
             .text_size(px(13.))
             .child(div().flex_1().min_w_0().child(Input::new(&self.begin.field).appearance(false).bordered(false).px_0()))
             // Its room is there in every state, so the words stay where they are.

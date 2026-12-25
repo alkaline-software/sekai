@@ -1823,6 +1823,7 @@ impl Render for SheetPane {
             .on_scroll(cx.listener(Self::wheeled))
             .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| this.zoom_by(crate::magnet::by_pinch(e.delta), e.position, cx)))
             .child(self.drawing(geo.clone(), band, cx))
+            .children(self.link_label())
             .children(field)
             .children(self.render_inside(&geo, &theme))
             .children(self.render_note(&geo, &theme))

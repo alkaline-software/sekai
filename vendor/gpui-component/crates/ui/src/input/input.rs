@@ -102,6 +102,14 @@ pub(crate) fn input_style(disabled: bool, cx: &App) -> (Hsla, Hsla) {
     }
 }
 
+/// The ground of a field words are typed in: a shade of the ink, so it is
+/// there on a page, on a card and in a bar, light and dark. A field has no line
+/// round it: it nearly always stands in something that has one. (Studio
+/// addition.)
+pub fn ground(theme: &crate::Theme) -> gpui::Hsla {
+    theme.foreground.opacity(if theme.mode.is_dark() { 0.08 } else { 0.055 })
+}
+
 /// A text input element bind to an [`InputState`].
 #[derive(IntoElement)]
 pub struct Input {
@@ -481,6 +489,8 @@ impl RenderOnce for Input {
         } else {
             bg
         };
+        // Studio: a soft ground and no line round it (`ground`).
+        let bg = if self.bordered && !presentation.is_code_editor() { ground(cx.theme()) } else { bg };
         let bg = if presentation.is_disabled() {
             bg.opacity(0.5)
         } else {
@@ -547,7 +557,7 @@ impl RenderOnce for Input {
                 this.bg(bg)
                     .rounded(cx.theme().radius)
                     .when(self.bordered, |this| {
-                        this.border_1().border_color(cx.theme().input)
+                        this.border_1().border_color(gpui::transparent_black())
                     })
             })
             .items_center()

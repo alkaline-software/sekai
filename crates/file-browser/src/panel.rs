@@ -2621,7 +2621,7 @@ impl Browser {
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
         let p = self;
-        let well = theme.foreground.opacity(if dark { 0.07 } else { 0.055 });
+        let well = gpui_component::input::ground(&theme);
         let wash = theme.foreground.opacity(if dark { 0.12 } else { 0.1 });
         // Each half rounds its own outer corners: the control's clip is
         // square, so a hover fill would show square in its round ends.
@@ -3301,7 +3301,7 @@ impl Browser {
                 .border_t_1()
                 .border_color(theme.border)
                 .child(icons::icon(self.host.icon(&name, false, false, theme.mode.is_dark()), px(20.)).flex_shrink_0())
-                .child(h_flex().flex_1().min_w_0().h(px(30.)).px(px(10.)).items_center().rounded(px(7.)).bg(theme.foreground.opacity(if theme.mode.is_dark() { 0.07 } else { 0.055 })).child(Input::new(input).appearance(false).bordered(false).px_0().text_size(px(13.))))
+                .child(h_flex().flex_1().min_w_0().h(px(30.)).px(px(10.)).items_center().rounded(px(7.)).bg(gpui_component::input::ground(&theme)).child(Input::new(input).appearance(false).bordered(false).px_0().text_size(px(13.))))
                 .into_any_element(),
         )
     }

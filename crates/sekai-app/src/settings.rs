@@ -600,9 +600,7 @@ impl Shell {
             .flex()
             .items_center()
             .rounded(px(7.))
-            .border_1()
-            .border_color(theme.border)
-            .bg(if dark { theme.muted } else { theme.popover })
+            .bg(gpui_component::input::ground(&theme))
             .text_size(px(13.))
             .children(self.set.name.as_ref().map(|i| gpui_component::input::Input::new(i).appearance(false).bordered(false)));
         let you = vec![line_noted(t("Avatar").into(), bad, face.into_any_element(), &theme), line(t("Your name").into(), None, name.into_any_element(), &theme)];

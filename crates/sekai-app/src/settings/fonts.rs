@@ -460,7 +460,7 @@ impl Shell {
                 .gap(px(6.))
                 .items_center()
                 .rounded(px(8.))
-                .bg(theme.muted)
+                .bg(gpui_component::input::ground(&theme))
                 // Taken before the field, whose own ↑ and ↓ go to its
                 // start and end.
                 .capture_action(cx.listener(|this, _: &gpui_component::input::MoveUp, _, cx| {

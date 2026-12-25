@@ -495,6 +495,28 @@ pub struct LinkMark {
     pub raw: Option<SharedString>,
 }
 
+impl LinkMark {
+    /// Studio: what its label says: its address. A note's mark says nothing,
+    /// for its number goes to the note under the text.
+    pub(crate) fn said(&self) -> Option<SharedString> {
+        (self.identifier.is_none() && !self.url.trim().is_empty()).then(|| link_said(&self.url))
+    }
+}
+
+/// An address as a link's label has it. A long one keeps its beginning, which
+/// says whose it is, and its end. (Studio addition.)
+pub fn link_said(url: &str) -> SharedString {
+    const HEAD: usize = 64;
+    const TAIL: usize = 24;
+    let url = url.trim();
+    let all = url.chars().count();
+    if all <= HEAD + TAIL + 1 {
+        return SharedString::from(url.to_string());
+    }
+    let (head, tail): (String, String) = (url.chars().take(HEAD).collect(), url.chars().skip(all - TAIL).collect());
+    format!("{head}…{tail}").into()
+}
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TextMark {
     pub bold: bool,

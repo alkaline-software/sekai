@@ -1676,7 +1676,6 @@ impl Pane {
                     .managed_tooltip(move |window, cx| crate::widgets::tip(tip, window, cx))
                     .child(icon.with_size(px(14.)).text_color(if able { theme.muted_foreground } else { theme.muted_foreground.opacity(0.45) }))
             };
-            let dark = theme.mode.is_dark();
             let card = h_flex()
                 .id("file-find")
                 .key_context(FIND_CONTEXT)
@@ -1701,8 +1700,7 @@ impl Pane {
                         .flex()
                         .items_center()
                         .rounded(px(6.))
-                        .border_1()
-                        .map(|d| if dark { d.bg(theme.muted).border_color(theme.transparent) } else { d.bg(theme.background).border_color(theme.input) })
+                        .bg(gpui_component::input::ground(&theme))
                         .text_size(px(12.5))
                         .child(gpui_component::input::Input::new(&self.find_input).appearance(false).bordered(false)),
                 )

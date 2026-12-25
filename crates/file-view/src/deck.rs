@@ -298,7 +298,8 @@ pub struct DeckPane {
     link_down: Option<(deckcraft_model::text::Action, MouseDownEvent)>,
     /// The links of the slide showing, for the deck they were read from.
     link_places: RefCell<Option<(Arc<Presentation>, usize, Rc<Vec<deckcraft_render::PlacedLink>>)>>,
-    link_over: bool,
+    /// The box on the slide of the link under the pointer, and where it goes.
+    link_over: Option<(deckcraft_engine::geom::Rect, SharedString)>,
     /// How far the wheel has been turned toward another slide.
     turned: (f32, Option<Instant>),
     pull: Option<slides::Pull>,
@@ -445,7 +446,7 @@ impl DeckPane {
             words_drag: false,
             link_down: None,
             link_places: Default::default(),
-            link_over: false,
+            link_over: None,
             turned: (0., None),
             pull: None,
             from_slide: None,

@@ -482,3 +482,9 @@ The whole suite runs in a copy, since this folder is a workspace of its own whos
 
 Check out the new upstream revision, copy the four crates over these, re-apply
 the changes listed above, update the revision here, and build.
+
+133. Every crate: fitted to gpui 0.3.0 from crates.io (an element is `IntoElement` by itself, `PathBuilder`, `Modifiers::secondary(cx)`, `open_window_sync`, `ScrollEvent`). Upstream's 1.1.0 is on it too, and is taken a part at a time.
+
+134. `crates/ui/src/input/input.rs` (`ground`): a field is a soft ground with no line round it. Upstream's outline stood in bars and cards that have one.
+
+135. `crates/ui/src/text/inline.rs` (`link_spot`, `range_boxes`), `node.rs` (`link_said`): a link in a text says its address while the pointer rests on it, through the managed tooltip.

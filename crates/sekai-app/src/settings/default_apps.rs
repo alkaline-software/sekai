@@ -156,9 +156,7 @@ impl Shell {
             .flex()
             .items_center()
             .rounded(px(7.))
-            .border_1()
-            .border_color(theme.border)
-            .bg(if theme.mode.is_dark() { theme.muted } else { theme.popover })
+            .bg(gpui_component::input::ground(&theme))
             .text_size(px(13.))
             .children(self.set.apps.any.as_ref().map(|i| Input::new(i).appearance(false).bordered(false)));
         let shown = self.set.apps.read.get(&ext).cloned();
