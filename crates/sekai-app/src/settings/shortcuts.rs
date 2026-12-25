@@ -60,10 +60,10 @@ impl Shell {
         let keys = shortcuts::keys_of(id);
         let caps = if waiting { shortcuts::held(&self.set.shortcut_held) } else { shortcuts::caps(&keys) };
         let keys_shown = if caps.is_empty() {
-            div().text_size(px(12.)).text_color(theme.primary).child(t("Press a shortcut")).into_any_element()
+            div().text_size(px(12.)).text_color(theme.link).child(t("Press a shortcut")).into_any_element()
         } else {
             // A chord's strokes stand apart.
-            h_flex().gap(px(3.)).text_color(if waiting { theme.primary } else { theme.foreground }).children(caps.iter().map(|k| if k.is_empty() { div().w(px(4.)) } else { crate::widgets::key_cap_sized(k, 20., 11.) })).into_any_element()
+            h_flex().gap(px(3.)).text_color(if waiting { theme.link } else { theme.foreground }).children(caps.iter().map(|k| if k.is_empty() { div().w(px(4.)) } else { crate::widgets::key_cap_sized(k, 20., 11.) })).into_any_element()
         };
         // New keys, or the wait begun or ended, fade in.
         let keys_shown = div().flex().items_center().child(keys_shown).with_animation(

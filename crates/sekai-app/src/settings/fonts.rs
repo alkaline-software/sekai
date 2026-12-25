@@ -502,7 +502,7 @@ impl Shell {
                             .text_size(px(13.))
                             .lights_or(format!("font-row-{ix}"), ix == at, over, if dark { theme.foreground.opacity(0.11) } else { theme.list_hover })
                             .child(div().flex_1().min_w_0().truncate().child(families.shown(&family)))
-                            .when(on, |d| d.child(Icon::new(gpui_component::IconName::Check).with_size(px(12.)).text_color(theme.primary)))
+                            .when(on, |d| d.child(Icon::new(gpui_component::IconName::Check).with_size(px(12.)).text_color(theme.link)))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 swallow_click(window, cx);
                                 this.font_list_choose(Some(ix), window, cx);
@@ -544,9 +544,11 @@ impl Shell {
             .border_color(theme.border)
             .shadow(crate::widgets::float_shadow(&theme))
             .children(field)
-            .child(body)
-            .on_mouse_down_out(cx.listener(|this, _, window, cx| this.font_list_close(window, cx)));
-        Some(crate::widgets::fade_in("font-list-in", card).into_any_element())
+            .child(body);
+        // A press off the card puts it away and goes no further, its own
+        // tile's too: a second press on the tile closes the list.
+        let sheet = crate::widgets::press_off(div().id("font-list-sheet").absolute().inset_0(), cx.listener(|this, _, window, cx| this.font_list_close(window, cx)));
+        Some(div().absolute().inset_0().child(sheet).child(crate::widgets::fade_in("font-list-in", card)).into_any_element())
     }
 
     /// General, Text's sizes: a preset for both places at once, and each

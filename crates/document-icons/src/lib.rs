@@ -116,11 +116,11 @@ fn paler(color: &str, white: f32) -> String {
 fn sekai(at: At) -> String {
     if at == At::Large {
         let (pieces, middle) = (r#"<path d="M76 24H26V50Z"/><path d="M24 76H74V50Z"/>"#, r#"<path d="M26 50L50 37.5L74 50L50 62.5Z"/>"#);
-        return format!(r##"<g transform="translate(31.5 33.6) scale(.37)" stroke-linejoin="round"><g fill="#fff" stroke="#fff" stroke-width="15">{pieces}{middle}</g><g stroke="#2b2556" stroke-width="4.6"><g fill="#fff">{pieces}</g><g fill="#79b0e8">{middle}</g></g><path d="M42.5 50H57.5" stroke="#ffb83e" stroke-width="5" stroke-linecap="round"/></g>"##);
+        return format!(r##"<g transform="translate(31.5 33.6) scale(.37)" stroke-linejoin="round"><g fill="#fff" stroke="#fff" stroke-width="15">{pieces}{middle}</g><g stroke="#2b2556" stroke-width="4.6"><g fill="#fff">{pieces}</g><g fill="#61ced2">{middle}</g></g><path d="M42.5 50H57.5" stroke="#ffb83e" stroke-width="5" stroke-linecap="round"/></g>"##);
     }
     let (pieces, middle) = (r#"<path d="M77 23H23V51Z"/><path d="M23 77H77V49Z"/>"#, r#"<path d="M25 50L50 37L75 50L50 63Z"/>"#);
     let (by, scale) = if at == At::Tiny { (26.8, 0.43) } else { (33.6, 0.35) };
-    format!(r##"<g transform="translate({by} {by}) scale({scale})" stroke-linejoin="round"><g fill="#fff" stroke="#fff" stroke-width="16">{pieces}{middle}</g><g fill="#2D6CA8" stroke="#2D6CA8" stroke-width="3">{pieces}</g><g fill="#8fc0f0">{middle}</g></g>"##)
+    format!(r##"<g transform="translate({by} {by}) scale({scale})" stroke-linejoin="round"><g fill="#fff" stroke="#fff" stroke-width="16">{pieces}{middle}</g><g fill="#277580" stroke="#277580" stroke-width="3">{pieces}</g><g fill="#8fdadd">{middle}</g></g>"##)
 }
 
 /// The whole of an icon, on 64 units.

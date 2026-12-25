@@ -207,7 +207,7 @@ impl Shell {
             .justify_center()
             .pb(px(if art { 24. } else { 0. }))
             .when(mark, |d| {
-                let name = h_flex().h(px(MARK_H)).flex_shrink_0().items_center().gap(px(13.)).child(img("icon/icon-128.png").size(px(44.)).flex_shrink_0()).child(wordmark("Sekai", 36., theme.primary, cx));
+                let name = h_flex().h(px(MARK_H)).flex_shrink_0().items_center().gap(px(13.)).child(img("icon/icon-128.png").size(px(44.)).flex_shrink_0()).child(wordmark("Sekai", 36., theme.link, cx));
                 d.child(name).child(div().h(px(MARK_GAP)).flex_shrink_0())
             })
             .when(art, |d| d.child(globe::globe(&self.home_fig, width, &theme, cx.entity_id())).child(div().h(px(GAPS[0])).flex_shrink_0()))

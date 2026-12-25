@@ -99,6 +99,8 @@ struct Light {
     plays: Option<(Instant, Duration)>,
     /// The icon asked for last, whose motion a pointer coming to it starts.
     icon: &'static str,
+    /// Whether the switch it is stood on when it was drawn last (`turned`).
+    was: Option<bool>,
     /// How many layers of it are drawn (`Drawn`).
     drawn: usize,
 }
@@ -125,7 +127,7 @@ impl Light {
 
 impl Default for Light {
     fn default() -> Self {
-        Self { hover: Glide::rest(0., HOVER).soft(), on: None, plays: None, icon: "", drawn: 0 }
+        Self { hover: Glide::rest(0., HOVER).soft(), on: None, plays: None, icon: "", was: None, drawn: 0 }
     }
 }
 
@@ -199,6 +201,24 @@ pub fn lively(key: &str, icon: &'static str) -> SharedString {
     with_light(key, |l| {
         l.icon = icon;
         l.shown()
+    })
+}
+
+/// The icon of a switch: filled while it is on, and moving once as it is
+/// turned. The first sight plays nothing.
+pub fn turned(key: &str, icon: &'static str, on: bool) -> SharedString {
+    with_light(key, |l| {
+        let turned = l.was.replace(on).is_some_and(|was| was != on);
+        let worn = icons::moving::worn(icon, on);
+        // A pointer passing over leaves a switch be.
+        l.icon = worn;
+        if turned && !STILL.get() {
+            l.plays = None;
+            l.play();
+        }
+        let shown = l.shown();
+        l.icon = "";
+        if l.playing() { shown } else { worn.into() }
     })
 }
 
@@ -648,7 +668,7 @@ impl Motion {
     /// its word.
     #[allow(clippy::type_complexity)]
     pub fn segmented<V: 'static>(&self, control: &'static str, options: Vec<(&'static str, &'static str, SharedString)>, current: &'static str, fill: bool, on: Rc<dyn Fn(&mut V, &'static str, &mut Window, &mut Context<V>)>, cx: &mut Context<V>) -> AnyElement {
-        let (pad, seg_h, seg_px, seg_text, round) = (px(3.), px(22.), px(11.), px(12.5), px(6.));
+        let (pad, seg_h, seg_px, round) = (px(3.), px(22.), px(8.), px(6.));
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
         let track_bg = if dark { theme.tab_bar_segmented } else { theme.muted };
@@ -690,28 +710,29 @@ impl Motion {
                     let _ = entity.update(cx, |_, cx| cx.notify());
                 }
             })
-            .children(options.into_iter().map(|(key, keys, label)| {
+            .children(options.into_iter().map(|(key, icon, name)| {
                 let active = key == current;
                 let on = on.clone();
                 let light = format!("seg-{control}-{key}");
                 let there = chosen(&light, active);
+                // The one come to moves; the one left does not.
+                let turning = turned(&light, icon, active);
+                let icon = if active { turning } else { icon.into() };
                 let quiet = mix(theme.muted_foreground, theme.foreground, lit(&light));
                 h_flex()
                     .id(SharedString::from(format!("{control}-{key}")))
                     .h(seg_h)
                     .px(seg_px)
-                    .gap(px(5.))
                     .items_center()
                     .rounded(round)
                     .cursor_pointer()
-                    .text_size(seg_text)
                     .when(fill, |d| d.flex_1().justify_center())
                     .when(active && !measured, |d| d.bg(plate_bg).shadow_sm())
                     .text_color(mix(quiet, theme.foreground, there))
                     .child(hover_layer(light))
                     .on_click(cx.listener(move |this, _, window, cx| on(this, key, window, cx)))
-                    .managed_tooltip(move |window, cx| tip(keys, window, cx))
-                    .child(weighted(label, there, theme.foreground, quiet))
+                    .managed_tooltip(move |window, cx| tip(name.clone(), window, cx))
+                    .child(Icon::default().path(icon).with_size(px(15.)))
             }));
         h_flex()
             .id(SharedString::from(format!("{control}-track")))
@@ -845,6 +866,7 @@ mod tests {
         // last ones are written here, where the clocks are, and nowhere
         // else.
         let never = [
+            (concat!(".on_mouse_down", "_out("), "the press goes on to the control, whose click opens it again: `press_off` under the card", false),
             (concat!(".hover", "(|"), LIGHT, false),
             (concat!(".hover", "(move|"), LIGHT, false),
             (concat!(".group_", "hover("), LIGHT, false),

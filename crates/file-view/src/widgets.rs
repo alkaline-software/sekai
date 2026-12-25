@@ -1063,6 +1063,7 @@ pub fn blinks(src: &str) -> Vec<String> {
     // last ones are written here, where the clocks are, and nowhere
     // else.
     let never = [
+        (concat!(".on_mouse_down", "_out("), "the press goes on to the control, whose click opens it again: `press_off` under the card", false),
         (concat!(".hover", "(|"), LIGHT, false),
         (concat!(".hover", "(move|"), LIGHT, false),
         (concat!(".group_", "hover("), LIGHT, false),
@@ -1342,7 +1343,7 @@ pub fn card_button(id: &'static str, icon: &'static str, words: impl Into<Shared
         .items_center()
         .justify_center()
         .rounded(px(6.))
-        .text_color(mix(theme.muted_foreground, theme.primary, chosen(id, on)))
+        .text_color(mix(theme.muted_foreground, theme.link, chosen(id, on)))
         .lights_or(id, on, if live { wash } else { transparent_black() }, theme.primary.opacity(0.14))
         .when(!live, |d| d.opacity(0.4))
         .cursor_pointer()

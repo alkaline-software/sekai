@@ -27,7 +27,7 @@
 const FPS = 30, LENGTH = 17;   // seconds, looped
 const W = 1920, H = 1008;
 const PAPER = '#F3F1EA', SHEET = '#F8F6F0', INK = '#1F1E1D', MUTED = '#77746B', LINE = '#8E8A80';
-const LAPIS = '#2D6CA8', GRAPHITE = '#3D3A36', WHITE = '#FDFCF9';
+const TEAL = '#277580', GRAPHITE = '#3D3A36', WHITE = '#FDFCF9';
 // A file's own color: its tab's mark, its tools, its row in the list.
 const NAVY = '#3B5BA5', GREEN = '#2F7D55', ORANGE = '#B8592F', PLUM = '#7A4E94';
 const SERIF = '"Source Serif 4", "Source Serif Pro", Georgia, serif';
@@ -76,7 +76,7 @@ const WIN = { x: 86, y: 296, w: 1180, h: 650, r: 22 };
 const STRIP = 54, ROW = 44;
 const TAB = { x: WIN.x + 96, y: WIN.y + 10, w: 176, h: 34 };
 const FILES = [
-  { name: 'notes.md', color: LAPIS, letter: 'M' },
+  { name: 'notes.md', color: TEAL, letter: 'M' },
   { name: 'report.docx', color: NAVY, letter: 'W' },
   { name: 'sales.xlsx', color: GREEN, letter: 'X' },
   { name: 'launch.pptx', color: ORANGE, letter: 'P' },
@@ -143,7 +143,7 @@ const CLICKS = [T.raw, T.back, T.word, T.pick - 0.12, T.pick + 0.06, T.sheet, T.
 const pressing = t => CLICKS.some(c => t >= c - 0.08 && t < c + 0.05);
 
 const ROWS = [
-  { word: 'markdown', says: 'written as it reads', color: LAPIS, on: [T.heading - 0.2, T.word - 0.2] },
+  { word: 'markdown', says: 'written as it reads', color: TEAL, on: [T.heading - 0.2, T.word - 0.2] },
   { word: 'Word', says: 'its pages, and its tools', color: NAVY, on: [T.word - 0.1, T.sheet - 0.2] },
   { word: 'Excel', says: 'a number, and its total', color: GREEN, on: [T.sheet - 0.1, T.deck - 0.2] },
   { word: 'PowerPoint', says: 'slide by slide', color: ORANGE, on: [T.deck - 0.1, T.code - 0.2] },
@@ -189,13 +189,13 @@ function faded(a, draws) {
   if (a < 0.004) return;
   ctx.save(); ctx.globalAlpha *= a; draws(); ctx.restore();
 }
-function caret(x, y, h, t, color = LAPIS) { if (t % 1 < 0.6) hair(x, y - h, x, y + 4, color, 2.4); }
+function caret(x, y, h, t, color = TEAL) { if (t % 1 < 0.6) hair(x, y - h, x, y + 4, color, 2.4); }
 
 function header() {
   if (icon.complete && icon.naturalWidth) ctx.drawImage(icon, 78, 60, 84, 84);
   const w = words('Sekai', 182, 122, `400 54px ${SERIF}`, INK);
   words('世界', 182 + w + 18, 120, `400 40px ${KANJI}`, MUTED);
-  words('for macOS', W - 86, 114, `400 30px ${MONO}`, LAPIS, 'right');
+  words('for macOS', W - 86, 114, `400 30px ${MONO}`, TEAL, 'right');
   words('Every text file, in one quiet window', 82, 244, `600 84px ${SERIF}`, INK);
 }
 
@@ -216,8 +216,8 @@ function strip(t) {
   });
   const px = TAB.x + FILES.length * TAB.w + 10, py = TAB.y + TAB.h / 2;
   hair(px - 6, py, px + 6, py, MUTED); hair(px, py - 6, px, py + 6, MUTED);
-  dot(WIN.x + WIN.w - 32, WIN.y + 27, 14, hex(LAPIS, 0.22));
-  words('P', WIN.x + WIN.w - 32, WIN.y + 33, `600 16px ${SERIF}`, LAPIS, 'center');
+  dot(WIN.x + WIN.w - 32, WIN.y + 27, 14, hex(TEAL, 0.22));
+  words('P', WIN.x + WIN.w - 32, WIN.y + 33, `600 16px ${SERIF}`, TEAL, 'center');
 }
 
 // ---- The tools: a row of small signs in the hand, colored by what they do.
@@ -263,18 +263,18 @@ function pagesRow(names, on, color) {
   });
 }
 const TOOLS = [
-  () => signs(WIN.y + STRIP + ROW / 2, [[LAPIS, ['h1', 'h2']], [PLUM, ['bold', 'italic', 'under']], [GREEN, ['list', 'table']], [ORANGE, ['picture']]]),
-  () => { pagesRow(['Home', 'Insert', 'Layout', 'Review'], 0, NAVY); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [LAPIS, ['left', 'center', 'list']], [ORANGE, ['picture', 'table']]]); },
+  () => signs(WIN.y + STRIP + ROW / 2, [[TEAL, ['h1', 'h2']], [PLUM, ['bold', 'italic', 'under']], [GREEN, ['list', 'table']], [ORANGE, ['picture']]]),
+  () => { pagesRow(['Home', 'Insert', 'Layout', 'Review'], 0, NAVY); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [TEAL, ['left', 'center', 'list']], [ORANGE, ['picture', 'table']]]); },
   () => { pagesRow(['Home', 'Insert', 'Formulas', 'Data'], 0, GREEN); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic']], [GREEN, ['sum', 'table']], [ORANGE, ['chart']]]); },
-  () => { pagesRow(['Home', 'Insert', 'Design', 'Slide Show'], 0, ORANGE); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [ORANGE, ['shape', 'picture', 'chart']], [LAPIS, ['play']]]); },
-  () => signs(WIN.y + STRIP + ROW / 2, [[PLUM, ['find', 'fold']], [LAPIS, ['left', 'list']]]),
+  () => { pagesRow(['Home', 'Insert', 'Design', 'Slide Show'], 0, ORANGE); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [ORANGE, ['shape', 'picture', 'chart']], [TEAL, ['play']]]); },
+  () => signs(WIN.y + STRIP + ROW / 2, [[PLUM, ['find', 'fold']], [TEAL, ['left', 'list']]]),
 ];
 // Reads and as written: the two at the row's right end.
 function toggle(t) {
   const w = written(t);
   box(TOGGLE.x, TOGGLE.y, TOGGLE.w, TOGGLE.h, 9, hex(LINE, 0.16));
   box(TOGGLE.x + 3 + 34 * w, TOGGLE.y + 3, 32, TOGGLE.h - 6, 7, WHITE, hex(LINE, 0.4), 1.2);
-  const y = TOGGLE.y + 14, a = w < 0.5 ? LAPIS : MUTED, b = w < 0.5 ? MUTED : LAPIS;
+  const y = TOGGLE.y + 14, a = w < 0.5 ? TEAL : MUTED, b = w < 0.5 ? MUTED : TEAL;
   const ex = TOGGLE.x + 19;
   ctx.strokeStyle = a; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ex, y, 8.5, 5.5, 0, 0, Math.PI * 2); ctx.stroke(); dot(ex, y, 2.2, a);
   const cx = TOGGLE.x + 53;
@@ -326,7 +326,7 @@ function markdown(t) {
     source.forEach(([a, b], i) => {
       const ly = y0 + 52 + i * 38;
       words(String(i + 1), WIN.x + 60, ly, `400 18px ${MONO}`, hex(LINE, 0.8), 'right');
-      if (b) { const aw = a ? words(a, WIN.x + 92, ly, f, LAPIS) : 0; words(b, WIN.x + 92 + aw, ly, f, INK); }
+      if (b) { const aw = a ? words(a, WIN.x + 92, ly, f, TEAL) : 0; words(b, WIN.x + 92 + aw, ly, f, INK); }
     });
   });
 }
@@ -354,7 +354,7 @@ function documentPage(t) {
   const total = width(before + now, f), lx = cx - total / 2;
   const bw = width(before, f), picked = t >= T.pick && t < T.over;
   WORD_AT.x = cx - width(before + was, f) / 2 + bw + 50; WORD_AT.y = by + 4;
-  if (picked) { ctx.fillStyle = hex(LAPIS, 0.24); ctx.fillRect(lx + bw - 3, by - 38, width(was, f) + 6, 50); }
+  if (picked) { ctx.fillStyle = hex(TEAL, 0.24); ctx.fillRect(lx + bw - 3, by - 38, width(was, f) + 6, 50); }
   words(before + now, lx, by, f, NAVY);
   if (t >= T.over) caret(lx + total + 4, by, 36, t, INK);
   hair(x + 110, by + 30, x + w - 110, by + 30, hex(NAVY, 0.5), 1.8);
@@ -444,7 +444,7 @@ const CODE = [
   [['    }', '']],
   [['}', '']],
 ];
-const COLORS = { note: MUTED, key: PLUM, type: LAPIS, call: GREEN, number: ORANGE, '': INK };
+const COLORS = { note: MUTED, key: PLUM, type: TEAL, call: GREEN, number: ORANGE, '': INK };
 function code() {
   const y0 = WIN.y + STRIP + ROW, f = `400 21px ${MONO}`;
   ctx.fillStyle = hex(LINE, 0.12); ctx.fillRect(WIN.x, y0 + 14, WIN.w, 36);

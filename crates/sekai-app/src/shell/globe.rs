@@ -73,6 +73,6 @@ pub(super) fn globe(fig: &Rc<RefCell<Fig>>, width: f32, theme: &gpui_component::
                 .child(turned("icons/home/globe-lines-0.svg", ink, 2.4 * across))
                 .child(turned("icons/home/globe-lines-1.svg", ink, -1.6 * across))
                 .child(turned("icons/home/globe-lines-2.svg", ink, 3.4 * across))
-                .child(turned("icons/home/globe-caret.svg", theme.primary, 7. * across)),
+                .child(turned("icons/home/globe-caret.svg", theme.link, 7. * across)),
         )
 }

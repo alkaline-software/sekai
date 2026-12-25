@@ -33,7 +33,7 @@ impl Shell {
         let (comes, moving_in) = crate::widgets::run(notice.at, Duration::from_millis(180));
         let goes = age.checked_sub(NOTICE).map_or(0., |d| d.as_secs_f32() / NOTICE_FADE.as_secs_f32());
         let moving = moving_in || goes > 0.;
-        let (icon, ink) = if notice.bad { ("icons/triangle-alert.svg", theme.danger) } else { ("icons/check.svg", theme.primary) };
+        let (icon, ink) = if notice.bad { ("icons/triangle-alert.svg", theme.danger) } else { ("icons/check.svg", theme.link) };
         let words = notice.words.clone();
         let tools = if self.shown.is_some() { self.viewer.read(cx).tools_h(cx).0 } else { 0. };
         Some(

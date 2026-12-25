@@ -65,7 +65,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             appearance: "system".into(),
-            accent: "lapis".into(),
+            accent: "teal".into(),
             language: "system".into(),
             check_updates: true,
             text_face: "source-serif".into(),

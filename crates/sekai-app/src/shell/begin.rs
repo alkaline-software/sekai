@@ -206,12 +206,14 @@ impl Shell {
         cx.notify();
     }
 
-    /// The first page with its card out: ⌘N.
+    /// The first page with its card out: ⌘N. On that page already, it is the
+    /// button's press: the card out, or away.
     pub(super) fn begin_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shown.is_some() {
+        let here = self.shown.is_none();
+        if !here {
             self.show(None, window, cx);
         }
-        if !self.begin.open() {
+        if here || !self.begin.open() {
             self.begin_turn(window, cx);
         }
     }
@@ -591,6 +593,7 @@ impl Shell {
             .text_color(theme.popover_foreground)
             .shadow(float_shadow(&theme))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(h_flex().h(px(HEAD_H)).flex_shrink_0().px(px(EDGE)).items_center().gap(px(12.)).border_b_1().border_color(theme.border).child(div().flex_1().min_w_0().overflow_hidden().child(h_flex().child(groups))).child(shut))
             .child(
                 div()
