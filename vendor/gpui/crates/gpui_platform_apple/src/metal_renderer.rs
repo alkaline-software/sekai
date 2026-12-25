@@ -13,7 +13,7 @@ use objc2_core_graphics::{CGColorSpace, kCGColorSpaceDisplayP3};
 use objc2_core_video::{
     CVMetalTexture, CVMetalTextureCache, CVMetalTextureGetTexture, CVPixelBufferGetHeight,
     CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth,
-    CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
+    CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
 };
 use objc2_foundation::{NSRange, NSString};
 #[cfg(any(test, feature = "bench-support"))]
@@ -55,6 +55,18 @@ pub fn new_renderer(
     use_display_p3: bool,
 ) -> Result<Renderer> {
     MetalRenderer::new(context, transparent, use_display_p3)
+}
+
+/// A texture over an IOSurface (`MetalRenderer::surface_texture`). (Studio addition.)
+pub type SurfaceTexture = Retained<ProtocolObject<dyn MTLTexture>>;
+
+/// An IOSurface, by the type Metal's method takes it as. (Studio addition.)
+#[repr(C)]
+struct IoSurface([u8; 0]);
+
+// SAFETY: how a pointer to one is written down for the Objective-C runtime.
+unsafe impl objc2::RefEncode for IoSurface {
+    const ENCODING_REF: objc2::Encoding = objc2::Encoding::Pointer(&objc2::Encoding::Struct("__IOSurface", &[]));
 }
 
 pub struct InstanceBufferPool {
@@ -123,6 +135,9 @@ pub struct MetalRenderer {
     is_apple_gpu: bool,
     is_unified_memory: bool,
     presents_with_transaction: bool,
+    /// (Studio addition.) While a `CAMetalDisplayLink` paces the layer, the
+    /// drawable it brought for the frame, if that is not drawn in yet.
+    linked: Option<Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>>,
     /// For headless rendering, tracks whether output should be opaque
     opaque: bool,
     /// Whether the last scene drawn to the layer let native views show through it.
@@ -136,6 +151,8 @@ pub struct MetalRenderer {
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// (Studio addition.) For a surface that is a frame, blue first.
+    frame_surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     native_views_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     depth_write_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     depth_test_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
@@ -220,6 +237,64 @@ impl MetalRenderer {
     pub fn new_headless(instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>) -> Result<Self> {
         let device = Self::create_device()?;
         Self::new_internal(device, None, true, instance_buffer_pool)
+    }
+
+    /// A renderer with no layer, for a window whose frames another app shows:
+    /// each is drawn into a texture given (`render_to_texture`), one
+    /// `surface_texture` made. (Studio addition.)
+    pub fn new_offscreen(instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>) -> Result<Self> {
+        Self::new_internal(Self::create_device()?, None, true, instance_buffer_pool)
+    }
+
+    /// An IOSurface of eight bits a channel, blue first, as a texture to draw
+    /// into. (Studio addition.)
+    ///
+    /// # Safety
+    ///
+    /// `surface` is an `IOSurfaceRef`, alive for the call; the texture
+    /// keeps it.
+    pub unsafe fn surface_texture(
+        &self,
+        surface: *const std::ffi::c_void,
+        size: Size<DevicePixels>,
+    ) -> Option<SurfaceTexture> {
+        let descriptor = MTLTextureDescriptor::new();
+        // SAFETY: a plane texture of the surface's own size.
+        unsafe {
+            descriptor.setWidth(size.width.0.max(1) as usize);
+            descriptor.setHeight(size.height.0.max(1) as usize);
+        }
+        descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+        descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+        descriptor.setStorageMode(if self.is_unified_memory {
+            MTLStorageMode::Shared
+        } else {
+            MTLStorageMode::Managed
+        });
+        // SAFETY: the caller's word that the surface is one. It goes as the
+        // type the method is declared with.
+        unsafe {
+            let surface = &*surface.cast::<IoSurface>();
+            objc2::msg_send![&*self.device, newTextureWithDescriptor: &*descriptor, iosurface: surface, plane: 0usize]
+        }
+    }
+
+    /// The scene drawn into a texture, and `done` told, on a thread of
+    /// Metal's, once it has been. The sizes drawn at are said to
+    /// `update_drawable_size`, as a window's are. (Studio addition.)
+    pub fn render_to_texture(
+        &mut self,
+        scene: &Scene,
+        texture: &SurfaceTexture,
+        size: Size<DevicePixels>,
+        done: impl Fn() + Send + 'static,
+    ) -> Result<()> {
+        let command_buffer = self.render_frame(scene, texture, size)?;
+        let block = RcBlock::new(move |_: ptr::NonNull<ProtocolObject<dyn MTLCommandBuffer>>| done());
+        // SAFETY: Metal copies the block and calls it once.
+        unsafe { command_buffer.addCompletedHandler(RcBlock::as_ptr(&block)) };
+        command_buffer.commit();
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -352,6 +427,16 @@ impl MetalRenderer {
             MTLPixelFormat::BGRA8Unorm,
             true,
         )?;
+        // (Studio addition.)
+        let frame_surfaces_pipeline_state = build_pipeline_state(
+            &device,
+            &library,
+            "frame_surfaces",
+            "surface_vertex",
+            "surface_frame_fragment",
+            MTLPixelFormat::BGRA8Unorm,
+            true,
+        )?;
         // Blending is off so that the transparent output replaces what was drawn beneath it.
         let native_views_pipeline_state = build_pipeline_state(
             &device,
@@ -390,6 +475,7 @@ impl MetalRenderer {
             device,
             layer,
             presents_with_transaction: false,
+            linked: None,
             is_apple_gpu,
             is_unified_memory,
             opaque,
@@ -403,6 +489,7 @@ impl MetalRenderer {
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
             surfaces_pipeline_state,
+            frame_surfaces_pipeline_state,
             native_views_pipeline_state,
             depth_write_state,
             depth_test_state,
@@ -432,6 +519,21 @@ impl MetalRenderer {
 
     pub fn presents_with_transaction(&self) -> bool {
         self.presents_with_transaction
+    }
+
+    /// Whether a `CAMetalDisplayLink` paces the layer. While one does, frames
+    /// are drawn into the drawables it brings alone. (Studio addition.)
+    pub fn set_display_link_attached(&mut self, attached: bool) {
+        self.linked = attached.then_some(None);
+    }
+
+    /// The drawable the link brought for this frame, and what is left of the
+    /// last: one handed back was not drawn in. (Studio addition.)
+    pub fn set_frame_drawable(
+        &mut self,
+        drawable: Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>,
+    ) -> Option<Retained<ProtocolObject<dyn CAMetalDrawable>>> {
+        mem::replace(self.linked.as_mut()?, drawable)
     }
 
     pub fn set_presents_with_transaction(&mut self, presents_with_transaction: bool) {
@@ -475,7 +577,16 @@ impl MetalRenderer {
             self.shows_native_views = shows_native_views;
             layer.setOpaque(self.opaque && !shows_native_views);
         }
-        let Some(drawable) = layer.nextDrawable() else {
+        // Between two of a link's updates there is none to draw in: the next
+        // draws what is asked for now. (Studio addition.)
+        let drawable = match &mut self.linked {
+            Some(brought) => match brought.take() {
+                Some(drawable) => Some(drawable),
+                None => return,
+            },
+            None => layer.nextDrawable(),
+        };
+        let Some(drawable) = drawable else {
             log::error!(
                 "failed to retrieve next drawable, drawable size: {:?}",
                 layer.drawableSize()
@@ -1212,14 +1323,23 @@ impl MetalRenderer {
             );
 
             let pixel_format = CVPixelBufferGetPixelFormatType(image_buffer);
+            // (Studio addition.) A frame, in one plane: its own pipeline
+            // and one texture.
+            let frame = pixel_format == kCVPixelFormatType_32BGRA;
             anyhow::ensure!(
-                pixel_format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                frame || pixel_format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
                 "unsupported surface pixel format: {pixel_format:#x}"
             );
 
             let plane_texture = |plane, format| -> Result<CFRetained<CVMetalTexture>> {
-                let width = CVPixelBufferGetWidthOfPlane(image_buffer, plane);
-                let height = CVPixelBufferGetHeightOfPlane(image_buffer, plane);
+                let (width, height) = if frame {
+                    (CVPixelBufferGetWidth(image_buffer), CVPixelBufferGetHeight(image_buffer))
+                } else {
+                    (
+                        CVPixelBufferGetWidthOfPlane(image_buffer, plane),
+                        CVPixelBufferGetHeightOfPlane(image_buffer, plane),
+                    )
+                };
                 let mut texture = ptr::null_mut();
                 // SAFETY: The buffer has two planes matching these formats and dimensions, and the output pointer is writable.
                 let status = unsafe {
@@ -1244,6 +1364,35 @@ impl MetalRenderer {
                 // SAFETY: The successful create call transfers ownership of this non-null texture.
                 Ok(unsafe { CFRetained::from_raw(texture) })
             };
+            if frame {
+                command_encoder.setRenderPipelineState(&self.frame_surfaces_pipeline_state);
+                let frame_texture = plane_texture(0, MTLPixelFormat::BGRA8Unorm)?;
+                let metal_texture = CVMetalTextureGetTexture(&frame_texture)
+                    .context("retrieving a frame's Metal texture")?;
+                // SAFETY: As for the planes below, with one texture in the first slot and this surface's one instance.
+                unsafe {
+                    command_encoder.setVertexBytes_length_atIndex(
+                        ptr::NonNull::from(&texture_size).cast(),
+                        mem::size_of_val(&texture_size),
+                        SurfaceInputIndex::TextureSize as usize,
+                    );
+                    command_encoder.setFragmentTexture_atIndex(
+                        Some(&metal_texture),
+                        SurfaceInputIndex::YTexture as usize,
+                    );
+                    surface_textures.push(frame_texture);
+                    command_encoder
+                        .drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                            MTLPrimitiveType::Triangle,
+                            0,
+                            6,
+                            1,
+                            first_surface + index,
+                        );
+                }
+                continue;
+            }
+            command_encoder.setRenderPipelineState(&self.surfaces_pipeline_state);
             let y_texture = plane_texture(0, MTLPixelFormat::R8Unorm)?;
             let cb_cr_texture = plane_texture(1, MTLPixelFormat::RG8Unorm)?;
             let y_metal_texture =

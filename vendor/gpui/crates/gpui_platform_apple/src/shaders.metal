@@ -990,6 +990,15 @@ fragment float4 native_view_fragment(NativeViewVertexOutput input [[stage_in]]) 
   return float4(0.);
 }
 
+// (Studio addition.) A surface of one plane, blue first, as it is: a
+// frame another app drew for this window (Onyx's docs/emaki.md).
+fragment float4 surface_frame_fragment(SurfaceFragmentInput input [[stage_in]],
+                                       texture2d<float> frame_texture
+                                       [[texture(SurfaceInputIndex_YTexture)]]) {
+  constexpr sampler texture_sampler(mag_filter::linear, min_filter::linear);
+  return float4(frame_texture.sample(texture_sampler, input.texture_position).rgb, 1.0);
+}
+
 float4 hsla_to_rgba(Hsla hsla) {
   float h = hsla.h * 6.0; // Now, it's an angle but scaled in [0, 6) range
   float s = hsla.s;

@@ -139,6 +139,8 @@ pub struct Input {
     /// What a right click does in place of any native menu. (Studio
     /// addition.)
     secondary_click: Option<Rc<dyn Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App)>>,
+    /// No room round the text of a multi-line field. (Studio addition.)
+    flush: bool,
 }
 
 impl Sizable for Input {
@@ -206,6 +208,7 @@ impl Input {
             accessibility_id: None,
             aria_label: None,
             secondary_click: None,
+            flush: false,
         }
     }
 
@@ -323,6 +326,13 @@ impl Input {
         self
     }
 
+    /// No room round the text of a multi-line field, for a field set in
+    /// the text around it. (Studio addition.)
+    pub fn flush(mut self, flush: bool) -> Self {
+        self.flush = flush;
+        self
+    }
+
     fn render_toggle_mask_button(state: &TextInputState, cx: &App) -> impl IntoElement {
         let masked = state.presentation(cx).is_masked();
         Button::new("toggle-mask")
@@ -420,7 +430,7 @@ impl RenderOnce for Input {
             cx,
         );
         state.set_editor_paddings(
-            if state.presentation(cx).is_multi_line() {
+            if state.presentation(cx).is_multi_line() && !self.flush {
                 Edges {
                     top: self.size.input_py(),
                     right: self.size.input_px(),

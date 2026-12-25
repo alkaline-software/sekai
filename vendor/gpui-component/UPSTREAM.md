@@ -488,3 +488,13 @@ the changes listed above, update the revision here, and build.
 134. `crates/ui/src/input/input.rs` (`ground`): a field is a soft ground with no line round it. Upstream's outline stood in bars and cards that have one.
 
 135. `crates/ui/src/text/inline.rs` (`link_spot`, `range_boxes`), `node.rs` (`link_said`): a link in a text says its address while the pointer rests on it, through the managed tooltip.
+
+136. `crates/base/src/tooltip.rs` (`keep_tooltips_in`), `crates/ui/src/tooltip.rs` (`hide_tooltips`), from Toki: a window drawn as a card inside clear room keeps its tooltips in the card, and an app puts away the tooltip showing as a list opens over its trigger.
+
+137. `crates/ui/src/text/style.rs` (`TextViewStyle::lang_marks`), `node.rs` (`chunk_icon`, `chunk_label`), from Onyx: a plain fenced block with a language has the head a chunk has, its language's mark and name at the right, with no fold.
+
+138. `crates/ui/src/input/input.rs`, `textarea.rs` (`flush`), from Onyx: no room round a multi-line field's text, for one that stands in line with the text around it.
+
+139. `crates/base/src/input/base/state.rs` (`SplitRuns`, `set_split_runs`), `element.rs` (`layout_lines`), from Onyx: a function cuts each line's runs again before it is shaped, one script in one face and another in another.
+
+140. For a touch keyboard, from Onyx: `crates/base/src/input/base/state.rs` (`text_length_utf16`, without which a field had a caret and no keyboard; `text_input_configuration` and `plain`, its corrections, capitals and suggestions; a line break typed where Enter submits is Enter), and `crates/ui/src/tooltip.rs`: no tooltip comes after a touch.

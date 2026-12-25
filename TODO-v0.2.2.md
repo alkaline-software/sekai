@@ -20,7 +20,7 @@ Aptos comes first: it is what a new Office document is written in.
 - **No face of Microsoft's is carried in the app or served by us.** That holds for a subset of one, and for its outlines in any other form. One that Microsoft itself offers is fetched from Microsoft, by the person's press, under its terms.
 - **The license is read before a face is measured.** Each face's own terms (its `name` table, 13 and 14, and Office's license) are looked at first, and what they say is written down beside the numbers. A face whose terms forbid it is left out, and stays as it is now.
 - **Numbers alone are kept:** how wide a character is, and how tall a line. No outline, no hinting, no kerning table copied whole.
-- **A face that is there wins.** The person's own, then the document's, then Office's, then a stand-in with the numbers. Nothing changes where Office is installed.
+- **A face that is there wins.** The person's own, then the document's, then Office's, then ours made to the numbers. Nothing changes where Office is installed.
 - **The file is never changed by it.** A document keeps the names of its faces when it is saved.
 
 ## The work, in order
@@ -33,16 +33,35 @@ Aptos comes first: it is what a new Office document is written in.
 
 ### 1. The numbers of Office's faces
 
+**Waits for the person's word.** The terms in each face (`name` 13) were read on December 25, 2026, before any was measured, and none has been:
+
+| Faces | What their own terms say |
+|---|---|
+| Aptos, Aptos Narrow, Calibri, Calibri Light, SimSun, MS Mincho, MS Gothic, Malgun Gothic, Microsoft YaHei, DengXian, Yu Mincho, Yu Gothic, Meiryo, Tahoma | "You may use this font to create, display, and print content as permitted by the license terms [...] of the Microsoft product [...]. Any other use is prohibited." |
+| Garamond | "solely for use with Microsoft applications and online services [...]. Any other use is prohibited." |
+| Cambria, Candara, Corbel, Constantia, Consolas, Microsoft JhengHei, MingLiU | to display and print content as the product's license permits; embedding and a printer's copy; no sentence on other uses |
+| Century Gothic, Book Antiqua | Monotype's: limited to the workstation, for one's own publishing |
+| SimHei, KaiTi, FangSong, Batang, Gill Sans MT, Palatino Linotype, Tw Cen MT | nothing in the file: Office's license alone |
+
+Whether taking a letter's width from the file is a use these forbid is a question of law. By the rule above, a face whose terms forbid it is left out. Three ways on: leave those out, and rest on Microsoft's own download for Aptos (step 4) and Selawik for Segoe UI, whose license is open; take the widths from a page Word printed, which is content made as the terms allow; or a lawyer's word.
+
+
 - [ ] A script in R that reads a face and writes its numbers: the widths of its Latin, Greek and Cyrillic letters, digits and marks, for each weight and slant; the width of a Chinese character; and all that gives a line its height (`hhea`, `OS/2` typographic and Windows heights, the line gap, the East Asian code pages, the units of an em).
 - [ ] First: Aptos (with Display and Narrow), Calibri Light, Segoe UI, Candara, Corbel, Constantia, Consolas. Then the heights and Latin letters of SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, MS Mincho, MS Gothic, Yu Mincho, Yu Gothic, Meiryo, Batang and Malgun Gothic. Then the faces of Office's own themes.
 - [ ] One table in `file-view`, small enough to be read at the first Office document.
 
-### 2. A stand-in set to those numbers
+### 2. Faces made to those numbers
 
-- [ ] A stand-in's letter takes the width the table says, drawn a little narrower or wider to fill it, within a limit past which only the room beside it changes.
-- [ ] A line takes the height of the face the document names.
-- [ ] In all three engines, since each measures for itself: WordCraft's and DeckCraft's fonts in `vendor/`, and the window's text for a workbook. A column's width in Excel is counted in digits of the workbook's own face, so it goes by the table too.
-- [ ] The caret, the selection and a line under a word stand where the letters do.
+Agreed on December 25, 2026: a stand-in is a face of our own, made from an open one, so that all three engines and the caret, the selection and a line under a word have it right with nothing changed in them. This is how Carlito stands for Calibri and Caladea for Cambria.
+
+- [ ] The base for each, chosen by eye beside the original at text and title sizes, light and bold, and under the OFL or Apache: Selawik for Segoe UI (Microsoft's own, already of its widths); for Aptos, Candara, Corbel, Calibri Light, Constantia and Consolas, the nearest by proportion, x-height and stroke. [Allo](https://github.com/joshpuckett/allo) is looked at among them (OFL, from Inter 4.1, weight, roundness and optical size as axes, Latin and Cyrillic, no Greek). The search for a base in [make-font](https://github.com/arla6ka/design.how/tree/main/skills/make-font) (MIT) ranks Google's catalogue by distance to a set of measures, and its fitting of strokes and widths by class is a beginning.
+- [ ] Every outline is the open face's. From Office's face come numbers alone, those of step 1. make-font refuses a width for each letter and takes a mean for a class of them; a line breaks as in Word only with each letter's own, so here ours go further than it does, as Carlito's do.
+- [ ] A build script, run by us and never by the app: the weight nearest by stroke, each letter drawn a little narrower or wider to fill its width, within a limit past which only the room beside it changes, then the heights that give a line its height. Kerning is left out where the engine would count it and Word does not.
+- [ ] A new name for each, for a reserved name in the base's license and so that none is taken for Microsoft's; the base's license and authors beside it.
+- [ ] A check of each face: every character's width and the line's height against the table, and a page of it looked at beside the original.
+- [ ] Chinese, Japanese and Korean: the characters are as wide in every face, so what differs is the height of a line and the Latin letters. An open face (Noto, Source Han, LXGW) with those two set, kept to the characters a pack needs, and a download, never in the app.
+- [ ] Where they are kept: the Latin ones are small and go in the app, in place of Carlito for what is not Calibri; the rest are packs in `standards`, downloaded on the Fonts page. One place for every product that shows files.
+- [ ] A column's width in Excel is counted in digits of the workbook's own face, so it comes right with the face; looked at all the same.
 - [ ] The count of step 0 again. It is done where a face's lines and pages break as in Office but for a few, and each of the few is named in `word.md`.
 
 ### 3. The faces inside a document
@@ -65,7 +84,8 @@ What can stand there, as Microsoft's pages said on December 24, 2026:
 
 Calibri, Cambria, Candara, Corbel, Constantia, Microsoft YaHei and SimSun are not offered for download: they come with Windows and Office alone. Their cards say they are here when they are, and what stands in for them when they are not.
 
-- [ ] Read the license in Aptos's zip. In-app download is built only if it allows a person to have the font this way; where it asks to be agreed to, the person sees it and agrees. Otherwise the card opens Microsoft's page.
+- [x] The license in Aptos's zip, read on December 25, 2026 (`Microsoft Aptos Fonts EULA.rtf`, beside 28 faces): "You may install and use any number of copies of the software on your devices"; no right to distribute or sublicense any of it; no reverse engineering, nor publishing it for others to copy. So a person may have it by our button and we may never pass it on.
+- [ ] The person sees those terms before the download and agrees to them there, in the app. The zip is `https://download.microsoft.com/download/8/6/0/860a94fa-7feb-44ef-ac79-c072d9113d69/Microsoft%20Aptos%20Fonts.zip`, version 4.40, 2,979,784 bytes, SHA-256 `6528fd120e719a9f985e94214eca6887d1653b88456916a792a630b02e95b025`.
 - [ ] Aptos goes from Microsoft's server to the person's computer. We keep no copy, in the repository, in a release or on a server of ours.
 - [ ] The file is held to a checksum we know, and a changed address or file sends the person to Microsoft's page.
 - [ ] Office's cloud fonts are left alone: they are for subscribers, in Office's own apps.

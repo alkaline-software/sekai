@@ -32,7 +32,7 @@ impl KeyBinding {
     /// Constructs a static keybinding with explicit modifiers. Panics on parse error.
     ///
     /// Use [`Self::load`] for dynamic input or to resolve `secondary-` using the host OS.
-    pub fn new<A: Action>(keystrokes: &'static str, action: A, context: Option<&str>) -> Self {
+    pub fn new<A: Action>(keystrokes: &str, action: A, context: Option<&str>) -> Self {
         let context_predicate =
             context.map(|context| KeyBindingContextPredicate::parse(context).unwrap().into());
         Self::load_internal(
