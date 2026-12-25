@@ -26,6 +26,8 @@ read <- function(f) {
 }
 
 targets <- c("aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu")
+# A product that carries the toolkit's backend for iPhone and iPad is built for them too.
+if (dir.exists("vendor/gpui_ios")) targets <- c(targets, "aarch64-apple-ios")
 linked <- list()
 for (target in targets) {
   told <- system2("cargo", c("metadata", "--locked", "--format-version", "1", "--filter-platform", target), stdout = TRUE, stderr = FALSE)
@@ -91,22 +93,44 @@ notice <- function(p) {
   }, "")
 }
 
+# What a crate holds of others and names nowhere the files above are looked
+# for in. The toolkit's own icons are Lucide's. The languages Typst colors in
+# a listing are inside two-face, which keeps the licenses of all of them
+# packed: how many there are, then a number for the kind, the text and the
+# path of each.
+held <- function(p) {
+  if (p$name == "gpui-component-assets") return(c("its icons (Lucide)" = usual("Lucide")))
+  f <- file.path(dirname(p$manifest_path), "generated/acknowledgements_full.bin")
+  if (p$name != "two-face") return(character())
+  if (!file.exists(f)) stop("two-face keeps the licenses of its languages elsewhere now: read them from there")
+  raw <- memDecompress(readBin(f, "raw", file.size(f)), "gzip")
+  at <- 0
+  number <- function(bytes) { at <<- at + bytes; sum(as.integer(raw[at - bytes + seq_len(bytes)]) * 256^(seq_len(bytes) - 1)) }
+  words <- function() { n <- number(8); at <<- at + n; x <- rawToChar(raw[at - n + seq_len(n)]); Encoding(x) <- "UTF-8"; x }
+  told <- character()
+  while (at < length(raw)) for (i in seq_len(number(8))) { number(4); text <- words(); told[words()] <- gsub("^\\s*\n|\\s+$", "", gsub("\r\n?", "\n", text)) }
+  told
+}
+
 groups <- list()
 for (p in linked[order(vapply(linked, function(p) paste(tolower(p$name), p$version), ""), method = "radix")]) {
   at <- if (!is.null(p$repository)) p$repository else if (!is.null(p$source) && startsWith(p$source, "registry")) paste0("https://crates.io/crates/", p$name) else ""
   if (!is.null(p$license) && grepl("GPL|SSPL|BUSL", p$license) && !grepl("MIT|Apache|BSD", p$license)) stop(p$name, " is under ", p$license)
   line <- trimws(paste0(p$name, " ", p$version, "  ", if (is.null(p$license)) "" else p$license, "  ", at))
-  for (text in unique(notice(p))) {
+  add <- function(line, text) {
     key <- tolower(gsub("[^[:alnum:]]+", " ", text))
-    groups[[key]] <- list(who = unique(c(groups[[key]]$who, line)), text = if (is.null(groups[[key]])) text else groups[[key]]$text)
+    groups[[key]] <<- list(who = unique(c(groups[[key]]$who, line)), text = if (is.null(groups[[key]])) text else groups[[key]]$text)
   }
+  for (text in unique(notice(p))) add(line, text)
+  inside <- held(p)
+  for (path in names(inside)) add(paste0(p$name, " ", p$version, ", ", path), inside[[path]])
 }
 
 # What is no crate, by the license beside it.
 beside <- sort(system2("git", c("ls-files", "-co", "--exclude-standard", "crates"), stdout = TRUE), method = "radix")
 beside <- beside[grepl("licen[sc]e|-OFL|-GUST", basename(beside), ignore.case = TRUE) & !grepl("\\.(svg|R|rs)$|/draw/|licenses\\.txt$", beside)]
 rule <- strrep("=", 78)
-page <- c(name, "", read("LICENSE"), "", rule, "", if (file.exists("docs/attribution.md")) read("docs/attribution.md"))
+page <- c(name, "", read("LICENSE"), if (file.exists("docs/attribution.md")) c("", rule, "", read("docs/attribution.md")))
 for (f in beside) page <- c(page, "", rule, "", sub("^crates/", "", f), "", read(f))
 page <- c(page, "", rule, "", paste("The crates linked into", paste0(name, ","), "each with where its source is, and the licenses they come under."))
 for (g in groups) page <- c(page, "", rule, "", g$who, "", g$text)
