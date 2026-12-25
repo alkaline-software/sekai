@@ -17,6 +17,8 @@ sekai-core = { path = "../sekai-core" }
 file-core = { path = "../file-core" }
 file-view = { path = "../file-view" }
 file-browser = { path = "../file-browser" }
+# What comes next as a person writes, from the AI they have.
+copilot = { path = "../copilot" }
 icons = { path = "../icons" }
 cursors = { path = "../cursors" }
 anyhow.workspace = true

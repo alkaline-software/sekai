@@ -16,6 +16,8 @@ const FILES: Group = (
         Command { id: "new", name: phrase("New File"), keys: "secondary-n", aliases: &[], editor: false, action: || Box::new(shell::NewFile) },
         Command { id: "open", name: phrase("Open File…"), keys: "secondary-o", aliases: &[], editor: false, action: || Box::new(shell::OpenFile) },
         Command { id: "save-as", name: phrase("Save As…"), keys: "secondary-shift-s", aliases: &[], editor: false, action: || Box::new(shell::SaveAs) },
+        EXPORT,
+        PRINT,
         Command { id: "new-tab", name: phrase("New Tab"), keys: "secondary-t", aliases: &[], editor: false, action: || Box::new(shell::NewTab) },
         Command { id: "new-window", name: phrase("New Window"), keys: "secondary-shift-n", aliases: &[], editor: false, action: || Box::new(crate::NewWindow) },
         Command { id: "reopen-tab", name: phrase("Reopen Tab"), keys: "secondary-shift-t", aliases: &[], editor: false, action: || Box::new(shell::ReopenTab) },
@@ -98,7 +100,7 @@ mod tests {
         // One everyone knows.
         assert_eq!(taken_by(&format!("{cmd}-c"), "raw"), Some(phrase("Copy")));
         // A command's own keys.
-        assert_eq!(taken_by(&format!("{cmd}-shift-e"), "raw"), None);
+        assert_eq!(taken_by(&format!("{cmd}-p"), "raw"), Some(phrase("Print…")));
         assert_eq!(taken_by(&format!("{cmd}-shift-y"), "raw"), None);
         // A chord's first key, in the editor.
         if cfg!(target_os = "macos") {

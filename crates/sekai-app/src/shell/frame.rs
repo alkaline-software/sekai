@@ -62,7 +62,9 @@ impl Shell {
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _, window, cx| {
                             swallow_click(window, cx);
-                            this.notice = None;
+                            if let Some(file) = this.notice.take().and_then(|n| n.file) {
+                                crate::sys::reveal(&file);
+                            }
                             cx.notify();
                         }))
                         .child(Icon::default().path(icon).with_size(px(14.)).flex_shrink_0().text_color(ink))
@@ -172,9 +174,7 @@ impl Shell {
             pane.update(cx, |p, cx| p.put_files(files, window, cx));
             return;
         }
-        for path in files {
-            self.open_path(path, window, cx);
-        }
+        self.open_all(files, window, cx);
     }
 
     /// The tab `by` places on from the one showing, around the ends.
@@ -410,6 +410,8 @@ impl Shell {
         el.on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, window, _| {
+                // The keyboard stays with the file, as with any window's title.
+                window.prevent_default();
                 this.win_move = !std::mem::take(&mut this.press_taken);
                 if this.win_move && ev.click_count == 2 {
                     this.win_move = false;

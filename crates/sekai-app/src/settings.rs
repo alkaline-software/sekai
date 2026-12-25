@@ -13,6 +13,7 @@ mod default_apps;
 mod files;
 mod fonts;
 mod shortcuts;
+mod suggest;
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -73,6 +74,7 @@ pub(crate) struct State {
     pub(crate) focus: Option<FocusHandle>,
     fonts: fonts::FontState,
     formatters: files::FormatterState,
+    suggest: suggest::SuggestState,
     apps: default_apps::AppsState,
     /// The group of kinds Default Apps shows, and whether Shortcuts shows
     /// the editor's.
@@ -97,7 +99,7 @@ pub(crate) struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { focus: None, fonts: Default::default(), formatters: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, keys_swap: Default::default(), apps_swap: Default::default(), went_at: px(0.), shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None, picture_bad: None, picture_said: Default::default() }
+        Self { focus: None, fonts: Default::default(), formatters: Default::default(), suggest: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, keys_swap: Default::default(), apps_swap: Default::default(), went_at: px(0.), shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None, picture_bad: None, picture_said: Default::default() }
     }
 }
 
@@ -106,6 +108,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     ("appearance", phrase("Appearance"), "icons/palette.svg"),
     ("fonts", phrase("Fonts"), "icons/typography.svg"),
     ("files", phrase("Files"), "icons/files.svg"),
+    ("writing", phrase("Writing"), "icons/pencil.svg"),
+    ("code", phrase("Code"), "icons/code.svg"),
     ("shortcuts", phrase("Shortcuts"), "icons/keyboard.svg"),
     ("apps", phrase("Default Apps"), "icons/app-window.svg"),
     ("about", phrase("About"), "icons/info.svg"),
@@ -147,6 +151,7 @@ impl SettingsView {
             s.settings_inputs(window, cx);
             s.apps_due(cx);
             s.formatters_due(cx);
+            s.suggest_ask(cx);
         });
         cx.observe_release_in(s, window, |this, was, window, cx| match crate::windows::latest(cx) {
             Some((next, _)) => {
@@ -179,6 +184,7 @@ pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut Ap
             s.update(cx, |s, cx| {
                 s.apps_due(cx);
                 s.formatters_due(cx);
+                s.suggest_ask(cx);
             });
             return;
         }
@@ -212,6 +218,7 @@ pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut Ap
                         let _ = this.shell.update(cx, |s, cx| {
                             s.apps_due(cx);
                             s.formatters_due(cx);
+                            s.suggest_ask(cx);
                         });
                     }
                 })
@@ -368,6 +375,8 @@ impl Shell {
                 rows
             }
             "files" => self.files_rows(cx),
+            "writing" => self.writing_rows(cx),
+            "code" => self.code_rows(cx),
             "shortcuts" => self.shortcut_rows(cx),
             "apps" => self.apps_rows(cx),
             "about" => self.about_rows(cx),
@@ -416,7 +425,7 @@ impl Shell {
             this.menus.close(cx);
             cx.notify();
         });
-        let ours = |m: &crate::menu::Menu| ["language", "writing-language", "app"].contains(&m.what);
+        let ours = |m: &crate::menu::Menu| ["language", "writing-language", "suggest-model", "app"].contains(&m.what);
         let menu = if self.menus.open.as_ref().is_some_and(ours) || (self.menus.open.is_none() && self.menus.gone.as_ref().is_some_and(|(m, _)| ours(m))) { self.menus.render(pick, close, cx) } else { None };
         div()
             .id("settings-window")
@@ -527,6 +536,7 @@ impl Shell {
                             this.save_ui_now(window, cx);
                             this.apps_due(cx);
                             this.formatters_due(cx);
+                            this.suggest_ask(cx);
                         }
                         cx.notify();
                     }))
@@ -798,7 +808,7 @@ impl Shell {
         h_flex()
             .id(id)
             .relative()
-            .w(LANG_W + px(40.))
+            .map(|d| if id == "suggest-model" { d.w_full() } else { d.w(LANG_W + px(40.)) })
             .h(CONTROL_H)
             .px(px(12.))
             .gap(px(7.))
@@ -814,7 +824,7 @@ impl Shell {
             .child(Icon::default().path("icons/chevron-down.svg").with_size(px(12.)).text_color(theme.muted_foreground))
             .when(live, |d| {
                 d.cursor_pointer().lights(id, wash).on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                    let entries = this.writing_languages();
+                    let entries = if id == "suggest-model" { this.suggest_models() } else { this.writing_languages() };
                     match this.anchors.borrow().get(id).copied() {
                         Some(b) => this.menus.show_under(id, b, entries),
                         None => this.menus.show(id, e.position(), entries),
@@ -829,6 +839,10 @@ impl Shell {
         if what == "writing-language" {
             let language = id.to_string();
             self.change(move |c| c.app.writing_language = language.clone(), cx);
+        }
+        if what == "suggest-model" {
+            let model = id.to_string();
+            self.change(move |c| { let agent = c.app.suggest.agent.clone(); c.app.suggest.set_model(&agent, &model) }, cx);
         }
         if what == "app" {
             self.pick_app(&id, window, cx);

@@ -208,7 +208,7 @@ impl Shell {
 
     /// The first page with its card out: ⌘N. On that page already, it is the
     /// button's press: the card out, or away.
-    pub(super) fn begin_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn begin_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let here = self.shown.is_none();
         if !here {
             self.show(None, window, cx);

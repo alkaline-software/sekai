@@ -20,7 +20,7 @@ Aptos comes first: it is what a new Office document is written in.
 - **No face of Microsoft's is carried in the app or served by us.** That holds for a subset of one, and for its outlines in any other form. One that Microsoft itself offers is fetched from Microsoft, by the person's press, under its terms.
 - **The license is read before a face is measured.** Each face's own terms (its `name` table, 13 and 14, and Office's license) are looked at first, and what they say is written down beside the numbers. A face whose terms forbid it is left out, and stays as it is now.
 - **Numbers alone are kept:** how wide a character is, and how tall a line. No outline, no hinting, no kerning table copied whole.
-- **A face that is there wins.** The person's own, then the document's, then Office's, then ours made to the numbers. Nothing changes where Office is installed.
+- **A face that is there wins.** The person's own, then Office's and Aptos from Microsoft, then the document's (often cut down to the letters it uses), then an open one drawn to its widths. Nothing changes where Office is installed.
 - **The file is never changed by it.** A document keeps the names of its faces when it is saved.
 
 ## The work, in order
@@ -31,44 +31,28 @@ Aptos comes first: it is what a new Office document is written in.
 - [ ] A set of documents in the faces of the table above, in English and in Chinese, with their PDFs as Word, Excel and PowerPoint make them. The PDFs stay out of the repository: they hold Microsoft's faces.
 - [ ] The count to begin from: lines and pages that break elsewhere, for each face, with Office's faces hidden.
 
-### 1. The numbers of Office's faces
+### 1. Open faces of the same widths
 
-**Waits for the person's word.** The terms in each face (`name` 13) were read on December 25, 2026, before any was measured, and none has been:
+Settled on December 25, 2026: the studio measures none of Office's faces (many of their own terms allow only creating, displaying and printing content), and full agreement with Office is not the aim; most documents are. Open Metric Fonts (OFL, begun in November 2026) has open faces changed to the widths and the line of 92 of Microsoft's.
 
-| Faces | What their own terms say |
-|---|---|
-| Aptos, Aptos Narrow, Calibri, Calibri Light, SimSun, MS Mincho, MS Gothic, Malgun Gothic, Microsoft YaHei, DengXian, Yu Mincho, Yu Gothic, Meiryo, Tahoma | "You may use this font to create, display, and print content as permitted by the license terms [...] of the Microsoft product [...]. Any other use is prohibited." |
-| Garamond | "solely for use with Microsoft applications and online services [...]. Any other use is prohibited." |
-| Cambria, Candara, Corbel, Constantia, Consolas, Microsoft JhengHei, MingLiU | to display and print content as the product's license permits; embedding and a printer's copy; no sentence on other uses |
-| Century Gothic, Book Antiqua | Monotype's: limited to the workstation, for one's own publishing |
-| SimHei, KaiTi, FangSong, Batang, Gill Sans MT, Palatino Linotype, Tw Cen MT | nothing in the file: Office's license alone |
+- [x] Each laid out beside the original where Office has it on this Mac, with the same words in Word's own layout: of the 56 families that could be compared, every line broke at the same letter and stood as tall in 54. The two others, Rockwell and Symbol, are the Mac's own there and are not taken. (`office_faces.rs`, `beside_offices_own`)
+- [x] Segoe UI's, which is not on this Mac, against Microsoft's open Selawik: regular, bold and light agree in all but two to four of 348 characters; semibold does not, and which of the two is right is not known.
+- [x] 22 folders of them in one pack of 21.9 MB in `standards/assets/office-fonts`, with their licenses, fetched at a press on the Fonts page and kept once for every app (`file_core::look_alikes`). A document already open is laid out anew.
+- [ ] The pack on the standards' release (`scripts/office-fonts.R --publish`).
+- [ ] Not compared with the original, which is not here: Aptos Display, Light, SemiBold, Serif and Mono, Calibri Light, Segoe UI Light and Semibold.
 
-Whether taking a letter's width from the file is a use these forbid is a question of law. By the rule above, a face whose terms forbid it is left out. Three ways on: leave those out, and rest on Microsoft's own download for Aptos (step 4) and Selawik for Segoe UI, whose license is open; take the widths from a page Word printed, which is content made as the terms allow; or a lawyer's word.
+### 2. Chinese, Japanese and Korean
 
-
-- [ ] A script in R that reads a face and writes its numbers: the widths of its Latin, Greek and Cyrillic letters, digits and marks, for each weight and slant; the width of a Chinese character; and all that gives a line its height (`hhea`, `OS/2` typographic and Windows heights, the line gap, the East Asian code pages, the units of an em).
-- [ ] First: Aptos (with Display and Narrow), Calibri Light, Segoe UI, Candara, Corbel, Constantia, Consolas. Then the heights and Latin letters of SimSun, SimHei, KaiTi, FangSong, Microsoft YaHei, DengXian, MS Mincho, MS Gothic, Yu Mincho, Yu Gothic, Meiryo, Batang and Malgun Gothic. Then the faces of Office's own themes.
-- [ ] One table in `file-view`, small enough to be read at the first Office document.
-
-### 2. Faces made to those numbers
-
-Agreed on December 25, 2026: a stand-in is a face of our own, made from an open one, so that all three engines and the caret, the selection and a line under a word have it right with nothing changed in them. This is how Carlito stands for Calibri and Caladea for Cambria.
-
-- [ ] The base for each, chosen by eye beside the original at text and title sizes, light and bold, and under the OFL or Apache: Selawik for Segoe UI (Microsoft's own, already of its widths); for Aptos, Candara, Corbel, Calibri Light, Constantia and Consolas, the nearest by proportion, x-height and stroke. [Allo](https://github.com/joshpuckett/allo) is looked at among them (OFL, from Inter 4.1, weight, roundness and optical size as axes, Latin and Cyrillic, no Greek). The search for a base in [make-font](https://github.com/arla6ka/design.how/tree/main/skills/make-font) (MIT) ranks Google's catalogue by distance to a set of measures, and its fitting of strokes and widths by class is a beginning.
-- [ ] Every outline is the open face's. From Office's face come numbers alone, those of step 1. make-font refuses a width for each letter and takes a mean for a class of them; a line breaks as in Word only with each letter's own, so here ours go further than it does, as Carlito's do.
-- [ ] A build script, run by us and never by the app: the weight nearest by stroke, each letter drawn a little narrower or wider to fill its width, within a limit past which only the room beside it changes, then the heights that give a line its height. Kerning is left out where the engine would count it and Word does not.
-- [ ] A new name for each, for a reserved name in the base's license and so that none is taken for Microsoft's; the base's license and authors beside it.
-- [ ] A check of each face: every character's width and the line's height against the table, and a page of it looked at beside the original.
-- [ ] Chinese, Japanese and Korean: the characters are as wide in every face, so what differs is the height of a line and the Latin letters. An open face (Noto, Source Han, LXGW) with those two set, kept to the characters a pack needs, and a download, never in the app.
-- [ ] Where they are kept: the Latin ones are small and go in the app, in place of Carlito for what is not Calibri; the rest are packs in `standards`, downloaded on the Fonts page. One place for every product that shows files.
-- [ ] A column's width in Excel is counted in digits of the workbook's own face, so it comes right with the face; looked at all the same.
-- [ ] The count of step 0 again. It is done where a face's lines and pages break as in Office but for a few, and each of the few is named in `word.md`.
+- [x] One missing is set in another system's of its kind (宋体 in Songti, 楷体 in Kaiti, 仿宋 in STFangsong), where every one was set in the same sans before.
+- [x] Its line is as tall as Word makes the line of the one named, from what ElyOffice's makers measured on Word's pages: 1.3 em for SimSun, SimHei, KaiTi, FangSong and MS Gothic, 1.72 for Microsoft YaHei, 1.36 for DengXian, 1.73 for Microsoft JhengHei and Malgun Gothic. MS Mincho's 1.3 is taken from its kind.
+- [ ] Yu Gothic, Yu Mincho and Meiryo have no figure of their own yet.
+- The Latin letters in Microsoft YaHei and DengXian are of other widths in what stands in for them, and a line with many of them may break elsewhere. Known and left.
 
 ### 3. The faces inside a document
 
-- [ ] Word: a document may carry its faces (`word/fonts/*.odttf`). The revision of WordCraft that Sekai is built on (`325e5a6`) keeps them in the file and does not read them. A later one does (`2e6db0b`, `crates/docx/src/fonts.rs`, `embedded_fonts`): bring that part into `vendor/`, with its line in `docs/attribution.md`.
-- [ ] PowerPoint: the same for `ppt/fonts/*.fntdata`, a format of its own. Find out first how it is packed and whether it can be read.
-- [ ] A face from a file is data from a stranger: it is checked before it is loaded, has a limit to its size, and serves that document alone. It is never installed.
+- [x] Word: a document's faces (`word/fonts/*.odttf`) are read and used (`embedded.rs`).
+- [x] PowerPoint: `ppt/fonts/*.fntdata` is an Embedded OpenType file. One stored as it is or mixed is read; one packed with MicroType Express is not, and its text is set as if it were not there.
+- [x] No more than 64 faces and 64 MB are taken, each is checked to be a font, none is installed, listed or handed to the system. The engines have one store of faces for the app, so another document open in the same run that names the same family is set in it as well.
 
 ### 4. Office's fonts in Settings
 
@@ -80,7 +64,7 @@ What can stand there, as Microsoft's pages said on December 24, 2026:
 |---|---|---|
 | Aptos | Microsoft's own server, 2.8 MB ([its page](https://www.microsoft.com/en-us/download/details.aspx?id=106087)) | offered for installing on Windows and a Mac, for apps without Office's font service; the page shows no license, so what is in the zip is read first |
 | Selawik, for Segoe UI | Microsoft's repository | OFL |
-| Open faces near Microsoft YaHei, DengXian and SimSun, chosen by eye beside the original | our packs (`sekai_core::faces`) | each with its license |
+| Stand-ins for Other Office Fonts | our pack on the standards' release | OFL, each license in the pack |
 
 Calibri, Cambria, Candara, Corbel, Constantia, Microsoft YaHei and SimSun are not offered for download: they come with Windows and Office alone. Their cards say they are here when they are, and what stands in for them when they are not.
 
@@ -93,7 +77,8 @@ Calibri, Cambria, Candara, Corbel, Constantia, Microsoft YaHei and SimSun are no
 
 ### 5. Saying so
 
-- [ ] Where a document's face is not here, the name in the face's field says what it is set in, in every language, and leads to its card where there is one.
+- [x] Where a document's face is not here, the name in the face's field says what it is set in, in every language.
+- [ ] And leads to its download where there is one.
 - [ ] A face the person installs is taken up without a restart (Aptos by our own button is; one installed in Font Book is not yet).
 
 ## Before it is done

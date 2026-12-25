@@ -23,9 +23,7 @@ pub(crate) struct FormatterState {
 
 impl Shell {
     pub(super) fn files_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        use sekai_core::{check, format};
         let theme = cx.theme().clone();
-        let dark = theme.mode.is_dark();
         let app = self.cfg.app.clone();
         let opens = div().w(CONTROL_W).child(self.motion.segmented(
             "file-view",
@@ -51,11 +49,36 @@ impl Shell {
             }))
         });
         let reopen = self.motion.switch("reopen", app.reopen, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.reopen = on, cx)), cx);
+        let office = self.office_face(cx).into_any_element();
+        vec![
+            group(None, None, vec![line(t("Open as").into(), None, opens.into_any_element(), &theme), line(t("Reopen files from last time").into(), None, reopen, &theme)], &theme),
+            group(Some(t("File browser").into()), None, vec![line(t("Open and save with").into(), None, browser.into_any_element(), &theme), line(t("Pinned folders").into(), None, places.into_any_element(), &theme)], &theme),
+            group(Some(t("Fonts of Office documents").into()), None, vec![office], &theme),
+        ]
+    }
+
+    /// What helps a person write: the check and what comes next.
+    pub(super) fn writing_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use sekai_core::check;
+        let theme = cx.theme().clone();
+        let app = self.cfg.app.clone();
         let checks = self.motion.switch("check-writing", app.check_writing, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.check_writing = on, cx)), cx);
-        let formats = self.motion.switch("format-on-save", app.format_on_save, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.format_on_save = on, cx)), cx);
         let language = check::LANGUAGES.iter().find(|(key, _)| *key == app.writing_language).map_or("English (US)", |(_, name)| name);
         // Dim and deaf with the check off, in its place.
         let language = self.drop_control("writing-language", t(language).into(), None, app.check_writing, cx);
+        vec![
+            group(None, None, vec![line(t("Check spelling and grammar").into(), None, checks, &theme), line(t("Language").into(), None, language, &theme)], &theme),
+            self.suggest_group(cx),
+        ]
+    }
+
+    /// The form a language is put in as it is saved.
+    pub(super) fn code_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use sekai_core::format;
+        let theme = cx.theme().clone();
+        let dark = theme.mode.is_dark();
+        let app = self.cfg.app.clone();
+        let formats = self.motion.switch("format-on-save", app.format_on_save, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.format_on_save = on, cx)), cx);
         if self.set.formatters.lack.is_none() {
             self.formatters_look(cx);
         }
@@ -108,9 +131,6 @@ impl Shell {
             })
             .collect();
         vec![
-            group(None, None, vec![line(t("Open as").into(), None, opens.into_any_element(), &theme), line(t("Reopen files from last time").into(), None, reopen, &theme)], &theme),
-            group(Some(t("File browser").into()), None, vec![line(t("Open and save with").into(), None, browser.into_any_element(), &theme), line(t("Pinned folders").into(), None, places.into_any_element(), &theme)], &theme),
-            group(Some(t("Writing").into()), None, vec![line(t("Check spelling and grammar").into(), None, checks, &theme), line(t("Language").into(), None, language, &theme)], &theme),
             div().child(group(Some(t("Format on save").into()), Some(formats), languages, &theme)).when(!app.format_on_save, |d| d.child(div())).opacity(if app.format_on_save { 1. } else { 0.75 }).into_any_element(),
         ]
     }
@@ -119,7 +139,7 @@ impl Shell {
     /// window comes to the front: one installed from a terminal (Prettier)
     /// is found there.
     pub(crate) fn formatters_due(&mut self, cx: &mut Context<Self>) {
-        if self.settings_section == "files" && self.set.formatters.lack.is_some() {
+        if self.settings_section == "code" && self.set.formatters.lack.is_some() {
             self.formatters_look(cx);
         }
     }

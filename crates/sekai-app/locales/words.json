@@ -17,15 +17,6 @@
   "de": "Akzentfarbe",
   "es": "Color de acentuación"
  },
- "Office documents": {
-  "zh-Hans": "Office 文档",
-  "zh-Hant": "Office 文件",
-  "ja": "Office 書類",
-  "ko": "Office 문서",
-  "fr": "Documents Office",
-  "de": "Office-Dokumente",
-  "es": "Documentos de Office"
- },
  "Periwinkle": {
   "zh-Hans": "长春花蓝",
   "zh-Hant": "長春花藍",
@@ -295,15 +286,6 @@
   "fr": "Police latine",
   "de": "Lateinische Schrift",
   "es": "Fuente latina"
- },
- "File": {
-  "zh-Hans": "文件",
-  "zh-Hant": "檔案",
-  "ja": "ファイル",
-  "ko": "파일",
-  "fr": "Fichier",
-  "de": "Ablage",
-  "es": "Archivo"
  },
  "Files": {
   "zh-Hans": "文件",
@@ -1177,5 +1159,176 @@
   "fr": "Microsoft, Word, Excel et PowerPoint sont des marques du groupe Microsoft. Sekai est une application indépendante, sans lien avec Microsoft.",
   "de": "Microsoft, Word, Excel und PowerPoint sind Marken der Microsoft-Unternehmensgruppe. Sekai ist eine unabhängige App und steht in keiner Verbindung zu Microsoft.",
   "es": "Microsoft, Word, Excel y PowerPoint son marcas del grupo de empresas Microsoft. Sekai es una aplicación independiente y no está afiliada a Microsoft."
+ },
+ "Check for Updates…": {
+  "zh-Hans": "检查更新…",
+  "zh-Hant": "檢查更新…",
+  "ja": "アップデートを確認…",
+  "ko": "업데이트 확인…",
+  "fr": "Rechercher des mises à jour…",
+  "de": "Nach Updates suchen…",
+  "es": "Buscar actualizaciones…"
+ },
+ "Open Recent": {
+  "zh-Hans": "打开最近使用",
+  "zh-Hant": "打開最近使用過的檔案",
+  "ja": "最近使った項目を開く",
+  "ko": "최근 사용 열기",
+  "fr": "Ouvrir l’élément récent",
+  "de": "Benutzte Dokumente",
+  "es": "Abrir recientes"
+ },
+ "Clear Menu": {
+  "zh-Hans": "清除菜单",
+  "zh-Hant": "清除選單",
+  "ja": "メニューを消去",
+  "ko": "메뉴 지우기",
+  "fr": "Effacer le menu",
+  "de": "Einträge löschen",
+  "es": "Vaciar menú"
+ },
+ "Help": {
+  "zh-Hans": "帮助",
+  "zh-Hant": "說明",
+  "ja": "ヘルプ",
+  "ko": "도움말",
+  "fr": "Aide",
+  "de": "Hilfe",
+  "es": "Ayuda"
+ },
+ "Keyboard Shortcuts": {
+  "zh-Hans": "键盘快捷键",
+  "zh-Hant": "鍵盤快速鍵",
+  "ja": "キーボードショートカット",
+  "ko": "키보드 단축키",
+  "fr": "Raccourcis clavier",
+  "de": "Tastaturkurzbefehle",
+  "es": "Atajos de teclado"
+ },
+ "Report a Problem…": {
+  "zh-Hans": "报告问题…",
+  "zh-Hant": "回報問題…",
+  "ja": "問題を報告…",
+  "ko": "문제 신고…",
+  "fr": "Signaler un problème…",
+  "de": "Problem melden…",
+  "es": "Informar de un problema…"
+ },
+ "Sekai cannot show {names}": {
+  "zh-Hans": "Sekai 无法显示 {names}",
+  "zh-Hant": "Sekai 無法顯示 {names}",
+  "ja": "Sekai では {names} を表示できません",
+  "ko": "Sekai에서 {names}을(를) 표시할 수 없습니다",
+  "fr": "Sekai ne peut pas afficher {names}",
+  "de": "Sekai kann {names} nicht anzeigen",
+  "es": "Sekai no puede mostrar {names}"
+ },
+ "Left open, with changes not saved: {names}": {
+  "zh-Hans": "有未保存的更改，仍然打开：{names}",
+  "zh-Hant": "有未儲存的變更，仍然開啟：{names}",
+  "ja": "未保存の変更があるため開いたままです: {names}",
+  "ko": "저장하지 않은 변경 사항이 있어 열어 둠: {names}",
+  "fr": "Restés ouverts, avec des modifications non enregistrées : {names}",
+  "de": "Noch offen, mit nicht gesicherten Änderungen: {names}",
+  "es": "Siguen abiertos, con cambios sin guardar: {names}"
+ },
+ "{name} was deleted, and its tab is closed.": {
+  "zh-Hans": "{name} 已被删除，其标签页已关闭。",
+  "zh-Hant": "{name} 已被刪除，其分頁已關閉。",
+  "ja": "{name} は削除されたため、タブを閉じました。",
+  "ko": "{name}이(가) 삭제되어 탭을 닫았습니다.",
+  "fr": "{name} a été supprimé et son onglet est fermé.",
+  "de": "{name} wurde gelöscht, der Tab ist geschlossen.",
+  "es": "{name} se ha eliminado y su pestaña se ha cerrado."
+ },
+ "Suggestions": {
+  "zh-Hans": "建议",
+  "zh-Hant": "建議",
+  "ja": "候補",
+  "ko": "제안",
+  "fr": "Suggestions",
+  "de": "Vorschläge",
+  "es": "Sugerencias"
+ },
+ "Suggest what comes next": {
+  "zh-Hans": "建议接下来的内容",
+  "zh-Hant": "建議接下來的內容",
+  "ja": "続きを提案する",
+  "ko": "이어질 내용 제안",
+  "fr": "Suggérer la suite",
+  "de": "Vorschlagen, was als Nächstes kommt",
+  "es": "Sugerir lo que sigue"
+ },
+ "The words around the caret are sent to {maker}.": {
+  "zh-Hans": "光标附近的文字会发送给 {maker}。",
+  "zh-Hant": "游標附近的文字會傳送給 {maker}。",
+  "ja": "カーソル付近の文章は {maker} に送信されます。",
+  "ko": "커서 주변의 글이 {maker}에 전송됩니다.",
+  "fr": "Les mots autour du curseur sont envoyés à {maker}.",
+  "de": "Die Wörter um die Einfügemarke werden an {maker} gesendet.",
+  "es": "Las palabras alrededor del cursor se envían a {maker}."
+ },
+ "Written by": {
+  "zh-Hans": "由谁撰写",
+  "zh-Hant": "由誰撰寫",
+  "ja": "書き手",
+  "ko": "작성",
+  "fr": "Écrites par",
+  "de": "Geschrieben von",
+  "es": "Escritas por"
+ },
+ "Model": {
+  "zh-Hans": "Model",
+  "zh-Hant": "Model",
+  "ja": "Model",
+  "ko": "Model",
+  "fr": "Model",
+  "de": "Model",
+  "es": "Model"
+ },
+ "{name} is not installed.": {
+  "zh-Hans": "未安装 {name}。",
+  "zh-Hant": "未安裝 {name}。",
+  "ja": "{name} がインストールされていません。",
+  "ko": "{name}이(가) 설치되어 있지 않습니다.",
+  "fr": "{name} n’est pas installé.",
+  "de": "{name} ist nicht installiert.",
+  "es": "{name} no está instalado."
+ },
+ "Not signed in. Run {command} in a terminal.": {
+  "zh-Hans": "未登录。请在终端中运行 {command}。",
+  "zh-Hant": "未登入。請在終端機中執行 {command}。",
+  "ja": "サインインしていません。ターミナルで {command} を実行してください。",
+  "ko": "로그인되어 있지 않습니다. 터미널에서 {command}을(를) 실행하세요.",
+  "fr": "Non connecté. Exécutez {command} dans un terminal.",
+  "de": "Nicht angemeldet. Führe {command} in einem Terminal aus.",
+  "es": "Sin iniciar sesión. Ejecuta {command} en un terminal."
+ },
+ "Update {name} to use it here.": {
+  "zh-Hans": "请更新 {name} 后再在这里使用。",
+  "zh-Hant": "請更新 {name} 後再在這裡使用。",
+  "ja": "ここで使うには {name} を更新してください。",
+  "ko": "여기에서 사용하려면 {name}을(를) 업데이트하세요.",
+  "fr": "Mettez {name} à jour pour l’utiliser ici.",
+  "de": "Aktualisiere {name}, um es hier zu nutzen.",
+  "es": "Actualiza {name} para usarlo aquí."
+ },
+ "{name} did not answer.": {
+  "zh-Hans": "{name} 没有回应。",
+  "zh-Hant": "{name} 沒有回應。",
+  "ja": "{name} から応答がありません。",
+  "ko": "{name}이(가) 응답하지 않습니다.",
+  "fr": "{name} n’a pas répondu.",
+  "de": "{name} hat nicht geantwortet.",
+  "es": "{name} no respondió."
+ },
+ "Fonts of Office documents": {
+  "zh-Hans": "Office 文档的字体",
+  "zh-Hant": "Office 文件的字型",
+  "ja": "Office 書類のフォント",
+  "ko": "Office 문서의 글꼴",
+  "fr": "Polices des documents Office",
+  "de": "Schriften für Office-Dokumente",
+  "es": "Fuentes de los documentos de Office"
  }
 }

@@ -50,6 +50,8 @@ pub struct AppConfig {
     /// The languages a save formats, by `format::LANGS`' keys, while
     /// `format_on_save` is on.
     pub format_langs: Vec<String>,
+    /// What comes next as a person writes, from an AI they have.
+    pub suggest: Suggest,
     /// The files open when the app was quit are open at the next launch.
     pub reopen: bool,
     /// What asks for files and places: Sekai's own browser (`builtin`) or
@@ -80,10 +82,39 @@ impl Default for AppConfig {
             writing_language: "en-US".into(),
             format_on_save: false,
             format_langs: crate::format::all_keys(),
+            suggest: Suggest::default(),
             reopen: false,
             file_browser: "builtin".into(),
             shortcuts: Default::default(),
         }
+    }
+}
+
+/// Suggestions of what comes next (`crates/copilot`): off until they are turned on, since the words around the caret go to the maker of the AI that writes them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Suggest {
+    pub on: bool,
+    /// Whose AI: `claude` or `codex`.
+    pub agent: String,
+    /// The model of each, by the AI's own key; empty is its fast one.
+    pub claude_model: String,
+    pub codex_model: String,
+}
+
+impl Default for Suggest {
+    fn default() -> Self {
+        Self { on: false, agent: "claude".into(), claude_model: String::new(), codex_model: String::new() }
+    }
+}
+
+impl Suggest {
+    pub fn model(&self, agent: &str) -> &str {
+        if agent == "codex" { &self.codex_model } else { &self.claude_model }
+    }
+
+    pub fn set_model(&mut self, agent: &str, model: &str) {
+        *(if agent == "codex" { &mut self.codex_model } else { &mut self.claude_model }) = model.to_string();
     }
 }
 

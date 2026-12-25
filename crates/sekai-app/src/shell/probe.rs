@@ -81,7 +81,13 @@ impl Shell {
                         cx.defer(move |cx| {
                             let _ = handle.update(cx, |_, window, cx| {
                                 for stroke in with.split(' ').filter_map(|k| Keystroke::parse(k).ok()) {
-                                    window.dispatch_keystroke(stroke, cx);
+                                    // A Return is a key and no letter: as both
+                                    // it reached a field twice.
+                                    if stroke.key == "enter" {
+                                        let _ = window.dispatch_event(PlatformInput::KeyDown(KeyDownEvent { keystroke: stroke, is_held: false, prefer_character_input: false }), cx);
+                                    } else {
+                                        window.dispatch_keystroke(stroke, cx);
+                                    }
                                 }
                             });
                         });
@@ -135,17 +141,7 @@ impl Shell {
                     // the app, a moment later and in the window left.
                     let rest = steps.collect::<Vec<_>>().join(";");
                     let app: &mut AsyncApp = cx;
-                    app.update(|cx| {
-                        cx.spawn(async move |cx| {
-                            cx.background_executor().timer(Duration::from_millis(600)).await;
-                            cx.update(|cx| {
-                                if let Some((shell, handle)) = windows::latest(cx) {
-                                    let _ = handle.update(cx, |_, window, cx| shell.update(cx, |s, cx| s.go(&rest, window, cx)));
-                                }
-                            });
-                        })
-                        .detach();
-                    });
+                    app.update(|cx| go_on(rest, cx));
                     windows::back_home(&this, cx, |this, window, cx| {
                         if this.may_go(false, window, cx) {
                             window.remove_window();
@@ -175,6 +171,11 @@ impl Shell {
             // The file browser: `browse` as ⌘O asks, `place=<name>` for a new file's place;
             // and a step in its window, after a colon (`panel=panelgo:/tmp`).
             "browse" => self.ask_open(window, cx),
+            // `<file of HTML or RTF>,<the words beside it>`: the clipboard as another app leaves it.
+            "cliprich" => {
+                let (file, words) = with.split_once(',').unwrap_or((with, ""));
+                file_view::word::copied_elsewhere(Path::new(file), words, cx);
+            }
             "place" => self.begin_named(with, window, cx),
             "panel" => {
                 if let Some(b) = file_browser::browser(cx) {
@@ -234,6 +235,11 @@ impl Shell {
                 }
             }
             "settings" => self.open_settings(Some(crate::settings::section_named(with)), window, cx),
+            // The clipboard given a picture from a file, as a screenshot is.
+            "clippicture" => match std::fs::read(with) {
+                Ok(bytes) => cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes))),
+                Err(e) => eprintln!("sekai: SEKAI_GO: clippicture: {e}"),
+            },
             // A newer version waits, as a check finding one says: the first
             // page's button, About's dot, its button and the link to its
             // notes. Nothing is fetched.
@@ -255,11 +261,82 @@ impl Shell {
                 self.update.outcome = Some(Outcome::InstallFailed(tf("The update did not go through: {e}", &[("e", &"the disk image could not be opened")])));
             }
             "quit" => crate::quit(cx),
+            // A command of the menus, by its name there, and the menus
+            // themselves, printed.
+            "act" => act(with, cx),
+            "menus" => {
+                for menu in crate::app_menus() {
+                    print_menu(&menu, 0);
+                }
+            }
             // The person's picture, from a file, with no panel asked.
             "picture" => self.use_picture((!with.is_empty()).then(|| PathBuf::from(with)), cx),
+            // A file let go in the window from another app: `drop=600,400,/tmp/a.png`.
+            "drop" => {
+                let mut parts = with.splitn(3, ',');
+                let mut at = || parts.next().and_then(|n| n.trim().parse::<f32>().ok()).unwrap_or(0.);
+                let (position, path) = (point(px(at()), px(at())), PathBuf::from(parts.next().unwrap_or_default()));
+                window.defer(cx, move |window, cx| {
+                    let paths = gpui::ExternalPaths([path].into_iter().collect());
+                    for e in [gpui::FileDropEvent::Entered { position, paths }, gpui::FileDropEvent::Pending { position }, gpui::FileDropEvent::Submit { position }, gpui::FileDropEvent::Ended] {
+                        window.dispatch_event(gpui::PlatformInput::FileDrop(e), cx);
+                    }
+                });
+            }
             "" => {}
             _ => eprintln!("sekai: SEKAI_GO: no step named {what}"),
         }
         cx.notify();
+    }
+}
+
+/// The steps after a window closed: those of the app's own (`act`, `wait`)
+/// with no window there, and the rest in the one last in front.
+fn go_on(steps: String, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_millis(600)).await;
+        let mut steps = steps.split(';').map(str::to_string).collect::<std::collections::VecDeque<_>>();
+        while let Some(step) = steps.pop_front() {
+            match step.split_once('=').unwrap_or((step.as_str(), "")) {
+                ("wait", ms) => cx.background_executor().timer(Duration::from_millis(ms.parse().unwrap_or(200))).await,
+                ("act", name) => cx.update(|cx| act(name, cx)),
+                _ => {
+                    let rest = std::iter::once(step.clone()).chain(steps).collect::<Vec<_>>().join(";");
+                    cx.update(|cx| {
+                        if let Some((shell, handle)) = windows::latest(cx) {
+                            let _ = handle.update(cx, |_, window, cx| shell.update(cx, |s, cx| s.go(&rest, window, cx)));
+                        }
+                    });
+                    return;
+                }
+            }
+        }
+    })
+    .detach();
+}
+
+/// A command of the menus done as a pick of it does it.
+fn act(name: &str, cx: &mut App) {
+    fn find(items: Vec<MenuItem>, name: &str) -> Option<Box<dyn Action>> {
+        items.into_iter().find_map(|item| match item {
+            MenuItem::Submenu(menu) => find(menu.items, name),
+            MenuItem::Action { name: it, action, .. } if it == name => Some(action),
+            _ => None,
+        })
+    }
+    match crate::app_menus().into_iter().find_map(|menu| find(menu.items, name)) {
+        Some(action) => cx.defer(move |cx| cx.dispatch_action(&*action)),
+        None => eprintln!("sekai: SEKAI_GO: no command {name}"),
+    }
+}
+
+fn print_menu(menu: &Menu, deep: usize) {
+    eprintln!("{}{}", "  ".repeat(deep), menu.name);
+    for item in &menu.items {
+        match item {
+            MenuItem::Submenu(menu) => print_menu(menu, deep + 1),
+            MenuItem::Action { name, .. } => eprintln!("{}{name}", "  ".repeat(deep + 1)),
+            _ => {}
+        }
     }
 }

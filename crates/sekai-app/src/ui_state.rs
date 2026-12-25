@@ -35,6 +35,8 @@ pub struct UiState {
     /// The files open, in the tabs' order, in the window last in front,
     /// whose bounds `window` has.
     pub tabs: Vec<std::path::PathBuf>,
+    /// The one of them showing, none where the first page was.
+    pub shown: Option<std::path::PathBuf>,
     /// The other windows.
     pub others: Vec<Kept>,
 }
@@ -45,6 +47,7 @@ pub struct UiState {
 pub struct Kept {
     pub window: Option<Rect>,
     pub tabs: Vec<std::path::PathBuf>,
+    pub shown: Option<std::path::PathBuf>,
 }
 
 fn file() -> std::path::PathBuf {
@@ -82,8 +85,17 @@ impl file_view::Host for Files {
         UiState::edit(|ui| ui.files = kept);
     }
 
+    /// A text may be exported in any of the faces a document is set in here.
+    fn export(&self) -> file_view::export::Wants {
+        let group = |faces: &'static [crate::fonts::Face]| faces.iter().filter(|f| crate::fonts::ready(f.key)).map(|f| (f.name.into(), f.family.into())).collect();
+        file_view::export::Wants { faces: vec![group(crate::fonts::SERIFS), group(crate::fonts::SANS)], ..Default::default() }
+    }
+
     /// Never with Sekai itself, which could only show it the same way again.
     fn open_elsewhere(&self, path: &std::path::Path) {
-        crate::sys::open_elsewhere(path);
+        if crate::sys::open_elsewhere(path).is_err() {
+            // With no window to say it in here, the file is shown where it is.
+            crate::sys::reveal(path);
+        }
     }
 }

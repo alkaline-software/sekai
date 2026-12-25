@@ -141,6 +141,7 @@ pub fn add_fetched(key: &str, cx: &mut App) {
     if faces.is_empty() {
         return;
     }
+    file_core::export::carry(&faces);
     if let Err(e) = cx.text_system().add_fonts(faces.into_iter().map(Cow::Borrowed).collect()) {
         eprintln!("sekai: {key} did not load: {e}");
         return;
@@ -225,6 +226,8 @@ const KANJI_FACES: &[&str] = &["Hiragino Mincho ProN", "Hiragino Mincho Pro", "Y
 /// takes about a tenth of a second of the launch. Where the system cannot
 /// be asked so, the families are listed.
 pub fn install(app: &sekai_core::config::AppConfig, cx: &mut App) {
+    // What a file is exported in: the same faces, put in the PDF.
+    file_core::export::carry(FACES);
     let faces = FACES.iter().map(|b| Cow::Borrowed(*b)).collect();
     if let Err(e) = cx.text_system().add_fonts(faces) {
         eprintln!("sekai: the carried faces did not load: {e}");

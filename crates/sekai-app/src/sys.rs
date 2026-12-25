@@ -50,6 +50,38 @@ pub fn name_window_menu(name: &str) {
 #[cfg(not(target_os = "macos"))]
 pub fn name_window_menu(_: &str) {}
 
+/// The menu of that name is the system's Help menu, which has a search of every
+/// menu at its head.
+#[cfg(target_os = "macos")]
+pub fn name_help_menu(name: &str) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    let menu = app.mainMenu().and_then(|m| m.itemWithTitle(&objc2_foundation::NSString::from_str(name))).and_then(|i| i.submenu());
+    if let Some(menu) = menu {
+        app.setHelpMenu(Some(&menu));
+    }
+}
+#[cfg(not(target_os = "macos"))]
+pub fn name_help_menu(_: &str) {}
+
+/// The appearance the system draws the app's own things in, a web page among
+/// them, whose colors go by it: dark, light, or none for the system's.
+#[cfg(target_os = "macos")]
+pub fn set_appearance(dark: Option<bool>) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let to = dark.and_then(|dark| NSAppearance::appearanceNamed(unsafe { if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua } }));
+    let app = NSApplication::sharedApplication(mtm);
+    if app.appearance().map(|a| a.name()) != to.as_ref().map(|a| a.name()) {
+        app.setAppearance(to.as_deref());
+    }
+}
+#[cfg(not(target_os = "macos"))]
+pub fn set_appearance(_: Option<bool>) {}
+
 /// The account's first name, else the login name, capitalized.
 pub fn user_first_name() -> String {
     let full = whoami::fallible::realname().unwrap_or_default();
@@ -232,12 +264,15 @@ pub fn trash_path(path: &std::path::Path) -> Result<(), String> {
 /// A file opened with the app the system has for its kind, or shown in the
 /// file manager where that app is this one, which could only show it the
 /// same way again.
-pub fn open_elsewhere(path: &std::path::Path) {
+pub fn open_elsewhere(path: &std::path::Path) -> Result<(), String> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
     let ours = crate::defaults::own().is_some_and(|own| crate::defaults::of(&ext) == Some(own));
     if ours {
         reveal(path);
-    } else {
+    } else if opens(&path.to_string_lossy()) {
         open(&path.to_string_lossy());
+    } else {
+        return Err(crate::i18n::tf("No app on this computer opens {what}", &[("what", &path.file_name().unwrap_or_default().to_string_lossy())]));
     }
+    Ok(())
 }

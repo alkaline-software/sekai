@@ -3,6 +3,7 @@
 
 mod assets;
 mod browser;
+mod copilot;
 mod csd;
 mod defaults;
 mod finder_icons;
@@ -34,7 +35,47 @@ use sekai_core::config::Config;
 use shell::{Opens, Shell, MIN_H, MIN_W};
 use ui_state::{Rect, UiState};
 
-actions!(sekai_app, [Quit, NewWindow, CloseWindow, Hide, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen]);
+actions!(sekai_app, [Quit, NewWindow, CloseWindow, Hide, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, About, CheckUpdates, ShowShortcuts, ReleaseNotes, ReportProblem, ClearRecent]);
+
+/// A file opened lately, chosen in the menu.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = sekai_app, no_json)]
+pub struct OpenRecent(pub PathBuf);
+
+/// How many of the files opened lately the menu has.
+const RECENT: usize = 12;
+
+/// Those the menu was last made with, newest first.
+static LATELY: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// The files opened lately as the menu has them: made again where they are
+/// others than it was made with.
+pub(crate) fn recent_menu(recent: &[PathBuf], cx: &mut App) {
+    let now = &recent[..recent.len().min(RECENT)];
+    {
+        let mut was = LATELY.lock().unwrap_or_else(|p| p.into_inner());
+        if *was == now {
+            return;
+        }
+        *was = now.to_vec();
+    }
+    cx.defer(set_menus);
+}
+
+/// A name each, and the folder after it where two files have one name.
+fn recent_names(files: &[PathBuf]) -> Vec<String> {
+    let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    files
+        .iter()
+        .map(|p| {
+            let twin = files.iter().any(|o| o != p && name(o) == name(p));
+            match p.parent().filter(|_| twin).and_then(|d| d.file_name()) {
+                Some(folder) => format!("{} ({})", name(p), folder.to_string_lossy()),
+                None => name(p),
+            }
+        })
+        .collect()
+}
 
 /// A shortcut is named as the Mac has it and bound as `secondary-<key>`,
 /// which gpui makes ⌘ on a Mac and Ctrl elsewhere.
@@ -81,14 +122,24 @@ fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 /// change.
 pub(crate) fn app_menus() -> Vec<Menu> {
     use gpui_component::input;
-    use file_view::{FindHere, ReplaceHere, Save, ToggleContents, ToggleRaw, ZoomIn, ZoomOut, ZoomReset};
+    use file_view::{Export, FindHere, Print, ReplaceHere, Save, ToggleContents, ToggleRaw, ToggleWrap, ZoomIn, ZoomOut, ZoomReset};
     use shell::*;
     let mac = cfg!(target_os = "macos");
-    let mut app_items = vec![MenuItem::action(t("Settings…"), OpenSettings), MenuItem::separator()];
+    let mut app_items = vec![MenuItem::action(t("About Sekai"), About)];
+    // A store keeps its copy current itself.
+    if !sekai_core::update::from_store() {
+        app_items.push(MenuItem::action(t("Check for Updates…"), CheckUpdates));
+    }
+    app_items.extend([MenuItem::separator(), MenuItem::action(t("Settings…"), OpenSettings), MenuItem::separator()]);
     if mac {
         app_items.extend([MenuItem::action(t("Hide Sekai"), Hide), MenuItem::action(t("Hide Others"), HideOthers), MenuItem::action(t("Show All"), ShowAll), MenuItem::separator()]);
     }
     app_items.push(MenuItem::action(t("Quit Sekai"), Quit));
+    let lately = LATELY.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let mut recent: Vec<MenuItem> = recent_names(&lately).into_iter().zip(&lately).map(|(name, path)| MenuItem::action(name, OpenRecent(path.clone()))).collect();
+    if !recent.is_empty() {
+        recent.extend([MenuItem::separator(), MenuItem::action(t("Clear Menu"), ClearRecent)]);
+    }
     let menu = |name: &'static str, items: Vec<MenuItem>| Menu { name: name.into(), items, disabled: false };
     vec![
         menu("Sekai", app_items),
@@ -97,11 +148,15 @@ pub(crate) fn app_menus() -> Vec<Menu> {
             vec![
                 MenuItem::action(t("New File"), NewFile),
                 MenuItem::action(t("Open File…"), OpenFile),
+                MenuItem::submenu(Menu { name: t("Open Recent").into(), disabled: recent.is_empty(), items: recent }),
                 MenuItem::action(t("New Tab"), NewTab),
                 MenuItem::action(t("New Window"), NewWindow),
                 MenuItem::separator(),
                 MenuItem::action(t("Save"), Save),
                 MenuItem::action(t("Save As…"), SaveAs),
+                MenuItem::separator(),
+                MenuItem::action(t("Export…"), Export),
+                MenuItem::action(t("Print…"), Print),
                 MenuItem::separator(),
                 MenuItem::action(t("Reopen Tab"), ReopenTab),
                 MenuItem::action(t("Close Tab"), CloseTab),
@@ -128,6 +183,7 @@ pub(crate) fn app_menus() -> Vec<Menu> {
             vec![
                 MenuItem::action(t("Rendered or Raw"), ToggleRaw),
                 MenuItem::action(t("Navigation"), ToggleContents),
+                MenuItem::action(t("Wrap Lines"), ToggleWrap),
                 MenuItem::separator(),
                 MenuItem::action(t("Zoom In"), ZoomIn),
                 MenuItem::action(t("Zoom Out"), ZoomOut),
@@ -138,6 +194,7 @@ pub(crate) fn app_menus() -> Vec<Menu> {
             t("Window"),
             vec![MenuItem::action(t("Minimize"), Minimize), MenuItem::action(t("Zoom"), Zoom), MenuItem::action(t("Toggle Full Screen"), ToggleFullScreen), MenuItem::separator(), MenuItem::action(t("Next Tab"), NextTab), MenuItem::action(t("Previous Tab"), PreviousTab)],
         ),
+        menu(t("Help"), vec![MenuItem::action(t("Keyboard Shortcuts"), ShowShortcuts), MenuItem::separator(), MenuItem::action(t("Release Notes"), ReleaseNotes), MenuItem::action(t("Report a Problem…"), ReportProblem)]),
     ]
 }
 
@@ -146,12 +203,32 @@ pub(crate) fn app_menus() -> Vec<Menu> {
 pub(crate) fn set_menus(cx: &mut App) {
     cx.set_menus(app_menus());
     sys::name_window_menu(t("Window"));
+    sys::name_help_menu(t("Help"));
 }
 
 fn with_active_window(cx: &mut App, f: impl FnOnce(&mut Window, &mut App) + 'static) {
     let Some(w) = cx.active_window() else { return };
     cx.defer(move |cx| {
         w.update(cx, |_, window, cx| f(window, cx)).ok();
+    });
+}
+
+/// Something done in the window last in front, or, with every window closed, in
+/// one opened for it: a command of the menus is there with no window too.
+fn in_a_window(cx: &mut App, f: impl FnOnce(&mut Shell, &mut Window, &mut Context<Shell>) + 'static) {
+    cx.defer(move |cx| {
+        if windows::latest(cx).is_none() {
+            let bounds = remembered_bounds(UiState::load().window, cx);
+            if let Err(e) = open_window(Opens::New, bounds, true, cx) {
+                eprintln!("sekai: could not open a window: {e}");
+            }
+            cx.activate(true);
+        }
+        let Some((shell, window)) = windows::latest(cx) else { return };
+        let _ = window.update(cx, |_, window, cx| {
+            window.activate_window();
+            shell.update(cx, |s, cx| f(s, window, cx));
+        });
     });
 }
 
@@ -196,7 +273,7 @@ fn open_first(files: Vec<PathBuf>, cx: &mut App) -> anyhow::Result<()> {
     let first = open_window(Opens::First(files, drafts), remembered_bounds(ui.window, cx), true, cx)?;
     if !others.is_empty() {
         for (kept, typed) in others.into_iter().zip(typed) {
-            if let Err(e) = open_window(Opens::Again(kept.tabs, typed.clone()), remembered_bounds(kept.window, cx), false, cx) {
+            if let Err(e) = open_window(Opens::Again(kept.tabs, kept.shown, typed.clone()), remembered_bounds(kept.window, cx), false, cx) {
                 eprintln!("sekai: could not open a window: {e}");
                 let _ = first.update(cx, |_, window, cx| {
                     if let Some(shell) = windows::of(window.window_handle(), cx) {
@@ -325,11 +402,7 @@ fn show_handed(cx: &mut App) {
             }
             let _ = window.update(cx, |_, window, cx| {
                 window.activate_window();
-                shell.update(cx, |s, cx| {
-                    for file in &files {
-                        s.open_path(file, window, cx);
-                    }
-                });
+                shell.update(cx, |s, cx| s.open_all(&files, window, cx));
             });
         }
         None => {
@@ -379,7 +452,7 @@ fn main() {
     velopack::VelopackApp::build().run();
     // The files named on the command line, as Windows and Linux open a
     // file with an app.
-    hand(std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists()).map(|p| std::path::absolute(&p).unwrap_or(p)));
+    hand(std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists() || !p.to_string_lossy().starts_with('-')).map(|p| std::path::absolute(&p).unwrap_or(p)));
     // A run a script drives leaves the person's clipboard alone.
     if std::env::var_os("SEKAI_GO").is_some() {
         // SAFETY: nothing else has been started that reads the environment.
@@ -433,17 +506,28 @@ fn main() {
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
-        cx.on_action(|_: &shell::OpenSettings, cx| {
-            cx.defer(move |cx| {
-                if let Some((shell, _)) = windows::latest(cx) {
-                    settings::open(shell.downgrade(), None, cx);
-                }
-            });
+        cx.on_action(|_: &shell::OpenSettings, cx| in_a_window(cx, |s, window, cx| s.open_settings(None, window, cx)));
+        cx.on_action(|_: &About, cx| in_a_window(cx, |s, window, cx| s.open_settings(Some("about"), window, cx)));
+        cx.on_action(|_: &ShowShortcuts, cx| in_a_window(cx, |s, window, cx| s.open_settings(Some("shortcuts"), window, cx)));
+        cx.on_action(|_: &CheckUpdates, cx| in_a_window(cx, |s, window, cx| s.ask_updates(window, cx)));
+        cx.on_action(|_: &ReleaseNotes, _| sys::open(&sekai_core::update::release_page(sekai_core::update::current_version())));
+        cx.on_action(|_: &ReportProblem, _| sys::open(&format!("{}/issues", sekai_core::update::repo_page())));
+        // Heard here with no window open, and with the settings in front: a
+        // main window hears its own first.
+        cx.on_action(|_: &shell::NewFile, cx| in_a_window(cx, |s, window, cx| s.begin_here(window, cx)));
+        cx.on_action(|_: &shell::OpenFile, cx| in_a_window(cx, |s, window, cx| s.ask_open(window, cx)));
+        cx.on_action(|_: &shell::NewTab, cx| in_a_window(cx, |s, window, cx| s.show(None, window, cx)));
+        cx.on_action(|_: &shell::ReopenTab, cx| in_a_window(cx, |s, window, cx| s.reopen(window, cx)));
+        cx.on_action(|a: &OpenRecent, cx| {
+            let path = a.0.clone();
+            in_a_window(cx, move |s, window, cx| s.open_path(&path, window, cx));
         });
+        cx.on_action(|_: &ClearRecent, cx| in_a_window(cx, |s, _, cx| s.forget_all(cx)));
 
         let keys = key_bindings(cx);
         cx.bind_keys(keys);
         browser::take(&cfg.app.file_browser);
+        copilot::take(&cfg.app.suggest);
         browser::install(cx);
         set_menus(cx);
 
@@ -463,4 +547,15 @@ fn main() {
         })
         .detach();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::recent_names;
+
+    #[test]
+    fn two_files_of_one_name_say_their_folders_in_the_menu() {
+        let files = ["/a/one/x.md", "/a/two/x.md", "/a/y.md"].map(std::path::PathBuf::from);
+        assert_eq!(recent_names(&files), ["x.md (one)", "x.md (two)", "y.md"]);
+    }
 }

@@ -43,7 +43,9 @@ This file is the map: what the product is, the rules in a line each, and which d
 | The PDF reader: drawing, the find, links, dark pages, its keys | `crates/file-view/docs/pdf.md` |
 | A PowerPoint deck: its slides, its strip, saving it, presenting it | `crates/file-view/docs/deck.md` |
 | The rendered editor, formulas, the code editor, the tools' row, spelling | `crates/file-view/docs/editor.md` |
+| Making a file into another, and printing: what each kind offers, the sheet, the writers | `crates/file-view/docs/export.md` |
 | How the window shows a file: the tools' row, the panel beside it, zooming by hand, which tools there are | `crates/file-view/docs/viewer.md` |
+| What is suggested as a person writes, and how an AI is asked | `crates/copilot/README.md` |
 | The window: the first page, tabs, the strip, questions and notices | `docs/window.md` |
 | Default apps, files handed by the system, the bundle's kinds, what files wear in the Finder, per-system code | `docs/platform.md` |
 | Anything a person sees | `docs/design.md` |

@@ -156,7 +156,7 @@ impl Shell {
             }))
             .child(if narrow { div().w_full().flex().child(self.custom_tile(Slot::Mono, e.mono_face == CUSTOM, false, cx)).into_any_element() } else { self.custom_tile(Slot::Mono, e.mono_face == CUSTOM, false, cx) })
             .into_any_element();
-        vec![group(Some(t("English font").into()), None, vec![note], &theme), group(Some(t("CJK font").into()), None, vec![cjk], &theme), group(Some(t("Monospace font").into()), None, vec![mono], &theme), group(Some(t("Office documents").into()), None, vec![self.office_face(cx).into_any_element()], &theme)]
+        vec![group(Some(t("English font").into()), None, vec![note], &theme), group(Some(t("CJK font").into()), None, vec![cjk], &theme), group(Some(t("Monospace font").into()), None, vec![mono], &theme)]
     }
 
     pub(crate) fn office_face(&mut self, cx: &mut Context<Self>) -> Entity<file_view::aptos::Aptos> {

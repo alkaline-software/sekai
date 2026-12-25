@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sekai-core", "crates/sekai-app", "crates/file-core", "crates/file-view", "crates/file-browser", "crates/icons", "crates/cursors", "crates/document-icons"]
+members = ["crates/sekai-core", "crates/sekai-app", "crates/file-core", "crates/file-view", "crates/file-browser", "crates/icons", "crates/cursors", "crates/document-icons", "crates/copilot"]
 # The vendored crates are workspaces of their own; see each UPSTREAM.md.
 exclude = ["vendor"]
 
@@ -15,8 +15,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 dirs = "5"
 chrono = { version = "0.4", features = ["serde"] }
-regex = "1"
-unicode-normalization = "0.1"
 
 [profile.dev]
 # gpui's dependency tree is large; a little optimization keeps the window smooth in a dev build.
@@ -78,7 +76,7 @@ gpui-base = { path = "vendor/gpui-component/crates/base" }
 gpui-component-macros = { path = "vendor/gpui-component/crates/macros" }
 gpui-component-assets = { path = "vendor/gpui-component/crates/assets" }
 
-# Seven of the Word engine's crates: a font's file mapped, the ligatures a run asks for, a pattern's shade under words, where Word breaks lines and pages, the words of a Windows picture, the raised letters of an older .doc, and the notes of an .odt and an .rtf (each one's `UPSTREAM.md`).
+# Eight of the Word engine's crates: a font's file mapped, the ligatures a run asks for, a pattern's shade under words, where Word breaks lines and pages, the words of a Windows picture, the raised letters of an older .doc, the notes of an .odt and an .rtf, and the PDF of its pages (each one's `UPSTREAM.md`).
 [patch."https://github.com/storytold/wordcraft"]
 wordcraft-doc = { path = "vendor/wordcraft-doc" }
 wordcraft-docbin = { path = "vendor/wordcraft-docbin" }
@@ -87,6 +85,7 @@ wordcraft-formats = { path = "vendor/wordcraft-formats" }
 wordcraft-docx = { path = "vendor/wordcraft-docx" }
 wordcraft-layout = { path = "vendor/wordcraft-layout" }
 wordcraft-metafile = { path = "vendor/wordcraft-metafile" }
+wordcraft-pdf = { path = "vendor/wordcraft-pdf" }
 
 # Two of the workbook engine's crates: what Excel asks of a file, and how it shows a number and a date (each one's `UPSTREAM.md`).
 [patch."https://github.com/storytold/gridcraft"]
@@ -94,10 +93,11 @@ gridcraft-chart = { path = "vendor/gridcraft-chart" }
 gridcraft-numfmt = { path = "vendor/gridcraft-numfmt" }
 gridcraft-xlsx = { path = "vendor/gridcraft-xlsx" }
 
-# Five of the slide engine's crates: a font's file mapped, the standard's shapes, PowerPoint's lines and its steps for a text made to fit, charts drawn as the workbook's are, and what PowerPoint asks of a file (each one's `UPSTREAM.md`).
+# Six of the slide engine's crates: a font's file mapped, the standard's shapes, PowerPoint's lines and its steps for a text made to fit, charts drawn as the workbook's are, what PowerPoint asks of a file, and the PDF of its slides (each one's `UPSTREAM.md`).
 [patch."https://github.com/storytold/deckcraft"]
 deckcraft-fonts = { path = "vendor/deckcraft-fonts" }
 deckcraft-geom = { path = "vendor/deckcraft-geom" }
+deckcraft-pdf = { path = "vendor/deckcraft-pdf" }
 deckcraft-pptx = { path = "vendor/deckcraft-pptx" }
 deckcraft-render = { path = "vendor/deckcraft-render" }
 deckcraft-text = { path = "vendor/deckcraft-text" }
@@ -117,3 +117,5 @@ block = { path = "vendor/block" }
 proc-macro-error2 = { path = "vendor/proc-macro-error2" }
 # The PDF rasterizer, with dark pages and a drawing that can be stopped (`vendor/hayro/UPSTREAM.md`).
 hayro = { path = "vendor/hayro" }
+# What reads a page for it, with the letters of a face that has no table of its words (`vendor/hayro-interpret/UPSTREAM.md`).
+hayro-interpret = { path = "vendor/hayro-interpret" }

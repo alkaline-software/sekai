@@ -29,6 +29,9 @@ pub(crate) struct Windows {
     /// In the order they were last in front, the newest last.
     open: Vec<(WeakEntity<Shell>, AnyWindowHandle)>,
     shared: Option<Shared>,
+    /// The tabs closed, the last of them last, and where in its row each
+    /// stood: the app's, so those of a window that is gone come back too.
+    closed: Vec<(PathBuf, usize)>,
 }
 
 impl Global for Windows {}
@@ -47,6 +50,24 @@ pub(crate) fn front(window: AnyWindowHandle, cx: &mut App) {
         let it = open.remove(at);
         open.push(it);
     }
+}
+
+/// How many closed tabs are kept.
+const CLOSED: usize = 100;
+
+/// A tab closed, from its place in the row.
+pub(crate) fn closed(path: PathBuf, at: usize, cx: &mut App) {
+    let all = &mut cx.default_global::<Windows>().closed;
+    all.retain(|(p, _)| *p != path);
+    all.push((path, at));
+    if all.len() > CLOSED {
+        all.remove(0);
+    }
+}
+
+/// The one closed last, taken off the list.
+pub(crate) fn last_closed(cx: &mut App) -> Option<(PathBuf, usize)> {
+    cx.default_global::<Windows>().closed.pop()
 }
 
 /// Every main window open, the one last in front first.

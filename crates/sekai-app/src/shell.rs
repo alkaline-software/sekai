@@ -81,6 +81,8 @@ struct Notice {
     words: String,
     bad: bool,
     at: Instant,
+    /// What was made, which a press on the notice shows in its folder.
+    file: Option<PathBuf>,
 }
 
 /// What was being done when a file with changes not saved stood in the
@@ -143,7 +145,6 @@ pub struct Shell {
     shown: Option<EntityId>,
     /// The tabs in the order they last showed, the newest last.
     trail: Vec<EntityId>,
-    closed: Vec<PathBuf>,
     recent: Vec<PathBuf>,
     home_at: Option<usize>,
     home_scroll: ScrollHandle,
@@ -183,6 +184,8 @@ pub struct Shell {
 /// the note beside the row's name (`settings::line_noted`).
 #[derive(Default)]
 pub(crate) struct UpdateRow {
+    /// When GitHub was last asked in this run.
+    pub asked: Option<Instant>,
     pub checking: bool,
     pub found: Option<String>,
     /// An update is being fetched and put in place, from the press to the
@@ -221,9 +224,9 @@ pub enum Opens {
     /// was typed and not saved, last time's tabs where the settings say so,
     /// and the files handed over.
     First(Vec<PathBuf>, HashMap<PathBuf, Draft>),
-    /// Another of last time's windows, with its tabs and what was typed in
-    /// them.
-    Again(Vec<PathBuf>, HashMap<PathBuf, Draft>),
+    /// Another of last time's windows, with its tabs, the one of them that
+    /// showed, and what was typed in them.
+    Again(Vec<PathBuf>, Option<PathBuf>, HashMap<PathBuf, Draft>),
     /// One of its own, on the first page.
     New,
 }
@@ -238,6 +241,26 @@ fn files_of(cfg: &Config) -> Settings {
         writing: app.check_writing.then(|| app.writing_language.clone()),
         formats: if app.format_on_save { app.format_langs.clone() } else { Vec::new() },
     }
+}
+
+/// A newer version an earlier check found, remembered till it is installed.
+fn update_waiting() -> Option<String> {
+    let latest = update::UpdateState::load().latest;
+    (!update::from_store() && update::is_newer(&latest, update::current_version())).then_some(latest)
+}
+
+/// What the system says of an error, less the number it goes by there.
+fn without_number(words: &str) -> String {
+    let Some((head, rest)) = words.split_once(" (os error ") else { return words.to_string() };
+    let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == '-');
+    format!("{head}{}", tail.strip_prefix(')').unwrap_or(tail))
+}
+
+/// A few names in a row, and how many more there are.
+fn names_of(names: impl Iterator<Item = String>) -> String {
+    let all: Vec<String> = names.collect();
+    let (few, more) = (all[..all.len().min(3)].join(", "), all.len().saturating_sub(3));
+    if more > 0 { format!("{few} +{more}") } else { few }
 }
 
 /// Whether Sekai opens this file: what is not is dimmed in the panel for
@@ -263,9 +286,10 @@ impl Shell {
         windows::add(cx.weak_entity(), here, cx);
         let (cfg, recent, me, found) = match shared {
             Some(s) => (s.cfg, s.recent, s.you, s.found),
-            None => (Config::load(), recent::load().into_iter().filter(|p| openable(p)).collect(), sekai_core::you::read(), None),
+            None => (Config::load(), recent::load().into_iter().filter(|p| openable(p)).collect(), sekai_core::you::read(), update_waiting()),
         };
         file_view::pane::set(files_of(&cfg), cx);
+        crate::recent_menu(&recent, cx);
         let scrollers = Rc::new(Scrollers::default());
         let viewer = cx.new(|cx| Viewer::new(scrollers.clone(), window, cx));
         cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
@@ -288,7 +312,6 @@ impl Shell {
             tabs_row: Tabs::default(),
             shown: None,
             trail: Vec::new(),
-            closed: Vec::new(),
             recent,
             home_at: None,
             home_fig: Default::default(),
@@ -329,13 +352,13 @@ impl Shell {
         shell.fetch_chosen(cx);
         // What was typed and not saved in a run that ended with no moment
         // to ask is back in its tab.
-        let (first, files, again, mut drafts) = match opens {
+        let (first, files, again, showed, mut drafts) = match opens {
             Opens::First(files, drafts) => {
-                let again = if shell.cfg.app.reopen && files.is_empty() { ui.tabs } else { Vec::new() };
-                (true, files, again, drafts)
+                let (again, showed) = if shell.cfg.app.reopen && files.is_empty() { (ui.tabs, ui.shown) } else { Default::default() };
+                (true, files, again, showed, drafts)
             }
-            Opens::Again(tabs, drafts) => (false, Vec::new(), tabs, drafts),
-            Opens::New => (false, Vec::new(), Vec::new(), HashMap::new()),
+            Opens::Again(tabs, showed, drafts) => (false, Vec::new(), tabs, showed, drafts),
+            Opens::New => (false, Vec::new(), Vec::new(), None, HashMap::new()),
         };
         for path in again.iter().filter(|p| p.is_file() && openable(p)) {
             if shell.held_elsewhere(path, cx).is_none() {
@@ -344,13 +367,16 @@ impl Shell {
         }
         drafts.retain(|p, _| !files.contains(p));
         shell.take_drafts(drafts, window, cx);
-        for path in &files {
-            shell.open_path(path, window, cx);
+        // The one that showed shows again.
+        if let Some(pane) = showed.and_then(|path| shell.pane_at(&path, cx)) {
+            shell.show(Some(pane.entity_id()), window, cx);
         }
+        shell.open_all(&files, window, cx);
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 windows::front(window.window_handle(), cx);
                 this.read_you(cx);
+                this.check_updates_daily(cx);
             }
         })
         .detach();
@@ -362,8 +388,8 @@ impl Shell {
         windows::tell(&shell, cx.entity_id(), cx);
         // Those taken up are this launch's now, and written as its own.
         drafts::soon(cx);
-        if first && shell.cfg.app.check_updates {
-            shell.check_updates_later(cx);
+        if first {
+            shell.check_updates_daily(cx);
         }
         shell
     }
@@ -408,6 +434,7 @@ impl Shell {
     /// The settings as they are now, handed to every open file.
     fn share_cfg(&mut self, cx: &mut Context<Self>) {
         crate::browser::take(&self.cfg.app.file_browser);
+        crate::copilot::take(&self.cfg.app.suggest);
         file_view::pane::set(files_of(&self.cfg), cx);
     }
 
@@ -423,7 +450,12 @@ impl Shell {
 
     /// Something said over the page for a while.
     pub(crate) fn say(&mut self, words: String, bad: bool, cx: &mut Context<Self>) {
-        self.notice = Some(Notice { words, bad, at: Instant::now() });
+        self.say_of(words, bad, None, cx);
+    }
+
+    /// The same about a file that was made: a press on it shows the file.
+    pub(crate) fn say_of(&mut self, words: String, bad: bool, file: Option<PathBuf>, cx: &mut Context<Self>) {
+        self.notice = Some(Notice { words: without_number(&words), bad, at: Instant::now(), file });
         cx.notify();
         cx.spawn(async move |this, cx| {
             for wait in [NOTICE, NOTICE_FADE + Duration::from_millis(20)] {
@@ -443,7 +475,7 @@ impl Shell {
             self.stood.set(Some(at));
         }
         let me = cx.entity_id();
-        let kept = |s: &Shell| (s.going, Kept { window: s.stood.get(), tabs: s.files(cx) });
+        let kept = |s: &Shell| (s.going, Kept { window: s.stood.get(), tabs: s.files(cx), shown: s.shown_pane().map(|p| p.read(cx)).filter(|p| p.untitled.is_none()).map(|p| p.path.clone()) });
         let mut all: Vec<(bool, Kept)> = windows::all(cx).iter().map(|(s, _)| if s.entity_id() == me { kept(self) } else { kept(s.read(cx)) }).collect();
         if all.iter().any(|(going, _)| !going) {
             all.retain(|(going, _)| !going);
@@ -451,7 +483,7 @@ impl Shell {
         let mut all = all.into_iter().map(|(_, k)| k);
         let first = all.next().unwrap_or_else(|| kept(self).1);
         ui.window = first.window.or(ui.window);
-        ui.tabs = first.tabs;
+        (ui.tabs, ui.shown) = (first.tabs, first.shown);
         ui.others = all.collect();
         ui.settings_section = Some(self.settings_section.to_string());
         ui.save();
@@ -485,6 +517,15 @@ impl Shell {
         self.tabs.iter().map(|t| &t.pane).find(|p| p.read(cx).path == path).cloned()
     }
 
+    /// The path a file is open by where it is, here or in another window, and
+    /// its own where it is not: by a link in a folder, or its name in other
+    /// letters, one file was open twice, and each wrote over the other.
+    fn as_open(&self, path: PathBuf, cx: &Context<Self>) -> PathBuf {
+        let Ok(real) = path.canonicalize() else { return path };
+        let there = |s: &Shell| s.files(cx).into_iter().find(|p| *p == path || p.canonicalize().is_ok_and(|p| p == real));
+        there(self).or_else(|| windows::others(cx.entity_id(), cx).into_iter().find_map(|(s, _)| there(s.read(cx)))).unwrap_or(path)
+    }
+
     /// The other window that has this file open.
     fn held_elsewhere(&self, path: &Path, cx: &Context<Self>) -> Option<(Entity<Shell>, AnyWindowHandle)> {
         windows::others(cx.entity_id(), cx).into_iter().find(|(s, _)| s.read(cx).pane_at(path, cx).is_some())
@@ -511,6 +552,22 @@ impl Shell {
         self.tabs.push(Tab { pane, _subs: subs });
     }
 
+    /// Several files handed over at once, and one word about those that cannot
+    /// be shown, by their names.
+    pub(crate) fn open_all(&mut self, files: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let (opens, not): (Vec<&PathBuf>, Vec<&PathBuf>) = files.iter().partition(|p| p.is_dir() || openable(p));
+        for path in opens {
+            self.open_path(path, window, cx);
+        }
+        if !not.is_empty() {
+            self.cannot_show(&not.iter().map(|p| p.as_path()).collect::<Vec<_>>(), cx);
+        }
+    }
+
+    fn cannot_show(&mut self, files: &[&Path], cx: &mut Context<Self>) {
+        self.say(tf("Sekai cannot show {names}", &[("names", &names_of(files.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string())))]), true, cx);
+    }
+
     /// A file shown: in its tab where it has one, else in a new one. Sekai
     /// is for what is written: a picture, a video or a sound shows where a
     /// file holds it, and is not opened as a file of its own. A file open in
@@ -531,8 +588,10 @@ impl Shell {
             return;
         }
         if !openable(&path) {
+            self.cannot_show(&[&path], cx);
             return;
         }
+        let path = self.as_open(path, cx);
         if self.pane_at(&path, cx).is_none() {
             if let Some((shell, there)) = self.held_elsewhere(&path, cx) {
                 self.begin_away(cx);
@@ -569,8 +628,16 @@ impl Shell {
         cx.add_recent_document(path);
     }
 
+    /// None opened lately any more.
+    pub(crate) fn forget_all(&mut self, cx: &mut Context<Self>) {
+        self.recent.clear();
+        self.keep_recent(cx);
+        cx.notify();
+    }
+
     /// The list of files opened lately written down, off the main thread.
     fn keep_recent(&self, cx: &mut Context<Self>) {
+        crate::recent_menu(&self.recent, cx);
         let list = self.recent.clone();
         cx.background_executor()
             .spawn(async move {
@@ -580,7 +647,7 @@ impl Shell {
     }
 
     /// A tab brought forward, or the first page.
-    fn show(&mut self, id: Option<EntityId>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show(&mut self, id: Option<EntityId>, window: &mut Window, cx: &mut Context<Self>) {
         self.shown = id;
         self.home_at = None;
         self.begin_away(cx);
@@ -600,7 +667,7 @@ impl Shell {
     }
 
     /// The file browser, for files to open.
-    pub(super) fn ask_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ask_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ask = crate::browser::open(cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(paths) = ask.await else { return };
@@ -619,10 +686,14 @@ impl Shell {
             PaneEvent::Bad(words) => self.say(words.clone(), true, cx),
             PaneEvent::Done(words) => self.say(words.clone(), false, cx),
             // A link to a picture or an archive goes to the app that has it.
-            PaneEvent::Open(path) if !openable(path) => crate::sys::open_elsewhere(path),
+            PaneEvent::Open(path) if !openable(path) => self.elsewhere(path, cx),
             PaneEvent::Open(path) => self.open_path(path, window, cx),
             PaneEvent::Moved { to } => self.remember(to, cx),
-            PaneEvent::Gone => self.shut(pane.entity_id(), window, cx),
+            // A tab that went by itself says why.
+            PaneEvent::Gone => {
+                self.say(tf("{name} was deleted, and its tab is closed.", &[("name", &pane.read(cx).name())]), false, cx);
+                self.shut(pane.entity_id(), window, cx);
+            }
             PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
             // The viewer's, which hears the file too.
             PaneEvent::Menu(..) | PaneEvent::Drop(..) | PaneEvent::Watch | PaneEvent::Changed => {}
@@ -641,10 +712,19 @@ impl Shell {
         cx.notify();
     }
 
+    /// A file handed to the app the system has for it, or a word that there is
+    /// none.
+    fn elsewhere(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if let Err(why) = crate::sys::open_elsewhere(path) {
+            self.say(why, true, cx);
+        }
+    }
+
     /// What the file showing asks of the window by its tools.
     fn asked(&mut self, _: Entity<Viewer>, ev: &ViewerEvent, cx: &mut Context<Self>) {
         match ev {
             ViewerEvent::Bad(words) => self.say(words.clone(), true, cx),
+            ViewerEvent::Made { words, file } => self.say_of(words.clone(), false, Some(file.clone()), cx),
             ViewerEvent::Size { written, closer } => {
                 use sekai_core::config::TextSizes;
                 let (written, closer, whole) = (*written, *closer, TextSizes::default());
@@ -712,7 +792,7 @@ impl Shell {
             (p.path.clone(), p.untitled.is_some())
         });
         if !untitled {
-            self.closed.push(path);
+            windows::closed(path, ix, cx);
         }
         self.trail.retain(|t| *t != id);
         if self.shown == Some(id) {
@@ -723,12 +803,20 @@ impl Shell {
         cx.notify();
     }
 
-    fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        while let Some(path) = self.closed.pop() {
-            if path.is_file() {
-                self.open_path(&path, window, cx);
-                return;
+    pub(crate) fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while let Some((path, at)) = windows::last_closed(cx) {
+            // Opened again by hand since, it is no closed tab.
+            if !path.is_file() || self.pane_at(&path, cx).is_some() || self.held_elsewhere(&path, cx).is_some() {
+                continue;
             }
+            self.open_path(&path, window, cx);
+            // Back in its place in the row.
+            if let Some(from) = self.tabs.iter().position(|t| t.pane.read(cx).path == path) {
+                let tab = self.tabs.remove(from);
+                self.tabs.insert(at.min(self.tabs.len()), tab);
+                self.save_ui(window, cx);
+            }
+            return;
         }
     }
 
@@ -741,6 +829,9 @@ impl Shell {
             // Written here and now, as the app may be about to end.
             drafts::settle(cx);
             if !quit {
+                for (at, path) in self.files(cx).into_iter().enumerate().rev() {
+                    windows::closed(path, at, cx);
+                }
                 self.going = true;
                 self.save_ui(window, cx);
             }
@@ -850,7 +941,7 @@ impl Shell {
                 let Some(path) = self.menu_path.take() else { return };
                 match id.as_ref() {
                     "open" => self.open_path(&path, window, cx),
-                    "elsewhere" => crate::sys::open_elsewhere(&path),
+                    "elsewhere" => self.elsewhere(&path, cx),
                     "reveal" => crate::sys::reveal(&path),
                     "copy-path" => cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string())),
                     "trash" => {
@@ -871,9 +962,15 @@ impl Shell {
                         }
                     }
                     "close-others" => {
-                        let others: Vec<Entity<Pane>> = self.tabs.iter().map(|t| t.pane.clone()).filter(|p| p.read(cx).path != path && !p.read(cx).dirty(cx)).collect();
-                        for pane in others {
+                        let others = self.tabs.iter().map(|t| t.pane.clone()).filter(|p| p.read(cx).path != path);
+                        let (stay, go): (Vec<Entity<Pane>>, Vec<Entity<Pane>>) = others.partition(|p| p.read(cx).dirty(cx));
+                        // From the right, so each comes back to its own place.
+                        for pane in go.iter().rev() {
                             self.shut(pane.entity_id(), window, cx);
+                        }
+                        if !stay.is_empty() {
+                            let names = names_of(stay.iter().map(|p| p.read(cx).name()));
+                            self.say(tf("Left open, with changes not saved: {names}", &[("names", &names)]), false, cx);
                         }
                     }
                     _ => {}
@@ -891,15 +988,25 @@ impl Shell {
         cx.defer(move |cx| crate::settings::open(weak, section, cx));
     }
 
-    fn check_updates_later(&self, cx: &mut Context<Self>) {
-        if update::from_store() {
+    /// Asked for in the menu: About, with the check under way.
+    pub(crate) fn ask_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings(Some("about"), window, cx);
+        if !self.update.checking && !self.update.installing {
+            self.check_updates(true, cx);
+        }
+    }
+
+    /// The day's check for a newer version, at launch and each time a window
+    /// comes to the front: the app runs for weeks, and needs no clock for it.
+    fn check_updates_daily(&mut self, cx: &mut Context<Self>) {
+        if !self.cfg.app.check_updates || self.update.checking || self.update.installing || self.update.asked.is_some_and(|at| at.elapsed() < Duration::from_secs(3600)) || update::from_store() {
             return;
         }
-        let state = update::UpdateState::load();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.);
-        if now - state.last_check < 86_400. {
+        if now - update::UpdateState::load().last_check < 86_400. {
             return;
         }
+        self.update.asked = Some(Instant::now());
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |this, cx| this.check_updates(false, cx));
         })
@@ -912,6 +1019,7 @@ impl Shell {
     /// reached.
     pub(crate) fn check_updates(&mut self, asked: bool, cx: &mut Context<Self>) {
         self.update.checking = true;
+        self.update.asked = Some(Instant::now());
         self.update.outcome = None;
         self.update.said.set(Said::New);
         cx.notify();
@@ -1007,3 +1115,21 @@ async fn futures_lite_select<T: 'static>(task: Task<T>, ticker: impl std::future
     .await
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::{names_of, without_number};
+
+    #[test]
+    fn an_error_is_said_without_its_number() {
+        assert_eq!(without_number("a.txt could not be saved: Permission denied (os error 13)"), "a.txt could not be saved: Permission denied");
+        assert_eq!(without_number("a: denied (os error -5)."), "a: denied.");
+        assert_eq!(without_number("a (b)"), "a (b)");
+    }
+
+    #[test]
+    fn many_names_are_a_few_and_a_count() {
+        let names = |n: usize| names_of((0..n).map(|n| n.to_string()));
+        assert_eq!((names(1), names(3), names(5)), ("0".into(), "0, 1, 2".into(), "0, 1, 2 +2".into()));
+    }
+}

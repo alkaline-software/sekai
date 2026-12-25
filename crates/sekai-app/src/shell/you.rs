@@ -31,6 +31,7 @@ pub(crate) struct Me {
 
 impl Me {
     pub fn of(you: You) -> Self {
+        file_view::set_author(&you.name);
         Self { face: you.picture_at(28), you }
     }
 
@@ -181,6 +182,7 @@ impl Shell {
                     if let Err(e) = you::set_name(&name) {
                         this.say(tf("The settings could not be written: {e}", &[("e", &e)]), true, cx);
                     }
+                    file_view::set_author(&name);
                     this.me.you.name = name;
                     cx.notify();
                 }

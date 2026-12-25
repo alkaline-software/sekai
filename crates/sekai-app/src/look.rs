@@ -149,6 +149,11 @@ pub fn install(app: &sekai_core::config::AppConfig, cx: &mut App) {
 /// `sync_system_appearance` elsewhere: a pinned appearance would flip
 /// with the system.
 pub fn apply(appearance: &str, window: Option<&mut Window>, cx: &mut App) {
+    crate::sys::set_appearance(match appearance {
+        "light" => Some(false),
+        "dark" => Some(true),
+        _ => None,
+    });
     match appearance {
         "light" => Theme::change(ThemeMode::Light, window, cx),
         "dark" => Theme::change(ThemeMode::Dark, window, cx),

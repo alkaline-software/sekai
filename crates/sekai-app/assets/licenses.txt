@@ -28,12 +28,13 @@ SOFTWARE.
 
 Code and ideas taken from others, with their notices. The crates linked in, the faces and the icons have theirs in `crates/sekai-app/assets/licenses.txt`, which `scripts/licenses.R` gathers, with this page at its head, and the app shows (Settings, About, Licenses).
 
-- **DeckCraft** (https://github.com/storytold/deckcraft), MIT or Apache-2.0, Copyright storytold and the DeckCraft contributors. The engine of the PowerPoint pane. `deck/place.rs` lays a table's cell out by the rules of DeckCraft's `render/src/table.rs`; `deck/show.rs` follows the clock of its `ui-egui/src/show.rs`; `deck/stage.rs` draws the handles its `ui-egui/src/canvas.rs` does. Four of its crates are changed copies in `vendor/`, each with its changes in its `UPSTREAM.md`; the shapes in `vendor/deckcraft-geom` are from **craft-libs**, on the same terms, Copyright (c) 2026 ArtCraft Team and the craft-libs contributors, with text rectangles made by Nikita Rakitin from the formulas of ECMA-376.
+- **DeckCraft** (https://github.com/storytold/deckcraft), MIT or Apache-2.0, Copyright storytold and the DeckCraft contributors. The engine of the PowerPoint pane. `deck/place.rs` lays a table's cell out by the rules of DeckCraft's `render/src/table.rs`; `deck/show.rs` follows the clock of its `ui-egui/src/show.rs`; `deck/stage.rs` draws the handles its `ui-egui/src/canvas.rs` does. Its crates that are changed are copies in `vendor/`, each with its changes in its `UPSTREAM.md`; the shapes in `vendor/deckcraft-geom` are from **craft-libs**, on the same terms, Copyright (c) 2026 ArtCraft Team and the craft-libs contributors, with text rectangles made by Nikita Rakitin from the formulas of ECMA-376.
 - **Ely Office** (https://office.elygpui.com), MIT, Copyright (c) 2026 Yang Zhang. ElyShow's way of covering a Mac's screen for a show, its choice of the audience's screen, and its show's keys (`deck/show.rs`).
 - **Kubai Icons** (https://icons.kubai.design), MIT, Copyright (c) 2026 Kubai087 and the Kubai Icons contributors. The window's icons and many of the files', with their license beside them in `crates/icons/assets/` and `crates/icons/draw/kubai/`. The marks of the languages, the letters, the badges and the tools Kubai has none of are the studio's, drawn on its grids. A language's mark is its owner's.
 - **Catppuccin for VS Code Icons** (https://github.com/catppuccin/vscode-icons), MIT. Which names of files and folders wear which icon (`crates/icons/assets/files/names.json`, `NAMES-LICENSE`).
-- **GridCraft** and **WordCraft** (https://github.com/storytold/gridcraft, https://github.com/storytold/wordcraft), MIT or Apache-2.0, Copyright (c) 2026 ArtCraft Team and the contributors. The engines of the Excel and the Word pane. Four of WordCraft's crates and three of GridCraft's are changed copies in `vendor/`, each with its changes in its `UPSTREAM.md`.
+- **GridCraft** and **WordCraft** (https://github.com/storytold/gridcraft, https://github.com/storytold/wordcraft), MIT or Apache-2.0, Copyright (c) 2026 ArtCraft Team and the contributors. The engines of the Excel and the Word pane. Those of their crates that are changed are copies in `vendor/`, each with its changes in its `UPSTREAM.md`.
 - **Carlito** (Copyright 2013 The Carlito Project Authors) and **Caladea** (Copyright 2012 The Caladea Project Authors), SIL Open Font License 1.1. The faces that stand in for Calibri and Cambria, with their licenses in `crates/file-view/assets/fonts`.
+- **Open Metric Fonts** (https://github.com/open-metric-fonts/open-metric-fonts), SIL Open Font License 1.1, Copyright 2026 The Open Metric Fonts Authors and the authors of the faces each is made from. The faces that stand in for Office's others, fetched in Settings, each with its license beside it.
 - **Darkline** (https://github.com/anomalyco/darkline), MIT or Apache-2.0. Its notice is below.
 
 ## Darkline
@@ -2760,6 +2761,7 @@ typst-html 0.15.1  Apache-2.0  https://github.com/typst/typst
 typst-layout 0.15.1  Apache-2.0  https://github.com/typst/typst
 typst-library 0.15.1  Apache-2.0  https://github.com/typst/typst
 typst-macros 0.15.1  Apache-2.0  https://github.com/typst/typst
+typst-pdf 0.15.1  Apache-2.0  https://github.com/typst/typst
 typst-realize 0.15.1  Apache-2.0  https://github.com/typst/typst
 typst-svg 0.15.1  Apache-2.0  https://github.com/typst/typst
 typst-syntax 0.15.1  Apache-2.0  https://github.com/typst/typst
@@ -6382,7 +6384,7 @@ deckcraft-media 0.6.0  MIT OR Apache-2.0
 deckcraft-model 0.6.0  MIT OR Apache-2.0
 deckcraft-ogg 0.6.0  MIT OR Apache-2.0
 deckcraft-opus 0.6.0  MIT OR Apache-2.0
-deckcraft-pdf 0.6.0  MIT OR Apache-2.0
+deckcraft-pdf 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/deckcraft
 deckcraft-pptx 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/deckcraft
 deckcraft-render 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/deckcraft
 deckcraft-text 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/deckcraft
@@ -6426,7 +6428,6 @@ deckcraft-media 0.6.0  MIT OR Apache-2.0
 deckcraft-model 0.6.0  MIT OR Apache-2.0
 deckcraft-ogg 0.6.0  MIT OR Apache-2.0
 deckcraft-opus 0.6.0  MIT OR Apache-2.0
-deckcraft-pdf 0.6.0  MIT OR Apache-2.0
 deckcraft-vp9 0.6.0  MIT OR Apache-2.0
 
 DeckCraft
@@ -11117,6 +11118,32 @@ DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 
+infer 0.19.0  MIT  https://github.com/bojand/infer
+
+MIT License
+
+Copyright (c) 2019 Bojan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+
 inotify 0.10.2  ISC  https://github.com/hannobraun/inotify
 inotify-sys 0.1.8  ISC  https://github.com/hannobraun/inotify-sys
 
@@ -11287,6 +11314,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+==============================================================================
+
+krilla-svg 0.8.1  MIT OR Apache-2.0  https://github.com/LaurenzV/krilla
+
+MIT License
+
+Copyright (c) Laurenz Stampfl
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 
@@ -15035,6 +15076,7 @@ THE SOFTWARE.
 
 resvg 0.45.1  Apache-2.0 OR MIT  https://github.com/linebender/resvg
 resvg 0.46.0  Apache-2.0 OR MIT  https://github.com/linebender/resvg
+resvg 0.47.0  Apache-2.0 OR MIT  https://github.com/linebender/resvg
 resvg 0.49.0  Apache-2.0 OR MIT  https://github.com/linebender/resvg
 usvg 0.45.1  Apache-2.0 OR MIT  https://github.com/linebender/resvg
 usvg 0.46.0  Apache-2.0 OR MIT  https://github.com/linebender/resvg
@@ -22742,7 +22784,7 @@ wordcraft-formats 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/wordcra
 wordcraft-geom 0.6.0  MIT OR Apache-2.0
 wordcraft-layout 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/wordcraft
 wordcraft-metafile 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/wordcraft
-wordcraft-pdf 0.6.0  MIT OR Apache-2.0
+wordcraft-pdf 0.6.0  MIT OR Apache-2.0  https://github.com/storytold/wordcraft
 wordcraft-proof 0.6.0  MIT OR Apache-2.0
 wordcraft-render 0.6.0  MIT OR Apache-2.0
 
@@ -22772,7 +22814,6 @@ SOFTWARE.
 
 wordcraft-engine 0.6.0  MIT OR Apache-2.0
 wordcraft-geom 0.6.0  MIT OR Apache-2.0
-wordcraft-pdf 0.6.0  MIT OR Apache-2.0
 wordcraft-proof 0.6.0  MIT OR Apache-2.0
 wordcraft-render 0.6.0  MIT OR Apache-2.0
 
