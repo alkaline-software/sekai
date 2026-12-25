@@ -102,14 +102,14 @@ deckcraft-pptx = { path = "vendor/deckcraft-pptx" }
 deckcraft-render = { path = "vendor/deckcraft-render" }
 deckcraft-text = { path = "vendor/deckcraft-text" }
 
-[patch."https://github.com/zed-industries/zed"]
-gpui = { path = "vendor/gpui/crates/gpui" }
-gpui_macos = { path = "vendor/gpui/crates/gpui_macos" }
-
 # Stylo's derive, with one line changed so it builds beside gpui
 # (`vendor/stylo_derive/UPSTREAM.md`). Blitz, which draws an HTML file,
 # is built on Stylo.
 [patch.crates-io]
+# gpui itself, its Mac backend, and what that shares with an iPhone (vendor/gpui/UPSTREAM.md).
+gpui = { path = "vendor/gpui/crates/gpui" }
+gpui_platform_macos = { path = "vendor/gpui/crates/gpui_platform_macos" }
+gpui_platform_apple = { path = "vendor/gpui/crates/gpui_platform_apple" }
 mitex = { path = "vendor/mitex" }
 stylo_derive = { path = "vendor/stylo_derive" }
 # Two crates at the end of their line, each changed in a line or two so a future Rust still compiles them without a word (`vendor/block/UPSTREAM.md`, `vendor/proc-macro-error2/UPSTREAM.md`): the Objective-C blocks crate cocoa pulls in under gpui's Mac backend, and the proc-macro helper biome's derives pull in under Air.

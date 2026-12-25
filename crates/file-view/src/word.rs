@@ -530,7 +530,7 @@ impl WordPane {
 
     /// ⌘ and the wheel over the pages, which the window's router hears
     /// (`scroll.rs`).
-    pub fn zoom_wheel(&mut self, e: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    pub fn zoom_wheel(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
         self.zoom_by(crate::magnet::by_wheel(e), e.position, cx);
     }
 
@@ -621,7 +621,7 @@ impl WordPane {
             let held = self.session.sel.clone();
             self.link_down = self.link_to_press(page, x, y).map(|link| (link, e.position, held));
         }
-        if e.modifiers.secondary() {
+        if e.modifiers.secondary(cx) {
             if let Some(link) = self.link_under(page, x, y) {
                 return self.follow_link(&link, cx);
             }
@@ -757,7 +757,7 @@ impl WordPane {
 
     fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let (k, m) = (&e.keystroke, e.keystroke.modifiers);
-        let cmd = m.secondary();
+        let cmd = m.secondary(cx);
         // A key is the input method's while it is composing.
         if self.composing.is_some() && !cmd {
             return;
@@ -1137,7 +1137,7 @@ impl Render for WordPane {
                         .size_full()
                         .overflow_scroll()
                         .track_scroll(&self.scroll)
-                        .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+                        .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                         .on_pinch(cx.listener(|this, e: &PinchEvent, _, cx| this.zoom_by(crate::magnet::by_pinch(e.delta), e.position, cx)))
                         .on_mouse_down(MouseButton::Right, cx.listener(Self::right_press))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {

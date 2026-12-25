@@ -122,7 +122,7 @@ impl Shell {
                     let answer = match e.keystroke.key.as_str() {
                         "enter" => enter,
                         // As every Mac app's question has it.
-                        "d" if saves && e.keystroke.modifiers.secondary() => Answer::Discard,
+                        "d" if saves && e.keystroke.modifiers.secondary(cx) => Answer::Discard,
                         _ => return,
                     };
                     cx.stop_propagation();

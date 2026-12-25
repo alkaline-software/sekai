@@ -3185,14 +3185,6 @@ struct PaintInfo {
     code_copy: Option<(Bounds<Pixels>, f32, bool, bool)>,
 }
 
-impl IntoElement for EditorElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 /// Words, with what stands behind and over them: chips, what a find
 /// found, the selection, and an input method's underline.
 fn paint_flow(flow: &super::layout::Flow, origin: Point<Pixels>, line: usize, past_end: bool, info: &PaintInfo, window: &mut Window, cx: &mut App) {
@@ -3542,7 +3534,7 @@ impl Element for EditorElement {
                 if t.grid.slack() > 0. {
                     let room = Bounds::new(point(px(ox + t.inset), px(oy + top)), size(px(t.grid.shown()), px(bottom - top))).intersect(&view);
                     let to = editor.downgrade();
-                    let wheel = move |e: &ScrollWheelEvent, _: &mut Window, cx: &mut App| {
+                    let wheel = move |e: &ScrollEvent, _: &mut Window, cx: &mut App| {
                         let dx = f32::from(e.delta.pixel_delta(px(20.)).x);
                         let _ = to.update(cx, |ed, cx| ed.slide_table(first_line, dx, cx));
                     };
@@ -3687,10 +3679,10 @@ impl Element for EditorElement {
                         e.toggle_task_on(line, cx);
                         e.doc.end_step();
                     }
-                    Some(Hit::Link(target)) if !reading && (ev.modifiers.secondary() || (ev.click_count <= 1 && !e.writing_link(x, y))) => e.follow(target, cx),
+                    Some(Hit::Link(target)) if !reading && (ev.modifiers.secondary(cx) || (ev.click_count <= 1 && !e.writing_link(x, y))) => e.follow(target, cx),
                     hit => {
                         e.pressed_link = match hit {
-                            Some(Hit::Link(target)) if reading && (ev.modifiers.secondary() || ev.click_count <= 1) => Some(target),
+                            Some(Hit::Link(target)) if reading && (ev.modifiers.secondary(cx) || ev.click_count <= 1) => Some(target),
                             _ => None,
                         };
                         if !ev.modifiers.shift && e.write_cell_at(x, y, cx) {
@@ -3779,7 +3771,7 @@ impl Element for EditorElement {
                         Some(cells::Control::RowGrip(_) | cells::Control::ColumnGrip(_)) => Cursor::Grab,
                         Some(_) => Cursor::Press,
                         None => match e.hit(x, y) {
-                            Some(Hit::Link(_)) if inside && (e.mode == Mode::Reading || ev.modifiers.secondary() || !e.writing_link(x, y)) => Cursor::Press,
+                            Some(Hit::Link(_)) if inside && (e.mode == Mode::Reading || ev.modifiers.secondary(cx) || !e.writing_link(x, y)) => Cursor::Press,
                             Some(Hit::Task(_)) if inside && !e.read_only => Cursor::Press,
                             _ => Cursor::Text,
                         },

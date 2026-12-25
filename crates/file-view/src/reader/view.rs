@@ -303,7 +303,7 @@ impl Reader {
                     cx.notify();
                 }
             }))
-            .on_scroll_wheel(cx.listener(|this, e: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
                 cx.stop_propagation();
                 this.wheel(e, cx);
             }))

@@ -251,7 +251,7 @@ impl WordPane {
                     if k.key == "escape" {
                         this.find_close(window, cx);
                         cx.stop_propagation();
-                    } else if k.key == "g" && k.modifiers.secondary() {
+                    } else if k.key == "g" && k.modifiers.secondary(cx) {
                         this.find_step(!k.modifiers.shift, cx);
                         cx.stop_propagation();
                     }

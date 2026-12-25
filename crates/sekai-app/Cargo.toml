@@ -25,8 +25,8 @@ serde_json.workspace = true
 # The zed revision is pinned in Cargo.lock (cargo update -p gpui --precise <rev>).
 # gpui-component depends on the unpinned zed source, so a `rev` here would
 # produce a second copy of gpui that it does not build against.
-gpui = { git = "https://github.com/zed-industries/zed" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-component = { git = "https://github.com/longbridge/gpui-component", rev = "fd3bc2bbb8a2c4dfe268c1475682476ada54cd0c" }
 gpui-component-assets = { git = "https://github.com/longbridge/gpui-component", rev = "fd3bc2bbb8a2c4dfe268c1475682476ada54cd0c" }
 futures = "0.3"

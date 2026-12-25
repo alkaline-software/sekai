@@ -38,12 +38,12 @@ actions!(sekai_app, [Quit, NewWindow, CloseWindow, Hide, HideOthers, ShowAll, Mi
 
 /// A shortcut is named as the Mac has it and bound as `secondary-<key>`,
 /// which gpui makes ⌘ on a Mac and Ctrl elsewhere.
-fn key_bindings() -> Vec<KeyBinding> {
+fn key_bindings(cx: &App) -> Vec<KeyBinding> {
     use file_view::{FindHere, ReplaceHere, Save};
     use shell::*;
     // The commands whose keys Settings, Shortcuts, changes, first: a
     // binding of the same keys after them is asked first.
-    let mut keys = shortcuts::bindings();
+    let mut keys = shortcuts::bindings(cx);
     let window = Some(KEY_CONTEXT);
     keys.extend([
         KeyBinding::new("secondary-1", Tab1, window),
@@ -239,7 +239,7 @@ fn open_window(opens: Opens, bounds: Option<Bounds<Pixels>>, focus: bool, cx: &m
     } else {
         TitlebarOptions { title: Some("Sekai".into()), appears_transparent: false, traffic_light_position: None }
     };
-    cx.open_window(
+    cx.open_window_sync(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(titlebar),
@@ -441,7 +441,8 @@ fn main() {
             });
         });
 
-        cx.bind_keys(key_bindings());
+        let keys = key_bindings(cx);
+        cx.bind_keys(keys);
         browser::take(&cfg.app.file_browser);
         browser::install(cx);
         set_menus(cx);

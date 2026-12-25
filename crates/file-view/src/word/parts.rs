@@ -458,7 +458,7 @@ impl WordPane {
     /// A key while an equation is written in. Whether it was one of its.
     pub(super) fn equation_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         let m = e.keystroke.modifiers;
-        if self.session.math.is_none() || m.secondary() || m.alt || m.control {
+        if self.session.math.is_none() || m.secondary(cx) || m.alt || m.control {
             return false;
         }
         let (id, with) = match e.keystroke.key.as_str() {
@@ -561,7 +561,7 @@ impl WordPane {
                 return corner(right, foot);
             }
         }
-        if if keys.secondary() { self.link_under(page, x, y) } else { self.link_to_press(page, x, y) }.is_some() {
+        if if crate::scroll::command(&keys) { self.link_under(page, x, y) } else { self.link_to_press(page, x, y) }.is_some() {
             return Cursor::Press;
         }
         let host = self.host();

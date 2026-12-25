@@ -106,7 +106,7 @@ impl SheetPane {
         let grid = self.focus_handle(cx).is_focused(window);
         match k.key.as_str() {
             "escape" if here || (grid && self.edit.is_none() && self.copied.is_none()) => self.find_close(window, cx),
-            "g" if m.secondary() && (here || grid) => self.find_step(if m.shift { -1 } else { 1 }, cx),
+            "g" if m.secondary(cx) && (here || grid) => self.find_step(if m.shift { -1 } else { 1 }, cx),
             _ => return false,
         }
         true

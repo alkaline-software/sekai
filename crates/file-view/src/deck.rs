@@ -1050,7 +1050,7 @@ impl DeckPane {
     /// would do to a slide nobody chose.
     fn stage_key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let (key, m) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
-        let cmd = m.secondary();
+        let cmd = m.secondary(cx);
         let mac = cfg!(target_os = "macos");
         let named = key.chars().count() > 1 && key != "space";
         // A letter with nothing held, or with what makes another letter of

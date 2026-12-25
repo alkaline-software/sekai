@@ -235,7 +235,7 @@ impl Tabs {
         }
         // The key let go while the window was not looking (⌘Tab to
         // another app sends no release here) takes the numbers with it.
-        if self.hint_press.is_some() && !(window.is_window_active() && window.modifiers().secondary()) {
+        if self.hint_press.is_some() && !(window.is_window_active() && window.modifiers().secondary(cx)) {
             self.hint_press = None;
             self.hints = false;
         }
@@ -434,7 +434,7 @@ impl Tabs {
     /// The wait is a timer from the press, answered only if that press is
     /// still the one held.
     pub fn modifiers_changed<H: TabHost>(&mut self, m: &Modifiers, cx: &mut Context<H>) {
-        let alone = m.secondary() && m.number_of_modifiers() == 1;
+        let alone = m.secondary(cx) && m.number_of_modifiers() == 1;
         if alone == self.hint_press.is_some() {
             return;
         }

@@ -190,7 +190,7 @@ pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut Ap
         TitlebarOptions { title: Some(t("Settings").into()), appears_transparent: false, traffic_light_position: None }
     };
     let weak = s.downgrade();
-    let opened = cx.open_window(
+    let opened = cx.open_window_sync(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(titlebar),
