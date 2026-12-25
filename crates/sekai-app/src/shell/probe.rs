@@ -221,7 +221,18 @@ impl Shell {
                     self.file_menu(path, point(px(420.), px(60.)), cx);
                 }
             }
+            // `aptos=fetch`, `agree` or `refuse`, in the settings' Fonts.
+            "aptos" => {
+                let face = self.office_face(cx);
+                face.update(cx, |face, cx| face.probe(with, window, cx));
+            }
             "fontlist" => self.probe_font_list(crate::fonts::Slot::English, with, window, cx),
+            // `settings=off` puts their window away.
+            "settings" if with == "off" => {
+                if let Some(handle) = self.settings.take() {
+                    cx.defer(move |cx| drop(handle.update(cx, |_, window, _| window.remove_window())));
+                }
+            }
             "settings" => self.open_settings(Some(crate::settings::section_named(with)), window, cx),
             // A newer version waits, as a check finding one says: the first
             // page's button, About's dot, its button and the link to its

@@ -17,6 +17,15 @@
   "de": "Akzentfarbe",
   "es": "Color de acentuación"
  },
+ "Office documents": {
+  "zh-Hans": "Office 文档",
+  "zh-Hant": "Office 文件",
+  "ja": "Office 書類",
+  "ko": "Office 문서",
+  "fr": "Documents Office",
+  "de": "Office-Dokumente",
+  "es": "Documentos de Office"
+ },
  "Periwinkle": {
   "zh-Hans": "长春花蓝",
   "zh-Hant": "長春花藍",
@@ -115,15 +124,6 @@
   "fr": "Police CJK",
   "de": "CJK-Schrift",
   "es": "Fuente CJK"
- },
- "Cancel": {
-  "zh-Hans": "取消",
-  "zh-Hant": "取消",
-  "ja": "キャンセル",
-  "ko": "취소",
-  "fr": "Annuler",
-  "de": "Abbrechen",
-  "es": "Cancelar"
  },
  "Check automatically": {
   "zh-Hans": "自动检查",
@@ -269,15 +269,6 @@
   "de": "Alle laden",
   "es": "Descargar todo"
  },
- "Download failed": {
-  "zh-Hans": "下载失败",
-  "zh-Hant": "下載失敗",
-  "ja": "ダウンロードできませんでした",
-  "ko": "다운로드 실패",
-  "fr": "Échec du téléchargement",
-  "de": "Laden fehlgeschlagen",
-  "es": "No se pudo descargar"
- },
  "Download {name}": {
   "zh-Hans": "下载 {name}",
   "zh-Hant": "下載 {name}",
@@ -286,24 +277,6 @@
   "fr": "Télécharger {name}",
   "de": "{name} laden",
   "es": "Descargar {name}"
- },
- "Download {size}": {
-  "zh-Hans": "下载 {size}",
-  "zh-Hant": "下載 {size}",
-  "ja": "ダウンロード {size}",
-  "ko": "다운로드 {size}",
-  "fr": "Télécharger ({size})",
-  "de": "Laden ({size})",
-  "es": "Descargar ({size})"
- },
- "Downloading… {percent}%": {
-  "zh-Hans": "正在下载… {percent}%",
-  "zh-Hant": "正在下載… {percent}%",
-  "ja": "ダウンロード中… {percent}%",
-  "ko": "다운로드 중… {percent}%",
-  "fr": "Téléchargement… {percent} %",
-  "de": "Lädt … {percent} %",
-  "es": "Descargando… {percent} %"
  },
  "Editor": {
   "zh-Hans": "编辑器",

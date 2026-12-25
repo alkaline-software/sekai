@@ -27,7 +27,7 @@ Aptos comes first: it is what a new Office document is written in.
 
 ### 0. A way to look without Office
 
-- [ ] An environment variable for a probe that has `sys::office_fonts` find nothing, so both ways are seen on a Mac that has Office.
+- [x] An environment variable for a probe that has `sys::office_fonts` find nothing, so both ways are seen on a Mac that has Office: `FILE_VIEW_NO_OFFICE`.
 - [ ] A set of documents in the faces of the table above, in English and in Chinese, with their PDFs as Word, Excel and PowerPoint make them. The PDFs stay out of the repository: they hold Microsoft's faces.
 - [ ] The count to begin from: lines and pages that break elsewhere, for each face, with Office's faces hidden.
 
@@ -85,16 +85,16 @@ What can stand there, as Microsoft's pages said on December 24, 2026:
 Calibri, Cambria, Candara, Corbel, Constantia, Microsoft YaHei and SimSun are not offered for download: they come with Windows and Office alone. Their cards say they are here when they are, and what stands in for them when they are not.
 
 - [x] The license in Aptos's zip, read on December 25, 2026 (`Microsoft Aptos Fonts EULA.rtf`, beside 28 faces): "You may install and use any number of copies of the software on your devices"; no right to distribute or sublicense any of it; no reverse engineering, nor publishing it for others to copy. So a person may have it by our button and we may never pass it on.
-- [ ] The person sees those terms before the download and agrees to them there, in the app. The zip is `https://download.microsoft.com/download/8/6/0/860a94fa-7feb-44ef-ac79-c072d9113d69/Microsoft%20Aptos%20Fonts.zip`, version 4.40, 2,979,784 bytes, SHA-256 `6528fd120e719a9f985e94214eca6887d1653b88456916a792a630b02e95b025`.
-- [ ] Aptos goes from Microsoft's server to the person's computer. We keep no copy, in the repository, in a release or on a server of ours.
-- [ ] The file is held to a checksum we know, and a changed address or file sends the person to Microsoft's page.
+- [x] The person sees those terms before the download and agrees to them there, in the app. The zip is `https://download.microsoft.com/download/8/6/0/860a94fa-7feb-44ef-ac79-c072d9113d69/Microsoft%20Aptos%20Fonts.zip`, version 4.40, 2,979,784 bytes, SHA-256 `6528fd120e719a9f985e94214eca6887d1653b88456916a792a630b02e95b025`.
+- [x] Aptos goes from Microsoft's server to the person's computer (`file-core/src/aptos.rs`, `file-view/src/aptos.rs`), once for every app of the studio, in `~/.alkaline/office-fonts/aptos/`. We keep no copy, in the repository, in a release or on a server of ours.
+- [x] The file is held to a checksum we know, and a changed address or file sends the person to Microsoft's page.
 - [ ] Office's cloud fonts are left alone: they are for subscribers, in Office's own apps.
-- [ ] The app grows by nothing, and a document already open is laid out anew once a font has come.
+- [x] The app grows by nothing, and a document already open is laid out anew once a font has come. A page of 23 in Aptos, with Office hidden: laid out in 22 pages in Carlito, and with Microsoft's Aptos the same as with Office, to the pixel (December 25, 2026).
 
 ### 5. Saying so
 
 - [ ] Where a document's face is not here, the name in the face's field says what it is set in, in every language, and leads to its card where there is one.
-- [ ] A face the person installs is taken up without a restart.
+- [ ] A face the person installs is taken up without a restart (Aptos by our own button is; one installed in Font Book is not yet).
 
 ## Before it is done
 

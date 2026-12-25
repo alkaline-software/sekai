@@ -41,6 +41,8 @@ pub(crate) struct FontState {
     font_families_reading: bool,
     font_fetching: HashMap<&'static str, std::sync::Arc<std::sync::atomic::AtomicU64>>,
     font_failed: HashSet<&'static str>,
+    /// The row for Office's own face, made as the section is first drawn.
+    pub(crate) office: Option<Entity<file_view::aptos::Aptos>>,
 }
 
 impl Shell {
@@ -154,7 +156,11 @@ impl Shell {
             }))
             .child(if narrow { div().w_full().flex().child(self.custom_tile(Slot::Mono, e.mono_face == CUSTOM, false, cx)).into_any_element() } else { self.custom_tile(Slot::Mono, e.mono_face == CUSTOM, false, cx) })
             .into_any_element();
-        vec![group(Some(t("English font").into()), None, vec![note], &theme), group(Some(t("CJK font").into()), None, vec![cjk], &theme), group(Some(t("Monospace font").into()), None, vec![mono], &theme)]
+        vec![group(Some(t("English font").into()), None, vec![note], &theme), group(Some(t("CJK font").into()), None, vec![cjk], &theme), group(Some(t("Monospace font").into()), None, vec![mono], &theme), group(Some(t("Office documents").into()), None, vec![self.office_face(cx).into_any_element()], &theme)]
+    }
+
+    pub(crate) fn office_face(&mut self, cx: &mut Context<Self>) -> Entity<file_view::aptos::Aptos> {
+        self.set.fonts.office.get_or_insert_with(|| cx.new(file_view::aptos::Aptos::new)).clone()
     }
 
     /// The face the person chose for a Custom tile, empty while none was.
