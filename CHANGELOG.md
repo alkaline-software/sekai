@@ -19,6 +19,7 @@
 - A page wider than the window is shown whole.
 - Keys no longer reach the document while a menu or a card is open.
 - Quitting from the Dock asks about unsaved files, as ⌘Q does.
+- Files open sooner, Office files scroll and type more smoothly, and a closed code file gives its memory back.
 - A window that stopped redrawing after the system's appearance changed or a panel closed.
 
 ## v0.2.1

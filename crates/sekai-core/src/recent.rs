@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::paths;
+use crate::{behind, paths};
 
 /// How many are kept.
 pub const MOST: usize = 40;
@@ -16,7 +16,7 @@ fn file() -> PathBuf {
 
 /// The files opened lately, but those gone from their folders, newest first.
 pub fn load() -> Vec<PathBuf> {
-    let Some(serde_json::Value::Array(rows)) = paths::read_json(&file()) else { return Vec::new() };
+    let Some(serde_json::Value::Array(rows)) = behind::read_json(&file()) else { return Vec::new() };
     rows.iter().filter_map(|r| r.as_str()).map(PathBuf::from).filter(|p| kept(p)).collect()
 }
 
@@ -34,7 +34,7 @@ pub fn with(mut list: Vec<PathBuf>, path: &Path) -> Vec<PathBuf> {
 
 pub fn save(list: &[PathBuf]) -> std::io::Result<()> {
     let rows = list.iter().map(|p| serde_json::Value::String(p.to_string_lossy().to_string())).collect();
-    paths::write_json(&file(), &serde_json::Value::Array(rows))
+    behind::write_json(&file(), &serde_json::Value::Array(rows))
 }
 
 #[cfg(test)]

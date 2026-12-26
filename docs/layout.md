@@ -6,6 +6,7 @@ Where each part is, a line a file.
 Cargo.toml                 the workspace and the one version
 crates/sekai-core/         what is Sekai's own without a window; what it knows of files is `file-core`'s
   src/config.rs recent.rs    the settings; the files opened lately
+  src/behind.rs              the small files of state (`ui.json`, `recent.json`) written off the main thread, and waited for as the app ends
   src/you.rs                 the person's name and picture, one for all of the studio's apps
   src/paths.rs update.rs faces.rs packs.rs  the studio's
 crates/file-core/          what a file is, read and written, with no window: the same crate in every product that shows files (`crates/file-view/docs/viewer.md`)

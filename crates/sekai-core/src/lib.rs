@@ -1,6 +1,7 @@
 //! Sekai's core: everything without a window. The app crate draws it;
 //! the CLI (`sekai-core`) runs each part from a terminal.
 
+pub mod behind;
 pub mod config;
 pub mod faces;
 mod packs;

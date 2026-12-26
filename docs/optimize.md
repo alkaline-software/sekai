@@ -14,6 +14,8 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 - **What a key changes is drawn, and no more.** A page made into a picture keeps the list it was drawn from, and the next list beside it says which rows are to be drawn (`word/patch.rs`).
 - **A big file that is only read is mapped,** and what holds its bytes shares them (`FontData`).
 - **What is written again and again is written apart where it is long:** once for the same words, and with a rest after it by what it weighs (`crates/file-view/docs/files.md`, the drafts).
+- **What is closed is gone.** Each kind of file is opened and closed twelve times, and what is held after the last is what was held after the second. What a view hands to something that outlives it (a field's state, a global) holds the view weakly: two that hold each other are never let go of.
+- **What is made once a run is made on the thread that reads the file:** the queries of its languages, the measure of its face, the pages of its document. The first frame finds them made.
 - **A path is a name, not a look at the disk.** Whatever the path's root once did to the disk is done once a run.
 
 ## A pass
@@ -30,6 +32,56 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 ## Log
 
 Newest first.
+
+### After v0.2.1, 2026-12-27
+
+Covers `b50994b..` the commit that adds this entry: gpui 0.3.0 and the toolkit 1.1.0, Office's pages of tools in Word, Excel and PowerPoint with what is on them, PDF marks, export and print, the copilot, the notes' abilities. Twelve files were opened beside the build before the pass, both optimized alike, with the same steps in turn: forty frames drawn, sixty turns of the wheel, forty keys. The better of two runs on either side, in milliseconds: medians, the 95th of a hundred for the wheel, and the longest wait of the main thread as the file opens.
+
+| File | A frame | The wheel | A key's frame | Opening |
+|---|---|---|---|---|
+| Word, 300 pages | 1.6 → 0.9 | 6.3 → 2.8 | 1.7 → 1.2 | 140 → under 24 |
+| PowerPoint, 200 slides | 1.8 → 1.1 | 2.4 → 1.9 | 2.4 → 1.7 | under 24 |
+| Excel, every feature | 3.3 → 1.9 | 3.5 → 2.1 | 3.4 → 2.1 | 47 → 42 |
+| Excel, 20,000 rows | 2.6 → 1.9 | 3.0 → 2.4 | 2.6 → 1.9 | 42 → 35 |
+| CSV, 200,000 rows | 1.6 → 1.0 | 1.9 → 1.4 | 1.7 → 1.1 | 54 → under 24 |
+| Markdown with code in it | 1.1 → 1.1 | 2.2 → 2.0 | 1.7 → 1.6 | 185 → 61 |
+| Rust, 1.3 MB | 1.1 → 1.1 | 2.1 → 2.1 | 1.3 → 1.2 | 67 → 25 |
+| JSON, 2 MB in one line | 2.7 → 2.6 | 3.5 → 3.6 | 2.9 → 2.8 | 92 → 70 |
+| PDF, 1,000 pages | 0.9 → 0.8 | 1.7 → 1.5 | | under 24 |
+
+| What | Before | After |
+|---|---|---|
+| Rust, 1.3 MB, opened and closed eleven times: what is held | 528 MB | 27 MB |
+| Ten files opened and closed three times: the footprint | 590 MB | 420 MB |
+| The window drawn narrower and back with its tools out, a frame: a deck, the workbook | 3.3, 4.0 | 2.0, 2.7 |
+| From a press to the page: Word, a deck | 39, 40 | 25, 26 |
+| The same, the first of a run: a markdown with code, a Rust file | 191, 92 | 108, 75 |
+
+**Found and done**
+
+- **A fault met on the way: closed code was never let go of.** A text in the code editor stayed for good with its words, its lines and its syntax tree, 45 MB for this Rust file and 75 for the line of JSON. The toolkit keeps what a right click does in the field's state, and the closure given to it owns that state. The frame drawn holds it now, and the state weakly (the toolkit's `UPSTREAM.md`, 159). The window held the last field with the keyboard besides (160).
+- The cards of the icons, the diagrams, the thesaurus, the translation and the spelling were made whole in every frame of an Office file with none of them out, a fifth of it (`parts::card::away`).
+- The words of a slanted cell looked for their face four times a frame among every face there is, a quarter of the workbook's frame. A line once set is kept (`sheet/letters.rs`).
+- A page of Word that a flick brought in was drawn in its frame, 8 to 10 ms. The pages within half a screen are drawn ahead on another thread (`patch::Ahead`).
+- Word laid its document out in its first frame. The thread that reads it does (`word::Opened`).
+- A language's queries were compiled anew for every text and every block of code, on the main thread, 80 ms for R; and how the code's face is measured was found out in the first frame that had it, 40 ms. Both are made once, by the thread that reads the file (`colors_ready`, `fonts::Shaper`, `UPSTREAM.md` 158 and 161).
+- What is open and what was opened lately were written and waited for on the main thread before a pressed file was read, 8 ms and more each. They are written behind, and the app waits for them as it ends (`sekai_core::behind`).
+- English was made ready twice, for America's spelling and Britain's, whichever was asked for. The one asked for is made.
+- **Another fault met on the way:** where a gray border crossed a black one in a sheet, which was over the other changed from one opening to the next. The heavier is, and of two alike the same one each time (`borders.rs`).
+
+**Looked at and left**
+
+- At rest: 0 to 0.2% of a core with each kind open and its caret in it, and no wakeups.
+- Launch: 0.27 s to the first frame, as it was.
+- A key in 300 pages of Word: 3.6 ms, a layout of every page by the engine.
+- After ten files the checker of English holds some 140 MB of what is left: two copies of its dictionary, both upstream's, its rules, and what it found in the last thousand sentences.
+- Two `resvg`: 0.47 comes with Typst's PDF (`krilla-svg`), and goes when Typst takes a newer one.
+- Pictures of 275 samples at the top and turned down, light, and of fifteen cards out, going and out again, light and dark, beside the build before: alike but for carets, the window's lights and the corners of those borders.
+
+**For later**
+
+- A markdown of 900 KB, near the most that is written in as it reads: a key is 13 ms with its frame, since the whole text is read again twice (`live::markdown::read`, `piece_ranges`), and it holds 620 MB.
+- The first layout of a markdown over 1 MB, which is read only: half a second on the main thread, in the toolkit's `text/blocks.rs`.
 
 ### v0.2.1, 2026-12-24
 

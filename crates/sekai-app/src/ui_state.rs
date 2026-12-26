@@ -6,7 +6,7 @@
 //! unreadable file means defaults, never a refusal to start.
 
 use serde::{Deserialize, Serialize};
-use sekai_core::paths;
+use sekai_core::{behind, paths};
 
 /// The window's bounds as `window.window_bounds()` gives them, never
 /// `bounds()`: on Windows `bounds()` starts under the title bar while a
@@ -56,7 +56,7 @@ fn file() -> std::path::PathBuf {
 
 impl UiState {
     pub fn load() -> Self {
-        paths::read_as(&file())
+        behind::read_json(&file()).map(paths::taken).unwrap_or_default()
     }
 
     /// Something changed at a press, written at once.
@@ -68,7 +68,7 @@ impl UiState {
 
     pub fn save(&self) {
         if let Ok(v) = serde_json::to_value(self) {
-            let _ = paths::write_json(&file(), &v);
+            let _ = behind::write_json(&file(), &v);
         }
     }
 }

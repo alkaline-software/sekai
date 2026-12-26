@@ -429,6 +429,7 @@ static ENDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 
 pub(crate) fn end(cx: &mut App) {
     ENDS.store(true, std::sync::atomic::Ordering::Relaxed);
+    sekai_core::behind::settle();
     cx.quit();
 }
 
@@ -453,6 +454,8 @@ fn may_quit(cx: &mut App) -> bool {
             return false;
         }
     }
+    // What the last window wrote as it closed may still be on its way.
+    sekai_core::behind::settle();
     true
 }
 

@@ -846,6 +846,7 @@ impl Shell {
                 self.going = true;
                 self.save_ui(window, cx);
             }
+            sekai_core::behind::settle();
             return true;
         };
         self.show(Some(pane.entity_id()), window, cx);

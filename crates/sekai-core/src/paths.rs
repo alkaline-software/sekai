@@ -127,7 +127,7 @@ pub fn read_as<T: serde::Serialize + serde::de::DeserializeOwned + Default>(path
     read_json(path).map(taken).unwrap_or_default()
 }
 
-fn taken<T: serde::Serialize + serde::de::DeserializeOwned + Default>(v: Value) -> T {
+pub fn taken<T: serde::Serialize + serde::de::DeserializeOwned + Default>(v: Value) -> T {
     if let Ok(whole) = serde_json::from_value(v.clone()) {
         return whole;
     }
