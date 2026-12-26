@@ -49,6 +49,7 @@ crates/file-view/          a file shown and written in, the same crate in every 
   src/office_ui.rs           what the strips of Word, Excel and PowerPoint share: button, drop-down, list, colors, gallery
   src/reader.rs reader/      the PDF's pane: file, layout, tiles, work, words, search, find, view, side, strip, places, faces, and marks, hand, over, tools, sign, drops, area, leaves, list for what is done to it, written by file-core's `pdf_marks/` (`crates/file-view/docs/pdf.md`)
   src/export.rs export/      a file made into another: the sheet, make (every kind and what it is made into), paper (a PDF written by hand), code, web (`crates/file-view/docs/export.md`)
+  src/ink.rs ink/            the Draw page of Word, Excel and PowerPoint, knowing none of them: stroke, paint, pens, hand (what is in the hand), pad (the trackpad), page (the tools), card (a pen's), shape and words (ink made into them), inkml and part (in a file) (`crates/file-view/docs/ink.md`)
   src/html_web.rs html_shot.rs  the system's web view (html_menu.js: a right click in it, told to the app; html_page.js: what is found in it, and its zoom); a page drawn where there is none
   src/proof.rs               the marks of spelling and grammar every pane shares; each pane's own part is its `proof.rs` (`crates/file-view/docs/editor.md`, Spelling)
   src/words.rs               the word a press takes, for the panes that find their own

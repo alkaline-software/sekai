@@ -72,7 +72,7 @@ done
 if [[ "$IDENTITY" == "-" ]]; then
   codesign --force --deep --sign - "$APP"
 else
-  codesign --force --deep --sign "$IDENTITY" --options runtime --timestamp "$APP"
+  codesign --force --deep --sign "$IDENTITY" --options runtime --timestamp --entitlements crates/sekai-app/macos/Sekai.entitlements "$APP"
 fi
 codesign --verify --deep --strict --verbose=2 "$APP"
 

@@ -44,6 +44,8 @@ This file is the map: what the product is, the rules in a line each, and which d
 | A PowerPoint deck: its slides, its strip, saving it, presenting it | `crates/file-view/docs/deck.md` |
 | The rendered editor, formulas, the code editor, the tools' row, spelling | `crates/file-view/docs/editor.md` |
 | Making a file into another, and printing: what each kind offers, the sheet, the writers | `crates/file-view/docs/export.md` |
+| The Draw page and the ink in a file | `crates/file-view/docs/ink.md` |
+| What Word, Excel and PowerPoint share: icons, equations, diagrams, 3D models, a background taken out, the thesaurus, the accessibility check | `crates/file-view/docs/parts.md` |
 | How the window shows a file: the tools' row, the panel beside it, zooming by hand, which tools there are | `crates/file-view/docs/viewer.md` |
 | What is suggested as a person writes, and how an AI is asked | `crates/copilot/README.md` |
 | The window: the first page, tabs, the strip, questions and notices | `docs/window.md` |

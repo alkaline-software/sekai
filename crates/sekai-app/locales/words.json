@@ -287,15 +287,6 @@
   "de": "Lateinische Schrift",
   "es": "Fuente latina"
  },
- "Files": {
-  "zh-Hans": "文件",
-  "zh-Hant": "檔案",
-  "ja": "ファイル",
-  "ko": "파일",
-  "fr": "Fichiers",
-  "de": "Dateien",
-  "es": "Archivos"
- },
  "Find Next": {
   "zh-Hans": "查找下一个",
   "zh-Hant": "尋找下一個",
