@@ -232,6 +232,16 @@ fn in_a_window(cx: &mut App, f: impl FnOnce(&mut Shell, &mut Window, &mut Contex
     });
 }
 
+/// Something that did not go, said in the window in front: the settings', whose
+/// main window has the words, or the last main one.
+fn say(words: String, cx: &mut App) {
+    let active = cx.active_window();
+    let settings = windows::all(cx).into_iter().map(|(shell, _)| shell).find(|s| active.is_some() && s.read(cx).settings == active);
+    if let Some(shell) = settings.or_else(|| windows::latest(cx).map(|(shell, _)| shell)) {
+        shell.update(cx, |s, cx| s.say(words, true, cx));
+    }
+}
+
 /// The remembered bounds, when their center is still on a screen, with an
 /// edge within two points of the screen's usable area taken to it: a
 /// window a point short of the screen showed the window behind it there.
@@ -414,23 +424,44 @@ fn show_handed(cx: &mut App) {
     cx.activate(true);
 }
 
-/// Quit, once no file in any window has changes not saved: the first window
-/// that has one comes forward and asks, and its answer comes back here.
+/// A script's copy has its picture and ends, whatever is typed in it.
+static ENDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn end(cx: &mut App) {
+    ENDS.store(true, std::sync::atomic::Ordering::Relaxed);
+    cx.quit();
+}
+
+/// Whether the app may end: asked by a Mac of every way out, the Dock's Quit, a
+/// log out and a shutdown among them (`on_should_quit`), and by `quit`. The
+/// first window that has a file with changes not saved comes forward and asks,
+/// and its answer comes back to `quit`.
+fn may_quit(cx: &mut App) -> bool {
+    if ENDS.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    for (shell, window) in windows::all(cx) {
+        let may = window.update(cx, |_, window, cx| {
+            let may = shell.update(cx, |s, cx| s.may_go(true, window, cx));
+            if !may {
+                window.activate_window();
+            }
+            may
+        });
+        if !may.unwrap_or(true) {
+            cx.activate(true);
+            return false;
+        }
+    }
+    true
+}
+
+/// Quit, once no file in any window has changes not saved.
 pub(crate) fn quit(cx: &mut App) {
     cx.defer(|cx| {
-        for (shell, window) in windows::all(cx) {
-            let may = window.update(cx, |_, window, cx| {
-                let may = shell.update(cx, |s, cx| s.may_go(true, window, cx));
-                if !may {
-                    window.activate_window();
-                }
-                may
-            });
-            if !may.unwrap_or(true) {
-                return;
-            }
+        if may_quit(cx) {
+            cx.quit();
         }
-        cx.quit();
     });
 }
 
@@ -466,6 +497,7 @@ fn main() {
     });
     // The app stays running with no window; a Dock click opens one.
     app.on_reopen(show_handed);
+    app.on_should_quit(may_quit);
     cursors::install();
     app.run(move |cx: &mut App| {
         timed("the app begins");
@@ -480,6 +512,19 @@ fn main() {
         fonts::install(&cfg.app, cx);
         timed("fonts");
         shortcuts::install();
+        // What no app takes, told by the panes of files, which have no window
+        // to say it in.
+        let (unopened, mut heard) = futures::channel::mpsc::unbounded::<String>();
+        sys::on_unopened(move |words| {
+            let _ = unopened.unbounded_send(words);
+        });
+        cx.spawn(async move |cx| {
+            use futures::StreamExt as _;
+            while let Some(words) = heard.next().await {
+                cx.update(|cx| say(words, cx));
+            }
+        })
+        .detach();
         file_view::install(std::rc::Rc::new(ui_state::Files), cx);
         timed("files");
         look::install(&cfg.app, cx);
@@ -510,8 +555,8 @@ fn main() {
         cx.on_action(|_: &About, cx| in_a_window(cx, |s, window, cx| s.open_settings(Some("about"), window, cx)));
         cx.on_action(|_: &ShowShortcuts, cx| in_a_window(cx, |s, window, cx| s.open_settings(Some("shortcuts"), window, cx)));
         cx.on_action(|_: &CheckUpdates, cx| in_a_window(cx, |s, window, cx| s.ask_updates(window, cx)));
-        cx.on_action(|_: &ReleaseNotes, _| sys::open(&sekai_core::update::release_page(sekai_core::update::current_version())));
-        cx.on_action(|_: &ReportProblem, _| sys::open(&format!("{}/issues", sekai_core::update::repo_page())));
+        cx.on_action(|_: &ReleaseNotes, cx| sys::go(&sekai_core::update::release_page(sekai_core::update::current_version()), cx));
+        cx.on_action(|_: &ReportProblem, cx| sys::go(&format!("{}/issues", sekai_core::update::repo_page()), cx));
         // Heard here with no window open, and with the settings in front: a
         // main window hears its own first.
         cx.on_action(|_: &shell::NewFile, cx| in_a_window(cx, |s, window, cx| s.begin_here(window, cx)));

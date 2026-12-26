@@ -93,9 +93,12 @@ impl file_view::Host for Files {
 
     /// Never with Sekai itself, which could only show it the same way again.
     fn open_elsewhere(&self, path: &std::path::Path) {
-        if crate::sys::open_elsewhere(path).is_err() {
-            // With no window to say it in here, the file is shown where it is.
-            crate::sys::reveal(path);
+        if let Err(words) = crate::sys::open_elsewhere(path) {
+            crate::sys::unopened(words);
         }
+    }
+
+    fn unopened(&self, address: &str) {
+        crate::sys::unopened(crate::sys::no_app(address));
     }
 }

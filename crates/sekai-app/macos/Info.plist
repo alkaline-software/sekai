@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Sekai records your narration for the slides.</string>
+  <string>Sekai records your narration for the slides and writes what you say as subtitles in a slide show.</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>zh-Hant</string><string>ja</string><string>ko</string><string>fr</string><string>de</string><string>es</string></array>
   <key>CFBundleDocumentTypes</key>
   <array>

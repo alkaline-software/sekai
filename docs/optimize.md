@@ -166,7 +166,7 @@ At rest the first page takes 0.4% of a core and a file with a caret 0.4 to 1.1% 
 
 **Looked at and left**
 
-- The rendered markdown editor (up to 256 KB): a key is 1.3 ms and a frame 1.6 ms at 158 KB.
+- The rendered markdown editor (up to 1 MB): a key is 1.3 ms and a frame 1.6 ms at 158 KB.
 - The sheet's cells, the PDF's tiles, the first page, the settings: within a frame many times over.
 - Clocks that run only while something moves or is fetched: a glide, a bar of progress.
 - The first layout of a long markdown (250 ms for 20,000 lines), once a file and once a width.

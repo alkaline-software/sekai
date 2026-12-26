@@ -212,7 +212,7 @@ impl Shell {
         let (home, how) = (entry.home, needs.how);
         let said: SharedString = [tf("Needs {program}", &[("program", &needs.program)]).to_string(), how.to_string()].iter().filter(|l| !l.is_empty()).cloned().collect::<Vec<_>>().join("\n").into();
         let pill = choice_pill(id, "icons/external-link.svg", entry.name, Press::Quiet, false, &theme)
-            .on_click(move |_, _, _| crate::sys::open(home))
+            .on_click(move |_, _, cx| crate::sys::go(home, cx))
             .tooltip(move |window, cx| crate::widgets::tip(said.clone(), window, cx));
         Some(pill.into_any_element())
     }

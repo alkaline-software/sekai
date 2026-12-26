@@ -261,6 +261,26 @@ pub fn trash_path(path: &std::path::Path) -> Result<(), String> {
     }
 }
 
+/// Hears what no app on the computer takes, in words (`main`), once as the app
+/// begins: it is found where there is no window to say it in.
+pub fn on_unopened(tell: impl Fn(String) + Send + Sync + 'static) {
+    let _ = UNOPENED.set(Box::new(tell));
+}
+
+static UNOPENED: std::sync::OnceLock<Box<dyn Fn(String) + Send + Sync>> = std::sync::OnceLock::new();
+
+/// Says it.
+pub fn unopened(words: String) {
+    if let Some(tell) = UNOPENED.get() {
+        tell(words);
+    }
+}
+
+/// What is said of something no app takes.
+pub fn no_app(what: &str) -> String {
+    crate::i18n::tf("No app on this computer opens {what}", &[("what", &what)])
+}
+
 /// A file opened with the app the system has for its kind, or shown in the
 /// file manager where that app is this one, which could only show it the
 /// same way again.
@@ -272,7 +292,7 @@ pub fn open_elsewhere(path: &std::path::Path) -> Result<(), String> {
     } else if opens(&path.to_string_lossy()) {
         open(&path.to_string_lossy());
     } else {
-        return Err(crate::i18n::tf("No app on this computer opens {what}", &[("what", &path.file_name().unwrap_or_default().to_string_lossy())]));
+        return Err(no_app(&path.file_name().unwrap_or_default().to_string_lossy()));
     }
     Ok(())
 }

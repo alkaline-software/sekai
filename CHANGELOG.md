@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.2.2
+
+1. **Word, Excel and PowerPoint, page by page as Office has them.** Every page of tools has Office's own, in two tidy rows, and a narrow window makes each thing smaller before it puts any away.
+2. **Drawing, icons, equations, SmartArt and 3-D models** in all three, with shapes sorted as Office sorts them.
+3. **More of Word:** watermarks, mail merge, cover pages, comparing documents, framed paragraphs where they stand, Simple Markup.
+4. **More of Excel:** sorting by several columns, slicers and timelines, PivotTable groups, scenarios, Goal Seek and Solver, form controls, several looks in one cell, 3-D charts.
+5. **More of PowerPoint:** video and sound, sections, custom shows, masters, guides, the animation pane, recording and subtitles.
+6. **Export and print** for every kind of file, and marks, signatures and forms on a PDF.
+7. **Copilot:** the next words in gray as you write, from the Claude or Codex you already have. Off until you turn it on.
+8. **Spelling with F7 and translation on your Mac**, with nothing sent anywhere.
+9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them.
+10. **A new icon and colors**, and pictures of your files in every view of the file browser.
+
+**Fixes**
+
+- Select All leaves the page where it is, and what a find goes to stands in the upper part of the window.
+- A page wider than the window is shown whole.
+- Keys no longer reach the document while a menu or a card is open.
+- Quitting from the Dock asks about unsaved files, as ⌘Q does.
+- A window that stopped redrawing after the system's appearance changed or a panel closed.
+
 ## v0.2.1
 
 1. **A window you leave alone rests.** Sekai uses next to nothing while a file just sits there, with the caret blinking.

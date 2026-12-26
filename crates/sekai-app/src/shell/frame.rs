@@ -23,8 +23,8 @@ impl Shell {
     /// in the danger's ink where a thing did not go. It takes no room, and
     /// fades where it stands. Over the tools it took the presses meant for
     /// them.
-    pub(super) fn render_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let notice = self.notice.as_ref()?;
+    pub(crate) fn render_notice(&self, in_settings: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let notice = self.notice.as_ref().filter(|n| n.in_settings == in_settings)?;
         let age = notice.at.elapsed();
         if age >= NOTICE + NOTICE_FADE {
             return None;
@@ -35,11 +35,12 @@ impl Shell {
         let moving = moving_in || goes > 0.;
         let (icon, ink) = if notice.bad { ("icons/triangle-alert.svg", theme.danger) } else { ("icons/check.svg", theme.link) };
         let words = notice.words.clone();
-        let tools = if self.shown.is_some() { self.viewer.read(cx).tools_h(cx).0 } else { 0. };
+        let tools = if !in_settings && self.shown.is_some() { self.viewer.read(cx).tools_h(cx).0 } else { 0. };
         Some(
             div()
                 .absolute()
-                .top(px(tools + 8. - 6. * (1. - comes)))
+                // Over the foot of the settings, whose rows begin at the top.
+                .map(|d| if in_settings { d.bottom(px(18. - 6. * (1. - comes))) } else { d.top(px(tools + 8. - 6. * (1. - comes))) })
                 .left_0()
                 .right_0()
                 .flex()
@@ -311,7 +312,7 @@ impl Render for Shell {
         let tabs = self.tabs_row.render(&items, cx);
         let strip_h = f32::from(TITLEBAR_H);
         let body = self.render_body(card_w, card_h - strip_h, window, cx);
-        let notice = self.render_notice(cx);
+        let notice = self.render_notice(false, cx);
         let card = v_flex()
             .size_full()
             .bg(theme.background)

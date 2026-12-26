@@ -197,15 +197,6 @@
   "de": "Fenster schließen",
   "es": "Cerrar ventana"
  },
- "Copy Path": {
-  "zh-Hans": "拷贝路径",
-  "zh-Hant": "拷貝路徑",
-  "ja": "パスをコピー",
-  "ko": "경로 복사",
-  "fr": "Copier le chemin",
-  "de": "Pfad kopieren",
-  "es": "Copiar ruta"
- },
  "Could not reach GitHub.": {
   "zh-Hans": "无法连接 GitHub。",
   "zh-Hant": "無法連線 GitHub。",
@@ -431,15 +422,6 @@
   "de": "Öffnen als",
   "es": "Abrir como"
  },
- "Open with Default App": {
-  "zh-Hans": "用默认应用打开",
-  "zh-Hant": "用預設 App 打開",
-  "ja": "デフォルトのアプリで開く",
-  "ko": "기본 앱으로 열기",
-  "fr": "Ouvrir avec l’app par défaut",
-  "de": "Mit Standard-App öffnen",
-  "es": "Abrir con la app predeterminada"
- },
  "Other App…": {
   "zh-Hans": "其他软件…",
   "zh-Hant": "其他軟體…",
@@ -539,15 +521,6 @@
   "de": "Auf {size} pt zurücksetzen",
   "es": "Restablecer a {size} pt"
  },
- "Reveal in Finder": {
-  "zh-Hans": "在访达中显示",
-  "zh-Hant": "在 Finder 中顯示",
-  "ja": "Finder に表示",
-  "ko": "Finder에서 보기",
-  "fr": "Afficher dans le Finder",
-  "de": "Im Finder zeigen",
-  "es": "Mostrar en el Finder"
- },
  "Sans serif": {
   "zh-Hans": "无衬线",
   "zh-Hant": "無襯線",
@@ -628,15 +601,6 @@
   "fr": "Afficher dans l’Explorateur",
   "de": "Im Explorer anzeigen",
   "es": "Mostrar en el Explorador"
- },
- "Show in folder": {
-  "zh-Hans": "在文件夹中显示",
-  "zh-Hant": "在資料夾中顯示",
-  "ja": "フォルダで表示",
-  "ko": "폴더에서 보기",
-  "fr": "Afficher dans le dossier",
-  "de": "Im Ordner anzeigen",
-  "es": "Mostrar en la carpeta"
  },
  "System": {
   "zh-Hans": "跟随系统",

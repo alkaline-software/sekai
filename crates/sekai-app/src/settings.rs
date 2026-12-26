@@ -494,6 +494,7 @@ impl Shell {
                                     .min_h_0()
                                     .child(v_flex().id("settings-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.settings_scroll).px(PAGE_X).pt(px(2.)).pb(px(24.)).child(page_in(format!("page-{section}"), v_flex().gap(px(18.)).children(rows))))
                                     .vertical_scrollbar(&self.settings_scroll)
+                                    .children(self.render_notice(true, cx))
                             }),
                     ),
             )
@@ -560,7 +561,7 @@ impl Shell {
             true,
             Rc::new(|this: &mut Self, key, window, cx| {
                 this.cfg.app.appearance = key.to_string();
-                let _ = Config::edit(|c| c.app.appearance = key.to_string());
+                this.kept(Config::edit(|c| c.app.appearance = key.to_string()), cx);
                 crate::look::apply(key, Some(window), cx);
                 cx.notify();
             }),
@@ -586,7 +587,7 @@ impl Shell {
                 .when(key == chosen, |d| d.child(div().size(px(14.)).rounded_full().border_2().border_color(ground)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.cfg.app.accent = key.to_string();
-                    let _ = Config::edit(|c| c.app.accent = key.to_string());
+                    this.kept(Config::edit(|c| c.app.accent = key.to_string()), cx);
                     crate::look::install(&this.cfg.app, cx);
                     let appearance = this.cfg.app.appearance.clone();
                     crate::look::apply(&appearance, Some(window), cx);
@@ -634,7 +635,7 @@ impl Shell {
             .text_decoration_1()
             .text_decoration_color(mix(theme.foreground.opacity(0.35), hover, lit("studio-link")))
             .child(hover_layer("studio-link"))
-            .on_click(|_, _, _| crate::sys::open("https://github.com/alkaline-software"))
+            .on_click(|_, _, cx| crate::sys::go("https://github.com/alkaline-software", cx))
             .child("Alkaline Software")
             .into_any_element();
         let title = v_flex()
@@ -644,17 +645,17 @@ impl Shell {
             .pb(px(20.))
             .child(weave(&t("{studio} presents"), vec![("studio", studio)], h_flex().text_size(px(14.)).text_color(theme.muted_foreground).gap(px(0.))))
             // The icon and the name open the source, as the GitHub pill does.
-            .child(div().id("about-icon").mt(px(18.)).cursor_pointer().opacity(1. - 0.18 * lit("about-icon")).child(hover_layer("about-icon")).on_click(|_, _, _| crate::sys::open(&update::repo_page())).child(img("icon/icon-512.png").size(px(88.))))
-            .child(h_flex().id("about-name").mt(px(6.)).items_center().cursor_pointer().opacity(1. - 0.18 * lit("about-name")).child(hover_layer("about-name")).on_click(|_, _, _| crate::sys::open(&update::repo_page())).child(wordmark("Sekai", 42., theme.link, cx)).when_some(KANJI, |d, k| d.child(kanji(k, 42., theme.primary, cx))))
+            .child(div().id("about-icon").mt(px(18.)).cursor_pointer().opacity(1. - 0.18 * lit("about-icon")).child(hover_layer("about-icon")).on_click(|_, _, cx| crate::sys::go(&update::repo_page(), cx)).child(img("icon/icon-512.png").size(px(88.))))
+            .child(h_flex().id("about-name").mt(px(6.)).items_center().cursor_pointer().opacity(1. - 0.18 * lit("about-name")).child(hover_layer("about-name")).on_click(|_, _, cx| crate::sys::go(&update::repo_page(), cx)).child(wordmark("Sekai", 42., theme.link, cx)).when_some(KANJI, |d, k| d.child(kanji(k, 42., theme.primary, cx))))
             .child(div().mt(px(4.)).text_size(px(12.5)).text_color(theme.muted_foreground).child(tf("Version {version}", &[("version", &update::current_version())])));
         let pills = h_flex()
             .w_full()
             .justify_center()
             .pt(px(4.))
             .gap(px(8.))
-            .when_some(SITE, |d, url| d.child(small_pill("about-site", "icons/globe.svg", t("Website"), Press::Quiet, false, &theme).h(px(28.)).on_click(move |_, _, _| crate::sys::open(url))))
-            .child(small_pill("about-source", "icons/github.svg", "GitHub", Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, _| crate::sys::open(&update::repo_page())))
-            .child(small_pill("about-notes", "icons/file-text.svg", t("Release Notes"), Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, _| crate::sys::open(&update::release_page(update::current_version()))))
+            .when_some(SITE, |d, url| d.child(small_pill("about-site", "icons/globe.svg", t("Website"), Press::Quiet, false, &theme).h(px(28.)).on_click(move |_, _, cx| crate::sys::go(url, cx))))
+            .child(small_pill("about-source", "icons/github.svg", "GitHub", Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, cx| crate::sys::go(&update::repo_page(), cx)))
+            .child(small_pill("about-notes", "icons/file-text.svg", t("Release Notes"), Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, cx| crate::sys::go(&update::release_page(update::current_version()), cx)))
             .child(small_pill("about-licenses", "icons/book-open.svg", t("Licenses"), Press::Quiet, false, &theme).h(px(28.)).on_click(|_, _, cx| cx.defer(crate::licenses::show)));
         // The button's words are where the update stands: "Check for
         // updates", then "Update to x" once a newer version waits, in one
@@ -693,7 +694,7 @@ impl Shell {
                         .text_decoration_1()
                         .text_decoration_color(mix(ink.opacity(0.6), hover, lit("update-notes")))
                         .child(hover_layer("update-notes"))
-                        .on_click(move |_, _, _| crate::sys::open(&update::release_page(&v)))
+                        .on_click(move |_, _, cx| crate::sys::go(&update::release_page(&v), cx))
                         .child(t("Release notes"))
                         .into_any_element(),
                 )
@@ -722,7 +723,7 @@ impl Shell {
             self.cfg.app.check_updates,
             Rc::new(|this: &mut Self, on, _, cx| {
                 this.cfg.app.check_updates = on;
-                let _ = Config::edit(|c| c.app.check_updates = on);
+                this.kept(Config::edit(|c| c.app.check_updates = on), cx);
                 cx.notify();
             }),
             cx,
@@ -850,7 +851,7 @@ impl Shell {
         if what == "language" {
             let code = id.to_string();
             self.cfg.app.language = code.clone();
-            let _ = Config::edit(|c| c.app.language = code.clone());
+            self.kept(Config::edit(|c| c.app.language = code.clone()), cx);
             // On a Mac the app's own `AppleLanguages` is the setting, which
             // System Settings writes too.
             crate::sys::set_own_language(if code == "system" { None } else { crate::i18n::LANGS.iter().find(|(c, _, _)| *c == code).map(|(_, _, bundle)| *bundle).or(Some("en")) });

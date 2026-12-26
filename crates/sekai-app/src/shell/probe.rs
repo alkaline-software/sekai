@@ -20,7 +20,7 @@ impl Shell {
                 if let Err(e) = shot {
                     eprintln!("sekai: SEKAI_SHOT: {e}");
                 }
-                cx.quit();
+                crate::end(cx);
             });
         })
         .detach();

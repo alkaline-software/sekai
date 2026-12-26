@@ -83,6 +83,8 @@ struct Notice {
     at: Instant,
     /// What was made, which a press on the notice shows in its folder.
     file: Option<PathBuf>,
+    /// Said while the settings were in front, and over their page.
+    in_settings: bool,
 }
 
 /// What was being done when a file with changes not saved stood in the
@@ -441,11 +443,17 @@ impl Shell {
     /// A setting changed: written, and every open file told.
     pub(crate) fn change(&mut self, change: impl Fn(&mut Config), cx: &mut Context<Self>) {
         change(&mut self.cfg);
-        if let Err(e) = Config::edit(|c| change(c)) {
-            self.say(tf("The settings could not be written: {e}", &[("e", &e)]), true, cx);
-        }
+        self.kept(Config::edit(|c| change(c)), cx);
         self.share_cfg(cx);
         cx.notify();
+    }
+
+    /// Whether a setting was written down: what was not is said, since it holds
+    /// only until Sekai quits.
+    pub(crate) fn kept(&mut self, done: std::io::Result<()>, cx: &mut Context<Self>) {
+        if let Err(e) = done {
+            self.say(tf("The settings could not be written: {e}", &[("e", &e)]), true, cx);
+        }
     }
 
     /// Something said over the page for a while.
@@ -455,7 +463,10 @@ impl Shell {
 
     /// The same about a file that was made: a press on it shows the file.
     pub(crate) fn say_of(&mut self, words: String, bad: bool, file: Option<PathBuf>, cx: &mut Context<Self>) {
-        self.notice = Some(Notice { words: without_number(&words), bad, at: Instant::now(), file });
+        // A script's windows are never in front: with the settings open it is
+        // looked for there.
+        let in_settings = self.settings.is_some() && (cx.active_window() == self.settings || std::env::var_os("SEKAI_GO").is_some());
+        self.notice = Some(Notice { words: without_number(&words), bad, at: Instant::now(), file, in_settings });
         cx.notify();
         cx.spawn(async move |this, cx| {
             for wait in [NOTICE, NOTICE_FADE + Duration::from_millis(20)] {
