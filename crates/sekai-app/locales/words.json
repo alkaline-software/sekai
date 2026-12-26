@@ -1330,5 +1330,14 @@
   "fr": "Polices des documents Office",
   "de": "Schriften für Office-Dokumente",
   "es": "Fuentes de los documentos de Office"
+ },
+ "Fonts": {
+  "zh-Hans": "字体",
+  "zh-Hant": "字型",
+  "ja": "フォント",
+  "ko": "글꼴",
+  "fr": "Polices",
+  "de": "Schriftarten",
+  "es": "Tipos de letra"
  }
 }

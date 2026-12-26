@@ -19,6 +19,7 @@ crates/file-core/          what a file is, read and written, with no window: the
   src/notebook.rs            a notebook's cells as a text to write in, and that text put back in its JSON
   src/editing.rs editing/    the code editor's Enter, pairs and comments, and the studio's formatters (`crates/file-view/docs/editor.md`)
   src/export/                a text set as a PDF by Typst, as a Word document and a web page, what it links to set after it, pages as pictures (`crates/file-view/docs/export.md`)
+  src/signatures.rs          the person's signatures, one set for every app, and ink out of a hand's movement or a picture (`crates/file-view/docs/pdf.md`, Signatures)
   src/formatters.rs formatter_packs.rs  a formatter's program fetched from its own release
   src/format.rs check.rs     formatters for a save; spelling and grammar
   src/git.rs follow.rs watch.rs  what git has of a file; a file found again when it is moved; the system's word of a change on the disk
@@ -46,7 +47,7 @@ crates/file-view/          a file shown and written in, the same crate in every 
   src/office_faces.rs        Office's own faces where it is installed, and the ones that stand in for them
   src/deck.rs deck/          the PowerPoint deck's pane: tools (the pages of tools), more (the tools under the first row), stage (the slide and the pointer), slides (the panel), strip, draw (pictures), place (where words stand), faces, keep and xml (the file), old (a `.ppt` read as a `.pptx`), show (presenting)
   src/office_ui.rs           what the strips of Word, Excel and PowerPoint share: button, drop-down, list, colors, gallery
-  src/reader.rs reader/      the PDF's pane: file, layout, tiles, work, words, search, find, view, side, strip, places, faces, and marks, hand, over, tools, leaves, list for what is done to it, written by file-core's `pdf_marks/` (`crates/file-view/docs/pdf.md`)
+  src/reader.rs reader/      the PDF's pane: file, layout, tiles, work, words, search, find, view, side, strip, places, faces, and marks, hand, over, tools, sign, drops, area, leaves, list for what is done to it, written by file-core's `pdf_marks/` (`crates/file-view/docs/pdf.md`)
   src/export.rs export/      a file made into another: the sheet, make (every kind and what it is made into), paper (a PDF written by hand), code, web (`crates/file-view/docs/export.md`)
   src/html_web.rs html_shot.rs  the system's web view (html_menu.js: a right click in it, told to the app; html_page.js: what is found in it, and its zoom); a page drawn where there is none
   src/proof.rs               the marks of spelling and grammar every pane shares; each pane's own part is its `proof.rs` (`crates/file-view/docs/editor.md`, Spelling)
