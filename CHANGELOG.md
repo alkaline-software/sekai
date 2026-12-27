@@ -13,7 +13,7 @@
 9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them. A font's list says what stands in for it and leads to the download, and one you install is taken up at once.
 10. **A tidier window.** The page, the language, the words, a deck's notes and the zoom stand at the foot, sheets and sections are named where they stand, Export and Settings at the top right, and a narrow window keeps every tool in a button of its kind. A tab pulled out of its window is a window of its own, or goes in among another's tabs. The icon and colors are new, and the file browser has pictures of your files in every view.
 11. **More of Preview for a PDF:** a contact sheet, several pages chosen, moved, copied between files and printed at once, a magnifier, loupes kept on the page, and a password on any PDF you export.
-12. **A notebook's code runs.** A cell by itself (⌘↩, or ⇧↩ to go on), or all of them, in any Jupyter kernel on your Mac, with what it prints as it comes. Nothing runs until you press.
+12. **A notebook's code runs.** A cell by itself (⌘↩, or ⇧↩ to go on), or all of them, in any Jupyter kernel on your Mac, with what it prints as it comes and a field where it asks for something. Nothing runs until you press.
 13. **Several carets at once**, in text as it reads and as it is written: ⌥ and a click, ⌥⌘↑ and ⌥⌘↓, ⌘D for the next same word and ⇧⌘L for all of them, ⌥⇧ and a drag for a column.
 
 **Fixes**
@@ -29,7 +29,10 @@
 - `TODAY()` and `NOW()` go by your own time zone.
 - Quitting from the Dock asks about unsaved files, as ⌘Q does.
 - Files open sooner, Office files scroll and type more smoothly, and a closed code file gives its memory back.
-- A letter typed in a very long code file shows at once.
+- A letter typed in a very long code file or note shows at once.
+- Spelling is no longer read on in a file you have closed.
+- Whole Word finds a word that fills a table's cell.
+- A line between two rules (`---`) further down a note is no longer taken for its header.
 - A window that stopped redrawing after the system's appearance changed or a panel closed.
 
 ## v0.2.1

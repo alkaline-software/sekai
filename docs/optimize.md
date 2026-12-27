@@ -33,6 +33,64 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 
 Newest first.
 
+### v0.2.2, notebooks, several carets, PDFs and workbooks, 2026-12-28
+
+Covers `b529f1e..` the commit that adds this entry, looked at in five parts.
+
+**The engine and the whole.** The build before this work beside this one, turn about, a frame, the wheel and a key in six kinds of file, a window of 1100 by 760: each within 0.03 ms of what it was (a document of 300 pages 0.56 ms a frame, a workbook of 20,000 rows 1.4, a deck 0.74, a PDF 0.38, code 0.58, markdown 0.7). The first frame of a launch at 333 to 364 ms, as before; at rest nothing taken in ten seconds by a document, a notebook, a web page or a workbook. What says that things clash (`clash.rs`) is a debug build's alone.
+
+**The PDF part: the contact sheet, pages chosen, the magnifier, loupes, the lock and a web page under the window.** Dev builds, 1280 by 820; the loupes medians of five, the magnifier two rounds turn about, the 10,000 pages and the memory one run each.
+
+| | Before | After |
+|---|---|---|
+| 40 loupes over 200 highlights on one page, written | 129 ms, 2.52 MB | 4.9 ms, 138 KB |
+| One square of that page, read before | 59 ms | 2.7 ms |
+| 10,000 pages all turned, written off the main thread | 3,420 ms | 13 ms |
+| The same, the main thread at the press, and once it shows | 67 ms, 57 to 66 ms | under 0.7 ms, 0.7 ms |
+| 9,999 pages taken out, the main thread | 40 ms | 0.9 ms |
+| A frame, the magnifier out, the pointer still | 0.95 ms | 0.35 to 0.43 ms |
+| Memory after a page of a 30 MB file was copied and the file closed | 71 MB | 46 MB |
+
+What a page has from the list it is in was read by taking that whole list out of the file, for each page (`Base::above` now). A leaf was looked for in the list of leaves at each leaf, on the main thread. A loupe wrote the drawing of every mark under it again, and a square of a page read all that stands on the page. The magnifier's picture is made again only when something in it changed. A copied page held the whole of its file after that was closed; it holds itself. Looked at and left: the contact sheet with 1,000 pages, all chosen, is half a millisecond a frame; the magnifier's squares are on the shelf the pages have, with its bound; a web page behind another tab stops, and its process goes with its tab; locking 30 MB takes 92 ms off the main thread. Left for later: an undo step of a PDF keeps a list of all its pages, about 1 MB at 10,000.
+
+**Notebooks and Office's faces.** Debug builds on a busy Mac, whole runs turn about two or three times.
+
+| | Before | After |
+|---|---|---|
+| 500 cells run in a row, first to last | 23.0 s | 1.5 to 4.4 s, by the Mac's load |
+| A cell printing for 3 s in a notebook with 60 plots, then the 60 cells: the processor | 9.3 to 11.4 s | 0.5 to 1.4 s |
+| A key in that notebook, with its frame | 97 ms | 1.2 ms |
+| 100,000 lines printed: the processor, the memory at its most | 1.3 to 2.8 s, 510 to 580 MB | 0.7 s, about 350 MB |
+| At rest with a kernel alive | 0 to 0.1% | the same |
+
+A cell run waited for the pause between two drawings; an end is now taken up as it comes, and cells take as long as the kernel does. At every key, and a dozen times a second while a cell printed, each cell's output was read out of the JSON again with its pictures, and told from the last by writing it out as text. It is kept by cell and read once, and a printing cell has its own line made anew. The JSON is cut by the places of its parts, a string passed over with `memchr`, and no output is parsed at a key. The fonts' listener starts with the first document that asks for a face, takes a burst as one, and lays documents out anew only where a wanted face came. Looked at and left: the unpacking of MicroType Express (40 to 58 MB a second, off the main thread), the font folders read again (42 ms in the background), a kernel's five sleeping threads, the breathing point (1.8% while a cell sleeps). Left for later: the 8 MB limit of a notebook that is written in.
+
+**Workbooks.** Dev builds, old and new turn about, a window of 1200 by 800, medians of `bench=` in milliseconds: a frame, the wheel, a key.
+
+| | Before | After |
+|---|---|---|
+| A surface of 20 by 12 | 7.6, 8.1, 8.4 | 1.8, 2.5, 2.9 |
+| 720 cylinders | 7.4, 7.7, 8.1 | 1.6, 2.2, 2.6 |
+| A surface of 60 by 60, 80,000 pieces | 98, 99, 101 | 54, 56, 54 |
+| 18 charts of cylinders on a sheet | 3.1, 3.1, 3.5 | 1.5, 1.7, 2.0 |
+| A cell of 600 words in many looks, being written in | 2.2, 2.2, 7.9 | 1.1, 1.2, 4.6 |
+| One edit among 12,000 cells with looks, their looks read again | 63 | 1 |
+| An `.ods` of 20,000 rows and 60,000 formulas read (release; 159 as `.xlsx`) | 211 | 131 |
+
+A chart was worked out, outlined and cut into tiles at every frame. It is worked out when something of it is another, and its pieces are kept ready to be painted, there or moved, while it is in view (`Charted` in `sheet/objects.rs`, gpui's `UPSTREAM.md`, 33). No more than six thousand pieces are held: the eighty thousand of the large surface weighed over a gigabyte, so that one is laid anew by six threads. The place of each letter in a cell with looks was looked for from the line's beginning, and the unseen field was laid out with the looks too. Every change of a workbook had the looks of all its strings read again; each is read as its cell is first looked at. An `.ods` had each cell's attributes walked for every one it was asked for. Looked at and left: the clock of `TODAY()`, asked once a calculation; a sheet of 20,000 rows scrolled and typed in, as it was. Left for later: a surface of thousands of cells is still 54 ms a frame while in view, and the rows of a sheet are measured on the main thread as it opens, 0.12 s for twelve thousand cells with looks.
+
+**The editors, with one caret and with many.** Dev builds, before and after in turn, a window of 1000 by 900, medians in milliseconds: a frame, the wheel, a key. The markdown and the code two or three rounds, the logs one.
+
+| | One caret, before | After | Many, before | After |
+|---|---|---|---|---|
+| Markdown, 12,000 lines (1,000 carets) | 0.48, 0.50, 11.9 | 0.51, 0.51, 3.3 | 0.57, 0.57, 39.9 | 0.52, 0.51, 32.3 |
+| Code, 100,000 lines (1,000) | 0.85, 0.84, 1.38 | 0.82, 0.81, 1.27 | 1.15, 1.07, 22.6 | 0.99, 0.97, 13.8 |
+| A log of 9,000 lines (9,000) | 0.70, 0.72, 0.97 | 0.73, 0.73, 1.05 | 2.6, 2.6, 28 | 0.77, 0.79, 28 |
+| The same log in one line (9,000) | 1.40, 1.48, 2.24 | 1.47, 1.50, 2.39 | 114, 118, 186 | 2.8, 2.7, 57 |
+| Markdown, one huge paragraph (9,000) | 0.73, 0.71, 7.1 | 0.77, 0.75, 5.9 | 2.0, 1.9, 161 | 1.0, 0.9, 158 |
+
+A note was parsed whole twice at each key; the stretch round the change is read, and spliced into the reading there was (`live/again.rs`). A closed file's spelling was read to its end, and the file held for it: four logs typed in and closed kept a core busy and 1.1 GB; the check is a task the file keeps, and what it read is stored a little at a time. The row of every caret and selection was looked for at each frame; one far from what is in sight is told by its byte. What is typed at many carets is one change at each in the undo, where it was one a letter. The highlighter sorted all the ranges it is to read again for every caret's edit; each is put in its place. Looked at and left: after long typing at a thousand carets the footprint stays high with the allocator's empty pages, live memory level; a syntax tree of 100,000 lines is 240 MB. Left for later: every line changed in a rendered note is laid out at once, those out of sight too, which is most of a key at a thousand carets.
+
 ### After v0.2.1, the foot and the narrow rows, 2026-12-27
 
 Covers from the entry below to the commit that adds this one: the window's foot, a row's groups folded into buttons, a slide as large as its room, Export and Settings at the top right. Dev builds, the commit before this work beside this one, turn about, eighty draws each with the step `bench=` (`docs/probing.md`), a window of 900 by 620; medians in milliseconds, the 95th of a hundred after it.
@@ -112,7 +170,7 @@ Covers `b50994b..` the commit that adds this entry: gpui 0.3.0 and the toolkit 1
 
 **For later**
 
-- A markdown of 900 KB, near the most that is written in as it reads: a key is 13 ms with its frame, since the whole text is read again twice (`live::markdown::read`, `piece_ranges`), and it holds 620 MB.
+- A markdown of 900 KB, near the most that is written in as it reads, holds 620 MB.
 - The first layout of a markdown over 1 MB, which is read only: half a second on the main thread, in the toolkit's `text/blocks.rs`.
 
 ### v0.2.1, 2026-12-24
