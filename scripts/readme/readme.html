@@ -230,7 +230,8 @@ function gear(x, y) {
 }
 
 // ---- The foot: what each file says of itself, and how large it is.
-const SAYS = [['412 words', 'English (US)'], ['1 / 7', '2,297 words', 'English (US)'], ['Summary', 'Sales'], ['1 / 15', 'English (US)'], ['Ln 4, Col 12']];
+const SAYS = [['English (US)'], ['1 / 7', 'English (US)'], ['Summary', 'Sales'], ['1 / 15', 'English (US)'], ['Ln 4, Col 12']];
+const COUNTS = ['412 words', '2,297 words', '', '511 words', ''];
 const FOOT_H = 34;
 function foot(i, t) {
   const y = WIN.y + WIN.h - FOOT_H, f = `400 15px ${SERIF}`, right = WIN.x + WIN.w;
@@ -239,6 +240,7 @@ function foot(i, t) {
   hair(WIN.x, y, right, y, hex(LINE, 0.35), 1.2);
   let x = WIN.x + 24;
   SAYS[i].forEach((said, k) => { const now = i === 3 && k === 0 && span(t, T.slide, 0.22) > 0.5 ? '2 / 15' : said; x += words(now, x, y + 22, f, i === 2 && k === 0 ? INK : MUTED) + 26; });
+  words(COUNTS[i], WIN.x + WIN.w / 2, y + 22, f, MUTED, 'center');
   hair(right - 34, y + 17, right - 24, y + 17, MUTED); hair(right - 29, y + 12, right - 29, y + 22, MUTED);
   words(i === 0 || i === 4 ? '100%' : i === 3 ? 'Fit Slide' : 'Fit Page', right - 76, y + 22, f, INK, 'center');
   hair(right - 128, y + 17, right - 118, y + 17, MUTED);

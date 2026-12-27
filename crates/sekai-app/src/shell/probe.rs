@@ -51,6 +51,14 @@ impl Shell {
             let mut steps = steps.into_iter();
             while let Some(step) = steps.next() {
                 let (what, with) = step.split_once('=').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((step.clone(), String::new()));
+                // The window went by a step before (its one tab let go in
+                // another's row): the rest is for the one left.
+                if cx.update(|_, _| ()).is_err() {
+                    let rest = std::iter::once(step).chain(steps).collect::<Vec<_>>().join(";");
+                    let app: &mut AsyncApp = cx;
+                    app.update(|cx| go_on(rest, cx));
+                    return;
+                }
                 if ["click", "double", "right", "wheel", "zoomwheel", "pinch", "press", "move", "release", "hover", "drag", "hold"].contains(&what.as_str()) {
                     // In the settings window while it is open, else this one,
                     // and after this view's own update.
@@ -289,6 +297,25 @@ impl Shell {
                 self.update.found = Some("9.9.9".into());
                 self.update.outcome = Some(Outcome::InstallFailed(tf("The update did not go through: {e}", &[("e", &"the disk image could not be opened")])));
             }
+            // What follows the pointer while a tab is out of its row, and
+            // where every window stands with which files.
+            "shotcard" => {
+                let to = PathBuf::from(with);
+                cx.defer(move |cx| pull::shoot_card(&to, cx));
+            }
+            // `2,/tmp/a.png`: the nth window by when each was last in front,
+            // as it is, with none brought forward.
+            "shotof" => {
+                let (n, to) = with.split_once(',').unwrap_or(("1", with));
+                let (n, to) = (n.parse::<usize>().unwrap_or(1).max(1) - 1, PathBuf::from(to));
+                cx.defer(move |cx| {
+                    let shot = windows::all(cx).get(n).map(|(_, w)| w.update(cx, |_, window, _| crate::sys::shoot_window(window, &to)));
+                    if !matches!(shot, Some(Ok(Ok(())))) {
+                        eprintln!("sekai: SEKAI_GO: shotof: no picture of window {}", n + 1);
+                    }
+                });
+            }
+            "windows" => cx.defer(pull::print_windows),
             "quit" => crate::quit(cx),
             // A command of the menus, by its name there, and the menus
             // themselves, printed.

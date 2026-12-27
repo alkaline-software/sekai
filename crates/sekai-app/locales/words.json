@@ -377,6 +377,24 @@
   "de": "Neuer Tab",
   "es": "Nueva pestaña"
  },
+ "Move Tab to New Window": {
+  "zh-Hans": "将标签页移到新窗口",
+  "zh-Hant": "將標籤頁移到新視窗",
+  "ja": "タブを新しいウインドウに移動",
+  "ko": "새로운 윈도우로 탭 이동",
+  "fr": "Placer l’onglet dans une nouvelle fenêtre",
+  "de": "Tab in ein neues Fenster bewegen",
+  "es": "Trasladar pestaña a una nueva ventana"
+ },
+ "Merge All Windows": {
+  "zh-Hans": "合并所有窗口",
+  "zh-Hant": "合併所有視窗",
+  "ja": "すべてのウインドウを結合",
+  "ko": "모든 윈도우 통합",
+  "fr": "Fusionner toutes les fenêtres",
+  "de": "Alle Fenster zusammenführen",
+  "es": "Fusionar todas las ventanas"
+ },
  "Next Tab": {
   "zh-Hans": "下一个标签页",
   "zh-Hant": "下一個標籤頁",

@@ -186,6 +186,38 @@ mod tests {
         }
     }
 
+    /// The window's parts are told apart in every accent, light and dark, and
+    /// what is written on the darkest of them by day still reads.
+    #[test]
+    fn the_layers_are_apart_and_words_read_on_them() {
+        let set: ThemeSet = serde_json::from_str(&inked(include_str!("../themes/sekai.json"))).unwrap();
+        let light = |c: gpui::Hsla| {
+            let c = c.to_rgb();
+            let part = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+            0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+        };
+        let reads = |a: gpui::Hsla, b: gpui::Hsla| (light(a).max(light(b)) + 0.05) / (light(a).min(light(b)) + 0.05);
+        let far = |a: gpui::Hsla, b: gpui::Hsla| {
+            let (a, b) = (a.to_rgb(), b.to_rgb());
+            ((a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs()) * 255.
+        };
+        for a in ACCENTS {
+            for cfg in &set.themes {
+                let mut cfg = cfg.clone();
+                paint(&mut cfg, a);
+                let mut theme = Theme::from(&gpui_component::ThemeColor::default());
+                theme.apply_config(&std::rc::Rc::new(cfg));
+                let on = file_view::look::layers(&theme);
+                let page = file_view::look::sheet_ground(&theme);
+                for (n, (x, y)) in [(on.chrome, on.tools), (on.tools, on.desk), (on.chrome, on.desk), (on.desk, page)].into_iter().enumerate() {
+                    assert!(far(x, y) >= 9., "{} {:?} {n}: {}", a.key, theme.mode, far(x, y));
+                }
+                let quiet = file_view::look::on_chrome(&theme).muted_foreground;
+                assert!(reads(quiet, on.chrome) >= 4.5, "{} {:?}: {}", a.key, theme.mode, reads(quiet, on.chrome));
+            }
+        }
+    }
+
     /// The settings offer all seven, the product's own first and the one a
     /// new install wears, the rest after it in the studio's order.
     #[test]

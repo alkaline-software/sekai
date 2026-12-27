@@ -13,7 +13,9 @@
 //! changes the row's room, each width heads for its new value from where it
 //! stands, so the tabs glide however far or often it changes. A tab is
 //! dragged to any place in the row, and near an end of a row that scrolls
-//! the row comes along; ⌘ held shows the number that goes to each tab.
+//! the row comes along; ⌘ held shows the number that goes to each tab. One
+//! pulled out of the row goes to another window, or makes one
+//! (`shell/pull.rs`): its room closes here, and opens there.
 //!
 //! A file with changes not saved has a dot where its close button is, as
 //! an editor's tab has, and the cross again under the pointer. Two files of
@@ -22,8 +24,10 @@
 //! The tabs themselves (which files are open, which shows) are the
 //! window's (`Shell::tabs`); this is their drawing and their motion.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
@@ -42,6 +46,20 @@ pub trait TabHost: Sized + 'static {
     fn tab_press(&mut self) {}
     /// A drag gave the tabs this order.
     fn tabs_reorder(&mut self, order: &[PathBuf], window: &mut Window, cx: &mut Context<Self>);
+    /// A drag of a tab begins, held at `hold` from the tab's corner. What
+    /// follows the pointer in the window goes while the answer is true.
+    fn tab_taken(&mut self, _path: &Path, _hold: Held, _window: &mut Window, _cx: &mut Context<Self>) -> Rc<Cell<bool>> {
+        Default::default()
+    }
+    /// The tab dragged is at `at` in the window, or out of it.
+    fn tab_dragged(&mut self, path: &Path, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(order) = self.tabs_row().drag_to(path, at.x) {
+            self.tabs_reorder(&order, window, cx);
+        }
+    }
+    /// The button is up, over whatever it is. `lost` is a drag found to be
+    /// over with no word of its end.
+    fn tab_let_go(&mut self, _lost: bool, _window: &mut Window, _cx: &mut Context<Self>) {}
     fn tab_show(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>);
     fn tab_close(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>);
     /// A press on the plus.
@@ -68,9 +86,9 @@ pub const TAB_GAP: f32 = 2.;
 pub const TAB_ANIM: Duration = Duration::from_millis(220);
 /// A tab's height, the plus's two sides, and a tab's corners.
 pub const TAB_H: f32 = 28.;
-const TAB_ROUND: f32 = 8.;
+pub const TAB_ROUND: f32 = 8.;
 /// The row's own ends, room for the plate's shadow where the row is cut.
-const EDGE: f32 = 4.;
+pub const EDGE: f32 = 4.;
 /// How near an end of a row that scrolls a dragged tab brings it along,
 /// and by how much a frame.
 const PULL_ROOM: f32 = 36.;
@@ -121,17 +139,45 @@ struct Plate {
 #[derive(Clone)]
 struct DragTab(PathBuf);
 
-/// What follows the pointer while a tab is dragged: its name on a plate.
-struct Ghost(SharedString);
+/// Where in a tab the pointer took it, and how wide the tab is.
+#[derive(Clone, Copy, Default)]
+pub struct Held {
+    pub at: Point<Pixels>,
+    pub wide: f32,
+}
+
+/// What follows the pointer while a tab is dragged: the tab on a plate, till
+/// it is drawn over every window instead (`shell/pull.rs`).
+struct Ghost {
+    title: SharedString,
+    wide: f32,
+    gone: Rc<Cell<bool>>,
+}
 
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.gone.get() {
+            return div();
+        }
         let theme = cx.theme();
-        div().h(px(30.)).max_w(px(TAB_MAX)).px(px(10.)).flex().items_center().rounded(px(8.)).bg(theme.muted).border_1().border_color(theme.border).text_size(px(TAB_TEXT)).text_color(theme.foreground).truncate().opacity(0.9).child(self.0.clone())
+        div().w(px(self.wide)).h(px(TAB_H)).rounded(px(TAB_ROUND)).bg(theme.muted).border_1().border_color(theme.border).opacity(0.9).child(face(self.title.clone(), theme))
     }
 }
 
+/// A tab's icon and name where the tab has them, with no plate and no cross.
+pub(crate) fn face(title: SharedString, theme: &gpui_component::Theme) -> Div {
+    h_flex()
+        .size_full()
+        .pl(px(10.))
+        .pr(px(10.))
+        .gap(px(6.))
+        .items_center()
+        .child(icons::icon(icons::files::path(&title, theme.mode.is_dark()), px(16.)).flex_shrink_0())
+        .child(div().min_w_0().truncate().text_size(px(TAB_TEXT)).font_weight(FontWeight::MEDIUM).text_color(theme.foreground).child(title))
+}
+
 /// What the row is told of each tab.
+#[derive(Clone)]
 pub struct Item {
     pub path: PathBuf,
     pub title: String,
@@ -172,8 +218,13 @@ pub struct Tabs {
     keys: Vec<PathBuf>,
     /// The tab under the pointer in a drag, drawn faint.
     drag_tab: Option<PathBuf>,
+    /// Where along the window the pointer has it.
+    drag_x: Pixels,
     /// A tab a drag moved, on its way to its new place.
     shift: HashMap<PathBuf, Glide>,
+    /// The rooms of tabs that went, closing, each before the tab that stood
+    /// after it, or at the row's end.
+    closing: Vec<(Option<PathBuf>, Glide)>,
     /// The numbers ⌘ and a digit go to the tabs with are up.
     pub hints: bool,
     /// The press of ⌘ alone being waited out, and how many there were.
@@ -241,8 +292,9 @@ impl Tabs {
         }
         // Where the plate is seen, by the row as it was last drawn.
         let stood = self.plate_now();
-        self.keys = items.iter().map(|i| i.path.clone()).collect();
-        let keys = self.keys.clone();
+        let keys: Vec<PathBuf> = items.iter().map(|i| i.path.clone()).collect();
+        self.close_rooms(&keys);
+        self.keys = keys.clone();
         let first = self.widths.is_empty();
         self.widths.retain(|k, _| keys.contains(k));
         let showing = match shown.filter(|s| keys.iter().any(|k| k == *s)) {
@@ -316,9 +368,33 @@ impl Tabs {
         }
     }
 
+    /// The rooms of the tabs that are not in `keys` begin to close where they
+    /// stand, and those that were closing go on. A tab under another name is
+    /// the same tab.
+    fn close_rooms(&mut self, keys: &[PathBuf]) {
+        self.closing.retain(|(_, w)| !w.done());
+        if keys.is_empty() {
+            self.closing.clear();
+        }
+        if keys.is_empty() || keys.len() >= self.keys.len() {
+            return;
+        }
+        let after = |ix: usize| self.keys[ix..].iter().find(|k| keys.contains(k)).cloned();
+        let mut closing: Vec<(Option<PathBuf>, Glide)> = self.closing.iter().map(|(at, w)| (at.as_ref().and_then(|at| after(self.keys.iter().position(|k| k == at)?)), *w)).collect();
+        for (ix, key) in self.keys.iter().enumerate().filter(|(_, k)| !keys.contains(k)) {
+            closing.push((after(ix), going(self.width_now(key) + TAB_GAP, 0.)));
+        }
+        self.closing = closing;
+    }
+
+    /// The room closing before a tab, or after the last of them.
+    fn room_before(&self, key: Option<&Path>) -> f32 {
+        self.closing.iter().filter(|(at, _)| at.as_deref() == key).map(|(_, w)| w.now()).sum()
+    }
+
     /// Whether anything in the row is on its way somewhere.
     pub fn moving(&self) -> bool {
-        self.widths.values().chain(self.lit.values()).chain(self.shift.values()).chain(&self.glide).any(|w| !w.done()) || self.plate.from.is_some_and(|(.., way)| !way.done())
+        self.widths.values().chain(self.lit.values()).chain(self.shift.values()).chain(self.closing.iter().map(|(_, w)| w)).chain(&self.glide).any(|w| !w.done()) || self.plate.from.is_some_and(|(.., way)| !way.done())
     }
 
     /// The width the tabs show in: their own, up to the room they have.
@@ -329,7 +405,7 @@ impl Tabs {
 
     /// The width of what scrolls, as it is now.
     fn whole(&self) -> f32 {
-        EDGE * 2. + self.keys.iter().map(|k| self.width_now(k) + TAB_GAP).sum::<f32>() - TAB_GAP
+        EDGE * 2. + self.keys.iter().map(|k| self.width_now(k) + TAB_GAP).sum::<f32>() - TAB_GAP + self.closing.iter().map(|(_, w)| w.now()).sum::<f32>()
     }
 
     fn width_now(&self, key: &Path) -> f32 {
@@ -343,7 +419,7 @@ impl Tabs {
             Stop::Tab(key) => {
                 let ix = self.keys.iter().position(|k| k == key)?;
                 let scrolled = f32::from(self.scroll.offset().x).clamp(-(self.whole() - self.view()).max(0.), 0.);
-                let before = self.keys[..ix].iter().map(|k| self.width_now(k) + TAB_GAP).sum::<f32>();
+                let before = self.keys[..ix].iter().map(|k| self.width_now(k) + TAB_GAP).sum::<f32>() + self.keys[..=ix].iter().map(|k| self.room_before(Some(k))).sum::<f32>();
                 Some((EDGE + scrolled + before + self.shift.get(key).map_or(0., |s| s.now()), self.width_now(key)))
             }
         }
@@ -379,11 +455,19 @@ impl Tabs {
             .collect()
     }
 
+    /// The place in the row a tab from elsewhere goes in at, under a pointer
+    /// at `x` in the window.
+    pub fn slot(&self, x: Pixels) -> usize {
+        let x = f32::from(x - self.scroll.bounds().left() - self.scroll.offset().x);
+        self.lefts(&self.keys).iter().zip(&self.keys).filter(|(left, k)| *left + self.width_of(k) / 2. < x).count()
+    }
+
     /// A tab dragged along the row stands after every other tab whose
     /// middle the pointer has passed. Going by the middle keeps two tabs of
     /// different widths from changing places back and forth under a pointer
     /// that is still. Returns the row's new order when the drag changed it.
-    fn drag_to(&mut self, key: &Path, x: Pixels) -> Option<Vec<PathBuf>> {
+    pub fn drag_to(&mut self, key: &Path, x: Pixels) -> Option<Vec<PathBuf>> {
+        self.drag_x = x;
         let from = self.keys.iter().position(|k| k == key)?;
         let lefts = self.lefts(&self.keys);
         let x = f32::from(x - self.scroll.bounds().left() - self.scroll.offset().x);
@@ -411,13 +495,23 @@ impl Tabs {
         Some(moved)
     }
 
+    /// A tab dragged comes to this row, which has it from its next draw.
+    pub fn drag_on(&mut self, key: &Path, x: Pixels) {
+        (self.drag_tab, self.drag_x) = (Some(key.to_path_buf()), x);
+    }
+
+    /// The tab dragged is in this row no more.
+    pub fn drag_off(&mut self) {
+        self.drag_tab = None;
+    }
+
     /// A tab held near an end of a row that scrolls brings the row along, a
     /// step a frame, asked at each draw. Whether it moved, and the order
     /// that gave it.
-    pub fn pull_on(&mut self, window: &Window, cx: &App) -> (bool, Option<Vec<PathBuf>>) {
+    pub fn pull_on(&mut self, cx: &App) -> (bool, Option<Vec<PathBuf>>) {
         let Some(key) = self.drag_tab.clone().filter(|_| cx.has_active_drag()) else { return (false, None) };
         let (row, at, most) = (self.scroll.bounds(), self.scroll.offset(), self.scroll.max_offset().x);
-        let x = window.mouse_position().x;
+        let x = self.drag_x;
         let by = if x < row.left() + px(PULL_ROOM) { PULL } else if x > row.right() - px(PULL_ROOM) { -PULL } else { 0. };
         let to = (at.x + px(by)).clamp(-most.max(px(0.)), px(0.));
         if to == at.x {
@@ -464,7 +558,7 @@ impl Tabs {
     /// The row: the tabs at their widths from its left, scrolling once they
     /// fill it, and the plus after the last of them.
     pub fn render<H: TabHost>(&self, items: &[Item], cx: &mut Context<H>) -> AnyElement {
-        let theme = cx.theme().clone();
+        let theme = file_view::look::on_chrome(cx.theme());
         let dark = theme.mode.is_dark();
         let plate_bg = if dark { theme.secondary_active } else { theme.popover };
         // One wash under the pointer for a tab and for the plus.
@@ -523,7 +617,13 @@ impl Tabs {
                         this.tab_menu(key.clone(), ev.position, cx);
                     }
                 }))
-                .on_drag(DragTab(key.clone()), move |_, _, _, cx| cx.new(|_| Ghost(ghost.clone())))
+                .on_drag(DragTab(key.clone()), {
+                    let (me, wide) = (cx.weak_entity(), width.now());
+                    move |tab, at, window, cx| {
+                        let gone = me.update(cx, |this, cx| this.tab_taken(&tab.0, Held { at, wide }, window, cx)).unwrap_or_default();
+                        cx.new(|_| Ghost { title: ghost.clone(), wide, gone })
+                    }
+                })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     swallow_click(window, cx);
                     this.tab_show(&open_key, window, cx)
@@ -573,7 +673,7 @@ impl Tabs {
             // The width is read off the clock the plate reads, so the two
             // never part by a frame. One that has just come fades in as it
             // grows, and only then is it narrower than a tab is.
-            let slot = div().relative().h(px(TAB_H)).flex_shrink_0().w(px(width.now())).left(px(shift.map(|s| s.now()).unwrap_or(0.))).opacity((width.now() / TAB_MIN).min(1.));
+            let slot = div().relative().h(px(TAB_H)).flex_shrink_0().ml(px(self.room_before(Some(key)))).w(px(width.now())).left(px(shift.map(|s| s.now()).unwrap_or(0.))).opacity((width.now() / TAB_MIN).min(1.));
             tabs = tabs.child(slot.child(tab).children(number));
         }
         let row = h_flex()
@@ -587,16 +687,35 @@ impl Tabs {
             .track_scroll(&self.scroll)
             .on_drag_move::<DragTab>(cx.listener(|this, e: &DragMoveEvent<DragTab>, window, cx| {
                 let key = e.drag(cx).0.clone();
-                if let Some(order) = this.tabs_row().drag_to(&key, e.event.position.x) {
-                    this.tabs_reorder(&order, window, cx);
-                }
+                this.tab_dragged(&key, e.event.position, window, cx);
             }))
-            .child(tabs);
+            .child(tabs.pr(px(self.room_before(None))));
+        // The button let go anywhere, the window's outside too, ends a drag,
+        // and so does a pointer that comes back with no button down.
+        let me = cx.weak_entity();
+        let ends = canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                let there = me.clone();
+                window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture && e.button == MouseButton::Left {
+                        let _ = there.update(cx, |this, cx| this.tab_let_go(false, window, cx));
+                    }
+                });
+                window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture && e.pressed_button.is_none() {
+                        let _ = me.update(cx, |this, cx| this.tab_let_go(true, window, cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_0();
         // The tabs as wide as they are, as far as the room goes; once they
         // fill it they scroll under the fades at its sides, and the plus
         // stays where they end. With no file open the first page is all there
         // is, and there is nothing for a plus to open.
-        let ground = theme.background;
+        let ground = file_view::look::layers(&theme).chrome;
         let (there, over) = (self.lit(&Stop::Plus), lit("tab-new"));
         let plus = div()
             .id("tab-new")
@@ -627,6 +746,7 @@ impl Tabs {
             .min_w_0()
             .h_full()
             .items_center()
+            .child(ends)
             .children(plate)
             .when(!items.is_empty(), |d| d.child(div().relative().flex().flex_shrink(1.).min_w_0().h_full().child(row).child(side_fade(&self.scroll, ground, true)).child(side_fade(&self.scroll, ground, false))).child(plus))
             .into_any_element()
@@ -721,6 +841,46 @@ mod tests {
         assert_eq!(tabs.drag_to(&one, px(201.)), None);
         assert_eq!(tabs.drag_to(&one, px(900.)), Some(vec![two.clone(), three.clone(), one.clone()]));
         assert_eq!(tabs.drag_to(&one, px(0.)), Some(vec![one, two, three]));
+    }
+
+    /// The room of a tab that goes closes where it stood, and what is after it
+    /// comes along from where it was; one that goes by another name is there
+    /// still.
+    #[test]
+    fn a_tab_that_goes_leaves_its_room_to_close() {
+        let keys: Vec<PathBuf> = ["/a/one.md", "/b/two.md", "/a/three.md"].map(PathBuf::from).to_vec();
+        let mut tabs = Tabs { keys: keys.clone(), row_seen: 900., ..Default::default() };
+        for k in &keys {
+            tabs.widths.insert(k.clone(), length(100.));
+        }
+        let (three, plus) = (Stop::Tab(keys[2].clone()), tabs.place(&Stop::Plus).unwrap());
+        let stood = tabs.place(&three).unwrap();
+        let left = [keys[0].clone(), keys[2].clone()];
+        tabs.close_rooms(&left);
+        tabs.keys = left.to_vec();
+        assert!((tabs.place(&three).unwrap().0 - stood.0).abs() < 15. && (tabs.place(&Stop::Plus).unwrap().0 - plus.0).abs() < 15.);
+        // The one after it goes too: its room, and the one before it, close at
+        // the row's end.
+        tabs.close_rooms(&left[..1]);
+        tabs.keys = left[..1].to_vec();
+        assert!((tabs.place(&Stop::Plus).unwrap().0 - plus.0).abs() < 30.);
+        assert_eq!(tabs.room_before(Some(&keys[0])), 0.);
+        let mut tabs = Tabs { keys: keys.clone(), ..Default::default() };
+        tabs.close_rooms(&[keys[0].clone(), "/b/new.md".into(), keys[2].clone()]);
+        assert!(tabs.closing.is_empty());
+    }
+
+    /// A tab from another window goes in where the pointer is, by the middles
+    /// of those there.
+    #[test]
+    fn a_tab_from_elsewhere_goes_in_under_the_pointer() {
+        let keys: Vec<PathBuf> = ["/a/one.md", "/b/two.md"].map(PathBuf::from).to_vec();
+        let mut tabs = Tabs { keys: keys.clone(), ..Default::default() };
+        for k in &keys {
+            tabs.widths.insert(k.clone(), length(100.));
+        }
+        assert_eq!([0., 50., 60., 150., 160., 900.].map(|x| tabs.slot(px(x))), [0, 0, 1, 1, 2, 2]);
+        assert_eq!(Tabs::default().slot(px(300.)), 0);
     }
 
     /// The plate goes between a tab and the plus as between two tabs, and

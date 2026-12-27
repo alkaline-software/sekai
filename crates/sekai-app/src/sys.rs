@@ -244,6 +244,147 @@ pub fn hover_only_in_sight() {
 #[cfg(not(target_os = "macos"))]
 pub fn hover_only_in_sight() {}
 
+/// A window of the app's as the system has it, moved and asked about by a tab
+/// pulled out of its row (`shell/pull.rs`). Every place is in points from the
+/// top left of the main display, whichever display it is on: gpui gives a
+/// window's place on its own display, and two of those cannot be compared.
+#[cfg(target_os = "macos")]
+#[derive(Clone)]
+pub struct Native(objc2::rc::Retained<objc2_app_kit::NSWindow>);
+
+#[cfg(target_os = "macos")]
+impl Native {
+    pub fn of(window: &gpui::Window) -> Option<Self> {
+        ns_view(window)?.window().map(Self)
+    }
+
+    pub fn frame(&self) -> Option<gpui::Bounds<gpui::Pixels>> {
+        let f = self.0.frame();
+        let at = from_top(objc2_foundation::NSPoint::new(f.origin.x, f.origin.y + f.size.height))?;
+        Some(gpui::Bounds { origin: at, size: gpui::size(gpui::px(f.size.width as f32), gpui::px(f.size.height as f32)) })
+    }
+
+    /// Its top left put at a place, a turn of the loop from now: AppKit says
+    /// so to gpui at once, which is at something as it is asked.
+    pub fn place(&self, at: gpui::Point<gpui::Pixels>, cx: &gpui::App) {
+        let window = self.0.clone();
+        cx.foreground_executor()
+            .spawn(async move {
+                if let Some(at) = from_top(objc2_foundation::NSPoint::new(f32::from(at.x) as f64, f32::from(at.y) as f64)) {
+                    window.setFrameTopLeftPoint(objc2_foundation::NSPoint::new(f32::from(at.x) as f64, f32::from(at.y) as f64));
+                }
+            })
+            .detach();
+    }
+
+    /// Seen, or out of sight with the pointer still its own.
+    pub fn seen(&self, seen: bool) {
+        self.0.setAlphaValue(if seen { 1. } else { 0. });
+    }
+
+    /// A picture only: no press, no shadow of the system's.
+    pub fn only_seen(&self) {
+        self.0.setIgnoresMouseEvents(true);
+        self.0.setHasShadow(false);
+    }
+
+    /// Whether it is what a press at that place would reach, of every app's
+    /// windows, or of those under `below`.
+    pub fn is_under(&self, at: gpui::Point<gpui::Pixels>, below: Option<&Native>) -> bool {
+        let Some(mtm) = objc2::MainThreadMarker::new() else { return false };
+        let Some(at) = from_top(objc2_foundation::NSPoint::new(f32::from(at.x) as f64, f32::from(at.y) as f64)) else { return false };
+        let at = objc2_foundation::NSPoint::new(f32::from(at.x) as f64, f32::from(at.y) as f64);
+        objc2_app_kit::NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(at, below.map_or(0, |b| b.0.windowNumber()), mtm) == self.0.windowNumber()
+    }
+}
+
+/// A place counted down from the main display's top, of one AppKit counts up
+/// from its foot, and the other way round.
+#[cfg(target_os = "macos")]
+fn from_top(at: objc2_foundation::NSPoint) -> Option<gpui::Point<gpui::Pixels>> {
+    let main = objc2_app_kit::NSScreen::screens(objc2::MainThreadMarker::new()?).firstObject()?;
+    Some(gpui::point(gpui::px(at.x as f32), gpui::px((main.frame().size.height - at.y) as f32)))
+}
+
+/// Where the pointer is, by the system. A script's is where its steps say
+/// (`file_view::press`), the person's hand being elsewhere.
+#[cfg(target_os = "macos")]
+pub fn pointer(said: gpui::Point<gpui::Pixels>) -> gpui::Point<gpui::Pixels> {
+    if std::env::var_os("SEKAI_GO").is_some() {
+        return said;
+    }
+    from_top(objc2_app_kit::NSEvent::mouseLocation()).unwrap_or(said)
+}
+
+/// The display a place is on: its number, and where it begins.
+#[cfg(target_os = "macos")]
+pub fn display_at(at: gpui::Point<gpui::Pixels>) -> Option<(u64, gpui::Point<gpui::Pixels>)> {
+    use objc2_foundation::{NSPoint, NSRect};
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGGetDisplaysWithPoint(at: NSPoint, most: u32, all: *mut u32, n: *mut u32) -> i32;
+        fn CGDisplayBounds(display: u32) -> NSRect;
+    }
+    let (mut id, mut n) = (0, 0);
+    // SAFETY: room for one is given, and one asked for.
+    let begins = unsafe {
+        CGGetDisplaysWithPoint(NSPoint::new(f32::from(at.x) as f64, f32::from(at.y) as f64), 1, &mut id, &mut n);
+        CGDisplayBounds(id).origin
+    };
+    (n > 0).then(|| (id as u64, gpui::point(gpui::px(begins.x as f32), gpui::px(begins.y as f32))))
+}
+
+/// No tab leaves its row by hand where a window's place on the screen is not
+/// the app's to know or to say (Wayland): the menu moves it there.
+#[cfg(not(target_os = "macos"))]
+#[derive(Clone)]
+pub struct Native(std::convert::Infallible);
+
+#[cfg(not(target_os = "macos"))]
+impl Native {
+    pub fn of(_: &gpui::Window) -> Option<Self> {
+        None
+    }
+    pub fn frame(&self) -> Option<gpui::Bounds<gpui::Pixels>> {
+        match self.0 {}
+    }
+    pub fn place(&self, _: gpui::Point<gpui::Pixels>, _: &gpui::App) {
+        match self.0 {}
+    }
+    pub fn seen(&self, _: bool) {
+        match self.0 {}
+    }
+    pub fn only_seen(&self) {
+        match self.0 {}
+    }
+    pub fn is_under(&self, _: gpui::Point<gpui::Pixels>, _: Option<&Native>) -> bool {
+        match self.0 {}
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn pointer(said: gpui::Point<gpui::Pixels>) -> gpui::Point<gpui::Pixels> {
+    said
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn display_at(_: gpui::Point<gpui::Pixels>) -> Option<(u64, gpui::Point<gpui::Pixels>)> {
+    None
+}
+
+/// What a window shows under `top` points of it, `tall` of them, in a small
+/// picture `wide` points across, two pixels to the point.
+#[cfg(target_os = "macos")]
+pub fn small_picture(window: &gpui::Window, top: f32, tall: f32, wide: f32) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    let across = window.viewport_size().width;
+    let at = gpui::Bounds { origin: gpui::point(gpui::px(0.), gpui::px(top)), size: gpui::size(across, gpui::px(tall)) };
+    file_view::html_web::window_part(window, at, wide as f64 * 2. / (f32::from(across) * window.scale_factor()) as f64).map(|(image, _)| image)
+}
+#[cfg(not(target_os = "macos"))]
+pub fn small_picture(_: &gpui::Window, _: f32, _: f32, _: f32) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    None
+}
+
 /// Move `path` to the system's trash, where it can be put back from. On
 /// macOS through the file manager's own call: the crate's default asks
 /// Finder by AppleScript, which needs the person's leave to automate it.

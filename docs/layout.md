@@ -47,6 +47,7 @@ crates/file-view/          a file shown and written in, the same crate in every 
   src/grammars.rs queries/   a fetched language compiled and registered, and the pill that fetches it; the queries of carried languages whose crates have none
   src/ribbon.rs              the rows of tools of every kind of file: pages in Word, Excel and PowerPoint, one row between its two ends in the rest, the rows dealt out and set to one width, inks, folding, the menu at a row's end
   src/asking.rs              the card of fields their tools ask with
+  src/naming.rs naming/      words written over where they stand: a name in a row, words that are painted (over), a chart's titles in its drawing (chart)
   src/word.rs word/          the Word document's pane: tools (the pages of tools), more (the tools under the first row), ruler, strip, parts (headers, links, equations, pictures), cells (a block of cells), clip (copying and pasting), kept (what is in the file), emoji, ask (a card of fields), comments, maths, side (headings and small pages), find, menus (`crates/file-view/docs/word.md`)
   src/sheet.rs sheet/        the grid for tables and workbooks: tools (a workbook's pages of tools), more (the tools under the first row), objects (charts, pictures and shapes over the cells), letters (turned words), borders, data, paint, edit, menus, filter, find, side, strip, pull, refer (cells pressed for a card's field), books (the workbooks it leans on) (`crates/file-view/docs/sheet.md`)
   src/office_faces.rs        Office's own faces where it is installed, and the ones that stand in for them
@@ -77,6 +78,7 @@ crates/sekai-app/          the window
   src/shell/home.rs          the first page: greeting, the files opened lately, New File and Open File
   src/shell/begin.rs globe.rs drawer.rs  the card a new file is begun from, and the card of every kind; the drawing over the first page (written by `scripts/globe.R`), and the one in its list while that is empty (`scripts/drawer.R`)
   src/browser.rs             Sekai's side of the file browser, and the asking for files, pictures and places
+  src/shell/pull.rs          a tab pulled out of its row: the picture that follows the pointer, a window made of it, its place in another's row, and all the windows made one
   src/shell/you.rs           the person's name: read, kept as it is typed in the settings, and what a comment is signed by
   src/shell/probe.rs         steps and pictures for a script
   src/tabs.rs                the tabs and the plus after them

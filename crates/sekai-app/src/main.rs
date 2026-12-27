@@ -192,7 +192,7 @@ pub(crate) fn app_menus() -> Vec<Menu> {
         ),
         menu(
             t("Window"),
-            vec![MenuItem::action(t("Minimize"), Minimize), MenuItem::action(t("Zoom"), Zoom), MenuItem::action(t("Toggle Full Screen"), ToggleFullScreen), MenuItem::separator(), MenuItem::action(t("Next Tab"), NextTab), MenuItem::action(t("Previous Tab"), PreviousTab)],
+            vec![MenuItem::action(t("Minimize"), Minimize), MenuItem::action(t("Zoom"), Zoom), MenuItem::action(t("Toggle Full Screen"), ToggleFullScreen), MenuItem::separator(), MenuItem::action(t("Next Tab"), NextTab), MenuItem::action(t("Previous Tab"), PreviousTab), MenuItem::separator(), MenuItem::action(t("Move Tab to New Window"), TabToNewWindow), MenuItem::action(t("Merge All Windows"), MergeWindows)],
         ),
         menu(t("Help"), vec![MenuItem::action(t("Keyboard Shortcuts"), ShowShortcuts), MenuItem::separator(), MenuItem::action(t("Release Notes"), ReleaseNotes), MenuItem::action(t("Report a Problem…"), ReportProblem)]),
     ]
@@ -268,7 +268,7 @@ fn remembered_bounds(r: Option<Rect>, cx: &App) -> Option<Bounds<Pixels>> {
     Some(Bounds::from_corners(point(l, tp), point(r2, bt)))
 }
 
-const WINDOW: Size<Pixels> = Size { width: px(1120.), height: px(780.) };
+pub(crate) const WINDOW: Size<Pixels> = Size { width: px(1120.), height: px(780.) };
 
 /// The first window, with the files handed over, and behind it last time's
 /// others where the settings have files opened again.
@@ -304,13 +304,13 @@ fn open_new(cx: &mut App) {
         let from = windows::latest(cx).and_then(|(_, w)| {
             w.update(cx, |_, window, cx| {
                 let screen = window.display(cx)?.visible_bounds();
-                Some(windows::beside(window.window_bounds().get_bounds(), screen, WINDOW))
+                Some((windows::beside(window.window_bounds().get_bounds(), screen, WINDOW), window.display(cx).map(|d| d.id())))
             })
             .ok()
             .flatten()
         });
-        let bounds = from.or_else(|| remembered_bounds(UiState::load().window, cx));
-        if let Err(e) = open_window(Opens::New, bounds, true, cx) {
+        let (bounds, display) = from.map_or_else(|| (remembered_bounds(UiState::load().window, cx), None), |(b, d)| (Some(b), d));
+        if let Err(e) = open_window_on(Opens::New, bounds, display, true, cx) {
             eprintln!("sekai: could not open a window: {e}");
         }
         cx.activate(true);
@@ -318,6 +318,12 @@ fn open_new(cx: &mut App) {
 }
 
 fn open_window(opens: Opens, bounds: Option<Bounds<Pixels>>, focus: bool, cx: &mut App) -> anyhow::Result<WindowHandle<Root>> {
+    open_window_on(opens, bounds, None, focus, cx)
+}
+
+/// The same on a display: `bounds` are from its own top left. None is the main
+/// one.
+pub(crate) fn open_window_on(opens: Opens, bounds: Option<Bounds<Pixels>>, display: Option<DisplayId>, focus: bool, cx: &mut App) -> anyhow::Result<WindowHandle<Root>> {
     let bounds = bounds.unwrap_or_else(|| Bounds::centered(None, WINDOW, cx));
     // A script's steps are the first window's.
     let scripted = matches!(opens, Opens::First(..));
@@ -334,6 +340,7 @@ fn open_window(opens: Opens, bounds: Option<Bounds<Pixels>>, focus: bool, cx: &m
             // The desktop file's name, or a Linux shell shows a blank icon.
             app_id: Some("Sekai".into()),
             app_owns_titlebar_drag: true,
+            display_id: display,
             focus,
             ..Default::default()
         },

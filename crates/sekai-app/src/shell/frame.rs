@@ -237,8 +237,23 @@ impl TabHost for Shell {
 
     fn tabs_reorder(&mut self, order: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.sort_by_key(|t| order.iter().position(|p| *p == t.pane.read(cx).path).unwrap_or(usize::MAX));
+        if let Some(guest) = &mut self.guest {
+            guest.ix = order.iter().position(|p| *p == guest.item.path).unwrap_or(guest.ix);
+        }
         self.save_ui(window, cx);
         cx.notify();
+    }
+
+    fn tab_taken(&mut self, path: &Path, held: crate::tabs::Held, window: &mut Window, cx: &mut Context<Self>) -> Rc<Cell<bool>> {
+        self.pull_begins(path, held, window, cx)
+    }
+
+    fn tab_dragged(&mut self, path: &Path, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.pull_goes(path, at, window, cx);
+    }
+
+    fn tab_let_go(&mut self, lost: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.pull_ends(lost, window, cx);
     }
 
     fn tab_show(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
@@ -288,19 +303,14 @@ impl Render for Shell {
         // The tabs, their widths set for this draw; a frame more while any
         // of them moves.
         // A tab held at an end of the row brings the row along.
-        let (pulled, order) = self.tabs_row.pull_on(window, cx);
+        let (pulled, order) = self.tabs_row.pull_on(cx);
         if pulled {
             window.request_animation_frame();
         }
         if let Some(order) = order {
             self.tabs_reorder(&order, window, cx);
         }
-        let items: Vec<Item> = self
-            .tabs
-            .iter()
-            .map(|t| t.pane.read(cx))
-            .map(|p| Item { path: p.path.clone(), title: p.name(), folder: p.path.parent().filter(|_| p.untitled.is_none()).map(Path::to_path_buf), dirty: p.dirty(cx) })
-            .collect();
+        let items = self.items(cx);
         let shown = self.shown_pane().map(|p| p.read(cx).path.clone());
         // What the system's lists of windows call it.
         let title = self.shown_pane().map(|p| p.read(cx).name()).unwrap_or_else(|| "Sekai".into());
@@ -327,7 +337,7 @@ impl Render for Shell {
             .text_color(theme.foreground)
             .overflow_hidden()
             .child(
-                self.strip_drag(h_flex().relative().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls + ENDS_ROOM)).items_center(), cx)
+                self.strip_drag(h_flex().relative().h(px(strip_h)).flex_shrink_0().bg(file_view::look::layers(&theme).chrome).pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls + ENDS_ROOM)).items_center(), cx)
                     .child(tabs)
                     .child(h_flex().absolute().top_0().bottom_0().right(px(controls + ENDS_END)).items_center().child(self.render_ends(cx))),
             )
@@ -388,6 +398,15 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &Tab7, window, cx| this.tab_at(7, window, cx)))
             .on_action(cx.listener(|this, _: &Tab8, window, cx| this.tab_at(8, window, cx)))
             .on_action(cx.listener(|this, _: &Tab9, window, cx| this.tab_at(9, window, cx)))
+            // The menus have these pale where there is nothing for them to do.
+            .when(self.tabs.len() > 1 && self.shown.is_some(), |d| {
+                d.on_action(cx.listener(|this, _: &TabToNewWindow, window, cx| {
+                    if let Some(pane) = this.shown_pane() {
+                        this.to_new_window(pane, window, cx);
+                    }
+                }))
+            })
+            .when(windows::all(cx).len() > 1, |d| d.on_action(|_: &MergeWindows, _, cx| cx.defer(pull::merge_all)))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
                 if this.ask.is_some() {
                     this.answer(Answer::Cancel, window, cx);

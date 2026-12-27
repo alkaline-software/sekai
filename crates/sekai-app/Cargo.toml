@@ -65,7 +65,7 @@ block2 = "0.6"
 # have CJK characters, which are monospaced, where a face's file is
 # (`fonts::system_families`). gpui's own, already in the build.
 core-text = "21"
-objc2-app-kit = { version = "0.3", features = ["NSMenu", "NSMenuItem", "NSView", "NSWindow", "NSResponder", "NSApplication", "NSImage", "NSRunningApplication", "NSWorkspace", "NSSpellChecker", "NSPasteboard", "NSColor", "NSFontManager", "NSButton", "NSControl", "NSBitmapImageRep", "NSImageRep", "NSGraphicsContext", "NSGraphics", "NSEvent", "block2", "objc2-uniform-type-identifiers", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", features = ["NSMenu", "NSMenuItem", "NSView", "NSWindow", "NSResponder", "NSApplication", "NSImage", "NSRunningApplication", "NSScreen", "NSWorkspace", "NSSpellChecker", "NSPasteboard", "NSColor", "NSFontManager", "NSButton", "NSControl", "NSBitmapImageRep", "NSImageRep", "NSGraphicsContext", "NSGraphics", "NSEvent", "block2", "objc2-uniform-type-identifiers", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSURL", "NSArray", "NSRange", "NSDictionary", "NSUserDefaults", "NSBundle", "NSNotification", "NSGeometry", "NSError", "NSProcessInfo", "block2"] }
 # A kind of file as the system names it, for the app each opens with (`defaults.rs`).
 objc2-uniform-type-identifiers = { version = "0.3", features = ["UTType", "UTCoreTypes", "UTTagClass"] }

@@ -40,6 +40,7 @@ mod drawer;
 mod globe;
 mod home;
 mod probe;
+pub(crate) mod pull;
 mod you;
 
 pub(crate) use you::Me;
@@ -48,7 +49,7 @@ actions!(
     sekai,
     [
         OpenSettings, Escape, NewFile, OpenFile, SaveAs, NewTab, CloseTab, ReopenTab, NextTab, PreviousTab, Tab1, Tab2, Tab3, Tab4, Tab5,
-        Tab6, Tab7, Tab8, Tab9
+        Tab6, Tab7, Tab8, Tab9, TabToNewWindow, MergeWindows
     ]
 );
 
@@ -142,6 +143,10 @@ pub struct Shell {
     // -- the files
     tabs: Vec<Tab>,
     tabs_row: Tabs,
+    /// The tab that is out of the row in a drag, and one of another window's
+    /// held over it (`pull.rs`).
+    away: Option<PathBuf>,
+    guest: Option<pull::Guest>,
     /// The tab showing; none is the first page, which is a tab of its own at
     /// the row's end while files are open and gone once one of them shows.
     shown: Option<EntityId>,
@@ -231,6 +236,8 @@ pub enum Opens {
     Again(Vec<PathBuf>, Option<PathBuf>, HashMap<PathBuf, Draft>),
     /// One of its own, on the first page.
     New,
+    /// One for a file that was another window's, as it is there.
+    Moved(Entity<Pane>),
 }
 
 /// The settings a file goes by.
@@ -313,6 +320,8 @@ impl Shell {
             press_taken: false,
             tabs: Vec::new(),
             tabs_row: Tabs::default(),
+            away: None,
+            guest: None,
             shown: None,
             trail: Vec::new(),
             recent,
@@ -347,7 +356,7 @@ impl Shell {
         cx.intercept_keystrokes(move |e, window, cx| {
             // Heard for every window: another's keys are its own.
             let at = window.window_handle();
-            if me.update(cx, |s, cx| (at == here || s.settings == Some(at)) && (s.shortcut_key(&e.keystroke, window, cx) || s.begin_key(&e.keystroke, window, cx) || s.escape_menu(&e.keystroke, cx))).unwrap_or(false) {
+            if me.update(cx, |s, cx| (at == here || s.settings == Some(at)) && (s.pull_key(&e.keystroke, window, cx) || s.shortcut_key(&e.keystroke, window, cx) || s.begin_key(&e.keystroke, window, cx) || s.escape_menu(&e.keystroke, cx))).unwrap_or(false) {
                 cx.stop_propagation();
             }
         })
@@ -355,6 +364,7 @@ impl Shell {
         shell.fetch_chosen(cx);
         // What was typed and not saved in a run that ended with no moment
         // to ask is back in its tab.
+        let mut moved = None;
         let (first, files, again, showed, mut drafts) = match opens {
             Opens::First(files, drafts) => {
                 let (again, showed) = if shell.cfg.app.reopen && files.is_empty() { (ui.tabs, ui.shown) } else { Default::default() };
@@ -362,6 +372,10 @@ impl Shell {
             }
             Opens::Again(tabs, showed, drafts) => (false, Vec::new(), tabs, showed, drafts),
             Opens::New => (false, Vec::new(), Vec::new(), None, HashMap::new()),
+            Opens::Moved(pane) => {
+                moved = Some(pane);
+                (false, Vec::new(), Vec::new(), None, HashMap::new())
+            }
         };
         for path in again.iter().filter(|p| p.is_file() && openable(p)) {
             if shell.held_elsewhere(path, cx).is_none() {
@@ -375,14 +389,22 @@ impl Shell {
             shell.show(Some(pane.entity_id()), window, cx);
         }
         shell.open_all(&files, window, cx);
+        if let Some(pane) = moved {
+            shell.receive(pane, 0, true, window, cx);
+        }
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 windows::front(window.window_handle(), cx);
                 this.read_you(cx);
                 this.check_updates_daily(cx);
+            } else {
+                // Another app in front has the mouse too.
+                this.pull_ends(true, window, cx);
             }
         })
         .detach();
+        let id = cx.entity_id();
+        cx.on_release(move |_, cx| pull::lost(id, cx)).detach();
         cx.observe_self(|this, cx| {
             let me = cx.entity_id();
             windows::tell(this, me, cx);
@@ -809,6 +831,8 @@ impl Shell {
 
     /// The tab gone, nothing asked; the one shown before it comes forward.
     fn shut(&mut self, id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        // Held as it goes: put back first.
+        self.pull_ends(true, window, cx);
         let Some(ix) = self.tabs.iter().position(|t| t.pane.entity_id() == id) else { return };
         let tab = self.tabs.remove(ix);
         let (path, untitled) = tab.pane.update(cx, |p, cx| {
@@ -947,6 +971,7 @@ impl Shell {
             entries.push(Entry::choice("close", "icons/close.svg", t("Close")));
             if self.tabs.len() > 1 {
                 entries.push(Entry::choice("close-others", "icons/copy-minus.svg", t("Close Others")));
+                entries.extend([Entry::Rule, Entry::choice("new-window", "icons/app-window.svg", t("Move Tab to New Window"))]);
             }
         }
         if !untitled && path.exists() {
@@ -983,6 +1008,11 @@ impl Shell {
                     "close" => {
                         if let Some(pane) = self.pane_at(&path, cx) {
                             self.close(pane, window, cx);
+                        }
+                    }
+                    "new-window" => {
+                        if let Some(pane) = self.pane_at(&path, cx) {
+                            self.to_new_window(pane, window, cx);
                         }
                     }
                     "close-others" => {

@@ -11,7 +11,7 @@
 7. **Copilot:** the next words in gray as you write, from the Claude or Codex you already have. Off until you turn it on.
 8. **Spelling with F7 and translation on your Mac**, with nothing sent anywhere.
 9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them.
-10. **A tidier window.** The page, the words, the language, the views, a deck's notes and the zoom stand at the foot, Export and Settings at the top right, and a narrow window keeps every tool in a button of its kind. The icon and colors are new, and the file browser has pictures of your files in every view.
+10. **A tidier window.** The page, the language, the words, a deck's notes and the zoom stand at the foot, sheets and sections are named where they stand, Export and Settings at the top right, and a narrow window keeps every tool in a button of its kind. A tab pulled out of its window is a window of its own, or goes in among another's tabs. The icon and colors are new, and the file browser has pictures of your files in every view.
 
 **Fixes**
 
