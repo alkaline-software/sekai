@@ -18,6 +18,7 @@
 
 **Fixes**
 
+- A callout with a title of its own (`> [!note] Title`) reads as one, and is exported as one.
 - A deck shows the fonts it carries in PowerPoint's packed form too.
 - What a notebook's cell printed keeps its colors, and an error shows where it came from.
 - Select All leaves the page where it is, and what a find goes to stands in the upper part of the window.
