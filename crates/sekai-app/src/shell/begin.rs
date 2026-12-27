@@ -369,7 +369,7 @@ impl Shell {
             let pages: Vec<AnyElement> = self.begin.kinds.within.seen().into_iter().map(|(g, by)| self.begin_kinds(g, by, open && at.is_some_and(|(a, _)| a == g), cx)).collect();
             div()
                 .absolute()
-                .left(px(CARD_W + 3. - 5. * (1. - by)))
+                .left(px(CARD_W + 3.))
                 .top(px(top))
                 .w(px(KINDS_W))
                 .h(px(high))
@@ -618,7 +618,7 @@ impl Shell {
                 .when(open, |d| {
                     press_off(d.occlude(), cx.listener(|this, _, window, cx| this.begin_turn(window, cx)))
                 })
-                .child(card.mt(px(-8. * (1. - out))))
+                .child(card)
                 .opacity(out)
                 .when(out < 1. || !open, |d| d.child(next_frame()))
                 .into_any_element(),

@@ -48,7 +48,7 @@ impl Shell {
             div()
                 .absolute()
                 // Over the foot of the settings, whose rows begin at the top.
-                .map(|d| if in_settings { d.bottom(px(18. - 6. * (1. - comes))) } else { d.top(px(tools + 8. - 6. * (1. - comes))) })
+                .map(|d| if in_settings { d.bottom(px(18.)) } else { d.top(px(tools + 8.)) })
                 .left_0()
                 .right_0()
                 .flex()
@@ -169,7 +169,7 @@ impl Shell {
                                 ),
                         )
                         .child(h_flex().w_full().pt(px(2.)).gap(px(8.)).children(left).child(div().flex_1()).children(right))
-                        .with_animation(ElementId::Name(format!("ask-in-{}", ask.serial).into()), Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()), |d, t| d.opacity(t).mt(px(-6. * (1. - t)))),
+                        .with_animation(ElementId::Name(format!("ask-in-{}", ask.serial).into()), Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()), |d, t| d.opacity(t)),
                 )
                 .into_any_element(),
         )

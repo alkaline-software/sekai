@@ -109,6 +109,20 @@ impl file_view::Host for Files {
         file_view::export::Wants { faces: vec![group(crate::fonts::SERIFS), group(crate::fonts::SANS)], ..Default::default() }
     }
 
+    fn faces(&self) -> Option<fn(&mut gpui::App)> {
+        Some(|cx| {
+            cx.defer(|cx| {
+                if let Some((shell, _)) = crate::windows::latest(cx) {
+                    crate::settings::open(shell.downgrade(), Some("files"), cx);
+                    // The faces for Office's documents are the last on that page.
+                    for (shell, _) in crate::windows::all(cx) {
+                        shell.read(cx).settings_scroll.scroll_to_bottom();
+                    }
+                }
+            })
+        })
+    }
+
     /// Never with Sekai itself, which could only show it the same way again.
     fn open_elsewhere(&self, path: &std::path::Path) {
         if let Err(words) = crate::sys::open_elsewhere(path) {

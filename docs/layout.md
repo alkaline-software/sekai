@@ -17,7 +17,8 @@ crates/file-core/          what a file is, read and written, with no window: the
   src/math.rs mitex/         formulas set by Typst; LaTeX's math written as Typst's
   src/parquet_file.rs        a Parquet file read into a table's cells and written back
   src/doc_edit.rs            the rendered editor's text work
-  src/notebook.rs            a notebook's cells as a text to write in, and that text put back in its JSON
+  src/notebook.rs            a notebook's cells as a text to write in, and that text put back in its JSON; what a cell printed
+  src/jupyter.rs jupyter/    a Jupyter kernel found, started, spoken to and ended
   src/editing.rs editing/    the code editor's Enter, pairs and comments, and the studio's formatters (`crates/file-view/docs/editor.md`)
   src/notes.rs               what a text names: `[[links]]`, headings and blocks, a line that is a picture or a card, and what a product with a library answers (`Notes`; `crates/file-view/docs/editor.md`)
   src/merge.rs link_card.rs  two changes to one text joined line by line; what a page of the web says of itself, for its card
@@ -49,8 +50,9 @@ crates/file-view/          a file shown and written in, the same crate in every 
   src/asking.rs              the card of fields their tools ask with
   src/naming.rs naming/      words written over where they stand: a name in a row, words that are painted (over), a chart's titles in its drawing (chart)
   src/word.rs word/          the Word document's pane: tools (the pages of tools), more (the tools under the first row), ruler, strip, parts (headers, links, equations, pictures), cells (a block of cells), clip (copying and pasting), kept (what is in the file), emoji, ask (a card of fields), comments, maths, side (headings and small pages), find, menus (`crates/file-view/docs/word.md`)
-  src/sheet.rs sheet/        the grid for tables and workbooks: tools (a workbook's pages of tools), more (the tools under the first row), objects (charts, pictures and shapes over the cells), letters (turned words), borders, data, paint, edit, menus, filter, find, side, strip, pull, refer (cells pressed for a card's field), books (the workbooks it leans on) (`crates/file-view/docs/sheet.md`)
+  src/sheet.rs sheet/        the grid for tables and workbooks: tools (a workbook's pages of tools), more (the tools under the first row), objects (charts, pictures and shapes over the cells), letters (turned words), borders, data, paint, edit, menus, filter, find, side, strip, pull, runs (the looks of letters in a cell being written in), turns (a 3-D chart turned), refer (cells pressed for a card's field), books (the workbooks it leans on) (`crates/file-view/docs/sheet.md`)
   src/office_faces.rs        Office's own faces where it is installed, and the ones that stand in for them
+  src/embedded.rs mtx.rs     the faces a document or a deck carries; those packed with MicroType Express
   src/deck.rs deck/          the PowerPoint deck's pane: tools (the pages of tools), more (the tools under the first row), stage (the slide and the pointer), slides (the panel), strip, draw (pictures), place (where words stand), faces, keep and xml (the file), ground (the theme's variants and the background styles), old (a `.ppt` read as a `.pptx`), show (presenting)
   src/office_ui.rs           what the strips of Word, Excel and PowerPoint share: button, drop-down, list, colors, gallery
   src/reader.rs reader/      the PDF's pane: file, layout, tiles, work, words, search, find, view, side, strip, places, faces, and marks, hand, over, tools, sign, drops, area, leaves, list for what is done to it, written by file-core's `pdf_marks/` (`crates/file-view/docs/pdf.md`)
@@ -91,7 +93,7 @@ crates/sekai-app/          the window
   src/look.rs fonts.rs mark.rs assets.rs i18n.rs sys.rs csd.rs ui_state.rs  the palette and the accents; the faces a person chooses from; the name as it is drawn; the icons; the words; the system's calls; the window's own buttons; what the window remembers, and what the files ask of Sekai
   assets/ themes/ locales/   Sekai's own icons, fonts, the app icon; the palette; the words
   macos/ windows/ linux/     what each system's package needs
-vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, WordCraft's (a document's model, its file, its lines and pages, its fonts, metafiles, other formats, a PDF of it), three of GridCraft's (charts, number formats, a workbook's file) and DeckCraft's (shapes, words, fonts, the drawing, a deck's file, a PDF of it), each with an UPSTREAM.md
+vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, WordCraft's (a document's model, its file, its lines and pages, its fonts, metafiles, other formats, a PDF of it), six of GridCraft's (its values and clock, a workbook's model, what is done to it, charts, number formats, a workbook's file) and DeckCraft's (shapes, words, fonts, the drawing, a deck's file, a PDF of it), each with an UPSTREAM.md
 scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, what one leaves undrawn (`undrawn.R`), a corner, a motion, a line written in and the languages; `licenses.R` gathers the notices of all that is linked in, with the usual texts in `licenses/`; what only Sekai draws is by `globe.R`
 docs/                      a doc a part
 samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps

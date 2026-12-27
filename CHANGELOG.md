@@ -5,22 +5,31 @@
 1. **Word, Excel and PowerPoint, page by page as Office has them.** Every page of tools has Office's own, in two tidy rows, and a narrow window makes each thing smaller before it puts any away.
 2. **Drawing, icons, equations, SmartArt and 3-D models** in all three, with shapes sorted as Office sorts them.
 3. **More of Word:** watermarks, mail merge, cover pages, comparing documents, framed paragraphs where they stand, Simple Markup.
-4. **More of Excel:** sorting by several columns, slicers and timelines, PivotTable groups, scenarios, Goal Seek and Solver, form controls, several looks in one cell, 3-D charts.
+4. **More of Excel:** sorting by several columns, slicers and timelines, PivotTable groups, scenarios, Goal Seek and Solver, form controls, letters of a cell with looks of their own, given as you write, 3-D charts that turn under your hand and stand in cylinders, cones and pyramids, and the formulas of an OpenDocument sheet.
 5. **More of PowerPoint:** video and sound, sections, custom shows, masters, guides, the animation pane, recording and subtitles.
 6. **Export and print** for every kind of file, and marks, signatures and forms on a PDF.
 7. **Copilot:** the next words in gray as you write, from the Claude or Codex you already have. Off until you turn it on.
 8. **Spelling with F7 and translation on your Mac**, with nothing sent anywhere.
-9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them.
+9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them. A font's list says what stands in for it and leads to the download, and one you install is taken up at once.
 10. **A tidier window.** The page, the language, the words, a deck's notes and the zoom stand at the foot, sheets and sections are named where they stand, Export and Settings at the top right, and a narrow window keeps every tool in a button of its kind. A tab pulled out of its window is a window of its own, or goes in among another's tabs. The icon and colors are new, and the file browser has pictures of your files in every view.
+11. **More of Preview for a PDF:** a contact sheet, several pages chosen, moved, copied between files and printed at once, a magnifier, loupes kept on the page, and a password on any PDF you export.
+12. **A notebook's code runs.** A cell by itself (⌘↩, or ⇧↩ to go on), or all of them, in any Jupyter kernel on your Mac, with what it prints as it comes. Nothing runs until you press.
+13. **Several carets at once**, in text as it reads and as it is written: ⌥ and a click, ⌥⌘↑ and ⌥⌘↓, ⌘D for the next same word and ⇧⌘L for all of them, ⌥⇧ and a drag for a column.
 
 **Fixes**
 
+- A deck shows the fonts it carries in PowerPoint's packed form too.
+- What a notebook's cell printed keeps its colors, and an error shows where it came from.
 - Select All leaves the page where it is, and what a find goes to stands in the upper part of the window.
 - A page wider than the window is shown whole.
 - Words are counted in Chinese and Japanese too, each character as one.
 - Keys no longer reach the document while a menu or a card is open.
+- The wheel turns a deck one slide a stroke, however far it goes.
+- Scroll bars keep clear of round corners and of names, and what fades in or out stays where it is.
+- `TODAY()` and `NOW()` go by your own time zone.
 - Quitting from the Dock asks about unsaved files, as ⌘Q does.
 - Files open sooner, Office files scroll and type more smoothly, and a closed code file gives its memory back.
+- A letter typed in a very long code file shows at once.
 - A window that stopped redrawing after the system's appearance changed or a panel closed.
 
 ## v0.2.1
