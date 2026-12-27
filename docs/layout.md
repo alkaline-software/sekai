@@ -30,7 +30,7 @@ crates/file-core/          what a file is, read and written, with no window: the
   src/paths.rs process.rs web.rs  the product's data folder as it said it; a child process; what is fetched
 crates/file-view/          a file shown and written in, the same crate in every such product; its documents are in its docs/
   src/host.rs                what a product says: its `Host`, its settings, which tools there are (`BASIC`)
-  src/viewer.rs viewer/      the file showing, whole: tools (the tools' row and its two ends), the panel, what stands over the window, a script's steps
+  src/viewer.rs viewer/      the file showing, whole: tools (the tools' row and its two ends), foot (the bar under the sheet), the panel, what stands over the window, a script's steps
   src/drafts.rs              what is typed and not saved, every pane's, written down
   src/fresh.rs               the kinds of new file, which names can be begun, and what an empty file of each kind holds
   src/panel.rs               the panel beside a file: headings, or pages drawn small
@@ -77,7 +77,7 @@ crates/sekai-app/          the window
   src/shell/home.rs          the first page: greeting, the files opened lately, New File and Open File
   src/shell/begin.rs globe.rs drawer.rs  the card a new file is begun from, and the card of every kind; the drawing over the first page (written by `scripts/globe.R`), and the one in its list while that is empty (`scripts/drawer.R`)
   src/browser.rs             Sekai's side of the file browser, and the asking for files, pictures and places
-  src/shell/you.rs           the person: the picture in the strip, its menu, the rows in the settings
+  src/shell/you.rs           the person's name: read, kept as it is typed in the settings, and what a comment is signed by
   src/shell/probe.rs         steps and pictures for a script
   src/tabs.rs                the tabs and the plus after them
   src/shortcuts.rs           the window's commands whose keys may change, beside the files'

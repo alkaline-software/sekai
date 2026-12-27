@@ -3,3 +3,6 @@
 /vendor/*/target
 /vendor/*/Cargo.lock
 .DS_Store
+
+# What Office leaves beside a file it has open.
+~$*

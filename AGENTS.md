@@ -21,7 +21,7 @@ This file is the map: what the product is, the rules in a line each, and which d
 - A motion keeps no id.
 - A zoom by hand (a pinch, ⌘ and the wheel) goes through `magnet.rs`. (`crates/file-view/docs/viewer.md`)
 - No room holds nothing: no frame, ring or gutter round the card or the sheet. (`docs/design.md`)
-- The top strip holds the tabs and the plus alone; what acts on the file showing is in the tools' row under it.
+- The top strip holds the tabs and the plus, and at its right end Export and Settings, which are there for every file; what acts on the file showing is in the tools' row under it, and what the file says of itself is at the window's foot.
 - Nothing slow is asked while a frame is built, and the main thread never waits. (`docs/probing.md`, `docs/optimize.md`)
 - Every scroller that goes up and down names itself to the router as it is drawn (`Scrollers::name`), or a flick in it scrolls whatever the pointer reaches next.
 - A button is `choice_pill`, a pill with an icon before its word.

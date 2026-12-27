@@ -105,6 +105,35 @@ impl Shell {
                             }
                         });
                     });
+                } else if what == "bench" {
+                    // How long the window takes to be drawn whole, after a
+                    // turn of the wheel and after a key, each so many times.
+                    let times = with.parse::<usize>().unwrap_or(40).max(1);
+                    let _ = cx.update(|window, cx| {
+                        let handle = window.window_handle();
+                        cx.defer(move |cx| {
+                            let _ = handle.update(cx, |_, window, cx| {
+                                let at = window.viewport_size();
+                                let (x, y) = (f32::from(at.width) * 0.6, f32::from(at.height) * 0.6);
+                                for what in ["a frame", "the wheel", "a key"] {
+                                    let mut took: Vec<f64> = (0..times)
+                                        .map(|_| {
+                                            let since = std::time::Instant::now();
+                                            match what {
+                                                "the wheel" => file_view::press("wheel", &[x, y, 0., -60.], window, cx),
+                                                "a key" => drop(window.dispatch_keystroke(Keystroke::parse("a").unwrap(), cx)),
+                                                _ => window.refresh(),
+                                            }
+                                            window.draw(cx).clear(cx);
+                                            since.elapsed().as_secs_f64() * 1000.
+                                        })
+                                        .collect();
+                                    took.sort_by(f64::total_cmp);
+                                    eprintln!("bench {what}: {:.2} ms, {:.2} of a hundred 95, {:.2} at most", took[times / 2], took[times * 95 / 100], took[times - 1]);
+                                }
+                            });
+                        });
+                    });
                 } else if what == "fresh" {
                     // The window drawn anew, for a picture beside the one of
                     // it as it stood (`scripts/undrawn.R`).
@@ -269,8 +298,6 @@ impl Shell {
                     print_menu(&menu, 0);
                 }
             }
-            // The person's picture, from a file, with no panel asked.
-            "picture" => self.use_picture((!with.is_empty()).then(|| PathBuf::from(with)), cx),
             // A file let go in the window from another app: `drop=600,400,/tmp/a.png`.
             "drop" => {
                 let mut parts = with.splitn(3, ',');

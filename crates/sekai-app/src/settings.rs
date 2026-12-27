@@ -90,16 +90,13 @@ pub(crate) struct State {
     shortcut_rec: Option<&'static str>,
     shortcut_held: Modifiers,
     shortcut_refused: Option<(&'static str, String, Instant)>,
-    /// The person's name, as it is typed, and why the picture last chosen
-    /// was not taken.
+    /// The person's name, as it is typed.
     pub(crate) name: Option<Entity<gpui_component::input::InputState>>,
-    pub(crate) picture_bad: Option<String>,
-    pub(crate) picture_said: Cell<Said>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { focus: None, fonts: Default::default(), formatters: Default::default(), suggest: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, keys_swap: Default::default(), apps_swap: Default::default(), went_at: px(0.), shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None, picture_bad: None, picture_said: Default::default() }
+        Self { focus: None, fonts: Default::default(), formatters: Default::default(), suggest: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, keys_swap: Default::default(), apps_swap: Default::default(), went_at: px(0.), shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None }
     }
 }
 
@@ -595,16 +592,6 @@ impl Shell {
                 }))
         }));
         let accent_name = t(crate::look::accent(&self.cfg.app.accent).name);
-        let face = h_flex()
-            .gap(px(8.))
-            .items_center()
-            .child(self.me.face(28., &theme))
-            .child(small_pill("picture-choose", "icons/photo.svg", t("Choose…"), Press::Quiet, false, &theme).h(CONTROL_H).on_click(cx.listener(|this, _, _, cx| this.pick_picture(cx))))
-            .when(self.me.you.picture.is_some(), |d| d.child(small_pill("picture-remove", "icons/trash.svg", t("Remove"), Press::Danger, false, &theme).h(CONTROL_H).on_click(cx.listener(|this, _, _, cx| this.use_picture(None, cx)))));
-        let bad = self.set.picture_bad.clone().and_then(|why| {
-            let words = div().id("picture-bad").min_w_0().truncate().text_color(theme.danger).managed_tooltip(move |window, cx| tip(why.clone(), window, cx)).child(t("This picture could not be read."));
-            passing("picture-note", words, &self.set.picture_said, cx)
-        });
         let name = div()
             .w(px(220.))
             .h(CONTROL_H)
@@ -614,7 +601,7 @@ impl Shell {
             .bg(gpui_component::input::ground(&theme))
             .text_size(px(13.))
             .children(self.set.name.as_ref().map(|i| gpui_component::input::Input::new(i).appearance(false).bordered(false)));
-        let you = vec![line_noted(t("Avatar").into(), bad, face.into_any_element(), &theme), line(t("Your name").into(), None, name.into_any_element(), &theme)];
+        let you = vec![line(t("Your name").into(), None, name.into_any_element(), &theme)];
         vec![group(Some(t("You").into()), None, you, &theme), group(
             None,
             None,

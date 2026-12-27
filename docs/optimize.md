@@ -33,6 +33,38 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 
 Newest first.
 
+### After v0.2.1, the foot and the narrow rows, 2026-12-27
+
+Covers from the entry below to the commit that adds this one: the window's foot, a row's groups folded into buttons, a slide as large as its room, Export and Settings at the top right. Dev builds, the commit before this work beside this one, turn about, eighty draws each with the step `bench=` (`docs/probing.md`), a window of 900 by 620; medians in milliseconds, the 95th of a hundred after it.
+
+| A frame, the wheel turned | The commit before | With the new parts | After the pass |
+|---|---|---|---|
+| Word, 300 pages, all of it chosen | 7.19 (7.39) | 8.26 (8.53) | 1.71 (1.76) |
+| A workbook of 150 sheets | 1.26 (1.40) | 1.39 (1.52) | 0.85 (0.95) |
+| The same, 420 wide | 1.17 (1.28) | 1.35 (1.47) | 0.70 (0.76) |
+| Word, 300 pages | 0.49 (0.51) | 0.54 (0.60) | 0.53 (0.55) |
+| PowerPoint | 0.56 (0.60) | 0.61 (0.65) | 0.62 (0.65) |
+| Markdown | 0.48 (0.54) | 0.53 (0.54) | 0.52 (0.54) |
+
+A text of 770 KB with no empty line in it, opened: a core was busy for more than 46 seconds, when it was stopped; it is for 9.
+
+**Found and done**
+
+- **The words chosen in a document were taken out of it and counted at every frame.** They are counted when the choice or the document is another, and where that takes more than a millisecond, once the choice has stood still for 120 (`Chosen` in `word/strip.rs`). It was so before the foot.
+- **An English text was read whole as one paragraph where it has no empty line** (a log, a list), and Harper looks for an address from each word to the end of what it is given. It is read in pieces that end with a line (`check::pieces`), and since what a piece is goes by its words, a word written has its own piece read again and no other. It was so before.
+- A workbook's sheets were gone through, named and measured up to a dozen times a frame, and every tab was drawn, those out of sight too. Once, and those near.
+- The foot took a copy of the whole text at each key to count its words. It takes it once the typing rests.
+- The menus of a row's folded groups were made at every frame. They are made at the press (`ribbon::listed`), and a row's tools once a frame where they were asked for twice.
+- How wide words are was looked up with a new string each time. The words themselves are the key.
+
+**Looked at and left**
+
+- The foot's own share, 0.03 to 0.06 ms a frame: it has some eight controls more than there were.
+- At rest, a document, a deck, a workbook with the caret in it: no work in six seconds. Memory as it was (516, 279 and 164 MB).
+- Nine pictures beside the build before the pass, wide and narrow, menus open, all chosen: alike but for the caret and the window's lights.
+
+**For later:** what the entry below left; and a long text's first reading goes from its top, where it could begin with what is in view.
+
 ### After v0.2.1, 2026-12-27
 
 Covers `b50994b..` the commit that adds this entry: gpui 0.3.0 and the toolkit 1.1.0, Office's pages of tools in Word, Excel and PowerPoint with what is on them, PDF marks, export and print, the copilot, the notes' abilities. Twelve files were opened beside the build before the pass, both optimized alike, with the same steps in turn: forty frames drawn, sixty turns of the wheel, forty keys. The better of two runs on either side, in milliseconds: medians, the 95th of a hundred for the wheel, and the longest wait of the main thread as the file opens.

@@ -76,7 +76,25 @@ impl UiState {
 /// What the files' panes ask of Sekai (`file_view::Host`).
 pub struct Files;
 
+thread_local! {
+    /// The bottom corners of the window being drawn, which the file fills.
+    static ROUND: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
+}
+
+/// How round a window's corners are: the system sets it and an app cannot ask.
+/// A Mac's is about 16 points (measured off a picture of one), Windows' 8, and
+/// none in full screen. A Linux window's is its desktop's.
+pub fn window_round(window: &gpui::Window) {
+    let round = if window.is_fullscreen() { 0. } else if cfg!(target_os = "macos") { 16. } else if cfg!(windows) && !window.is_maximized() { 8. } else { 0. };
+    ROUND.set(round);
+}
+
 impl file_view::Host for Files {
+    fn page(&self) -> file_view::Page {
+        let round = gpui::px(ROUND.get());
+        file_view::Page { corners: gpui::Corners { bottom_left: round, bottom_right: round, ..Default::default() }, ..Default::default() }
+    }
+
     fn kept(&self) -> file_view::Kept {
         UiState::load().files
     }

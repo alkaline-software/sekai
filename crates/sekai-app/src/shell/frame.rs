@@ -3,8 +3,15 @@
 //! question a file with changes not saved is asked.
 
 use super::*;
+use crate::widgets::chosen;
+use file_view::office_ui::{strip_button, Lit};
 
 const NOTICE_H: f32 = 30.;
+/// Export and Settings, a gap apart, how far they stand from the strip's end,
+/// and what the tabs leave them.
+const ENDS_GAP: f32 = 4.;
+const ENDS_END: f32 = 10.;
+const ENDS_ROOM: f32 = 2. * 28. + ENDS_GAP + ENDS_END + 8. - STRIP_PAD;
 
 impl Shell {
     // -- the page -------------------------------------------------------------------
@@ -16,6 +23,7 @@ impl Shell {
             return self.render_home(w, h, cx);
         }
         let covered = self.menus.open.is_some() || self.field_menu_open() || self.ask.is_some();
+        crate::ui_state::window_round(window);
         self.viewer.update(cx, |v, cx| v.draw(w, h, covered, window, cx))
     }
 
@@ -305,7 +313,7 @@ impl Render for Shell {
         // that fills the screen has no lights.
         let lead = if !cfg!(target_os = "macos") { f32::from(before) } else if window.is_fullscreen() { 0. } else { TRAFFIC_W };
         let controls = f32::from(controls);
-        self.tabs_row.sync(card_w - STRIP_PAD * 2. - lead - controls - you::YOU_ROOM, &items, shown.as_deref(), window, cx);
+        self.tabs_row.sync(card_w - STRIP_PAD * 2. - lead - controls - ENDS_ROOM, &items, shown.as_deref(), window, cx);
         if self.tabs_row.moving() {
             window.request_animation_frame();
         }
@@ -319,9 +327,9 @@ impl Render for Shell {
             .text_color(theme.foreground)
             .overflow_hidden()
             .child(
-                self.strip_drag(h_flex().relative().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls + you::YOU_ROOM)).items_center(), cx)
+                self.strip_drag(h_flex().relative().h(px(strip_h)).flex_shrink_0().pl(px(STRIP_PAD + lead)).pr(px(STRIP_PAD + controls + ENDS_ROOM)).items_center(), cx)
                     .child(tabs)
-                    .child(h_flex().absolute().top_0().bottom_0().right(px(controls + you::YOU_END)).items_center().child(self.render_you(cx))),
+                    .child(h_flex().absolute().top_0().bottom_0().right(px(controls + ENDS_END)).items_center().child(self.render_ends(cx))),
             )
             .child(div().relative().flex_1().min_h_0().child(body).children(notice));
         let pick = Rc::new(|this: &mut Self, what: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>| this.menu_pick(what, id, window, cx));
@@ -330,7 +338,7 @@ impl Render for Shell {
             cx.notify();
         });
         // The settings window's are drawn there.
-        let ours = |m: &crate::menu::Menu| ["file", "you"].contains(&m.what);
+        let ours = |m: &crate::menu::Menu| m.what == "file";
         let menu = if self.menus.open.as_ref().is_some_and(ours) || (self.menus.open.is_none() && self.menus.gone.as_ref().is_some_and(|(m, _)| ours(m))) { self.menus.render(pick, close, cx) } else { None };
         let ask = self.render_ask(window, cx);
         let fields = self.render_field_menu(window, cx);
@@ -406,6 +414,23 @@ impl Render for Shell {
 }
 
 impl Shell {
+    /// What every file and the first page have at the strip's right end: the
+    /// file made into another, and the settings, with a dot while a newer
+    /// version waits.
+    fn render_ends(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let export = self.viewer.update(cx, |v, cx| v.export_button(cx));
+        let waits = chosen("settings-dot", self.update.found.is_some());
+        let settings = strip_button("settings", "icons/settings.svg", format!("{} (⌘,)", t("Settings")), Lit::Off, true, &theme)
+            .when(waits > 0., |d| d.child(div().absolute().top(px(3.)).right(px(3.)).size(px(7.)).rounded_full().bg(theme.primary).opacity(waits)))
+            .when(waits > 0. && waits < 1., |d| d.child(crate::widgets::next_frame()))
+            .on_click(cx.listener(|this, _, window, cx| {
+                swallow_click(window, cx);
+                this.open_settings(None, window, cx);
+            }));
+        h_flex().gap(px(ENDS_GAP)).child(export).child(settings).into_any_element()
+    }
+
     /// The strip the window is dragged by, but for a press a tab took.
     fn strip_drag(&self, el: Div, cx: &mut Context<Self>) -> Div {
         el.on_mouse_down(

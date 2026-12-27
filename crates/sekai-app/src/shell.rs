@@ -235,10 +235,11 @@ pub enum Opens {
 
 /// The settings a file goes by.
 fn files_of(cfg: &Config) -> Settings {
-    let (app, size) = (&cfg.app, cfg.app.text_sizes());
+    let (app, size, own) = (&cfg.app, cfg.app.text_sizes(), sekai_core::config::TextSizes::default());
     Settings {
         preview: size.preview,
         editor: size.editor,
+        whole: (own.preview, own.editor),
         raw: app.file_view == "raw",
         writing: app.check_writing.then(|| app.writing_language.clone()),
         formats: if app.format_on_save { app.format_langs.clone() } else { Vec::new() },
@@ -747,6 +748,18 @@ impl Shell {
                     cx,
                 );
             }
+            ViewerEvent::Writing { check, language } => {
+                let (check, language) = (*check, language.clone());
+                self.change(
+                    move |c| {
+                        c.app.check_writing = check;
+                        if let Some(language) = &language {
+                            c.app.writing_language = language.clone();
+                        }
+                    },
+                    cx,
+                );
+            }
             // Asked only of a product that lists them in a place of its own.
             ViewerEvent::Navigation => {}
         }
@@ -948,7 +961,6 @@ impl Shell {
         self.menus.close(cx);
         cx.notify();
         match what {
-            "you" => self.you_pick(&id, window, cx),
             "file" => {
                 let Some(path) = self.menu_path.take() else { return };
                 match id.as_ref() {

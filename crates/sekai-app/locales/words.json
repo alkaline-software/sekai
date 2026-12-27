@@ -854,24 +854,6 @@
   "de": "Sekai schreibt keine Datei namens {name}.",
   "es": "Sekai no escribe archivos llamados {name}."
  },
- "Avatar": {
-  "zh-Hans": "头像",
-  "zh-Hant": "頭像",
-  "ja": "アバター",
-  "ko": "아바타",
-  "fr": "Avatar",
-  "de": "Avatar",
-  "es": "Avatar"
- },
- "Choose…": {
-  "zh-Hans": "选择…",
-  "zh-Hant": "選擇…",
-  "ja": "選択…",
-  "ko": "선택…",
-  "fr": "Choisir…",
-  "de": "Auswählen…",
-  "es": "Elegir…"
- },
  "You": {
   "zh-Hans": "个人",
   "zh-Hant": "個人",

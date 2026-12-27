@@ -11,12 +11,13 @@
 7. **Copilot:** the next words in gray as you write, from the Claude or Codex you already have. Off until you turn it on.
 8. **Spelling with F7 and translation on your Mac**, with nothing sent anywhere.
 9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them.
-10. **A new icon and colors**, and pictures of your files in every view of the file browser.
+10. **A tidier window.** The page, the words, the language, the views, a deck's notes and the zoom stand at the foot, Export and Settings at the top right, and a narrow window keeps every tool in a button of its kind. The icon and colors are new, and the file browser has pictures of your files in every view.
 
 **Fixes**
 
 - Select All leaves the page where it is, and what a find goes to stands in the upper part of the window.
 - A page wider than the window is shown whole.
+- Words are counted in Chinese and Japanese too, each character as one.
 - Keys no longer reach the document while a menu or a card is open.
 - Quitting from the Dock asks about unsaved files, as ⌘Q does.
 - Files open sooner, Office files scroll and type more smoothly, and a closed code file gives its memory back.
