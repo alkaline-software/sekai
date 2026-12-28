@@ -33,6 +33,26 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 
 Newest first.
 
+### v0.2.2, suggestions from Antigravity and one highlight, 2026-12-29
+
+Covers `92878dd..` the commit that adds this entry: Antigravity among the suggestions, their settings, hovers, and the engine. Dev builds of `92878dd`, of the last commit before this pass and of this pass, turn about, three rounds, a window of 900 by 620, the middle of 80 draws; each is the middle of the three.
+
+| A frame, the wheel, a key | `92878dd` | Before | This pass |
+|---|---|---|---|
+| 300 pages of Word | 0.51, 0.54, 7.5 ms | 0.51, 0.54, 7.2 ms | 0.52, 0.54, 7.2 ms |
+| 150 sheets of Excel | 0.94, 0.90, 0.93 ms | 0.90, 0.90, 0.94 ms | 0.91, 0.92, 0.95 ms |
+| Markdown | 0.57, 0.58, 0.57 ms | 0.58, 0.57, 0.57 ms | 0.57, 0.58, 0.57 ms |
+| A deck | 0.64, 0.65, 0.64 ms | 0.63, 0.64, 0.64 ms | 0.62, 0.64, 0.63 ms |
+
+- **An agent starts as words are typed, and at no other time but one.** With a stand-in for it: suggestions off and words typed, none; on and a file open that nobody writes in, none; on and typed in, one, which is gone three minutes after the last question, or with Sekai.
+- **The one was the settings' page of them:** each time its window came to the front the agent's program was started to be asked whether it is ready, some 130 MB of Antigravity's. One found ready is asked again after a minute (`suggest_ask_again`); one that is not, or that something went wrong with since, at each coming to the front as before.
+
+The engine: words cut short are looked at once more as they are shaped. Timed with the Mac's own fonts and no window (forty names a page, Chinese, Latin and mixed, on one line and on two), a page of new ones, a roll and a width pulled are what they were, but for Chinese on two lines in a face of its own, 0.61 to 0.82 ms a page of twenty; two thirds of those are looked at again as they first come, and a fifth or fewer of the rest. The check for lit plates is a debug build's alone. A large SVG is drawn in pages that go back to the system, and a picture drawn larger than it is has its own color to its edge (`vendor/gpui/UPSTREAM.md`, 35 to 38).
+
+The table was timed before the last of those, which is the graphics' work and was not timed.
+
+Left for later: what the entries below left. What Antigravity's own program costs as it starts was not timed: it would have asked for the person's sign-in.
+
 ### v0.2.2, round clips and the settings, 2026-12-28
 
 Covers `0400170..` the commit that adds this entry: boxes that cut what they hold to their curves (`vendor/gpui`), a text drawn still by the editor's own engine (`file-view`), the all-tools button's place, a picture's edge, and the settings on `settings-panel`.

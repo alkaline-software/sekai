@@ -14,6 +14,8 @@ use crate::widgets::Swap;
 pub(crate) struct SuggestState {
     said: HashMap<Agent, Result<Offer, Failure>>,
     asking: Option<Agent>,
+    /// The one last found ready, and when.
+    ready: Option<(Agent, Instant)>,
     /// What stands at the third row, as it changes.
     stands: Swap<Stands>,
     /// The command to sign in was copied, a moment ago.
@@ -40,6 +42,9 @@ impl Stands {
 
 /// How long the check mark stands on what was copied.
 const COPIED: Duration = Duration::from_millis(1500);
+
+/// How long an AI found ready is taken to be so as the window comes to the front: asking starts its program, some 130 MB of one, and a sign-in that ends meanwhile is said by the next question.
+const READY: Duration = Duration::from_secs(60);
 
 /// The mark an AI is known by.
 fn mark_of(agent: Agent) -> &'static str {
@@ -211,6 +216,14 @@ impl Shell {
         std::iter::once(one("", fast)).chain((!rest.is_empty()).then_some(Entry::Rule)).chain(rest).collect()
     }
 
+    /// `suggest_ask` as the settings come to the front, but of one found ready a moment ago that nothing has gone wrong with since.
+    pub(crate) fn suggest_ask_again(&mut self, cx: &mut Context<Self>) {
+        let ready = |(agent, at): (Agent, Instant)| agent == agent_of(&self.cfg.app.suggest) && at.elapsed() < READY;
+        if self.cfg.app.suggest.on && !(self.set.suggest.ready.is_some_and(ready) && trouble().is_none()) {
+            self.suggest_ask(cx);
+        }
+    }
+
     /// The AI chosen asked who is signed in and which models it has, as the page is shown, as its window comes to the front and as another is chosen. No model is called, and nothing is asked while it is off.
     pub(crate) fn suggest_ask(&mut self, cx: &mut Context<Self>) {
         let agent = agent_of(&self.cfg.app.suggest);
@@ -225,6 +238,7 @@ impl Shell {
                 if this.set.suggest.asking == Some(agent) {
                     this.set.suggest.asking = None;
                 }
+                this.set.suggest.ready = said.as_ref().is_ok_and(|o| o.signed_in).then(|| (agent, Instant::now()));
                 this.set.suggest.said.insert(agent, said);
                 cx.notify();
             });

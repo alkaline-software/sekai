@@ -205,7 +205,7 @@ pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut Ap
                         let _ = this.shell.update(cx, |s, cx| {
                             s.apps_due(cx);
                             s.formatters_due(cx);
-                            s.suggest_ask(cx);
+                            s.suggest_ask_again(cx);
                         });
                     }
                 })
