@@ -651,7 +651,8 @@ impl Shell {
     /// the choices over it.
     fn drop_control(&self, id: &'static str, words: SharedString, icon: &'static str, live: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let mark = Icon::default().path(icon).with_size(px(14.)).text_color(theme.muted_foreground).into_any_element();
+        // A flag keeps its colors.
+        let mark = if icon.starts_with("icons/flags/") { img(icon).w(px(17.)).h(px(12.)).flex_shrink_0().into_any_element() } else { Icon::default().path(icon).with_size(px(14.)).text_color(theme.muted_foreground).into_any_element() };
         settings_panel::pick(Some(mark), words, if live { lit(id) } else { 0. }, &theme)
             .id(id)
             .w(CONTROL_W)

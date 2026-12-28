@@ -21,6 +21,17 @@ pub(crate) struct FormatterState {
     failed: HashSet<&'static str>,
 }
 
+/// The flag a language of writing is known by, as the window's languages are.
+fn flag_of(language: &str) -> &'static str {
+    match language {
+        "en-GB" => "icons/flags/gb.svg",
+        "es" => "icons/flags/es.svg",
+        "fr" => "icons/flags/fr.svg",
+        "de" => "icons/flags/de.svg",
+        _ => "icons/flags/us.svg",
+    }
+}
+
 impl Shell {
     pub(super) fn files_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = cx.theme().clone();
@@ -48,7 +59,7 @@ impl Shell {
         let checks = self.motion.switch("check-writing", app.check_writing, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.check_writing = on, cx)), cx);
         let language = check::LANGUAGES.iter().find(|(key, _)| *key == app.writing_language).map_or("English (US)", |(_, name)| name);
         // Dim and deaf with the check off, in its place.
-        let language = self.drop_control("writing-language", t(language).into(), "icons/globe.svg", app.check_writing, cx);
+        let language = self.drop_control("writing-language", t(language).into(), flag_of(&app.writing_language), app.check_writing, cx);
         vec![
             group(None, None, vec![line(t("Check spelling and grammar"), None, checks, &theme), line(t("Language"), None, language, &theme)], &theme),
             self.suggest_group(cx),
@@ -244,6 +255,6 @@ impl Shell {
     }
 
     pub(super) fn writing_languages(&self) -> Vec<Entry> {
-        sekai_core::check::LANGUAGES.iter().map(|(key, name)| Entry::Choice { id: (*key).into(), icon: "icons/globe.svg", label: t(name).into(), picture: false, chosen: self.cfg.app.writing_language == *key }).collect()
+        sekai_core::check::LANGUAGES.iter().map(|(key, name)| Entry::Choice { id: (*key).into(), icon: flag_of(key), label: t(name).into(), picture: true, chosen: self.cfg.app.writing_language == *key }).collect()
     }
 }
