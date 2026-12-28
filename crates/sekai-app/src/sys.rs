@@ -14,6 +14,29 @@ pub const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
     phrase("Show in folder")
 };
 
+/// Whether a script's copy stays out of the person's way (`SEKAI_BEHIND`): its
+/// windows past the screen's edge, no icon in the Dock, and the keyboard left
+/// where it is.
+pub fn behind() -> bool {
+    std::env::var_os("SEKAI_BEHIND").is_some() && std::env::var_os("SEKAI_GO").is_some()
+}
+
+/// The window of a script's copy kept over every other app's. Out of the
+/// person's way, all of it but a strip a point wide is past the edge of the
+/// screen farthest right: the system draws no window that is wholly out of sight.
+pub fn keep_on_top(window: &gpui::Window) {
+    file_view::sys::keep_on_top(window);
+    #[cfg(target_os = "macos")]
+    if let Some(native) = ns_view(window).and_then(|v| v.window()).filter(|_| behind()) {
+        let screens = objc2::MainThreadMarker::new().map(objc2_app_kit::NSScreen::screens);
+        let far = screens.into_iter().flatten().map(|s| s.frame()).max_by(|a, b| (a.origin.x + a.size.width).total_cmp(&(b.origin.x + b.size.width)));
+        if let Some(far) = far {
+            native.setIgnoresMouseEvents(true);
+            native.setFrameTopLeftPoint(objc2_foundation::NSPoint::new(far.origin.x + far.size.width - 1., far.origin.y + 1.));
+        }
+    }
+}
+
 /// The Dock icon, for a bare binary run from `target/`. A bundle carries
 /// the same picture as its `.icns` and is left to it: decoding the PNG
 /// took 60 ms of every launch and held 32 MB for the app's life.

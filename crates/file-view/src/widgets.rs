@@ -986,6 +986,14 @@ impl Motion {
     /// narrow page stand closer, so the longest language has room for all.
     #[allow(clippy::too_many_arguments)]
     pub fn segments_of<V: 'static>(&self, control: &'static str, options: Vec<(&'static str, &'static str, SharedString)>, current: &'static str, fill: bool, seg_px: Pixels, on: Rc<dyn Fn(&mut V, &'static str, &mut Window, &mut Context<V>)>, cx: &mut Context<V>) -> AnyElement {
+        self.segments_inked(control, options, current, fill, seg_px, &|_| None, on, cx)
+    }
+
+    /// The same with marks that have a color of their own, by the choice's
+    /// key (`ink`): quiet at rest, in their color under the pointer and
+    /// while chosen.
+    #[allow(clippy::too_many_arguments)]
+    pub fn segments_inked<V: 'static>(&self, control: &'static str, options: Vec<(&'static str, &'static str, SharedString)>, current: &'static str, fill: bool, seg_px: Pixels, ink: &dyn Fn(&str) -> Option<Hsla>, on: Rc<dyn Fn(&mut V, &'static str, &mut Window, &mut Context<V>)>, cx: &mut Context<V>) -> AnyElement {
         let (pad, seg_h, seg_text, round) = (px(3.), px(22.), px(12.5), px(6.));
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
@@ -1037,6 +1045,7 @@ impl Motion {
                 let turning = turned(&light, icon, active);
                 let icon = if active { turning } else { icon.into() };
                 let quiet = mix(theme.muted_foreground, theme.foreground, lit(&light));
+                let own = ink(key).map(|own| mix(theme.muted_foreground, own, lit(&light).max(there)));
                 h_flex()
                     .id(SharedString::from(format!("{control}-{key}")))
                     .h(seg_h)
@@ -1051,7 +1060,7 @@ impl Motion {
                     .text_color(mix(quiet, theme.foreground, there))
                     .child(hover_layer(light))
                     .on_click(cx.listener(move |this, _, window, cx| on(this, key, window, cx)))
-                    .when(!icon.is_empty(), |d| d.child(Icon::default().path(icon).with_size(seg_text + px(1.5))))
+                    .when(!icon.is_empty(), |d| d.child(Icon::default().path(icon).with_size(seg_text + px(1.5)).when_some(own, |i, own| i.text_color(own))))
                     .child(weighted(label, there, theme.foreground, quiet))
             }));
         h_flex()

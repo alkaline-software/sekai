@@ -26,6 +26,11 @@ pub fn pool() -> Arc<Pool> {
     whole().pool.clone()
 }
 
+/// Whether an AI is ready, asked of it anew. It waits for the AI: off the window's thread.
+pub fn look(agent: Agent) -> Result<::copilot::Offer, ::copilot::Failure> {
+    whole().copilot.look(agent)
+}
+
 /// Why nothing came the last time something was asked, while that stands.
 pub fn trouble() -> Option<::copilot::Failure> {
     whole().copilot.trouble()

@@ -8,7 +8,7 @@
 4. **More of Excel:** sorting by several columns, slicers and timelines, PivotTable groups, scenarios, Goal Seek and Solver, form controls, letters of a cell with looks of their own, given as you write, 3-D charts that turn under your hand and stand in cylinders, cones and pyramids, and the formulas of an OpenDocument sheet.
 5. **More of PowerPoint:** video and sound, sections, custom shows, masters, guides, the animation pane, recording and subtitles.
 6. **Export and print** for every kind of file, and marks, signatures and forms on a PDF.
-7. **Copilot:** the next words in gray as you write, from the Claude or Codex you already have. Off until you turn it on.
+7. **Copilot:** the next words in gray as you write, from the Claude, Codex or Antigravity you already have. Off until you turn it on, and Settings says when the one you chose is not installed or not signed in, with the command to copy.
 8. **Spelling with F7 and translation on your Mac**, with nothing sent anywhere.
 9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them. A font's list says what stands in for it and leads to the download, and one you install is taken up at once.
 10. **A tidier window.** The page, the language, the words, a deck's notes and the zoom stand at the foot, sheets and sections are named where they stand, Export and Settings at the top right, and a narrow window keeps every tool in a button of its kind. A tab pulled out of its window is a window of its own, or goes in among another's tabs. The icon and colors are new, and the file browser has pictures of your files in every view.

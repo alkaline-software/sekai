@@ -511,6 +511,9 @@ fn main() {
     cursors::install();
     app.run(move |cx: &mut App| {
         timed("the app begins");
+        if sys::behind() {
+            cx.set_activation_policy(ActivationPolicy::Accessory);
+        }
         gpui_component::init(cx);
         timed("toolkit");
         gpui_component::tooltip::set_label(|text, window, cx| widgets::tip(text, window, cx));
@@ -592,7 +595,9 @@ fn main() {
             std::process::exit(1);
         }
         timed("window open");
-        cx.activate(true);
+        if !sys::behind() {
+            cx.activate(true);
+        }
         cx.background_executor().spawn(async { finder_icons::look() }).detach();
         cx.spawn(async move |cx| {
             use futures::StreamExt as _;

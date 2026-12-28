@@ -95,26 +95,35 @@ impl Default for AppConfig {
 #[serde(default)]
 pub struct Suggest {
     pub on: bool,
-    /// Whose AI: `claude` or `codex`.
+    /// Whose AI: `claude`, `codex` or `antigravity`.
     pub agent: String,
     /// The model of each, by the AI's own key; empty is its fast one.
     pub claude_model: String,
     pub codex_model: String,
+    pub antigravity_model: String,
 }
 
 impl Default for Suggest {
     fn default() -> Self {
-        Self { on: false, agent: "claude".into(), claude_model: String::new(), codex_model: String::new() }
+        Self { on: false, agent: "claude".into(), claude_model: String::new(), codex_model: String::new(), antigravity_model: String::new() }
     }
 }
 
 impl Suggest {
     pub fn model(&self, agent: &str) -> &str {
-        if agent == "codex" { &self.codex_model } else { &self.claude_model }
+        match agent {
+            "codex" => &self.codex_model,
+            "antigravity" => &self.antigravity_model,
+            _ => &self.claude_model,
+        }
     }
 
     pub fn set_model(&mut self, agent: &str, model: &str) {
-        *(if agent == "codex" { &mut self.codex_model } else { &mut self.claude_model }) = model.to_string();
+        *match agent {
+            "codex" => &mut self.codex_model,
+            "antigravity" => &mut self.antigravity_model,
+            _ => &mut self.claude_model,
+        } = model.to_string();
     }
 }
 
