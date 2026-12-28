@@ -13,7 +13,8 @@ path = "src/main.rs"
 sekai-core = { path = "../sekai-core" }
 # What the studio's apps share, each one source for every product (the
 # standards' docs/components.md): a file shown and written in, the panel
-# files and places are asked for in, the icons, the cursors.
+# files and places are asked for in, the icons, the cursors, and what the
+# settings are built from.
 file-core = { path = "../file-core" }
 file-view = { path = "../file-view" }
 file-browser = { path = "../file-browser" }
@@ -21,6 +22,7 @@ file-browser = { path = "../file-browser" }
 copilot = { path = "../copilot" }
 icons = { path = "../icons" }
 cursors = { path = "../cursors" }
+settings-panel = { path = "../settings-panel" }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

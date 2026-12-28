@@ -15,6 +15,14 @@ pub(crate) struct SuggestState {
     asking: Option<Agent>,
 }
 
+/// The mark an AI is known by.
+fn mark_of(agent: Agent) -> &'static str {
+    match agent {
+        Agent::Claude => "icons/agents/claude.svg",
+        Agent::Codex => "icons/agents/codex.svg",
+    }
+}
+
 impl Shell {
     pub(super) fn suggest_group(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
@@ -41,7 +49,7 @@ impl Shell {
         );
         let whose = div().w(CONTROL_W).child(self.motion.segmented(
             "suggest-agent",
-            Agent::ALL.map(|a| (a.key(), "icons/terminal.svg", a.name().into())).to_vec(),
+            Agent::ALL.map(|a| (a.key(), mark_of(a), a.name().into())).to_vec(),
             agent.key(),
             true,
             Rc::new(|this: &mut Self, key, _, cx| {
@@ -50,8 +58,7 @@ impl Shell {
             }),
             cx,
         ));
-        // As wide as the choice over it: a model's name is long.
-        let model = div().w(CONTROL_W).child(self.drop_control("suggest-model", self.suggest_model(agent), None, set.on, cx));
+        let model = self.drop_control("suggest-model", self.suggest_model(agent), "icons/cube.svg", set.on, cx);
         let bad = self.suggest_trouble(agent).map(|why| div().id("suggest-trouble").min_w_0().truncate().text_size(px(11.5)).text_color(theme.danger).child(why).into_any_element());
         group(
             Some(t("Suggestions").into()),
@@ -59,9 +66,9 @@ impl Shell {
             bad,
             vec![
                 // Where the words go is the one thing a person has to know before they turn it on.
-                line(t("Suggest what comes next").into(), Some(tf("The words around the caret are sent to {maker}.", &[("maker", &agent.maker())]).into()), on, &theme),
-                line(t("Written by").into(), None, whose.into_any_element(), &theme),
-                line(t("Model").into(), None, model.into_any_element(), &theme),
+                line(t("Suggest what comes next"), Some(tf("The words around the caret are sent to {maker}.", &[("maker", &agent.maker())]).into_any_element()), on, &theme),
+                line(t("Written by"), None, whose.into_any_element(), &theme),
+                line(t("Model"), None, model, &theme),
             ],
             &theme,
         )

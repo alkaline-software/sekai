@@ -8,6 +8,9 @@
 //! `Shell::render_settings`), so every listener on it is the main view's
 //! and a change shows in both windows at once. Every section fits the
 //! window as it opens; the page scrolls only for a window made smaller.
+//!
+//! The window's size, its rail, its groups, rows and fields, and the order of
+//! its sections are the studio's (`settings_panel`); the rows are Sekai's.
 
 mod default_apps;
 mod files;
@@ -28,6 +31,7 @@ use gpui_component::{h_flex, v_flex, ActiveTheme as _, Icon, Sizable as _};
 
 use sekai_core::config::Config;
 use sekai_core::update;
+use settings_panel::{group, line, line_noted, passing, rail_ground, APART, CONTROL_H, CONTROL_W, FOOT, LEAST, NOTE_FOR, PAGE_X, RAIL_ROW, RAIL_W, SIZE, TOP_H};
 
 use crate::widgets::{chosen, hover_layer, lit, mix, weighted, Lights as _};
 use crate::i18n::{phrase, t, tf, weave};
@@ -36,36 +40,17 @@ use crate::shell::{Escape, OpenSettings, Outcome, Shell};
 use crate::mark::{kanji, wordmark};
 use crate::widgets::{choice_pill, page_in, small_pill, tip, Press};
 
-/// The window's size as it opens, and the least it is dragged to. It is
-/// never narrower than it opens: the rows are laid out for that width,
-/// and narrower, names broke mid-word. Shorter, the page scrolls.
-pub const SETTINGS_W: Pixels = px(860.);
-pub const SETTINGS_H: Pixels = px(600.);
 /// About's name in kanji.
 const KANJI: Option<&str> = Some("世界");
 /// The product's site, for About's first pill, once it has one.
 const SITE: Option<&str> = None;
-const SETTINGS_MIN: Size<Pixels> = Size { width: SETTINGS_W, height: px(460.) };
-const RAIL_W: Pixels = px(190.);
 /// How long the settings take to fade into a new language.
 const LANG_FADE: Duration = Duration::from_millis(240);
-const PAGE_X: Pixels = px(36.);
-/// The window's top, clear for the traffic lights and dragged by.
-const TOP_H: Pixels = px(52.);
-/// What the widest controls at a row's right take, so those on a page
-/// start and end together.
-const CONTROL_W: Pixels = px(336.);
-const CONTROL_H: Pixels = px(28.);
 /// Controls whose words change with their state, each in one width that
 /// holds its longest words in every language, so a press that changes the
 /// words moves no edge (`docs/design.md`, A press moves nothing).
 const UPDATE_W: Pixels = px(224.);
 const LANG_W: Pixels = px(128.);
-const CARD_R: Pixels = px(12.);
-/// How long a note a press leaves stands before it goes, and how long it
-/// takes to come and to go (`passing`).
-pub const NOTE_FOR: Duration = Duration::from_secs(6);
-const NOTE_FADE: Duration = Duration::from_millis(400);
 pub const SETTINGS_CONTEXT: &str = "Settings";
 
 /// What the settings hold between draws.
@@ -76,13 +61,12 @@ pub(crate) struct State {
     formatters: files::FormatterState,
     suggest: suggest::SuggestState,
     apps: default_apps::AppsState,
-    /// The group of kinds Default Apps shows, and whether Shortcuts shows
-    /// the editor's.
+    /// The group of kinds Default apps shows, and whose keys Shortcuts does.
     apps_group: sekai_core::kinds::Group,
-    keys_editor: bool,
+    keys_of: shortcuts::Keys,
     /// What a choice beside the title shows, as it is changed for another,
     /// and how far down the one before was scrolled.
-    keys_swap: crate::widgets::Swap<bool>,
+    keys_swap: crate::widgets::Swap<shortcuts::Keys>,
     apps_swap: crate::widgets::Swap<sekai_core::kinds::Group>,
     went_at: Pixels,
     /// The command waiting for its new keys, the modifiers held meanwhile,
@@ -96,24 +80,30 @@ pub(crate) struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { focus: None, fonts: Default::default(), formatters: Default::default(), suggest: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_editor: false, keys_swap: Default::default(), apps_swap: Default::default(), went_at: px(0.), shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None }
+        Self { focus: None, fonts: Default::default(), formatters: Default::default(), suggest: Default::default(), apps: Default::default(), apps_group: sekai_core::kinds::Group::Office, keys_of: Default::default(), keys_swap: Default::default(), apps_swap: Default::default(), went_at: px(0.), shortcut_rec: None, shortcut_held: Modifiers::default(), shortcut_refused: None, name: None }
     }
 }
 
-/// The sections in the rail's order: key, name, icon. About is last.
+/// The sections in the rail's order: key, name, icon. What every product has
+/// is the same in all of them (`settings_panel::amiss`).
 pub const SECTIONS: &[(&str, &str, &str)] = &[
-    ("appearance", phrase("Appearance"), "icons/palette.svg"),
+    ("general", phrase("General"), "icons/settings.svg"),
     ("fonts", phrase("Fonts"), "icons/typography.svg"),
-    ("files", phrase("Files"), "icons/files.svg"),
     ("writing", phrase("Writing"), "icons/pencil.svg"),
-    ("code", phrase("Code"), "icons/code.svg"),
+    ("files", phrase("Files"), "icons/files.svg"),
+    ("apps", phrase("Default apps"), "icons/app-window.svg"),
     ("shortcuts", phrase("Shortcuts"), "icons/keyboard.svg"),
-    ("apps", phrase("Default Apps"), "icons/app-window.svg"),
     ("about", phrase("About"), "icons/info.svg"),
 ];
 
-/// A section by its key, the first when there is none of that name.
+/// A section by its key, the first when there is none of that name. One there
+/// was leads to where its rows went: `ui.json` may name it still.
 pub fn section_named(key: &str) -> &'static str {
+    let key = match key {
+        "appearance" => "general",
+        "code" => "files",
+        key => key,
+    };
     SECTIONS.iter().find(|(k, _, _)| *k == key).map_or(SECTIONS[0].0, |(k, _, _)| k)
 }
 
@@ -186,7 +176,7 @@ pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut Ap
             return;
         }
     }
-    let bounds = Bounds::centered(None, size(SETTINGS_W, SETTINGS_H), cx);
+    let bounds = Bounds::centered(None, SIZE, cx);
     let titlebar = if cfg!(target_os = "macos") {
         TitlebarOptions { title: Some(t("Settings").into()), appears_transparent: true, traffic_light_position: Some(point(px(17.), px(19.))) }
     } else {
@@ -197,7 +187,7 @@ pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut Ap
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(titlebar),
-            window_min_size: Some(SETTINGS_MIN),
+            window_min_size: Some(LEAST),
             app_id: Some("Sekai".into()),
             // The top is the app's to drag by: left to AppKit, a press on
             // a control there moved the window.
@@ -242,180 +232,31 @@ pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut Ap
     }
 }
 
-/// A group of the settings: its name over it, what belongs to the whole
-/// group at the name's right, and its rows on one card.
-fn group(title: Option<SharedString>, aside: Option<AnyElement>, rows: Vec<AnyElement>, theme: &gpui_component::Theme) -> AnyElement {
-    let head = (title.is_some() || aside.is_some()).then(|| {
-        h_flex()
-            .min_h(px(20.))
-            // In line with the rows' names and controls under it.
-            .px(px(14.))
-            .gap(px(12.))
-            .items_center()
-            .justify_between()
-            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.muted_foreground).children(title))
-            .children(aside)
-    });
-    v_flex().gap(px(6.)).children(head).child(card(rows, theme)).into_any_element()
-}
-
-/// The ground of a group: a card a shade off the page, with a hairline
-/// between its rows. A row that paints its own ground rounds it where it
-/// meets the card's corners, by the card's radius less its border: a clip
-/// in gpui is a rectangle.
-fn card(rows: Vec<AnyElement>, theme: &gpui_component::Theme) -> Div {
-    v_flex().w_full().rounded(CARD_R).border_1().border_color(theme.border).bg(card_ground(theme)).children(rows.into_iter().enumerate().map(|(i, row)| div().when(i > 0, |d| d.border_t_1().border_color(theme.border)).child(row)))
-}
-
-/// A card's ground: the muted shade thinned in the light appearance, the
-/// sidebar's in the dark.
-pub(crate) fn card_ground(theme: &gpui_component::Theme) -> Hsla {
-    if theme.mode.is_dark() { theme.sidebar } else { theme.muted.opacity(0.4) }
-}
-
-/// A row of a card: its name, under it a line only where the name does
-/// not say it all, and its control at the right. Every row is made here,
-/// never laid out by hand.
-fn line(title: SharedString, detail: Option<SharedString>, control: AnyElement, theme: &gpui_component::Theme) -> AnyElement {
-    h_flex()
-        .min_h(px(46.))
-        .px(px(14.))
-        .py(px(8.))
-        .gap(px(16.))
-        .items_center()
-        .child(v_flex().flex_1().min_w_0().gap(px(1.)).child(div().text_size(px(13.)).child(title)).children(detail.map(|d| div().text_size(px(11.5)).line_height(px(15.)).text_color(theme.muted_foreground).child(d))))
-        .child(div().flex_shrink_0().child(control))
-        .into_any_element()
-}
-
-/// A row whose name has a note beside it, on the name's own line, in room
-/// the row has in every state: the row is one height with the note or
-/// without it. A line that came under the name after a press grew the row
-/// and moved the card under it (`docs/design.md`, A press moves nothing).
-fn line_noted(title: SharedString, note: Option<AnyElement>, control: AnyElement, theme: &gpui_component::Theme) -> AnyElement {
-    h_flex()
-        .min_h(px(46.))
-        .px(px(14.))
-        .py(px(8.))
-        .gap(px(16.))
-        .items_center()
-        .child(
-            h_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(px(10.))
-                .items_baseline()
-                .child(div().flex_shrink_0().text_size(px(13.)).child(title))
-                .children(note.map(|n| div().min_w_0().flex().text_size(px(11.5)).text_color(theme.muted_foreground).child(n))),
-        )
-        .child(div().flex_shrink_0().child(control))
-        .into_any_element()
-}
-
-/// Where a note a press left is in its time (`passing`): not drawn yet,
-/// drawn since an instant, or fading out since one. `New` again at each
-/// new saying.
-#[derive(Clone, Copy, Default)]
-pub(crate) enum Said {
-    #[default]
-    New,
-    Since(Instant),
-    Going(Instant),
-}
-
-/// A note a press left, fading in where it stands as it is first drawn,
-/// standing `NOTE_FOR`, then fading out over `NOTE_FADE` from the first
-/// frame after that; none once it has gone. A frame is asked for at each
-/// end, since nothing else moves then. The fade out is timed from the
-/// frame that starts it: the system wakes a timer of six seconds up to a
-/// tenth of its wait late, to gather wakeups, and a fade timed from the
-/// note's first drawing was cut to a frame or two.
-fn passing(id: &str, note: impl IntoElement, said: &Cell<Said>, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    fn wake(wait: Duration, cx: &mut Context<Shell>) {
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(wait).await;
-            this.update(cx, |_, cx| cx.notify()).ok();
-        })
-        .detach();
-    }
-    let now = Instant::now();
-    let out = match said.get() {
-        Said::New => {
-            said.set(Said::Since(now));
-            wake(NOTE_FOR, cx);
-            false
-        }
-        Said::Since(t) if now.duration_since(t) < NOTE_FOR => false,
-        Said::Since(_) => {
-            said.set(Said::Going(now));
-            wake(NOTE_FADE, cx);
-            true
-        }
-        Said::Going(t) if now.duration_since(t) < NOTE_FADE => true,
-        Said::Going(_) => return None,
-    };
-    let key = ElementId::Name(format!("{id}-{}", if out { "out" } else { "in" }).into());
-    // It may shrink, so words cut to the room there is end in an ellipsis.
-    Some(div().min_w_0().child(note).with_animation(key, Animation::new(NOTE_FADE).with_easing(ease_out_quint()), move |d, t| d.opacity(if out { 1. - t } else { t })).into_any_element())
-}
-
 impl Shell {
     pub(crate) fn render_settings(&mut self, focus: FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let lang_fade = self.lang_at.map(|at| crate::widgets::run(at, LANG_FADE)).filter(|(_, moving)| *moving).map(|(t, _)| t);
         let section = self.settings_section;
         let rows = match section {
-            "fonts" => {
-                let size = self.size_row(cx);
-                let mut rows = self.fonts_rows(cx);
-                rows.push(group(None, None, vec![size], &theme));
-                rows
-            }
-            "files" => self.files_rows(cx),
+            "fonts" => self.fonts_rows(cx),
             "writing" => self.writing_rows(cx),
-            "code" => self.code_rows(cx),
+            "files" => self.files_rows(cx),
             "shortcuts" => self.shortcut_rows(cx),
             "apps" => self.apps_rows(cx),
             "about" => self.about_rows(cx),
-            _ => self.appearance_rows(window, cx),
+            _ => self.general_rows(cx),
         };
-        let title = SECTIONS.iter().find(|(k, _, _)| *k == section).map(|(_, name, _)| t(name)).unwrap_or(t("Appearance"));
+        let title = SECTIONS.iter().find(|(k, _, _)| *k == section).map(|(_, name, _)| t(name)).unwrap_or(t("General"));
         let aside = match section {
-            "appearance" => Some(self.language_pill(cx)),
+            "general" => Some(self.language_pill(cx)),
             "fonts" => self.fetch_all_pill(cx),
-            "shortcuts" => Some(self.motion.segmented(
-                "shortcuts-of",
-                vec![("window", "icons/app-window.svg", t("Window").into()), ("editor", "icons/pencil.svg", t("Editor").into())],
-                if self.set.keys_editor { "editor" } else { "window" },
-                false,
-                Rc::new(|this: &mut Self, key, _, cx| {
-                    (this.set.keys_editor, this.set.shortcut_rec) = (key == "editor", None);
-                    this.set.went_at = this.settings_scroll.offset().y;
-                    this.settings_scroll.set_offset(point(px(0.), px(0.)));
-                    cx.notify();
-                }),
-                cx,
-            )),
-            "apps" if crate::defaults::CAN_SET => Some(self.motion.segments_of(
-                "apps-of",
-                sekai_core::kinds::Group::ALL.iter().map(|g| (g.key(), crate::fresh::group_icon(*g), t(crate::fresh::group_name(*g)).into())).collect(),
-                self.set.apps_group.key(),
-                false,
-                px(7.),
-                Rc::new(|this: &mut Self, key, _, cx| {
-                    if let Some(g) = sekai_core::kinds::Group::ALL.into_iter().find(|g| g.key() == key) {
-                        this.set.apps_group = g;
-                    }
-                    this.set.went_at = this.settings_scroll.offset().y;
-                    this.settings_scroll.set_offset(point(px(0.), px(0.)));
-                    cx.notify();
-                }),
-                cx,
-            )),
+            "shortcuts" => Some(self.keys_choice(cx)),
+            "apps" if crate::defaults::CAN_SET => Some(self.finder_pill(cx)),
             _ => None,
         };
         // A press on it is no drag of the window's top.
-        let aside = aside.map(|a| div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(a));
+        let aside = aside.map(|a| div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(a).into_any_element());
+        let kinds = (section == "apps" && crate::defaults::CAN_SET).then(|| self.kinds_choice(cx));
         let font_list = (section == "fonts").then(|| self.render_font_list(window, cx)).flatten();
         let pick = Rc::new(|this: &mut Self, what: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>| this.settings_pick(what, id, window, cx));
         let close = Rc::new(|this: &mut Self, cx: &mut Context<Self>| {
@@ -474,22 +315,20 @@ impl Shell {
                             .flex_1()
                             .min_w_0()
                             .min_h_0()
-                            // The title, and at its right what the section offers. Where a
-                            // language's words leave no room for both, what is offered goes
-                            // under the title whole: it never meets the title, and never
-                            // leaves the page.
-                            .child(
-                                drag_region(h_flex().min_h(TOP_H).flex_wrap().flex_shrink_0().w_full().pl(PAGE_X).pr(PAGE_X + crate::csd::room(window, cx).1).items_center())
-                                    .child(page_in(format!("title-{section}"), h_flex().h(TOP_H).flex_shrink_0().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title)))
-                                    .when_some(aside, |d, l| d.child(div().flex_1().min_w(px(20.))).child(h_flex().h(px(40.)).flex_shrink_0().child(l))),
-                            )
+                            .child(drag_region(settings_panel::top(
+                                page_in(format!("title-{section}"), h_flex().h(TOP_H).flex_shrink_0().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title)),
+                                aside,
+                                crate::csd::room(window, cx).1,
+                            )))
+                            // Which kinds are shown stays over them as they scroll.
+                            .children(kinds.map(|k| div().flex_shrink_0().px(PAGE_X).pb(px(12.)).child(page_in("kinds-of", div().w_full().child(k)))))
                             // One pane: the settings have no gesture to route.
                             .child({
                                 v_flex()
                                     .relative()
                                     .flex_1()
                                     .min_h_0()
-                                    .child(v_flex().id("settings-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.settings_scroll).px(PAGE_X).pt(px(2.)).pb(px(24.)).child(page_in(format!("page-{section}"), v_flex().gap(px(18.)).children(rows))))
+                                    .child(v_flex().id("settings-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.settings_scroll).px(PAGE_X).pt(px(2.)).pb(FOOT).child(page_in(format!("page-{section}"), v_flex().gap(APART).children(rows))))
                                     .vertical_scrollbar(&self.settings_scroll)
                                     .children(self.render_notice(true, cx))
                             }),
@@ -509,14 +348,14 @@ impl Shell {
         let theme = cx.theme().clone();
         let current = self.settings_section;
         let waiting = self.update.found.is_some();
-        drag_region(v_flex().w(RAIL_W).h_full().flex_shrink_0().pt(TOP_H).px(px(10.)).gap(px(2.)).bg(if theme.mode.is_dark() { theme.sidebar } else { theme.muted.opacity(0.5) }).border_r_1().border_color(theme.border))
+        drag_region(v_flex().w(RAIL_W).h_full().flex_shrink_0().pt(TOP_H).px(px(10.)).gap(px(2.)).bg(rail_ground(&theme)).border_r_1().border_color(theme.border))
             .children(SECTIONS.iter().map(|(key, label, icon)| {
                 let active = *key == current;
                 let key: &'static str = key;
                 let there = chosen(&format!("settings-nav-{key}"), active);
                 h_flex()
                     .id(SharedString::from(format!("settings-nav-{key}")))
-                    .h(px(30.))
+                    .h(RAIL_ROW)
                     .px(px(10.))
                     .gap(px(9.))
                     .items_center()
@@ -545,9 +384,10 @@ impl Shell {
             .into_any_element()
     }
 
-    fn appearance_rows(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The person, how the app looks, and what is the app's own.
+    fn general_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = cx.theme().clone();
-        let looks = div().w(px(CONTROL_W.into())).child(self.motion.segmented(
+        let looks = div().w(CONTROL_W).child(self.motion.segmented(
             "appearance",
             vec![("system", "icons/device-desktop.svg", t("System").into()), ("light", "icons/sun.svg", t("Light").into()), ("dark", "icons/moon.svg", t("Dark").into())],
             match self.cfg.app.appearance.as_str() {
@@ -566,7 +406,9 @@ impl Shell {
         ));
         let dark = theme.mode.is_dark();
         let chosen = crate::look::accent(&self.cfg.app.accent).key;
-        let swatches = h_flex().gap(px(10.)).children(crate::look::offered().map(|a| {
+        // The first and the last at the ends of the controls' room, as a
+        // choice of three has its own.
+        let swatches = h_flex().w(CONTROL_W).justify_between().children(crate::look::offered().map(|a| {
             let key = a.key;
             let color = Rgba::try_from(crate::look::accent_hex(key, dark)).map(Hsla::from).unwrap_or(theme.primary);
             div()
@@ -591,22 +433,53 @@ impl Shell {
                 }))
         }));
         let accent_name = t(crate::look::accent(&self.cfg.app.accent).name);
-        let name = div()
-            .w(px(220.))
-            .h(CONTROL_H)
+        let name = settings_panel::field(&theme).children(self.set.name.as_ref().map(|i| gpui_component::input::Input::new(i).appearance(false).bordered(false).px_0().text_size(px(13.))));
+        let browser = self.browser_row(cx);
+        vec![
+            group(Some(t("You").into()), None, vec![line(t("Name"), None, name.into_any_element(), &theme)], &theme),
+            group(
+                Some(t("Appearance").into()),
+                None,
+                vec![line(t("Theme"), None, looks.into_any_element(), &theme), line(t("Accent"), Some(accent_name.into_any_element()), swatches.into_any_element(), &theme)],
+                &theme,
+            ),
+            group(Some(t("App").into()), None, vec![browser], &theme),
+        ]
+    }
+
+    /// Which file browser opens and saves, and before it a button that puts
+    /// the folders pinned in the studio's back, pale while none is.
+    fn browser_row(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let made = file_browser::places_made(cx);
+        let id = "places-reset";
+        let reset = div()
+            .id(id)
+            .size(CONTROL_H)
+            .flex_shrink_0()
             .flex()
             .items_center()
-            .rounded(px(7.))
-            .bg(gpui_component::input::ground(&theme))
-            .text_size(px(13.))
-            .children(self.set.name.as_ref().map(|i| gpui_component::input::Input::new(i).appearance(false).bordered(false)));
-        let you = vec![line(t("Your name").into(), None, name.into_any_element(), &theme)];
-        vec![group(Some(t("You").into()), None, you, &theme), group(
-            None,
-            None,
-            vec![line(t("Appearance").into(), None, looks.into_any_element(), &theme), line(t("Accent").into(), Some(accent_name.into()), swatches.into_any_element(), &theme)],
-            &theme,
-        )]
+            .justify_center()
+            .rounded_full()
+            .border_1()
+            .border_color(theme.foreground.opacity(0.16))
+            .managed_tooltip(|window, cx| tip(t("Reset Pinned Folders"), window, cx))
+            .child(Icon::default().path(if made { crate::widgets::lively(id, "icons/rotate.svg") } else { "icons/rotate.svg".into() }).with_size(px(14.)))
+            .map(|d| if !made { d.opacity(0.4) } else {
+                d.cursor_pointer().lights(id, theme.foreground.opacity(0.06)).on_click(cx.listener(|_, _, _, cx| {
+                    file_browser::places_reset(cx);
+                    cx.notify();
+                }))
+            });
+        let choice = div().w(CONTROL_W).child(self.motion.segmented(
+            "file-browser",
+            vec![("builtin", "icons/folder-open.svg", t("Built-in").into()), (crate::browser::SYSTEM, "icons/device-desktop.svg", t("The System's").into())],
+            if self.cfg.app.file_browser == crate::browser::SYSTEM { crate::browser::SYSTEM } else { "builtin" },
+            true,
+            Rc::new(|this: &mut Self, key, _, cx| this.change(|c| c.app.file_browser = key.to_string(), cx)),
+            cx,
+        ));
+        line(t("File browser"), None, h_flex().gap(px(8.)).items_center().child(reset).child(choice).into_any_element(), &theme)
     }
 
     /// About, the same in every product: the title card, set as a film's
@@ -689,7 +562,7 @@ impl Shell {
         };
         let note = match note {
             Some(n) if u.installing => Some(n),
-            Some(n) => passing("update-note", n, &u.said, cx),
+            Some(n) => passing("update-note", n, &u.said, NOTE_FOR, cx),
             None => None,
         };
         let button = if u.installing {
@@ -716,7 +589,7 @@ impl Shell {
         );
         let mut rows = vec![group(None, None, vec![title.into_any_element()], &theme), pills.into_any_element()];
         if !update::from_store() {
-            rows.push(div().w_full().pt(px(12.)).child(group(None, None, vec![line_noted(t("Updates").into(), note, button, &theme), line(t("Check automatically").into(), None, check, &theme)], &theme)).into_any_element());
+            rows.push(div().w_full().pt(px(12.)).child(group(None, None, vec![line_noted(t("Updates"), note, button, &theme), line(t("Check automatically"), None, check, &theme)], &theme)).into_any_element());
         }
         let said = |words: SharedString| div().max_w(px(540.)).text_center().child(words);
         rows.push(
@@ -735,7 +608,7 @@ impl Shell {
         rows
     }
 
-    /// The window's language, at the right of Appearance's name: the
+    /// The window's language, at the right of General's name: the
     /// system's, or a language by its flag and letters, in a list that
     /// drops down.
     fn language_pill(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -745,25 +618,14 @@ impl Shell {
             Some((_, flag, letters)) => (*flag, letters.to_string(), true),
             None => ("icons/globe.svg", t("System").to_string(), false),
         };
+        let mark = if picture { img(icon).w(px(17.)).h(px(12.)).flex_shrink_0().into_any_element() } else { Icon::default().path(icon).with_size(px(14.)).text_color(theme.muted_foreground).into_any_element() };
         // One width for every language it can name: a pick from its list
         // changes its words and moves none of its edges.
-        h_flex()
+        settings_panel::pick(Some(mark), label, lit("language-pill"), &theme)
             .id("language-pill")
             .w(LANG_W)
-            .justify_center()
-            .h(CONTROL_H)
-            .px(px(12.))
-            .gap(px(7.))
-            .items_center()
-            .rounded_full()
-            .border_1()
-            .border_color(theme.foreground.opacity(0.16))
-            .text_size(px(12.5))
             .cursor_pointer()
-            .lights("language-pill", theme.foreground.opacity(0.06))
-            // A press on it is not a drag of the window's top.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .relative()
+            .child(hover_layer("language-pill"))
             .child(crate::widgets::anchor(&self.anchors, "language-pill"))
             .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
                 let chosen = crate::i18n::chosen(&this.cfg.app.language);
@@ -775,9 +637,6 @@ impl Shell {
                 }
                 cx.notify();
             }))
-            .map(|d| if picture { d.child(img(icon).w(px(17.)).h(px(12.))) } else { d.child(Icon::default().path(icon).with_size(px(14.))) })
-            .child(label)
-            .child(Icon::default().path("icons/chevron-down.svg").with_size(px(12.)).text_color(theme.muted_foreground))
             .into_any_element()
     }
 
@@ -788,29 +647,18 @@ impl Shell {
         self.make_name(window, cx);
     }
 
-    /// A control that shows a choice and drops the others under it.
-    fn drop_control(&self, id: &'static str, words: SharedString, icon: Option<&'static str>, live: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// A field that shows a choice and drops the others under it, as wide as
+    /// the choices over it.
+    fn drop_control(&self, id: &'static str, words: SharedString, icon: &'static str, live: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let wash = theme.foreground.opacity(0.06);
-        h_flex()
+        let mark = Icon::default().path(icon).with_size(px(14.)).text_color(theme.muted_foreground).into_any_element();
+        settings_panel::pick(Some(mark), words, if live { lit(id) } else { 0. }, &theme)
             .id(id)
-            .relative()
-            .map(|d| if id == "suggest-model" { d.w_full() } else { d.w(LANG_W + px(40.)) })
-            .h(CONTROL_H)
-            .px(px(12.))
-            .gap(px(7.))
-            .items_center()
-            .rounded_full()
-            .border_1()
-            .border_color(theme.foreground.opacity(0.16))
-            .text_size(px(12.5))
+            .w(CONTROL_W)
             .opacity(if live { 1. } else { 0.45 })
             .child(crate::widgets::anchor(&self.anchors, id))
-            .children(icon.map(|i| Icon::default().path(i).with_size(px(14.))))
-            .child(div().flex_1().min_w_0().truncate().child(words))
-            .child(Icon::default().path("icons/chevron-down.svg").with_size(px(12.)).text_color(theme.muted_foreground))
             .when(live, |d| {
-                d.cursor_pointer().lights(id, wash).on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                d.cursor_pointer().child(hover_layer(id)).on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                     let entries = if id == "suggest-model" { this.suggest_models() } else { this.writing_languages() };
                     match this.anchors.borrow().get(id).copied() {
                         Some(b) => this.menus.show_under(id, b, entries),
@@ -870,4 +718,21 @@ fn drag_region(el: Div) -> Div {
             window.start_window_move();
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{section_named, SECTIONS};
+
+    /// The sections every product has are named, drawn and ordered as in the others.
+    #[test]
+    fn the_sections_are_the_studios() {
+        assert_eq!(settings_panel::amiss(SECTIONS), Vec::<String>::new());
+    }
+
+    /// One kept in `ui.json` from before opens where its rows went.
+    #[test]
+    fn a_section_that_is_gone_leads_on() {
+        assert_eq!(["appearance", "code", "fonts", "none"].map(section_named), ["general", "files", "fonts", "general"]);
+    }
 }

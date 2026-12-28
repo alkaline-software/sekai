@@ -27,7 +27,7 @@ use file_view::drafts::{self, Draft};
 use file_view::pane::{Pane, PaneEvent};
 use file_view::{Settings, Viewer, ViewerEvent};
 use crate::scroll::Scrollers;
-use crate::settings::Said;
+use settings_panel::Said;
 use crate::tabs::{Item, TabHost, Tabs};
 use crate::ui_state::{Kept, Rect, UiState};
 use crate::windows;
@@ -188,7 +188,7 @@ pub struct Shell {
 }
 
 /// What the Updates row says: the button's words, in its fixed width, and
-/// the note beside the row's name (`settings::line_noted`).
+/// the note beside the row's name (`settings_panel::line_noted`).
 #[derive(Default)]
 pub(crate) struct UpdateRow {
     /// When GitHub was last asked in this run.
@@ -205,7 +205,7 @@ pub(crate) struct UpdateRow {
     /// ended, until the next.
     pub outcome: Option<Outcome>,
     /// Where the note beside "Updates" is in its time
-    /// (`settings::passing`); `New` again at each new answer.
+    /// (`settings_panel::passing`); `New` again at each new answer.
     pub said: Cell<Said>,
 }
 
@@ -343,7 +343,7 @@ impl Shell {
             window: here,
             me: Me::of(me),
             settings: None,
-            settings_section: crate::settings::section_named(ui.settings_section.as_deref().unwrap_or("appearance")),
+            settings_section: crate::settings::section_named(ui.settings_section.as_deref().unwrap_or("general")),
             settings_scroll: ScrollHandle::new(),
             set: Default::default(),
             lang_at: None,

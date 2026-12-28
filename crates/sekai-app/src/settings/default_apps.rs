@@ -1,4 +1,4 @@
-//! Default Apps: which app of the machine's opens each kind of file, for
+//! Default apps: which app of the machine's opens each kind of file, for
 //! any app and not Sekai alone. A kind is a press from its list of apps, a
 //! group goes to Sekai at one, and a field takes any extension there is.
 //! The system keeps the choice and may ask the person about it itself, so
@@ -10,11 +10,12 @@ use std::collections::{HashMap, HashSet};
 use gpui_component::input::{Input, InputEvent, InputState};
 use sekai_core::kinds::{self, Group, Kind};
 
-use crate::widgets::Lights as _;
 use crate::defaults;
 use crate::widgets::swallow_click;
 
 const ROW_H: Pixels = px(38.);
+/// The app a kind opens with, one width down the page.
+const APP_W: Pixels = px(184.);
 
 /// What the section holds between draws: the apps read so far, by the
 /// extension asked of.
@@ -101,13 +102,33 @@ impl Shell {
         let theme = cx.theme().clone();
         if !defaults::CAN_SET {
             let open = choice_pill("apps-system", "icons/external-link.svg", t("Open System Settings"), Press::Quiet, false, &theme).on_click(|_, _, _| defaults::open_system()).into_any_element();
-            return vec![group(None, None, vec![line(t("Default apps").into(), None, open, &theme)], &theme)];
+            return vec![group(None, None, vec![line(t("Default apps"), None, open, &theme)], &theme)];
         }
-        let mut out = vec![group(None, None, vec![self.any_row(cx), self.finder_row(cx)], &theme)];
+        let mut out = vec![group(None, None, vec![self.any_row(cx)], &theme)];
         let mut swap = std::mem::take(&mut self.set.apps_swap);
         out.push(swap.drawn(self.set.apps_group, self.set.went_at, |of, _| self.apps_of(of, cx)).into_any_element());
         self.set.apps_swap = swap;
         out
+    }
+
+    /// Which group of kinds is shown, across the page.
+    pub(super) fn kinds_choice(&self, cx: &mut Context<Self>) -> AnyElement {
+        self.motion.segments_of(
+            "apps-of",
+            Group::ALL.iter().map(|g| (g.key(), crate::fresh::group_icon(*g), t(crate::fresh::group_name(*g)).into())).collect(),
+            self.set.apps_group.key(),
+            true,
+            px(4.),
+            Rc::new(|this: &mut Self, key, _, cx| {
+                if let Some(g) = Group::ALL.into_iter().find(|g| g.key() == key) {
+                    this.set.apps_group = g;
+                }
+                this.set.went_at = this.settings_scroll.offset().y;
+                this.settings_scroll.set_offset(point(px(0.), px(0.)));
+                cx.notify();
+            }),
+            cx,
+        )
     }
 
     /// A group's kinds, each with its app.
@@ -142,7 +163,8 @@ impl Shell {
                 .child(pill)
                 .into_any_element()
         });
-        group(Some(t(crate::fresh::group_name(of)).into()), all, rows, &theme)
+        // The choice over the page names the group already.
+        group(None, all, rows, &theme)
     }
 
     /// Any kind there is, by its extension.
@@ -150,26 +172,19 @@ impl Shell {
         let theme = cx.theme().clone();
         let words = self.set.apps.any.as_ref().map(|i| i.read(cx).value().to_string()).unwrap_or_default();
         let ext = words.trim().trim_start_matches(['*', '.']).to_string();
-        let field = div()
-            .w(px(120.))
-            .h(CONTROL_H)
-            .flex()
-            .items_center()
-            .rounded(px(7.))
-            .bg(gpui_component::input::ground(&theme))
-            .text_size(px(13.))
-            .children(self.set.apps.any.as_ref().map(|i| Input::new(i).appearance(false).bordered(false)));
+        let field = settings_panel::field(&theme).w(CONTROL_W - APP_W - px(8.)).text_size(px(13.)).children(self.set.apps.any.as_ref().map(|i| Input::new(i).appearance(false).bordered(false).px_0()));
         let shown = self.set.apps.read.get(&ext).cloned();
         let control = self.app_control("app-any", vec![ext.clone()], shown.flatten(), !ext.is_empty() && !defaults::is_page(&ext), cx);
-        line(t("Any extension").into(), None, h_flex().gap(px(12.)).items_center().child(field).child(control).into_any_element(), &theme)
+        line(t("Any extension"), None, h_flex().gap(px(8.)).items_center().child(field).child(control).into_any_element(), &theme)
     }
 
     /// The Finder opened again, which goes on showing the icons of the app a
-    /// kind had before for as long as it runs.
-    fn finder_row(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// kind had before for as long as it runs. It is for every kind, so it
+    /// stands at the right of the section's name.
+    pub(super) fn finder_pill(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let off = self.set.apps.reopening;
-        let pill = choice_pill("apps-finder", "icons/refresh.svg", t("Reopen Finder"), Press::Quiet, off, &theme).when(!off, |d| {
+        let pill = choice_pill("apps-finder", "icons/refresh.svg", t("Reopen Finder"), Press::Quiet, off, &theme).managed_tooltip(|window, cx| tip(t("File icons in Finder"), window, cx)).when(!off, |d| {
             d.on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
                 this.set.apps.reopening = true;
@@ -185,7 +200,7 @@ impl Shell {
                 .detach();
             }))
         });
-        line(t("File icons in Finder").into(), None, pill.into_any_element(), &theme)
+        pill.into_any_element()
     }
 
     /// The field's words changed: what opens such a file is read.
@@ -232,27 +247,16 @@ impl Shell {
         let theme = cx.theme().clone();
         let asked = exts.iter().any(|e| self.set.apps.asked.contains(e));
         let name: SharedString = app.as_ref().map(|a| a.name.clone().into()).unwrap_or_else(|| t("None").into());
-        let wash = theme.foreground.opacity(0.06);
-        h_flex()
+        let on = live && !asked;
+        let mark = app.and_then(|a| a.icon).map(|icon| img(icon).size(px(18.)).flex_shrink_0().into_any_element());
+        settings_panel::pick(mark, name, if on { lit(id) } else { 0. }, &theme)
             .id(SharedString::from(format!("app-{id}")))
-            .relative()
-            .w(px(184.))
-            .h(CONTROL_H)
+            .w(APP_W)
             .flex_shrink_0()
-            .px(px(8.))
-            .gap(px(7.))
-            .items_center()
-            .rounded(px(7.))
-            .border_1()
-            .border_color(theme.foreground.opacity(0.12))
-            .text_size(px(12.5))
-            .opacity(if !live || asked { 0.5 } else { 1. })
+            .opacity(if on { 1. } else { 0.45 })
             .child(crate::widgets::anchor(&self.anchors, id))
-            .children(app.and_then(|a| a.icon).map(|icon| img(icon).size(px(18.)).flex_shrink_0()))
-            .child(div().flex_1().min_w_0().truncate().child(name))
-            .child(Icon::default().path("icons/chevron-down.svg").with_size(px(12.)).flex_shrink_0().text_color(theme.muted_foreground))
-            .when(live && !asked, |d| {
-                d.cursor_pointer().lights(id, wash).on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+            .when(on, |d| {
+                d.cursor_pointer().child(hover_layer(id)).on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                     swallow_click(window, cx);
                     this.list_apps(id, exts.clone(), e.position(), cx);
                 }))

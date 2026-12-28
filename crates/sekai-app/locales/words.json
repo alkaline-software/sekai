@@ -197,15 +197,6 @@
   "de": "GitHub ist nicht erreichbar.",
   "es": "No se pudo conectar con GitHub."
  },
- "Default Apps": {
-  "zh-Hans": "默认软件",
-  "zh-Hant": "預設軟體",
-  "ja": "デフォルトアプリ",
-  "ko": "기본 앱",
-  "fr": "Apps par défaut",
-  "de": "Standard-Apps",
-  "es": "Apps por defecto"
- },
  "Default apps": {
   "zh-Hans": "默认软件",
   "zh-Hant": "預設軟體",
@@ -327,7 +318,7 @@
   "zh-Hans": "等宽字体",
   "zh-Hant": "等寬字體",
   "ja": "等幅フォント",
-  "ko": "고정폭 서체",
+  "ko": "고정폭 글꼴",
   "fr": "Police à chasse fixe",
   "de": "Monospace-Schrift",
   "es": "Tipo de letra monoespaciado"
@@ -418,18 +409,9 @@
   "zh-Hant": "打開系統設定",
   "ja": "システム設定を開く",
   "ko": "시스템 설정 열기",
-  "fr": "Ouvrir les réglages du système",
+  "fr": "Ouvrir Réglages Système",
   "de": "Systemeinstellungen öffnen",
-  "es": "Abrir ajustes del sistema"
- },
- "Open as": {
-  "zh-Hans": "打开时显示为",
-  "zh-Hant": "打開時顯示為",
-  "ja": "開くときの表示",
-  "ko": "열 때 보기",
-  "fr": "Ouvrir en",
-  "de": "Öffnen als",
-  "es": "Abrir como"
+  "es": "Abrir Ajustes del Sistema"
  },
  "Other App…": {
   "zh-Hans": "其他软件…",
@@ -926,15 +908,6 @@
   "de": "Lässt sich öffnen, wird als .{ext} gesichert",
   "es": "Se abre y se guarda como .{ext}"
  },
- "The System's": {
-  "zh-Hans": "系统",
-  "zh-Hant": "系統",
-  "ja": "システム",
-  "ko": "시스템",
-  "fr": "Celui du système",
-  "de": "Vom System",
-  "es": "El del sistema"
- },
  "Built-in": {
   "zh-Hans": "内置",
   "zh-Hant": "內建",
@@ -953,24 +926,6 @@
   "de": "Dateibrowser",
   "es": "Explorador de archivos"
  },
- "Open and save with": {
-  "zh-Hans": "打开和保存时使用",
-  "zh-Hant": "開啟和儲存時使用",
-  "ja": "開く・保存で使用",
-  "ko": "열기와 저장에 사용",
-  "fr": "Ouvrir et enregistrer avec",
-  "de": "Öffnen und sichern mit",
-  "es": "Abrir y guardar con"
- },
- "Pinned folders": {
-  "zh-Hans": "固定的文件夹",
-  "zh-Hant": "釘選的檔案夾",
-  "ja": "ピン留めしたフォルダ",
-  "ko": "고정한 폴더",
-  "fr": "Dossiers épinglés",
-  "de": "Angeheftete Ordner",
-  "es": "Carpetas fijadas"
- },
  "Save As": {
   "zh-Hans": "存储为",
   "zh-Hant": "另存新檔",
@@ -979,15 +934,6 @@
   "fr": "Enregistrer sous",
   "de": "Sichern unter",
   "es": "Guardar como"
- },
- "Reset": {
-  "zh-Hans": "重置",
-  "zh-Hant": "重設",
-  "ja": "リセット",
-  "ko": "재설정",
-  "fr": "Réinitialiser",
-  "de": "Zurücksetzen",
-  "es": "Restablecer"
  },
  "macOS will ask {n} times": {
   "zh-Hans": "macOS 会弹窗确认 {n} 次",
@@ -1268,22 +1214,76 @@
   "de": "{name} hat nicht geantwortet.",
   "es": "{name} no respondió."
  },
- "Fonts of Office documents": {
-  "zh-Hans": "Office 文档的字体",
-  "zh-Hant": "Office 文件的字型",
-  "ja": "Office 書類のフォント",
-  "ko": "Office 문서의 글꼴",
-  "fr": "Polices des documents Office",
-  "de": "Schriften für Office-Dokumente",
-  "es": "Fuentes de los documentos de Office"
- },
  "Fonts": {
   "zh-Hans": "字体",
-  "zh-Hant": "字型",
+  "zh-Hant": "字體",
   "ja": "フォント",
   "ko": "글꼴",
   "fr": "Polices",
-  "de": "Schriftarten",
+  "de": "Schriften",
   "es": "Tipos de letra"
+ },
+ "General": {
+  "zh-Hans": "通用",
+  "zh-Hant": "一般",
+  "ja": "一般",
+  "ko": "일반",
+  "fr": "Général",
+  "de": "Allgemein",
+  "es": "General"
+ },
+ "App": {
+  "zh-Hans": "应用",
+  "zh-Hant": "App",
+  "ja": "アプリ",
+  "ko": "앱",
+  "fr": "App",
+  "de": "App",
+  "es": "App"
+ },
+ "Open files as": {
+  "zh-Hans": "文件打开方式",
+  "zh-Hant": "檔案打開方式",
+  "ja": "ファイルの表示",
+  "ko": "파일 열기 방식",
+  "fr": "Ouvrir les fichiers en",
+  "de": "Dateien öffnen als",
+  "es": "Abrir archivos como"
+ },
+ "Reset Pinned Folders": {
+  "zh-Hans": "重置固定的文件夹",
+  "zh-Hant": "重設釘選的檔案夾",
+  "ja": "ピン留めしたフォルダをリセット",
+  "ko": "고정한 폴더 재설정",
+  "fr": "Réinitialiser les dossiers épinglés",
+  "de": "Angeheftete Ordner zurücksetzen",
+  "es": "Restablecer carpetas fijadas"
+ },
+ "Theme": {
+  "zh-Hans": "主题",
+  "zh-Hant": "主題",
+  "ja": "テーマ",
+  "ko": "테마",
+  "fr": "Thème",
+  "de": "Design",
+  "es": "Tema"
+ },
+ "Name": {
+  "zh-Hans": "名字",
+  "zh-Hant": "名字",
+  "ja": "名前",
+  "ko": "이름",
+  "fr": "Nom",
+  "de": "Name",
+  "es": "Nombre"
+ },
+ "The System's": {
+  "zh-Hans": "系统",
+  "zh-Hant": "系統",
+  "ja": "システム",
+  "ko": "시스템",
+  "fr": "Celui du système",
+  "de": "Vom System",
+  "es": "El del sistema"
  }
 }

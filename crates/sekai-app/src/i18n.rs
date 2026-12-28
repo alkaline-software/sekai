@@ -224,7 +224,10 @@ mod tests {
         // words, the languages writing is checked in, the formatters'.
         let named = sekai_core::kinds::KINDS.iter().map(|k| k.name).chain(sekai_core::check::LANGUAGES.iter().map(|l| l.1)).chain(sekai_core::format::LANGS.iter().map(|l| l.name));
         asked.extend(named.filter(|n| table.contains_key(n)).map(str::to_string));
-        let twice: Vec<&&str> = table.keys().filter(|k| file_view::i18n::has(k)).collect();
+        // What the panes say of another thing by the same English word: a
+        // cell's number format, a deck's theme, a style's name.
+        const SAID_OF_TWO: &[&str] = &["General", "Theme", "Name"];
+        let twice: Vec<&&str> = table.keys().filter(|k| !SAID_OF_TWO.contains(k) && file_view::i18n::has(k)).collect();
         assert!(twice.is_empty(), "the panes' table has them: {twice:#?}");
         asked.extend(crate::look::ACCENTS.iter().map(|a| a.name.to_string()));
         let missing: Vec<&String> = asked.iter().filter(|p| !p.is_empty() && !table.contains_key(p.as_str()) && !file_view::i18n::has(p)).collect();

@@ -7,26 +7,66 @@ use crate::widgets::{swallow_click, FOLD_ANIM};
 
 /// How tall a command's row stands, and how long what it says of keys it
 /// would not take stays.
-const SHORTCUT_ROW: f32 = 40.;
+const SHORTCUT_ROW: f32 = 36.;
 const REFUSED_FOR: Duration = Duration::from_millis(2600);
 
+/// Whose keys the page shows. Each fits the window as it opens; the window's
+/// and a PDF's together did not.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) enum Keys {
+    #[default]
+    Window,
+    Pdf,
+    Editor,
+}
+
+impl Keys {
+    const ALL: [(Keys, &'static str); 3] = [(Keys::Window, "window"), (Keys::Pdf, "pdf"), (Keys::Editor, "editor")];
+
+    fn key(self) -> &'static str {
+        Self::ALL.iter().find(|(k, _)| *k == self).map_or("window", |(_, key)| key)
+    }
+
+    fn groups(self) -> impl Iterator<Item = &'static crate::shortcuts::Group> {
+        let pdf = file_view::shortcuts::PAGES.0;
+        crate::shortcuts::groups(self == Keys::Editor).iter().filter(move |(name, _)| self == Keys::Editor || (*name == pdf) == (self == Keys::Pdf))
+    }
+}
+
 impl Shell {
-    /// Shortcuts: the window's commands whose keys may change, or the
-    /// file editor's, a group a card of rows as every section has them,
+    /// Whose keys are shown, at the right of the section's name.
+    pub(super) fn keys_choice(&self, cx: &mut Context<Self>) -> AnyElement {
+        self.motion.segmented(
+            "shortcuts-of",
+            vec![("window", "icons/app-window.svg", t("Window").into()), ("pdf", "icons/file-text.svg", t("PDF").into()), ("editor", "icons/pencil.svg", t("Editor").into())],
+            self.set.keys_of.key(),
+            false,
+            Rc::new(|this: &mut Self, key, _, cx| {
+                this.set.keys_of = Keys::ALL.iter().find(|(_, k)| *k == key).map_or(Keys::Window, |(of, _)| *of);
+                this.set.shortcut_rec = None;
+                this.set.went_at = this.settings_scroll.offset().y;
+                this.settings_scroll.set_offset(point(px(0.), px(0.)));
+                cx.notify();
+            }),
+            cx,
+        )
+    }
+
+    /// Shortcuts: the window's commands whose keys may change, a PDF's, or
+    /// the file editor's, a group a card of rows as every section has them,
     /// two commands to a row: a name at the left, its keys at the right.
     /// A press on a command waits for its new keys, and one whose keys
     /// were changed has a button before them that puts its own back.
     pub(super) fn shortcut_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut swap = std::mem::take(&mut self.set.keys_swap);
-        let shown = swap.drawn(self.set.keys_editor, self.set.went_at, |editor, _| v_flex().gap(px(18.)).children(self.shortcut_groups(editor, cx)).into_any_element());
+        let shown = swap.drawn(self.set.keys_of, self.set.went_at, |of, _| v_flex().gap(APART).children(self.shortcut_groups(of, cx)).into_any_element());
         self.set.keys_swap = swap;
         vec![shown.into_any_element()]
     }
 
-    fn shortcut_groups(&self, editor: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn shortcut_groups(&self, of: Keys, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = cx.theme().clone();
-        crate::shortcuts::groups(editor)
-            .iter()
+        of.groups()
             .map(|(name, list)| {
                 let rows = list
                     .chunks(2)

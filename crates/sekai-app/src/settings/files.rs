@@ -1,6 +1,6 @@
 //! Files: how a file that shows two ways opens, whether the files open at
-//! the last quit come back, the check on a person's writing, and the form a
-//! language is put in as it is saved.
+//! the last quit come back, and the form a language is put in as it is saved.
+//! Writing's check on what a person writes is here too.
 
 use super::*;
 
@@ -33,27 +33,10 @@ impl Shell {
             Rc::new(|this: &mut Self, key, _, cx| this.change(|c| c.app.file_view = key.to_string(), cx)),
             cx,
         ));
-        let browser = div().w(CONTROL_W).child(self.motion.segmented(
-            "file-browser",
-            vec![("builtin", "icons/folder-open.svg", t("Built-in").into()), (crate::browser::SYSTEM, "icons/device-desktop.svg", t("The System's").into())],
-            if app.file_browser == crate::browser::SYSTEM { crate::browser::SYSTEM } else { "builtin" },
-            true,
-            Rc::new(|this: &mut Self, key, _, cx| this.change(|c| c.app.file_browser = key.to_string(), cx)),
-            cx,
-        ));
-        let made = file_browser::places_made(cx);
-        let places = choice_pill("places-reset", "icons/rotate.svg", t("Reset"), Press::Quiet, !made, &theme).when(made, |d| {
-            d.on_click(cx.listener(|_, _, _, cx| {
-                file_browser::places_reset(cx);
-                cx.notify();
-            }))
-        });
         let reopen = self.motion.switch("reopen", app.reopen, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.reopen = on, cx)), cx);
-        let office = self.office_face(cx).into_any_element();
         vec![
-            group(None, None, vec![line(t("Open as").into(), None, opens.into_any_element(), &theme), line(t("Reopen files from last time").into(), None, reopen, &theme)], &theme),
-            group(Some(t("File browser").into()), None, vec![line(t("Open and save with").into(), None, browser.into_any_element(), &theme), line(t("Pinned folders").into(), None, places.into_any_element(), &theme)], &theme),
-            group(Some(t("Fonts of Office documents").into()), None, vec![office], &theme),
+            group(None, None, vec![line(t("Open files as"), None, opens.into_any_element(), &theme), line(t("Reopen files from last time"), None, reopen, &theme)], &theme),
+            self.format_group(cx),
         ]
     }
 
@@ -65,15 +48,17 @@ impl Shell {
         let checks = self.motion.switch("check-writing", app.check_writing, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.check_writing = on, cx)), cx);
         let language = check::LANGUAGES.iter().find(|(key, _)| *key == app.writing_language).map_or("English (US)", |(_, name)| name);
         // Dim and deaf with the check off, in its place.
-        let language = self.drop_control("writing-language", t(language).into(), None, app.check_writing, cx);
+        let language = self.drop_control("writing-language", t(language).into(), "icons/globe.svg", app.check_writing, cx);
         vec![
-            group(None, None, vec![line(t("Check spelling and grammar").into(), None, checks, &theme), line(t("Language").into(), None, language, &theme)], &theme),
+            group(None, None, vec![line(t("Check spelling and grammar"), None, checks, &theme), line(t("Language"), None, language, &theme)], &theme),
             self.suggest_group(cx),
         ]
     }
 
-    /// The form a language is put in as it is saved.
-    pub(super) fn code_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// Format on save: its switch at the group's name, and two languages to a
+    /// row, each with its formatter and a switch of its own. The rows are
+    /// paler while it is off, and may be set all the same.
+    fn format_group(&mut self, cx: &mut Context<Self>) -> AnyElement {
         use sekai_core::format;
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
@@ -82,10 +67,11 @@ impl Shell {
         if self.set.formatters.lack.is_none() {
             self.formatters_look(cx);
         }
+        let there = self.motion.amount("format-rows", app.format_on_save, cx).unwrap_or(if app.format_on_save { 1. } else { 0. });
         let languages: Vec<AnyElement> = format::LANGS
             .chunks(2)
             .map(|pair| {
-                let mut row = h_flex().w_full();
+                let mut row = h_flex().w_full().opacity(0.75 + 0.25 * there);
                 for (ix, lang) in pair.iter().enumerate() {
                     let get = self.formatter_pill(lang.key, cx);
                     // Off, pale and deaf while its program is not here:
@@ -130,16 +116,15 @@ impl Shell {
                 row.when(pair.len() == 1, |d| d.child(div().flex_1().min_w_0().h(px(40.)).px(px(14.)).border_l_1().border_color(theme.border))).into_any_element()
             })
             .collect();
-        vec![
-            div().child(group(Some(t("Format on save").into()), Some(formats), languages, &theme)).when(!app.format_on_save, |d| d.child(div())).opacity(if app.format_on_save { 1. } else { 0.75 }).into_any_element(),
-        ]
+        group(Some(t("Format on save").into()), Some(formats), languages, &theme)
     }
 
-    /// The programs looked for again as the Files page is shown or its
-    /// window comes to the front: one installed from a terminal (Prettier)
-    /// is found there.
+    /// The programs looked for as the settings open, so the Files page knows
+    /// which are here when it is first drawn, and again as that page is shown
+    /// or its window comes to the front: one installed from a terminal
+    /// (Prettier) is found there.
     pub(crate) fn formatters_due(&mut self, cx: &mut Context<Self>) {
-        if self.settings_section == "code" && self.set.formatters.lack.is_some() {
+        if self.settings_section == "files" || self.set.formatters.lack.is_none() {
             self.formatters_look(cx);
         }
     }

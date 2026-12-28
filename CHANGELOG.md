@@ -15,6 +15,7 @@
 11. **More of Preview for a PDF:** a contact sheet, several pages chosen, moved, copied between files and printed at once, a magnifier, loupes kept on the page, and a password on any PDF you export.
 12. **A notebook's code runs.** A cell by itself (⌘↩, or ⇧↩ to go on), or all of them, in any Jupyter kernel on your Mac, with what it prints as it comes and a field where it asks for something. Nothing runs until you press.
 13. **Several carets at once**, in text as it reads and as it is written: ⌥ and a click, ⌥⌘↑ and ⌥⌘↓, ⌘D for the next same word and ⇧⌘L for all of them, ⌥⇧ and a drag for a column.
+14. **Settings in fewer pages.** The same setting stands in the same place in every Alkaline app, a font's size stands by the font, and no page of keys has to be scrolled.
 
 **Fixes**
 

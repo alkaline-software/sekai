@@ -1,7 +1,7 @@
 //! Fonts: the faces a file's words, its CJK characters and its code are
-//! set in, each a tile drawn in its own face, and how large. A face the app
-//! does not carry is fetched at a press; a Custom tile takes any the
-//! machine has.
+//! set in, each a tile drawn in its own face, how large at the group's name,
+//! and what stands in for Office's faces. A face the app does not carry is
+//! fetched at a press; a Custom tile takes any the machine has.
 
 use super::*;
 use std::collections::{HashMap, HashSet};
@@ -22,7 +22,7 @@ const FONT_ROW_H: f32 = 30.;
 /// and a CJK one's, four.
 const MONO_SAMPLE_PX: f32 = 12.;
 const CJK_SAMPLE_PX: f32 = 16.;
-const TILE_H: f32 = 54.;
+const TILE_H: f32 = 52.;
 /// The room round a row of tiles and between two tiles.
 const TILE_PAD: f32 = 10.;
 const TILE_GAP: f32 = 6.;
@@ -156,7 +156,14 @@ impl Shell {
             }))
             .child(if narrow { div().w_full().flex().child(self.custom_tile(Slot::Mono, e.mono_face == CUSTOM, false, cx)).into_any_element() } else { self.custom_tile(Slot::Mono, e.mono_face == CUSTOM, false, cx) })
             .into_any_element();
-        vec![group(Some(t("English font").into()), None, vec![note], &theme), group(Some(t("CJK font").into()), None, vec![cjk], &theme), group(Some(t("Monospace font").into()), None, vec![mono], &theme)]
+        let sizes = self.cfg.app.text_sizes();
+        let (text, code) = (self.size_aside("note", sizes.preview, cx), self.size_aside("code", sizes.editor, cx));
+        vec![
+            group(Some(t("English font").into()), Some(text), vec![note], &theme),
+            group(Some(t("CJK font").into()), None, vec![cjk], &theme),
+            group(Some(t("Monospace font").into()), Some(code), vec![mono], &theme),
+            group(None, None, vec![self.office_face(cx).into_any_element()], &theme),
+        ]
     }
 
     pub(crate) fn office_face(&mut self, cx: &mut Context<Self>) -> Entity<file_view::aptos::Aptos> {
@@ -233,7 +240,7 @@ impl Shell {
                 .child(Icon::default().path("icons/close.svg").with_size(px(10.)))
                 .when_some(moving, |d, k| d.opacity(k).child(crate::widgets::next_frame()))
         });
-        let mark = Icon::default().path("icons/chevrons-up-down.svg").with_size(px(12.)).text_color(quiet);
+        let mark = Icon::default().path("icons/chevrons-up-down.svg").with_size(px(11.)).flex_shrink_0().text_color(quiet);
         let tiles = self.set.fonts.font_tiles.clone();
         v_flex()
             .id(SharedString::from(format!("face-custom-{slot:?}")))
@@ -252,7 +259,10 @@ impl Shell {
             .bg(mix(ground, theme.primary.opacity(0.08), there))
             .child(hover_layer(light))
             .child(div().whitespace_nowrap().overflow_hidden().text_size(px(sample_px)).line_height(px(if tall { 38. } else { 24. })).font_family(face).when(none, |d| d.text_color(quiet)).child(sample))
-            .child(h_flex().gap(px(2.)).items_center().child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(mix(quiet, theme.foreground, there)).child(name)).child(mark))
+            // The sign of a list stands nearer the edge than words do, so the longest
+            // language's name has room. The tile's own room is as the others', or
+            // its columns are of another width than the row's over it.
+            .child(h_flex().mr(px(-5.)).gap(px(1.)).items_center().child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(mix(quiet, theme.foreground, there)).child(name)).child(mark))
             .when(!none, |d| {
                 let full: SharedString = crate::fonts::both_names(native.as_deref(), &family).into();
                 d.managed_tooltip(move |window, cx| tip(full.clone(), window, cx))
@@ -557,110 +567,77 @@ impl Shell {
         Some(div().absolute().inset_0().child(sheet).child(crate::widgets::fade_in("font-list-in", card)).into_any_element())
     }
 
-    /// General, Text's sizes: a preset for both places at once, and each
-    /// place's size under it, which a preset sets. Custom is the person's
-    /// own, set here by a step, and kept while a preset is chosen; under a
-    /// preset the sizes are its and are only shown.
-    /// The words' size and code's, a stepper each on one row, with a
-    /// button back to Medium's beside them once either left it.
-    pub(super) fn size_row(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let sizes = self.cfg.app.text_sizes();
-        let place = |this: &Self, key: &'static str, name: &str, value: f32, cx: &mut Context<Self>| h_flex().gap(px(8.)).items_center().child(div().text_size(px(12.5)).text_color(theme.muted_foreground).child(name.to_string())).child(this.stepper(key, value, true, cx));
-        let control = h_flex()
-            .gap_x(px(16.))
-            .gap_y(px(8.))
-            .items_center()
-            .children(self.size_reset(sizes, cx))
-            .child(place(self, "note", t("Text"), sizes.preview, cx))
-            .child(place(self, "code", t("Code"), sizes.editor, cx))
-            .into_any_element();
-        line(t("Size").into(), None, control, &theme)
-    }
-
-    /// Beside the sizes once either is not Medium's: a button that puts
-    /// both back. It comes and goes in motion (`presence`).
-    fn size_reset(&self, sizes: sekai_core::config::TextSizes, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// How large a group's faces are set, at the right of its name: a step
+    /// down, the size in points, a step up, on the track a choice has, and
+    /// before them, once the size is another than it begins with, a button
+    /// that puts it back. As tall as a line of small controls, it hangs over
+    /// the name's own by two points each way, so no group stands lower for it.
+    fn size_aside(&self, key: &'static str, value: f32, cx: &mut Context<Self>) -> AnyElement {
         use sekai_core::config::TextSizes;
-        let shown = sizes != TextSizes::default();
-        let id = "size-reset";
-        let moving = self.motion.amount(id, shown, cx);
-        // Its place is kept while it is away, so the sizes beside it never
-        // move as it comes and goes.
-        if !shown && moving.is_none() {
-            return Some(div().size(px(26.)).flex_shrink_0().into_any_element());
-        }
-        let theme = cx.theme().clone();
-        let hover = theme.foreground.opacity(0.07);
-        let tip: SharedString = tf("Reset to {size} pt", &[("size", &format!("{} / {}", size_words(TextSizes::default().preview), size_words(TextSizes::default().editor)))]).into();
-        let button = div()
-            .id(id)
-            .size(px(26.))
-            .flex_shrink_0()
-            .rounded(px(7.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .when(shown, |d| {
-                d.cursor_pointer().lights(id, hover).on_click(cx.listener(move |this, _, window, cx| {
-                    crate::widgets::swallow_click(window, cx);
-                    this.set_sizes(|s| *s = TextSizes::default(), cx);
-                }))
-            })
-            .managed_tooltip(move |window, cx| crate::widgets::tip(tip.clone(), window, cx))
-            .child(Icon::default().path("icons/rotate.svg").with_size(px(14.)).text_color(theme.muted_foreground));
-        Some(button.when_some(moving, |d, k| d.opacity(k).child(crate::widgets::next_frame())).into_any_element())
-    }
-
-    /// A size in points: a step down, the number with "pt" after it, and
-    /// a step up, on the track a choice has. A step is a whole point.
-    /// Not `live`, it shows a preset's size and nothing in it moves it.
-    fn stepper(&self, key: &'static str, value: f32, live: bool, cx: &mut Context<Self>) -> AnyElement {
-        use sekai_core::config::TextSizes;
-        let (down, up) = (TextSizes::step(value, false), TextSizes::step(value, true));
-        self.stepper_of(key, value, live, down, up, px(140.), Rc::new(move |this: &mut Self, to, cx| this.set_sizes(|s| if key == "code" { s.editor = to } else { s.preview = to }, cx)), cx)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
-    fn stepper_of(&self, key: &'static str, value: f32, live: bool, down: f32, up: f32, w: Pixels, set: Rc<dyn Fn(&mut Self, f32, &mut Context<Self>)>, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let dark = theme.mode.is_dark();
         let track = if dark { theme.tab_bar_segmented } else { theme.muted };
         let plate = if dark { theme.secondary_active } else { theme.popover };
-        let step = |up: bool, to: f32, icon: &'static str, cx: &mut Context<Self>| {
-            let able = live && to != value;
-            let light = format!("size-{key}-{}", if up { "up" } else { "down" });
-            let set = set.clone();
+        let first = if key == "code" { TextSizes::default().editor } else { TextSizes::default().preview };
+        let set = move |this: &mut Self, to: f32, cx: &mut Context<Self>| this.set_sizes(|s| if key == "code" { s.editor = to } else { s.preview = to }, cx);
+        let step = |up: bool, icon: &'static str, cx: &mut Context<Self>| {
+            let to = TextSizes::step(value, up);
+            let able = to != value;
+            let id = format!("size-{key}-{}", if up { "up" } else { "down" });
             div()
-                .id(SharedString::from(format!("size-{key}-{}", if up { "up" } else { "down" })))
-                .size(px(22.))
+                .id(SharedString::from(id.clone()))
+                .relative()
+                .size(px(20.))
                 .flex_shrink_0()
                 .rounded(px(6.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .when(able, |d| {
-                    d.cursor_pointer().child(div().absolute().inset_0().rounded(px(6.)).bg(plate).shadow_sm().opacity(lit(&light))).child(hover_layer(light.clone())).on_click(cx.listener(move |this, _, window, cx| {
-                        crate::widgets::swallow_click(window, cx);
+                    d.cursor_pointer().child(div().absolute().inset_0().rounded(px(6.)).bg(plate).shadow_sm().opacity(lit(&id))).child(hover_layer(id.clone())).on_click(cx.listener(move |this, _, window, cx| {
+                        swallow_click(window, cx);
                         set(this, to, cx);
                     }))
                 })
-                .child(Icon::default().path(icon).with_size(px(13.)).text_color(if able { theme.foreground } else { theme.muted_foreground.opacity(0.5) }))
+                .child(Icon::default().path(icon).with_size(px(12.)).text_color(if able { theme.foreground } else { theme.muted_foreground.opacity(0.5) }))
         };
-        let down = step(false, down, "icons/minus.svg", cx);
-        let up = step(true, up, "icons/plus.svg", cx);
+        let (down, up) = (step(false, "icons/minus.svg", cx), step(true, "icons/plus.svg", cx));
+        // Its place is kept while it is away.
+        let reset = format!("size-reset-{key}");
+        let shown = value != first;
+        let moving = self.motion.amount(&reset, shown, cx);
+        let back = (shown || moving.is_some()).then(|| {
+            let tip: SharedString = tf("Reset to {size} pt", &[("size", &size_words(first))]).into();
+            div()
+                .id(SharedString::from(reset.clone()))
+                .size_full()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(shown, |d| {
+                    d.cursor_pointer().lights(reset.clone(), theme.foreground.opacity(0.07)).on_click(cx.listener(move |this, _, window, cx| {
+                        swallow_click(window, cx);
+                        set(this, first, cx);
+                    }))
+                })
+                .managed_tooltip(move |window, cx| crate::widgets::tip(tip.clone(), window, cx))
+                .child(Icon::default().path("icons/rotate.svg").with_size(px(13.)).text_color(theme.muted_foreground))
+                .when_some(moving, |d, k| d.opacity(k).child(crate::widgets::next_frame()))
+        });
+        let words = h_flex()
+            .flex_1()
+            .justify_center()
+            .items_baseline()
+            .gap(px(3.))
+            .child(div().font_weight(FontWeight::MEDIUM).text_size(px(12.5)).child(size_words(value)))
+            .child(div().text_size(px(11.5)).text_color(theme.muted_foreground).child("pt"));
         h_flex()
-            .w(w)
-            .h(CONTROL_H)
-            .p(px(3.))
+            .my(px(-2.))
             .gap(px(4.))
-            .rounded(px(8.))
-            .bg(track)
             .items_center()
-            .child(down)
-            .child(h_flex().flex_1().justify_center().items_center().gap(px(3.)).child(div().w(px(42.)).text_center().font_weight(FontWeight::MEDIUM).text_size(px(13.)).text_color(if live { theme.foreground } else { theme.muted_foreground }).child(size_words(value))).child(div().text_size(px(12.5)).text_color(theme.muted_foreground).child("pt")))
-            .child(up)
+            .child(div().size(px(24.)).flex_shrink_0().children(back))
+            .child(h_flex().w(px(112.)).h(px(24.)).p(px(2.)).rounded(px(8.)).bg(track).text_color(theme.foreground).items_center().child(down).child(words).child(up))
             .into_any_element()
     }
 

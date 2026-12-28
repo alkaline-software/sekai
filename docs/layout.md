@@ -71,6 +71,7 @@ crates/copilot/            the person's own AI asked what comes next, and a ques
 crates/icons/              the studio's icons, the same crate in every product, and the scripts that draw them (`docs/design.md`, Icons)
 crates/document-icons/     what a file wears in the Finder once it opens with Sekai, drawn as a Mac's bundle is made (`docs/platform.md`)
 crates/cursors/            the studio's cursors, the same crate in every product that has them (`docs/design.md`, Cursors)
+crates/settings-panel/     what the settings are built from, their size, sections and rows, the same crate in every product (`docs/design.md`)
 crates/file-browser/       the panel files, folders and places are asked for in, the same crate in every product of the studio (`docs/window.md`, The file browser)
 crates/sekai-app/          the window
   src/main.rs                menus, key bindings, opening the windows, files handed by the system
@@ -86,7 +87,7 @@ crates/sekai-app/          the window
   src/tabs.rs                the tabs and the plus after them
   src/shortcuts.rs           the window's commands whose keys may change, beside the files'
   src/shell/fields.rs        the menu of every field in every window
-  src/settings.rs settings/  the settings window: fonts, files, shortcuts, default_apps, suggest (what comes next)
+  src/settings.rs settings/  the settings window, its frame and rows from `settings-panel`: General and About, fonts, files (Files, and the check in Writing), shortcuts, default_apps, suggest (what comes next)
   src/defaults.rs            which app opens a kind of file, and changing it
   src/finder_icons.rs        the icons files wear in the Finder drawn again, where the system keeps old ones
   src/licenses.rs            the notices of what Sekai is made with (`assets/licenses.txt`), opened in a tab from About
@@ -96,5 +97,5 @@ crates/sekai-app/          the window
 vendor/                    the toolkit, gpui, the PDF rasterizer, MiTeX, the blocks crate, WordCraft's (a document's model, its file, its lines and pages, its fonts, metafiles, other formats, a PDF of it), six of GridCraft's (its values and clock, a workbook's model, what is done to it, charts, number formats, a workbook's file) and DeckCraft's (shapes, words, fonts, the drawing, a deck's file, a PDF of it), each with an UPSTREAM.md
 scripts/                   the dev build, the icon, the first page's drawing, the README's picture, the release, the checks on a press, what one leaves undrawn (`undrawn.R`), a corner, a motion, a line written in and the languages; `licenses.R` gathers the notices of all that is linked in, with the usual texts in `licenses/`; what only Sekai draws is by `globe.R`
 docs/                      a doc a part
-samples/                   files of every kind Sekai opens, for testing it, by the groups of Default Apps
+samples/                   files of every kind Sekai opens, for testing it, by the groups of Default apps
 ```

@@ -113,8 +113,8 @@ impl file_view::Host for Files {
         Some(|cx| {
             cx.defer(|cx| {
                 if let Some((shell, _)) = crate::windows::latest(cx) {
-                    crate::settings::open(shell.downgrade(), Some("files"), cx);
-                    // The faces for Office's documents are the last on that page.
+                    crate::settings::open(shell.downgrade(), Some("fonts"), cx);
+                    // Office's faces are the last on that page, where a window made shorter cuts them.
                     for (shell, _) in crate::windows::all(cx) {
                         shell.read(cx).settings_scroll.scroll_to_bottom();
                     }
