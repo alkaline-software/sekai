@@ -33,6 +33,23 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 
 Newest first.
 
+### v0.2.2, round clips and the settings, 2026-12-28
+
+Covers `0400170..` the commit that adds this entry: boxes that cut what they hold to their curves (`vendor/gpui`), a text drawn still by the editor's own engine (`file-view`), the all-tools button's place, a picture's edge, and the settings on `settings-panel`.
+
+The build of the entry below, the one with round clips, and that with a cheaper question, turn about, two rounds, dev builds, a window of 900 by 620, the middle of 80 draws:
+
+| | Before | Round clips | Cheaper question |
+|---|---|---|---|
+| 300 pages of Word: a frame, the wheel | 0.60, 0.53 ms | 0.57, 0.52 ms | 0.69, 0.53 ms |
+| 150 sheets of Excel | 1.02, 0.87 ms | 0.97, 0.87 ms | 1.00, 0.88 ms |
+| Markdown | 0.57, 0.56 ms | 0.55, 0.56 ms | 0.55, 0.56 ms |
+| A deck | 0.82, 0.62 ms | 0.79, 0.63 ms | 0.79, 0.62 ms |
+
+All within what two runs of one build differ by. Whether a thing drawn reaches a corner is told by two comparisons for what stands between the corners, which is nearly all of it (`RoundClip::cuts`); it does not show in a frame, and stays since it is asked of every letter. A key in 300 pages is 6 ms as before. The GPU's part was not timed. With the settings open and untouched, nothing taken in ten seconds.
+
+Left for later: what the entries below left.
+
 ### v0.2.2, notebooks, several carets, PDFs and workbooks, 2026-12-28
 
 Covers `b529f1e..` the commit that adds this entry, looked at in five parts.
