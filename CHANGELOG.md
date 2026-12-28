@@ -38,6 +38,7 @@
 - Whole Word finds a word that fills a table's cell.
 - A line between two rules (`---`) further down a note is no longer taken for its header.
 - A window that stopped redrawing after the system's appearance changed or a panel closed.
+- One highlight at a time: a button on a lit row or tab brightens, with no second highlight behind it.
 
 ## v0.2.1
 

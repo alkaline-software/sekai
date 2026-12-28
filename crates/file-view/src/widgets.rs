@@ -491,6 +491,7 @@ pub fn hover_layer(key: impl Into<SharedString>) -> AnyElement {
             window.insert_hitbox(bounds, HitboxBehavior::Normal)
         },
         move |_, hitbox, window, cx| {
+            window.note_light(&hitbox, lit(&key));
             let view = window.current_view();
             let turn = move |on: bool| {
                 LIGHTS.with(|l| {
@@ -539,9 +540,45 @@ pub trait Lights: Styled + ParentElement + Sized {
         let key = key.into();
         self.bg(ground(&key, on, wash, held)).child(hover_layer(key))
     }
+
+    /// Its ink alone, from `rest` to `to`: a button on something that lights
+    /// already, or stands lit (a row, a tab, a tile, a field). A plate lit on a
+    /// lit plate read as a hover inside a hover.
+    fn inks(self, key: impl Into<SharedString>, rest: Hsla, to: Hsla) -> Self {
+        let key = key.into();
+        self.text_color(mix(rest, to, lit(&key))).child(hover_layer(key))
+    }
 }
 
 impl<T: Styled + ParentElement> Lights for T {}
+
+/// A small button on a row that lights: its icon alone, `side` square, in the
+/// muted ink until the pointer is on it, and no plate (`Lights::inks`). One that
+/// takes something away goes to the danger's ink.
+pub fn row_button(id: impl Into<SharedString>, icon: &'static str, words: impl Into<SharedString>, (side, size): (f32, f32), live: bool, theme: &gpui_component::Theme) -> Stateful<Div> {
+    use gpui_component::tooltip::ManagedTooltipExt as _;
+    let (id, words): (SharedString, SharedString) = (id.into(), words.into());
+    let alive = chosen(&format!("{id}:live"), live);
+    let to = if icon == "icons/trash.svg" { theme.danger } else { theme.foreground };
+    let rest = theme.muted_foreground.opacity(0.4 + 0.6 * alive);
+    div()
+        .id(id.clone())
+        .relative()
+        .flex_shrink_0()
+        .size(px(side))
+        .flex()
+        .items_center()
+        .justify_center()
+        .inks(id, rest, if live { to } else { rest })
+        .when(alive > 0. && alive < 1., |d| d.child(next_frame()))
+        .when(live, |d| d.cursor_pointer())
+        .child(Icon::default().path(icon).with_size(px(size)))
+        .managed_tooltip(move |window, cx| tip(words.clone(), window, cx))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation()
+        })
+}
 
 /// A color part of the way to another.
 pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {

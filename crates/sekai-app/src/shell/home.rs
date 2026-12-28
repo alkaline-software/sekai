@@ -122,9 +122,8 @@ impl Shell {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(7.))
-                        .lights(format!("{light}-off"), theme.foreground.opacity(0.08))
-                        .child(Icon::default().path("icons/close.svg").with_size(px(13.)).text_color(theme.muted_foreground))
+                        .inks(format!("{light}-off"), theme.muted_foreground, theme.foreground)
+                        .child(Icon::default().path("icons/close.svg").with_size(px(13.)))
                         .managed_tooltip(|window, cx| tip(t("Remove from Recent"), window, cx))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, window, cx| {

@@ -213,8 +213,6 @@ impl Shell {
         let clear_key = format!("font-clear-{slot:?}");
         let moving = self.motion.amount(&clear_key, !none, cx);
         let clear = (!none || moving.is_some()).then(|| {
-            let over = if theme.mode.is_dark() { theme.foreground.opacity(0.12) } else { theme.muted };
-            let ink = theme.foreground;
             div()
                 .id(SharedString::from(format!("{clear_key}-x")))
                 .absolute()
@@ -224,10 +222,8 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_full()
                 .cursor_pointer()
-                .text_color(mix(quiet, ink, crate::widgets::lit(&clear_key)))
-                .lights(clear_key.clone(), over)
+                .inks(clear_key.clone(), quiet, theme.foreground)
                 .managed_tooltip(|window, cx| tip(t("Clear"), window, cx))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, window, cx| {

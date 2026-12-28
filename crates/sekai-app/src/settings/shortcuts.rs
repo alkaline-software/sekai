@@ -111,8 +111,8 @@ impl Shell {
             Animation::new(FOLD_ANIM).with_easing(ease_out_quint()),
             |d, t| d.opacity(t),
         );
-        let hover = theme.foreground.opacity(0.06);
         let light = format!("shortcut-{id}");
+        let on = crate::widgets::chosen(&light, waiting);
         let field = div()
             .flex_shrink_0()
             .h(px(28.))
@@ -121,8 +121,8 @@ impl Shell {
             .items_center()
             .rounded(px(7.))
             .border_1()
-            .border_color(if waiting { theme.primary } else { transparent_black() })
-            .bg(crate::widgets::ground(&light, waiting, hover, theme.primary.opacity(0.08)))
+            .border_color(theme.primary.opacity(on))
+            .bg(theme.primary.opacity(0.08 * on))
             .child(keys_shown);
         let name = match refused {
             Some(said) => div().flex_1().min_w_0().overflow_hidden().text_size(px(13.)).text_color(theme.danger).child(crate::widgets::key_text(&said)),
@@ -130,7 +130,8 @@ impl Shell {
         };
         h_flex()
             .id(SharedString::from(format!("shortcut-{id}")))
-            .child(crate::widgets::hover_layer(light))
+            // The whole of what is pressed; the card cuts it to its corners.
+            .lights(light, theme.foreground.opacity(0.045))
             .flex_1()
             .min_w_0()
             .h(px(SHORTCUT_ROW))
@@ -169,19 +170,18 @@ impl Shell {
             return None;
         }
         let theme = cx.theme().clone();
-        let hover = theme.foreground.opacity(0.07);
         let tip: SharedString = tf("Reset to {keys}", &[("keys", &crate::shortcuts::caps(c.keys).concat())]).into();
         let button = div()
             .id(SharedString::from(key.clone()))
             .flex_shrink_0()
             .size(px(22.))
-            .rounded(px(6.))
             .flex()
             .items_center()
             .justify_center()
+            .text_color(theme.muted_foreground)
             .when(shown, |d| {
                 d.cursor_pointer()
-                    .lights(key.clone(), hover)
+                    .inks(key.clone(), theme.muted_foreground, theme.foreground)
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         swallow_click(window, cx);
@@ -190,7 +190,7 @@ impl Shell {
                     }))
             })
             .managed_tooltip(move |window, cx| crate::widgets::tip(tip.clone(), window, cx))
-            .child(Icon::default().path("icons/rotate.svg").with_size(px(13.)).text_color(theme.muted_foreground));
+            .child(Icon::default().path("icons/rotate.svg").with_size(px(13.)));
         Some(match moving {
             Some(k) => button.opacity(k).child(crate::widgets::next_frame()).into_any_element(),
             None => button.into_any_element(),

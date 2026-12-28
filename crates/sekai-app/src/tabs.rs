@@ -589,7 +589,6 @@ impl Tabs {
             let (there, light) = (self.lit(&Stop::Tab(key.clone())), format!("tab-{}", key.display()));
             let dragged = self.drag_tab.as_deref() == Some(key.as_path());
             let (open_key, close_key) = (key.clone(), key.clone());
-            let close_bg = theme.border;
             let ghost = title.clone();
             let twin = item.beside(items);
             let tab = h_flex()
@@ -647,18 +646,18 @@ impl Tabs {
                     let dirty = item.dirty;
                     let light = format!("tab-x-{}", key.display());
                     let over = lit(&light);
-                    let cross = Icon::new(IconName::Close).xsmall().text_color(theme.muted_foreground);
+                    let cross = Icon::new(IconName::Close).xsmall();
                     div()
                         .id(ElementId::Name(format!("tab-close-{}", key.display()).into()))
                         .relative()
                         .size(px(18.))
                         .flex_shrink_0()
-                        .rounded(px(5.))
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .lights(light, close_bg)
+                        // The tab lights already, or stands on its plate.
+                        .inks(light, theme.muted_foreground, theme.foreground)
                         .managed_tooltip(move |window, cx| tip(if dirty { t("Close (⌘W), not saved") } else { t("Close (⌘W)") }, window, cx))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             swallow_click(window, cx);
