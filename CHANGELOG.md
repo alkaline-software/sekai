@@ -20,12 +20,14 @@
 
 - A callout with a title of its own (`> [!note] Title`) reads as one, and is exported as one.
 - A deck shows the fonts it carries in PowerPoint's packed form too.
+- Round corners stay round whatever a page, card or list holds, and a picture's edge no longer lights as the pointer passes over it.
 - What a notebook's cell printed keeps its colors, and an error shows where it came from.
 - Select All leaves the page where it is, and what a find goes to stands in the upper part of the window.
 - A page wider than the window is shown whole.
 - Words are counted in Chinese and Japanese too, each character as one.
 - Keys no longer reach the document while a menu or a card is open.
 - The wheel turns a deck one slide a stroke, however far it goes.
+- The button to all tools stands in one place for every kind of file.
 - Scroll bars keep clear of round corners and of names, and what fades in or out stays where it is.
 - `TODAY()` and `NOW()` go by your own time zone.
 - Quitting from the Dock asks about unsaved files, as ⌘Q does.
