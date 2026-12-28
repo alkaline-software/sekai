@@ -536,7 +536,7 @@ impl Shell {
                             .child(v_flex().child(div().h(px(first as f32 * FONT_ROW_H)).flex_shrink_0()).children(lines).child(div().h(px((rows.len() - last) as f32 * FONT_ROW_H)).flex_shrink_0())),
                     )
                     .child(canvas(move |b, _, _| boxed.set(b), |_, _, _, _| {}).absolute().inset_0())
-                    .vertical_scrollbar(&self.set.fonts.font_scroll)
+                    .flashing_scrollbar(&self.set.fonts.font_scroll)
                     .into_any_element()
             }
         };

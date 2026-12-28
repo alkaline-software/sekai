@@ -604,7 +604,7 @@ impl Shell {
                     .child(div().id("every-scroll").size_full().overflow_y_scroll().track_scroll(&self.begin.scroll).child(body))
                     .child(crate::look::edge_fade(&self.begin.scroll, ground, true))
                     .child(crate::look::foot_fade(&self.begin.scroll, ground, px(15.)))
-                    .vertical_scrollbar(&self.begin.scroll),
+                    .flashing_scrollbar(&self.begin.scroll),
             );
         Some(
             div()

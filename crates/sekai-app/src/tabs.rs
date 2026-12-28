@@ -683,6 +683,7 @@ impl Tabs {
             .px(px(EDGE))
             .items_center()
             .overflow_x_scroll()
+            .scrolls_bare()
             .track_scroll(&self.scroll)
             .on_drag_move::<DragTab>(cx.listener(|this, e: &DragMoveEvent<DragTab>, window, cx| {
                 let key = e.drag(cx).0.clone();
