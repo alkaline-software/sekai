@@ -10,7 +10,7 @@
 6. **Export and print** for every kind of file, and marks, signatures and forms on a PDF.
 7. **Copilot:** the next words in gray as you write, from the Claude, Codex or Antigravity you already have. Off until you turn it on, and Settings says when the one you chose is not installed or not signed in, with the command to copy.
 8. **Spelling with F7 and translation on your Mac**, with nothing sent anywhere.
-9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them. A font's list says what stands in for it and leads to the download, and one you install is taken up at once. The list has every font on your Mac, its weights beside it, the ones you used last, and finds one by its name in any language or by its pinyin. A font a file names and your Mac lacks is shown in the one Office would take, and the file keeps its name.
+9. **Office's fonts:** Aptos from Microsoft and look-alikes of the same widths for the rest, so lines break where Office breaks them. A font's list says what stands in for it and leads to the download, and one you install is taken up at once. The list has every font on your Mac by its own name, its weights beside it, the ones you used last and Font Book's collections, and finds one by its name in any language or by its pinyin. A font a file names and your Mac lacks is shown in the one Office would take, and the file keeps its name.
 10. **A tidier window.** The page, the language, the words, a deck's notes and the zoom stand at the foot, sheets and sections are named where they stand, Export and Settings at the top right, and a narrow window keeps every tool in a button of its kind. A tab pulled out of its window is a window of its own, or goes in among another's tabs. The icon and colors are new, and the file browser has pictures of your files in every view.
 11. **More of Preview for a PDF:** a contact sheet, several pages chosen, moved, copied between files and printed at once, a magnifier, loupes kept on the page, and a password on any PDF you export.
 12. **A notebook's code runs.** A cell by itself (⌘↩, or ⇧↩ to go on), or all of them, in any Jupyter kernel on your Mac, with what it prints as it comes and a field where it asks for something. Nothing runs until you press.
@@ -23,6 +23,7 @@
 - A deck shows the fonts it carries in PowerPoint's packed form too.
 - Round corners stay round whatever a page, card or list holds, and a picture's edge no longer lights as the pointer passes over it.
 - What a notebook's cell printed keeps its colors, and an error shows where it came from.
+- ⌘⌫, ⌘← and the other keys for a line go by the line you see, in a table's cell with several lines and where a paragraph wraps.
 - Select All leaves the page where it is, and what a find goes to stands in the upper part of the window.
 - A page wider than the window is shown whole.
 - Words are counted in Chinese and Japanese too, each character as one.
