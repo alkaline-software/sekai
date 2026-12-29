@@ -1,0 +1,37 @@
+date,version,commit,part,item,unit,before,after,status,note
+2026-12-23,0.1.0,3ed42d1,first page,The first page: a turn of the wheel,ms,0.2,0.2,checked,Median of sixty in a release build.
+2026-12-23,0.1.0,3ed42d1,first page,The first page: memory,MB,165,164,checked,"As top gives it, after twelve seconds at rest."
+2026-12-23,0.1.0,3ed42d1,rest,The first page at rest,%,,0.4,checked,"Of one core, over twelve seconds."
+2026-12-23,0.1.0,3ed42d1,rest,"A file open with its caret, at rest",%,1.85,0.75,done,"0.4 to 3.3 before, 0.4 to 1.1 after, over eleven files. Carets blinked on clocks that ran with none showing; one clock runs while there is one (ambient::Blink)."
+2026-12-23,0.1.0,3ed42d1,rest,The clocks that run only while something moves or is fetched,,,,checked,A glide and a bar of progress: nothing turns once they end.
+2026-12-23,0.1.0,3ed42d1,settings,A frame of the settings and of the first page,,,,checked,Within a frame many times over.
+2026-12-23,0.1.0,3ed42d1,files,Eleven files opened: the shared crates and the engine,,,,checked,"The first pass, over everything. What the files' panes, the toolkit and the fonts cost is in the standards' record."
+2026-12-23,0.2.0,cc1026e,settings,The settings opened and closed twenty times: the footprint at the end,MB,738,289,done,"From 251 at the start before, from 314 now. gpui before zed 0eda7703 never freed a closed window."
+2026-12-23,0.2.0,cc1026e,new file,"A frame of the card of every kind of file, at Code",ms,2.7,2.2,done,The kinds of a group were worked out from every grammar at each frame. Once a run now (begin_tiles). Release builds.
+2026-12-23,0.2.0,cc1026e,memory,"The settings, the file browser and the card of kinds opened and closed twenty times",,,,checked,The footprint stays where it was.
+2026-12-23,0.2.0,cc1026e,pictures,Twenty-nine states of the window and ten of the file browser beside v0.1.0,,,,checked,Alike but for carets and the window's lights.
+2026-12-23,0.2.0,cc1026e,files,Twelve files opened beside v0.1.0: the shared crates and the engine,,,,checked,Their measures are in the standards' record.
+2026-12-24,0.2.0,cc1026e,launch,Launch to the first frame,s,,0.25,checked,"Release build, as at the last pass."
+2026-12-24,0.2.0,cc1026e,first page,Memory the first page takes more than at the last pass,MB,,4,checked,
+2026-12-24,0.2.0,cc1026e,first page,The drawer on the first page: a frame under the pointer,ms,,0.13,checked,No frame at rest.
+2026-12-24,0.2.0,cc1026e,files,Twelve files opened beside the last pass's build: the shared crates and the engine,,,,checked,Their measures are in the standards' record.
+2026-12-24,0.2.1,b50994b,rest,The first page at rest,%,0.6,0,done,"Of one core, in a release build. The display's refreshes woke the main thread with nothing to draw."
+2026-12-24,0.2.1,b50994b,launch,Launch to the first frame with a file,s,,0.3,checked,"Release build, as it was."
+2026-12-24,0.2.1,b50994b,settings,The settings opened and closed twenty times,,,,checked,As it was.
+2026-12-24,0.2.1,b50994b,program,"The notices of all that is linked in, in the program",MB,,1.2,checked,Read when they are asked for.
+2026-12-24,0.2.1,b50994b,pictures,What the quiet may have left undrawn,count,,580,checked,"Hovers and presses over the first page, six kinds of file, the settings and the file browser, light and dark. Nothing was."
+2026-12-24,0.2.1,b50994b,pictures,Twenty-nine states pictured before and after,,,,checked,Alike but for the window's lights and a shadow under the switch of Rendered and Raw.
+2026-12-24,0.2.1,b50994b,files,Twelve files opened beside v0.2.0: the shared crates and the engine,,,,checked,Their measures are in the standards' record.
+2026-12-27,0.2.1,fbfe27b,state,"What is open and what was opened lately, written at a press on a file",,,,done,"The main thread wrote and waited for them before the file was read, 8 ms and more each. They are written behind, and the app waits for them as it ends (sekai_core::behind)."
+2026-12-27,0.2.1,fbfe27b,rest,"Each kind of file open with its caret in it, at rest",%,,0.1,checked,"0 to 0.2 of one core, and no wakeups."
+2026-12-27,0.2.1,fbfe27b,launch,Launch to the first frame,s,,0.27,checked,As it was.
+2026-12-27,0.2.1,fbfe27b,files,Twelve files opened beside the build before: the shared crates and the engine,,,,checked,"gpui 0.3.0, the toolkit 1.1.0 and Office's pages of tools. Their measures are in the standards' record."
+2026-12-27,0.2.1,7746507,pictures,"Nine pictures beside the build before the pass, wide and narrow, menus open, all chosen",,,,checked,Alike but for the caret and the window's lights.
+2026-12-27,0.2.1,7746507,files,The window's foot and the narrow rows: the shared crates,,,,checked,Their measures are in the standards' record.
+2026-12-28,0.2.2,0400170,launch,Launch to the first frame,ms,,348.5,checked,"333 to 364, as before. Dev builds."
+2026-12-28,0.2.2,0400170,rest,"A document, a notebook, a web page and a workbook at rest: the processor in ten seconds",s,,0,checked,Nothing taken.
+2026-12-28,0.2.2,0400170,files,"Notebooks, several carets, PDFs and workbooks: the shared crates and the engine",,,,checked,Looked at in five parts. Their measures are in the standards' record.
+2026-12-28,0.2.2,92878dd,settings,The settings open and untouched: the processor in ten seconds,s,,0,checked,Nothing taken. Dev build.
+2026-12-28,0.2.2,92878dd,files,Boxes that cut what they hold to their curves: the engine and the shared crates,,,,checked,Their measures are in the standards' record.
+2026-12-29,0.2.2,98517b6,suggestions,The agent's program started each time the settings' window came to the front,,,,done,"Some 130 MB of Antigravity's, to ask whether it is ready. One found ready is asked again after a minute (suggest_ask_again); one that is not, at each coming to the front as before."
+2026-12-29,0.2.2,98517b6,files,"Suggestions from Antigravity, hovers and the engine: the shared crates",,,,checked,Their measures are in the standards' record.

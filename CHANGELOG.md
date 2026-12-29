@@ -28,6 +28,8 @@
 - A page wider than the window is shown whole.
 - Words are counted in Chinese and Japanese too, each character as one.
 - Keys no longer reach the document while a menu or a card is open.
+- A menu stays under its button, and a label goes, as the window is resized.
+- Every table opens at 100%, whatever its size.
 - The wheel turns a deck one slide a stroke, however far it goes.
 - The button to all tools stands in one place for every kind of file.
 - Every dropdown, menu and card that goes on shows its scroll bar as it opens, and none ends past the window's foot.
