@@ -11,6 +11,9 @@ About keeping Sekai fast and light: the three aims of a pass, how one is done, a
 - **Made only when it is looked at.** What grows with a file (blocks, rows, pages, their pictures) is made for the pane and a little round it, its places kept as numbers. A new view of a long thing is opened with the long samples before it is done.
 - **A window at rest does nothing.** What moves by itself is a `live` on the window's clock (`ambient.rs`), and a list whose length the person's things decide builds the rows in sight (`scroll::rows_in_sight`). A debug build says where either is not so (`gpui: waste: …`, on the standard error): look for the line in every probe's.
 - **Many is tried before it is met:** five thousand of whatever the list holds, before the view is done.
+- **A store that is bounded forgets by turns.** What one document asks for in one reading may be more than the bound: emptied when it was full, the store of what language each paragraph is in lost a long document's own answers half way through it, and the whole was told again at every pause. It holds what this reading and the one before asked for (`tongue::Known`).
+- **What a gesture does at every step is done for what is in sight,** and the rest in the frames after, a little in each. Every line of a document laid out at each step of a pinch was a tenth of a second a step.
+- **A place looked for from the start is looked for once.** Many of them go in one walk down the text.
 - **What a key changes is drawn, and no more.** A page made into a picture keeps the list it was drawn from, and the next list beside it says which rows are to be drawn (`word/patch.rs`).
 - **A big file that is only read is mapped,** and what holds its bytes shares them (`FontData`).
 - **What is written again and again is written apart where it is long:** once for the same words, and with a rest after it by what it weighs (`crates/file-view/docs/files.md`, the drafts).

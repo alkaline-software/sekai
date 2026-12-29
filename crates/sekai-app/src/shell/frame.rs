@@ -399,7 +399,7 @@ impl Render for Shell {
                 }
             }))
             // Pale in the menu where no file is there to have another name.
-            .when_some(self.shown_pane().filter(|p| p.read(cx).may_be_renamed(cx)), |d, pane| d.on_action(cx.listener(move |this, _: &Rename, window, cx| this.rename(pane.clone(), window, cx))))
+            .when_some(self.shown_pane().filter(|p| p.read(cx).has_a_name(cx)), |d, pane| d.on_action(cx.listener(move |this, _: &Rename, window, cx| this.rename(pane.clone(), window, cx))))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_showing(window, cx)))
             .on_action(cx.listener(|this, _: &NewTab, window, cx| this.show(None, window, cx)))
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))

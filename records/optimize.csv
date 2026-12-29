@@ -28,10 +28,15 @@ date,version,commit,part,item,unit,before,after,status,note
 2026-12-27,0.2.1,fbfe27b,files,Twelve files opened beside the build before: the shared crates and the engine,,,,checked,"gpui 0.3.0, the toolkit 1.1.0 and Office's pages of tools. Their measures are in the standards' record."
 2026-12-27,0.2.1,7746507,pictures,"Nine pictures beside the build before the pass, wide and narrow, menus open, all chosen",,,,checked,Alike but for the caret and the window's lights.
 2026-12-27,0.2.1,7746507,files,The window's foot and the narrow rows: the shared crates,,,,checked,Their measures are in the standards' record.
-2026-12-28,0.2.2,0400170,launch,Launch to the first frame,ms,,348.5,checked,"333 to 364, as before. Dev builds."
-2026-12-28,0.2.2,0400170,rest,"A document, a notebook, a web page and a workbook at rest: the processor in ten seconds",s,,0,checked,Nothing taken.
-2026-12-28,0.2.2,0400170,files,"Notebooks, several carets, PDFs and workbooks: the shared crates and the engine",,,,checked,Looked at in five parts. Their measures are in the standards' record.
-2026-12-28,0.2.2,92878dd,settings,The settings open and untouched: the processor in ten seconds,s,,0,checked,Nothing taken. Dev build.
-2026-12-28,0.2.2,92878dd,files,Boxes that cut what they hold to their curves: the engine and the shared crates,,,,checked,Their measures are in the standards' record.
-2026-12-29,0.2.2,98517b6,suggestions,The agent's program started each time the settings' window came to the front,,,,done,"Some 130 MB of Antigravity's, to ask whether it is ready. One found ready is asked again after a minute (suggest_ask_again); one that is not, at each coming to the front as before."
-2026-12-29,0.2.2,98517b6,files,"Suggestions from Antigravity, hovers and the engine: the shared crates",,,,checked,Their measures are in the standards' record.
+2026-12-28,0.3.0,0400170,launch,Launch to the first frame,ms,,348.5,checked,"333 to 364, as before. Dev builds."
+2026-12-28,0.3.0,0400170,rest,"A document, a notebook, a web page and a workbook at rest: the processor in ten seconds",s,,0,checked,Nothing taken.
+2026-12-28,0.3.0,0400170,files,"Notebooks, several carets, PDFs and workbooks: the shared crates and the engine",,,,checked,Looked at in five parts. Their measures are in the standards' record.
+2026-12-28,0.3.0,92878dd,settings,The settings open and untouched: the processor in ten seconds,s,,0,checked,Nothing taken. Dev build.
+2026-12-28,0.3.0,92878dd,files,Boxes that cut what they hold to their curves: the engine and the shared crates,,,,checked,Their measures are in the standards' record.
+2026-12-29,0.3.0,98517b6,suggestions,The agent's program started each time the settings' window came to the front,,,,done,"Some 130 MB of Antigravity's, to ask whether it is ready. One found ready is asked again after a minute (suggest_ask_again); one that is not, at each coming to the front as before."
+2026-12-29,0.3.0,98517b6,files,"Suggestions from Antigravity, hovers and the engine: the shared crates",,,,checked,Their measures are in the standards' record.
+2026-12-29,0.3.0,6029694,files,"Zoom, language, formatted paste, the disk's versions, renaming and the file browser's order: the shared crates",,,,checked,Their measures are in the standards' record.
+2026-12-29,0.3.0,6029694,files,"Fifty tabs whose names are cut, a frame",ms,1.83,1.6,done,"Each tab's path was held to every other's three times a frame to see whether two have one name; the names are compared first. Three rounds turn about at a load of 12 to 21, which moves it by more than that; a sample had it at a fifth of what the window is made in."
+2026-12-29,0.3.0,6029694,files,"Whether the file showing is on the disk, asked at every frame for Rename",,,,done,Now what is known of it (Pane::has_a_name); the disk is looked at when the name is asked for. Not timed: on a drive of the network each look is the network's.
+2026-12-29,0.3.0,6029694,rest,Twenty files open and nothing pressed: processor over 15 s,%,0,0,checked,"No wakeups of its own, 224 MB in both."
+2026-12-29,0.3.0,6029694,launch,The first frame with no file,ms,276,376,checked,"271 to 434 over the rounds in both builds, at a load of 10 to 14; no difference to be told from the noise."

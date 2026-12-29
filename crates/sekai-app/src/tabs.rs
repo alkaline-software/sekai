@@ -258,7 +258,9 @@ impl Item {
     /// What stands after the name where another tab has the same one: the
     /// folder it is in.
     fn beside(&self, items: &[Item]) -> Option<String> {
-        let twin = items.iter().any(|i| i.path != self.path && i.title == self.title);
+        // By the names first: the paths of fifty tabs held to each other, three
+        // times a frame, took a fifth of what the window is made in.
+        let twin = items.iter().any(|i| i.title == self.title && i.path != self.path);
         self.folder.as_ref().filter(|_| twin && self.field.is_none()).and_then(|f| f.file_name()).map(|n| n.to_string_lossy().to_string())
     }
 
