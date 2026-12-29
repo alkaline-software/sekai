@@ -1,5 +1,5 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Text has LF on every system: tests read files of the repository as they stand.
+* text=auto eol=lf
 
 # The samples are kept byte for byte: line endings and encodings are what they test.
 samples/** -text -diff
