@@ -42,8 +42,14 @@ pub struct AppConfig {
     pub file_view: String,
     /// Spelling and grammar are marked in a file of prose.
     pub check_writing: bool,
-    /// The language they are checked in; see `check::LANGUAGES`.
-    pub writing_language: String,
+    /// The language they are checked in where a file says no other: `auto`, told
+    /// from the text, or one of `check::LANGUAGES`.
+    #[serde(default)]
+    pub check_language: String,
+    /// The same as it was kept until there was `auto`. Read once (`settled`) and
+    /// written no more.
+    #[serde(skip_serializing)]
+    writing_language: Option<String>,
     /// A file saved is put in its language's form first, where the
     /// language has a formatter (`format`).
     pub format_on_save: bool,
@@ -79,7 +85,8 @@ impl Default for AppConfig {
             size: TextSizes::default(),
             file_view: "rendered".into(),
             check_writing: true,
-            writing_language: "en-US".into(),
+            check_language: crate::check::AUTO.0.into(),
+            writing_language: None,
             format_on_save: false,
             format_langs: crate::format::all_keys(),
             suggest: Suggest::default(),
@@ -163,6 +170,18 @@ impl TextSizes {
 }
 
 impl AppConfig {
+    /// As the app runs with it, whichever version wrote it. American English stood
+    /// in a file from before `auto` with nobody having chosen it.
+    fn settled(mut self) -> Self {
+        let was = self.writing_language.take();
+        self.check_language = match self.check_language.as_str() {
+            "" => was.map_or(crate::check::AUTO.0, |was| crate::check::choice_before(&was)),
+            now => crate::check::choice(now),
+        }
+        .into();
+        self
+    }
+
     pub fn text_sizes(&self) -> TextSizes {
         self.size.clamped()
     }
@@ -188,7 +207,8 @@ impl Config {
     }
 
     fn on_disk() -> Config {
-        paths::read_as(&paths::config_file())
+        let read: Config = paths::read_as(&paths::config_file());
+        Config { app: read.app.settled() }
     }
 
     /// Change the file on disk. It starts from the file, not from `load`,
@@ -198,5 +218,24 @@ impl Config {
         change(&mut cfg);
         paths::ensure_dirs()?;
         paths::write_json(&paths::config_file(), &serde_json::to_value(&cfg)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(json: &str) -> AppConfig {
+        serde_json::from_str::<AppConfig>(json).unwrap().settled()
+    }
+
+    #[test]
+    fn a_language_nobody_chose_is_told_from_the_text() {
+        let of = |json: &str| read(json).check_language;
+        assert_eq!((of("{}"), of(r#"{"writing_language":"en-US"}"#), of(r#"{"writing_language":"fr"}"#)), ("auto".into(), "auto".into(), "fr".into()));
+        // Chosen since, American English stays.
+        assert_eq!(of(r#"{"writing_language":"fr","check_language":"en-US"}"#), "en-US");
+        let written = serde_json::to_string(&read(r#"{"writing_language":"fr"}"#)).unwrap();
+        assert!(!written.contains("writing_language") && serde_json::from_str::<AppConfig>(&written).unwrap().settled().check_language == "fr");
     }
 }

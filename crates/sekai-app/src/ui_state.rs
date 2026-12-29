@@ -24,8 +24,6 @@ pub struct Rect {
 #[serde(default)]
 pub struct UiState {
     pub window: Option<Rect>,
-    /// The settings' section last shown, where they open again.
-    pub settings_section: Option<String>,
     /// How the files' panes were left: the contents out beside one, every
     /// row of tools showing.
     #[serde(flatten)]

@@ -34,6 +34,7 @@ static WINDOW: [Group; 3] = [FILES, VIEW, PAGES];
 const TAKEN: &[(&str, &str)] = &[
     ("secondary-c", phrase("Copy")),
     ("secondary-v", phrase("Paste")),
+    ("secondary-shift-v", phrase("Paste as Plain Text")),
     ("secondary-x", phrase("Cut")),
     ("secondary-a", phrase("Select All")),
     ("secondary-z", phrase("Undo")),

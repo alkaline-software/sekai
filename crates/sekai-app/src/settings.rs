@@ -96,14 +96,8 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     ("about", phrase("About"), "icons/info.svg"),
 ];
 
-/// A section by its key, the first when there is none of that name. One there
-/// was leads to where its rows went: `ui.json` may name it still.
+/// A section by its key, the first when there is none of that name: a script's.
 pub fn section_named(key: &str) -> &'static str {
-    let key = match key {
-        "appearance" => "general",
-        "code" => "files",
-        key => key,
-    };
     SECTIONS.iter().find(|(k, _, _)| *k == key).map_or(SECTIONS[0].0, |(k, _, _)| k)
 }
 
@@ -152,17 +146,16 @@ impl SettingsView {
     }
 }
 
-/// Show the settings, at a section or where they were left: the window
-/// comes forward, or opens, centered as a Mac's settings window opens. There
-/// is one for the whole app, whichever window asks.
+/// Show the settings, centered as a Mac's settings window opens: at the first
+/// section every time, or at the one what was pressed leads to. Open already,
+/// they come forward and stay where they are. There is one window of them for
+/// the whole app, whichever window asks.
 pub fn open(shell: WeakEntity<Shell>, section: Option<&'static str>, cx: &mut App) {
     let there = crate::windows::all(cx).into_iter().map(|(s, _)| s).find(|s| s.read(cx).settings.is_some_and(|w| cx.windows().contains(&w)));
     let Some(s) = there.or_else(|| shell.upgrade()) else { return };
-    if let Some(section) = section {
-        s.update(cx, |s, cx| {
-            s.settings_section = section;
-            cx.notify();
-        });
+    let open = s.read(cx).settings.is_some_and(|w| cx.windows().contains(&w));
+    if let Some(section) = section.or((!open).then_some(SECTIONS[0].0)) {
+        s.update(cx, |s, cx| s.settings_at(section, cx));
     }
     if let Some(handle) = s.read(cx).settings {
         if handle.update(cx, |_, window, _| window.activate_window()).is_ok() {
@@ -364,13 +357,12 @@ impl Shell {
                     .lights_or(format!("settings-nav-{key}"), active, theme.sidebar_accent.opacity(0.6), theme.sidebar_accent)
                     // A press on a section is not a drag of the window.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         if this.settings_section != key {
                             this.settings_section = key;
                             this.settings_scroll.set_offset(point(px(0.), px(0.)));
                             this.menus.close(cx);
                             this.set.shortcut_rec = None;
-                            this.save_ui_now(window, cx);
                             this.apps_due(cx);
                             this.formatters_due(cx);
                             this.suggest_ask(cx);
@@ -640,6 +632,14 @@ impl Shell {
             .into_any_element()
     }
 
+    /// The section shown from here on, from its top and its first page.
+    fn settings_at(&mut self, section: &'static str, cx: &mut Context<Self>) {
+        self.settings_section = section;
+        self.settings_scroll.set_offset(Point::default());
+        (self.set.keys_of, self.set.apps_group) = (Default::default(), sekai_core::kinds::Group::Office);
+        cx.notify();
+    }
+
     /// The fields the window holds, made with it.
     fn settings_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.make_font_query(window, cx);
@@ -674,7 +674,7 @@ impl Shell {
     fn settings_pick(&mut self, what: &'static str, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if what == "writing-language" {
             let language = id.to_string();
-            self.change(move |c| c.app.writing_language = language.clone(), cx);
+            self.change(move |c| c.app.check_language = language.clone(), cx);
         }
         if what == "suggest-model" {
             let model = id.to_string();
@@ -698,13 +698,6 @@ impl Shell {
         cx.refresh_windows();
         cx.notify();
     }
-
-    fn save_ui_now(&self, _window: &mut Window, cx: &mut Context<Self>) {
-        let mut ui = crate::ui_state::UiState::load();
-        ui.settings_section = Some(self.settings_section.to_string());
-        ui.save();
-        let _ = cx;
-    }
 }
 
 /// The window's top and the rail's empty room drag the window.
@@ -723,7 +716,7 @@ fn drag_region(el: Div) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::{section_named, SECTIONS};
+    use super::SECTIONS;
 
     /// The sections every product has are named, drawn and ordered as in the others.
     #[test]
@@ -731,9 +724,11 @@ mod tests {
         assert_eq!(settings_panel::amiss(SECTIONS), Vec::<String>::new());
     }
 
-    /// One kept in `ui.json` from before opens where its rows went.
+    /// What was kept of the section last shown is read over, and written no more.
     #[test]
-    fn a_section_that_is_gone_leads_on() {
-        assert_eq!(["appearance", "code", "fonts", "none"].map(section_named), ["general", "files", "fonts", "general"]);
+    fn the_section_last_shown_is_not_kept() {
+        let ui: crate::ui_state::UiState = serde_json::from_str(r#"{"settings_section":"shortcuts","tabs":["/a.md"],"contents":true}"#).unwrap();
+        assert_eq!((ui.tabs.len(), ui.files.contents), (1, Some(true)));
+        assert!(serde_json::to_value(ui).unwrap().get("settings_section").is_none());
     }
 }

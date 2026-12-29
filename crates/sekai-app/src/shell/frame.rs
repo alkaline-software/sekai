@@ -90,6 +90,9 @@ impl Shell {
         let ask = self.ask.as_ref()?;
         let theme = cx.theme().clone();
         if !self.ask_focus.is_focused(window) {
+            if let Some(pane) = self.shown_pane() {
+                pane.update(cx, |p, cx| p.lends_keys(window, cx));
+            }
             window.focus(&self.ask_focus, cx);
         }
         let answer = |answer: Answer| {
@@ -268,6 +271,16 @@ impl TabHost for Shell {
         }
     }
 
+    fn tab_rename(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pane) = self.pane_at(path, cx) {
+            self.rename(pane, window, cx);
+        }
+    }
+
+    fn tab_named_no_more(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.rename_ends(false, true, window, cx);
+    }
+
     fn tab_menu(&mut self, path: PathBuf, at: Point<Pixels>, cx: &mut Context<Self>) {
         self.file_menu(path, at, cx);
     }
@@ -288,6 +301,7 @@ impl Render for Shell {
         crate::widgets::drawing(window, cx);
         self.scrollers.begin();
         self.timed(window);
+        self.rename_left(window, cx);
         let theme = cx.theme().clone();
         let frame = theme.title_bar;
         if self.ground.get() != Some(frame) {
@@ -384,6 +398,8 @@ impl Render for Shell {
                     this.ask_save_as(pane, None, window, cx);
                 }
             }))
+            // Pale in the menu where no file is there to have another name.
+            .when_some(self.shown_pane().filter(|p| p.read(cx).may_be_renamed(cx)), |d, pane| d.on_action(cx.listener(move |this, _: &Rename, window, cx| this.rename(pane.clone(), window, cx))))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_showing(window, cx)))
             .on_action(cx.listener(|this, _: &NewTab, window, cx| this.show(None, window, cx)))
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
@@ -445,7 +461,8 @@ impl Shell {
             .when(waits > 0. && waits < 1., |d| d.child(crate::widgets::next_frame()))
             .on_click(cx.listener(|this, _, window, cx| {
                 swallow_click(window, cx);
-                this.open_settings(None, window, cx);
+                // The dot is about the version waiting, which About has.
+                this.open_settings(this.update.found.is_some().then_some("about"), window, cx);
             }));
         h_flex().gap(px(ENDS_GAP)).child(export).child(settings).into_any_element()
     }

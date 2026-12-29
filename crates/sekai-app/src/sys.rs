@@ -21,6 +21,15 @@ pub fn behind() -> bool {
     std::env::var_os("SEKAI_BEHIND").is_some() && std::env::var_os("SEKAI_GO").is_some()
 }
 
+/// The app in front of the others, but for a script's copy that stays behind
+/// them: a file asked for, or a question at the way out, took the keyboard of
+/// whoever was at work in another app.
+pub fn come_forward(cx: &mut gpui::App) {
+    if !behind() {
+        cx.activate(true);
+    }
+}
+
 /// The window of a script's copy kept over every other app's. Out of the
 /// person's way, all of it but a strip a point wide is past the edge of the
 /// screen farthest right: the system draws no window that is wholly out of sight.

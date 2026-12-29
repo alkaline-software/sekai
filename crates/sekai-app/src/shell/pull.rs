@@ -126,7 +126,7 @@ impl Render for Card {
                 .border_1()
                 .border_color(theme.border)
                 .shadow(float_shadow(&theme))
-                .child(div().w_full().h(px(TAB_H - 2.)).flex_shrink_0().child(face(self.title.clone(), &theme)))
+                .child(div().w_full().h(px(TAB_H - 2.)).flex_shrink_0().child(face(self.title.clone(), if open > 0.5 { CARD_W } else { self.wide }, cx)))
                 // Lower than its corners are round, it would show past them.
                 .child(if body > round { page } else { div().h(px(body)).into_any_element() }),
         )
@@ -632,12 +632,13 @@ impl Shell {
     /// What the row is told of its tabs: those here but the one pulled out,
     /// and one of another window's held over them.
     pub(super) fn items(&self, cx: &App) -> Vec<Item> {
+        let naming = self.naming();
         let mut items: Vec<Item> = self
             .tabs
             .iter()
-            .map(|t| t.pane.read(cx))
-            .filter(|p| self.away.as_ref() != Some(&p.path))
-            .map(|p| Item { path: p.path.clone(), title: p.name(), folder: p.path.parent().filter(|_| p.untitled.is_none()).map(Path::to_path_buf), dirty: p.dirty(cx) })
+            .map(|t| (t.pane.entity_id(), t.pane.read(cx)))
+            .filter(|(_, p)| self.away.as_ref() != Some(&p.path))
+            .map(|(id, p)| Item { field: naming.as_ref().filter(|(of, _)| *of == id).map(|(_, field)| field.clone()), gone: p.on_disk(cx) == file_view::pane::OnDisk::Gone, path: p.path.clone(), title: p.name(), folder: p.path.parent().filter(|_| p.untitled.is_none()).map(Path::to_path_buf), dirty: p.dirty(cx) })
             .collect();
         if let Some(guest) = &self.guest {
             items.insert(guest.ix.min(items.len()), guest.item.clone());

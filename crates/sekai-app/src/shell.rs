@@ -41,6 +41,7 @@ mod globe;
 mod home;
 mod probe;
 pub(crate) mod pull;
+mod rename;
 mod you;
 
 pub(crate) use you::Me;
@@ -48,7 +49,7 @@ pub(crate) use you::Me;
 actions!(
     sekai,
     [
-        OpenSettings, Escape, NewFile, OpenFile, SaveAs, NewTab, CloseTab, ReopenTab, NextTab, PreviousTab, Tab1, Tab2, Tab3, Tab4, Tab5,
+        OpenSettings, Escape, NewFile, OpenFile, SaveAs, Rename, NewTab, CloseTab, ReopenTab, NextTab, PreviousTab, Tab1, Tab2, Tab3, Tab4, Tab5,
         Tab6, Tab7, Tab8, Tab9, TabToNewWindow, MergeWindows
     ]
 );
@@ -158,10 +159,12 @@ pub struct Shell {
     home_fig: Rc<RefCell<Fig>>,
     drawer_fig: Rc<RefCell<Fig>>,
     begin: begin::Begin,
+    /// A name being written on its tab (`rename.rs`).
+    naming: Option<rename::Naming>,
     notice: Option<Notice>,
     ask: Option<Ask>,
-    /// A file asked about, saved, whose formatter is still at it, and
-    /// what was being done.
+    /// A file asked about, saved, whose formatter is still at it, or which
+    /// asks which version is to be kept, and what was being done.
     after_save: Option<(Entity<Pane>, Then)>,
     ask_focus: FocusHandle,
     asks: u64,
@@ -242,13 +245,12 @@ pub enum Opens {
 
 /// The settings a file goes by.
 fn files_of(cfg: &Config) -> Settings {
-    let (app, size, own) = (&cfg.app, cfg.app.text_sizes(), sekai_core::config::TextSizes::default());
+    let (app, size) = (&cfg.app, cfg.app.text_sizes());
     Settings {
         preview: size.preview,
         editor: size.editor,
-        whole: (own.preview, own.editor),
         raw: app.file_view == "raw",
-        writing: app.check_writing.then(|| app.writing_language.clone()),
+        writing: app.check_writing.then(|| app.check_language.clone()),
         formats: if app.format_on_save { app.format_langs.clone() } else { Vec::new() },
     }
 }
@@ -329,6 +331,7 @@ impl Shell {
             home_fig: Default::default(),
             drawer_fig: Default::default(),
             begin: begin::Begin::new(window, cx),
+            naming: None,
             home_scroll: ScrollHandle::new(),
             notice: None,
             ask: None,
@@ -343,7 +346,7 @@ impl Shell {
             window: here,
             me: Me::of(me),
             settings: None,
-            settings_section: crate::settings::section_named(ui.settings_section.as_deref().unwrap_or("general")),
+            settings_section: crate::settings::SECTIONS[0].0,
             settings_scroll: ScrollHandle::new(),
             set: Default::default(),
             lang_at: None,
@@ -519,7 +522,6 @@ impl Shell {
         ui.window = first.window.or(ui.window);
         (ui.tabs, ui.shown) = (first.tabs, first.shown);
         ui.others = all.collect();
-        ui.settings_section = Some(self.settings_section.to_string());
         ui.save();
     }
 
@@ -611,6 +613,10 @@ impl Shell {
         if path.is_dir() {
             self.say(t("Sekai does not open folders.").into(), true, cx);
             return;
+        }
+        // One that is gone from the disk still has its tab.
+        if let Some(pane) = self.pane_at(&path, cx).filter(|_| !path.is_file()) {
+            return self.show(Some(pane.entity_id()), window, cx);
         }
         if !path.is_file() {
             // A question already asked is answered first.
@@ -723,12 +729,11 @@ impl Shell {
             PaneEvent::Open(path) if !openable(path) => self.elsewhere(path, cx),
             PaneEvent::Open(path) => self.open_path(path, window, cx),
             PaneEvent::Moved { to } => self.remember(to, cx),
-            // A tab that went by itself says why.
-            PaneEvent::Gone => {
-                self.say(tf("{name} was deleted, and its tab is closed.", &[("name", &pane.read(cx).name())]), false, cx);
-                self.shut(pane.entity_id(), window, cx);
+            PaneEvent::SaveAs => {
+                // Asked for on the way to something, that goes on after it.
+                let then = self.after_save.take_if(|(waiting, _)| waiting == pane).map(|(_, then)| then);
+                self.ask_save_as(pane.clone(), then, window, cx);
             }
-            PaneEvent::SaveAs => self.ask_save_as(pane.clone(), None, window, cx),
             // The viewer's, which hears the file too.
             PaneEvent::Menu(..) | PaneEvent::Drop(..) | PaneEvent::Watch | PaneEvent::Changed => {}
             PaneEvent::Saved => {
@@ -759,28 +764,9 @@ impl Shell {
         match ev {
             ViewerEvent::Bad(words) => self.say(words.clone(), true, cx),
             ViewerEvent::Made { words, file } => self.say_of(words.clone(), false, Some(file.clone()), cx),
-            ViewerEvent::Size { written, closer } => {
-                use sekai_core::config::TextSizes;
-                let (written, closer, whole) = (*written, *closer, TextSizes::default());
-                self.change(
-                    move |c| {
-                        let (size, own) = if written { (&mut c.app.size.editor, whole.editor) } else { (&mut c.app.size.preview, whole.preview) };
-                        *size = closer.map_or(own, |up| TextSizes::step(*size, up));
-                    },
-                    cx,
-                );
-            }
-            ViewerEvent::Writing { check, language } => {
-                let (check, language) = (*check, language.clone());
-                self.change(
-                    move |c| {
-                        c.app.check_writing = check;
-                        if let Some(language) = &language {
-                            c.app.writing_language = language.clone();
-                        }
-                    },
-                    cx,
-                );
+            ViewerEvent::Writing { check } => {
+                let check = *check;
+                self.change(move |c| c.app.check_writing = check, cx);
             }
             // Asked only of a product that lists them in a place of its own.
             ViewerEvent::Navigation => {}
@@ -831,8 +817,9 @@ impl Shell {
 
     /// The tab gone, nothing asked; the one shown before it comes forward.
     fn shut(&mut self, id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
-        // Held as it goes: put back first.
+        // Held as it goes: put back first. A name half written goes with it.
         self.pull_ends(true, window, cx);
+        self.naming.take_if(|n| n.is(id));
         let Some(ix) = self.tabs.iter().position(|t| t.pane.entity_id() == id) else { return };
         let tab = self.tabs.remove(ix);
         let (path, untitled) = tab.pane.update(cx, |p, cx| {
@@ -920,14 +907,15 @@ impl Shell {
                     p.closing = true;
                     p.save(window, cx)
                 });
-                // Its formatter is still at it: what was being done goes
-                // on when the file is written (`PaneEvent::Saved`).
-                if pane.read(cx).formatting {
+                // Its formatter is still at it, or it asks which version is to
+                // be kept: what was being done goes on when the file is written
+                // (`PaneEvent::Saved`).
+                if pane.read(cx).formatting || pane.read(cx).asks_which() {
                     self.after_save = Some((pane, then));
                     return;
                 }
-                // Not saved after all (the file changed on disk, or could
-                // not be written): the notice says why, and nothing goes on.
+                // Not saved after all (it could not be written): the notice
+                // says why, and nothing goes on.
                 if pane.read(cx).dirty(cx) {
                     return;
                 }
@@ -957,11 +945,17 @@ impl Shell {
     pub(super) fn file_menu(&mut self, path: PathBuf, at: Point<Pixels>, cx: &mut Context<Self>) {
         let tab = self.pane_at(&path, cx);
         let untitled = tab.as_ref().is_some_and(|p| p.read(cx).untitled.is_some());
+        let there = path.exists();
         let mut entries = Vec::new();
         if tab.is_none() {
             entries.extend([Entry::choice("open", "icons/folder-open.svg", t("Open")), Entry::Rule]);
         }
-        if !untitled {
+        if tab.as_ref().is_some_and(|p| p.read(cx).may_be_renamed(cx)) {
+            entries.extend([Entry::choice("rename", "icons/pencil-simple.svg", t("Rename")), Entry::Rule]);
+        }
+        if !untitled && !there {
+            entries.push(Entry::choice("copy-path", "icons/link.svg", t("Copy Path")));
+        } else if !untitled {
             entries.extend([Entry::choice("elsewhere", "icons/external-link.svg", t("Open with Default App")), Entry::choice("reveal", "icons/folder-search.svg", t(crate::sys::REVEAL_LABEL)), Entry::Rule, Entry::choice("copy-path", "icons/link.svg", t("Copy Path"))]);
         }
         if tab.is_some() {
@@ -974,7 +968,7 @@ impl Shell {
                 entries.extend([Entry::Rule, Entry::choice("new-window", "icons/app-window.svg", t("Move Tab to New Window"))]);
             }
         }
-        if !untitled && path.exists() {
+        if !untitled && there {
             entries.extend([Entry::Rule, Entry::choice("trash", "icons/trash.svg", t("Move to Trash"))]);
         }
         self.menu_path = Some(path);
@@ -990,6 +984,11 @@ impl Shell {
                 let Some(path) = self.menu_path.take() else { return };
                 match id.as_ref() {
                     "open" => self.open_path(&path, window, cx),
+                    "rename" => {
+                        if let Some(pane) = self.pane_at(&path, cx) {
+                            self.rename(pane, window, cx);
+                        }
+                    }
                     "elsewhere" => self.elsewhere(&path, cx),
                     "reveal" => crate::sys::reveal(&path),
                     "copy-path" => cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string())),

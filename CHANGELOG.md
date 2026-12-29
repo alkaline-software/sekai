@@ -16,10 +16,21 @@
 12. **A notebook's code runs.** A cell by itself (⌘↩, or ⇧↩ to go on), or all of them, in any Jupyter kernel on your Mac, with what it prints as it comes and a field where it asks for something. Nothing runs until you press.
 13. **Several carets at once**, in text as it reads and as it is written: ⌥ and a click, ⌥⌘↑ and ⌥⌘↓, ⌘D for the next same word and ⇧⌘L for all of them, ⌥⇧ and a drag for a column.
 14. **Files open as you would expect.** A text file is a page with a comfortable width, a deck opens at its first slide, and a table has no spelling marks until you ask for them.
-15. **Settings in fewer pages.** The same setting stands in the same place in every Alkaline app, a font's size stands by the font, and no page of keys has to be scrolled.
+15. **Formatting travels.** What you copy from a web page, Word, Google Docs, Notes or Excel keeps its headings, bold, lists, links and tables in Markdown and on a slide, and what you copy from Markdown keeps them in Mail and Word. ⇧⌘V pastes the words alone everywhere.
+16. **Spelling follows your text.** The language is told paragraph by paragraph, British from American by the words you use, and a language chosen at a file's foot is that file's alone.
+17. **Zoom is the file's own.** ⌘+, a pinch, and ⌘ with the wheel enlarge Markdown, text and code under your fingers, and the next file opens at its usual size.
+18. **⌘K makes a link in Markdown**, and ⌥⌘S turns between Rendered and Raw, which come back to exactly where they were.
+19. **Your version and the disk's are both safe.** When another program changes a file you are writing in, the foot of the window says so, and saving asks which version to keep. A file that is deleted stays open with its words, and ⌘S puts it back.
+20. **Rename a file on its tab,** from the File menu, the tab's menu or with a double click.
+21. **The file browser sorts** by name, size or date, with Desktop and Downloads at its side.
+22. **Settings in fewer pages.** The same setting stands in the same place in every Alkaline app, a font's size stands by the font, and no page of keys has to be scrolled.
 
 **Fixes**
 
+- A tab shows its file's whole name while there is room, and always its extension.
+- Export starts plain for every file, in the folder the file is in, so one deck's speaker notes are not in the next one's PDF.
+- The magnifier of a PDF starts at its usual strength.
+- Settings open at their first page.
 - A callout with a title of its own (`> [!note] Title`) reads as one, and is exported as one.
 - A deck shows the fonts it carries in PowerPoint's packed form too.
 - Round corners stay round whatever a page, card or list holds, and a picture's edge no longer lights as the pointer passes over it.

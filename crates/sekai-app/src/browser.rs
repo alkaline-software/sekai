@@ -88,6 +88,10 @@ impl Host for Sekai {
         panel.on_action(|_: &crate::CloseWindow, window, _| window.remove_window()).on_action(|_: &crate::shell::CloseTab, window, _| window.remove_window())
     }
 
+    fn comes_forward(&self) -> bool {
+        !sys::behind()
+    }
+
     fn opened(&self, window: &mut Window) {
         if std::env::var_os("SEKAI_GO").is_some() {
             sys::keep_on_top(window);

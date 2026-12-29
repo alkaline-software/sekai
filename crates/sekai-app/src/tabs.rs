@@ -7,9 +7,11 @@
 //! in from nothing while the others give way, and a closed one's room is
 //! taken up the same way.
 //!
-//! A tab is as wide as its name needs, no wider; when the row has no room
-//! for all of them, the widest give way first, and past that the tabs
-//! scroll under the plus, which keeps its place at the row's end. Whatever
+//! A tab is as wide as its name needs, however long that is; when the row has
+//! no room for all of them, the widest give way first, and past that the tabs
+//! scroll under the plus, which keeps its place at the row's end. A name that
+//! has to be cut is cut in the middle (`shorten`), so its extension is always
+//! there: it tells a `.md` from a `.docx`. Whatever
 //! changes the row's room, each width heads for its new value from where it
 //! stands, so the tabs glide however far or often it changes. A tab is
 //! dragged to any place in the row, and near an end of a row that scrolls
@@ -19,7 +21,8 @@
 //!
 //! A file with changes not saved has a dot where its close button is, as
 //! an editor's tab has, and the cross again under the pointer. Two files of
-//! one name each say their folder after it.
+//! one name each say their folder after it. One that is no longer on the disk
+//! has a line through its name.
 //!
 //! The tabs themselves (which files are open, which shows) are the
 //! window's (`Shell::tabs`); this is their drawing and their motion.
@@ -32,6 +35,7 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
+use gpui_component::input::{Enter, Escape, Input, InputState};
 use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::{h_flex, ActiveTheme as _, Icon, IconName, Sizable as _};
 
@@ -64,23 +68,38 @@ pub trait TabHost: Sized + 'static {
     fn tab_close(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>);
     /// A press on the plus.
     fn tab_new(&mut self, window: &mut Window, cx: &mut Context<Self>);
+    /// Two presses on a tab: its name is to be written over.
+    fn tab_rename(&mut self, _path: &Path, _window: &mut Window, _cx: &mut Context<Self>) {}
+    /// Escape in a name being written.
+    fn tab_named_no_more(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
     /// A right click on a tab.
     fn tab_menu(&mut self, _path: PathBuf, _at: Point<Pixels>, _cx: &mut Context<Self>) {}
 }
 
 /// A tab's width is its name's and no more: the title in the tab's type
-/// plus `TAB_ROOM`, the edges and the close button, never under
-/// `TAB_LEAST`, a comfortable tab for a short name, nor over `TAB_MAX`.
-/// Once the row has no room for every tab at its own width, the widest
-/// give way first, down to `TAB_MIN` each; past that the row scrolls.
-pub const TAB_MAX: f32 = 200.;
-pub const TAB_MIN: f32 = 88.;
+/// plus `TAB_ROOM`, never under `TAB_LEAST`, a comfortable tab for a short
+/// name. Once the row has no room for every tab at its own width, the widest
+/// give way first, down to `TAB_MIN` each, where a name can still be told by its start and its extension;
+/// past that the row scrolls.
+pub const TAB_MIN: f32 = 148.;
 pub const TAB_LEAST: f32 = 140.;
-/// The tab's edges, the gap, the close button, the outline's two sides
-/// and a little over, since a name wider than its room by a hair is cut
-/// to an ellipsis.
-const TAB_ROOM: f32 = 8. + 14. + 6. + 6. + 18. + 5. + 2. + 2.;
+/// What stands in a tab beside its name, and it is drawn with these: the
+/// outline's two sides, the edges, the icon and the close button, a gap at each
+/// side of the name, and a little over, since a name wider than its room by a
+/// hair is cut by the drawing.
+const LEFT: f32 = 10.;
+const RIGHT: f32 = 5.;
+const ICON: f32 = 16.;
+const CROSS: f32 = 18.;
+const APART: f32 = 6.;
+const TAB_ROOM: f32 = 2. + LEFT + ICON + APART + APART + CROSS + RIGHT + 2.;
 const TAB_TEXT: f32 = 12.5;
+/// The folder said after a name another tab has too, and the room it has
+/// beside a name that is cut.
+const TWIN_TEXT: f32 = 11.5;
+const TWIN_LEAST: f32 = 54.;
+/// How far a name's field reaches past the name it stands over.
+const NAME_IN: f32 = 5.;
 
 pub const TAB_GAP: f32 = 2.;
 pub const TAB_ANIM: Duration = Duration::from_millis(220);
@@ -160,20 +179,64 @@ impl Render for Ghost {
             return div();
         }
         let theme = cx.theme();
-        div().w(px(self.wide)).h(px(TAB_H)).rounded(px(TAB_ROUND)).bg(theme.muted).border_1().border_color(theme.border).opacity(0.9).child(face(self.title.clone(), theme))
+        div().w(px(self.wide)).h(px(TAB_H)).rounded(px(TAB_ROUND)).bg(theme.muted).border_1().border_color(theme.border).opacity(0.9).child(face(self.title.clone(), self.wide, cx))
     }
 }
 
-/// A tab's icon and name where the tab has them, with no plate and no cross.
-pub(crate) fn face(title: SharedString, theme: &gpui_component::Theme) -> Div {
+/// A tab's icon and name where the tab has them, with no plate and no cross, in
+/// something so wide.
+pub(crate) fn face(title: SharedString, wide: f32, cx: &App) -> Div {
+    let theme = cx.theme();
+    let name = shorten(&title, wide - (2. + 2. * LEFT + ICON + APART + 2.), &|s| named(s, cx));
     h_flex()
         .size_full()
-        .pl(px(10.))
-        .pr(px(10.))
-        .gap(px(6.))
+        .pl(px(LEFT))
+        .pr(px(LEFT))
+        .gap(px(APART))
         .items_center()
-        .child(icons::icon(icons::files::path(&title, theme.mode.is_dark()), px(16.)).flex_shrink_0())
-        .child(div().min_w_0().truncate().text_size(px(TAB_TEXT)).font_weight(FontWeight::MEDIUM).text_color(theme.foreground).child(title))
+        .child(icons::icon(icons::files::path(&title, theme.mode.is_dark()), px(ICON)).flex_shrink_0())
+        .child(div().min_w_0().truncate().text_size(px(TAB_TEXT)).font_weight(FontWeight::MEDIUM).text_color(theme.foreground).child(name))
+}
+
+/// How wide a name is in the tab's type, at the heavier of its weights, the
+/// showing tab's, so it fits in either.
+fn named(words: &str, cx: &App) -> f32 {
+    file_view::ribbon::measure(words, TAB_TEXT, FontWeight::MEDIUM, cx)
+}
+
+/// A name in `room`, whole where it goes in: else cut in the middle, its
+/// extension there whole, a little of its end before that, and as much of its
+/// beginning as goes in. `wide` measures words.
+fn shorten(name: &str, room: f32, wide: &dyn Fn(&str) -> f32) -> SharedString {
+    const DOTS: &str = "…";
+    if wide(name) <= room {
+        return name.to_string().into();
+    }
+    // Never between a letter and what is drawn on it.
+    let joined = |c: char| matches!(c, '\u{300}'..='\u{36f}' | '\u{3099}' | '\u{309a}' | '\u{fe00}'..='\u{fe0f}' | '\u{1f3fb}'..='\u{1f3ff}' | '\u{200d}');
+    let mut at: Vec<usize> = Vec::new();
+    let mut before = ' ';
+    for (ix, c) in name.char_indices() {
+        if !joined(c) && before != '\u{200d}' {
+            at.push(ix);
+        }
+        before = c;
+    }
+    at.push(name.len());
+    let all = at.len() - 1;
+    let ext = name.rfind('.').filter(|dot| *dot > 0 && name.len() - dot <= 12).unwrap_or(name.len());
+    let from_there = |n: usize| wide(&format!("{DOTS}{}", &name[at[n]..]));
+    let kind = at.iter().position(|a| *a >= ext).unwrap_or(all);
+    let left = room - from_there(kind);
+    // Of what the extension leaves, a third is for the letters before it.
+    let end = if left < 0. { (kind..=all).find(|n| from_there(*n) <= room).unwrap_or(all) } else { (kind.saturating_sub(8)..kind).find(|n| from_there(*n) <= room - left * 0.66).unwrap_or(kind) };
+    let whole = |head: usize| format!("{}{DOTS}{}", name[..at[head]].trim_end(), &name[at[end]..]);
+    let (mut head, mut over) = (0, end);
+    while over - head > 1 {
+        let mid = (head + over) / 2;
+        if wide(&whole(mid)) <= room { head = mid } else { over = mid }
+    }
+    whole(head).into()
 }
 
 /// What the row is told of each tab.
@@ -185,6 +248,10 @@ pub struct Item {
     pub folder: Option<PathBuf>,
     /// With changes not saved.
     pub dirty: bool,
+    /// The file is not on the disk any more.
+    pub gone: bool,
+    /// Its name as it is being written.
+    pub field: Option<Entity<InputState>>,
 }
 
 impl Item {
@@ -192,15 +259,31 @@ impl Item {
     /// folder it is in.
     fn beside(&self, items: &[Item]) -> Option<String> {
         let twin = items.iter().any(|i| i.path != self.path && i.title == self.title);
-        self.folder.as_ref().filter(|_| twin).and_then(|f| f.file_name()).map(|n| n.to_string_lossy().to_string())
+        self.folder.as_ref().filter(|_| twin && self.field.is_none()).and_then(|f| f.file_name()).map(|n| n.to_string_lossy().to_string())
     }
+
+    /// The width it asks for: as wide as its name, or as what is written in its
+    /// place.
+    fn fit(&self, items: &[Item], cx: &App) -> f32 {
+        let name = self.field.as_ref().map_or_else(|| named(&self.title, cx), |f| named(&f.read(cx).value(), cx));
+        let twin = self.beside(items).map_or(0., |folder| APART + twin_w(&folder, cx));
+        (name + twin + TAB_ROOM).ceil().max(TAB_LEAST)
+    }
+
+    /// The least it is cut to: with a folder to say, that stands beside the
+    /// name's least.
+    fn least(&self, items: &[Item], cx: &App) -> f32 {
+        TAB_MIN + self.beside(items).map_or(0., |folder| APART + twin_w(&folder, cx).min(TWIN_LEAST))
+    }
+}
+
+fn twin_w(folder: &str, cx: &App) -> f32 {
+    file_view::ribbon::measure(folder, TWIN_TEXT, FontWeight::NORMAL, cx)
 }
 
 #[derive(Default)]
 pub struct Tabs {
     widths: HashMap<PathBuf, Glide>,
-    /// Each title's width in the tab's type, measured once.
-    fit: HashMap<String, f32>,
     plate: Plate,
     /// How far each stop is the one showing, 0 to 1: its words' weight and
     /// color, on the plate's clock.
@@ -211,8 +294,10 @@ pub struct Tabs {
     glide: Option<Glide>,
     /// How many tabs the widths were last set for.
     n: usize,
-    /// The showing tab is brought into the row at the next sync.
+    /// The showing tab is brought into the row at the next sync, or another
+    /// that was asked for.
     reveal: bool,
+    seek: Option<PathBuf>,
     pub scroll: ScrollHandle,
     /// The tabs, in the row's order.
     keys: Vec<PathBuf>,
@@ -233,24 +318,10 @@ pub struct Tabs {
 }
 
 impl Tabs {
-    /// The width a title asks for: measured in the tab's type at its
-    /// heavier weight, the showing tab's, so the name fits in either.
-    fn fit(&mut self, title: &str, window: &Window, cx: &App) -> f32 {
-        if let Some(w) = self.fit.get(title) {
-            return *w;
-        }
-        let font = Font { family: cx.theme().font_family.clone(), weight: FontWeight::MEDIUM, ..Default::default() };
-        let run = TextRun { len: title.len(), font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-        let text = f32::from(window.text_system().shape_line(SharedString::from(title.to_string()), px(TAB_TEXT), &[run], None).width());
-        let w = (text + TAB_ROOM).ceil().clamp(TAB_LEAST, TAB_MAX);
-        self.fit.insert(title.to_string(), w);
-        w
-    }
-
     /// Each tab's width given the room: its own while they all fit, else
     /// the widest cut to one cap, the cap set so the row is filled, and
-    /// no tab under `TAB_MIN`. The narrow keep their width throughout.
-    fn share(wanted: &[f32], room: f32) -> Vec<f32> {
+    /// no tab under its `least`. The narrow keep their width throughout.
+    fn share(wanted: &[f32], least: &[f32], room: f32) -> Vec<f32> {
         if wanted.iter().sum::<f32>() <= room {
             return wanted.to_vec();
         }
@@ -267,7 +338,7 @@ impl Tabs {
                 break;
             }
         }
-        wanted.iter().map(|w| w.min(cap)).collect()
+        wanted.iter().zip(least).map(|(w, least)| w.min(cap.max(*least))).collect()
     }
 
     /// Give every tab its width and the plate its tab, at every draw.
@@ -279,11 +350,6 @@ impl Tabs {
             self.drag_tab = None;
         }
         self.shift.retain(|_, s| !s.done());
-        // The widths of titles no tab has now (a tab closed, a file
-        // renamed) go once they outnumber the tabs.
-        if self.fit.len() > items.len() * 2 + 16 {
-            self.fit.retain(|title, _| items.iter().any(|i| title.starts_with(&i.title)));
-        }
         // The key let go while the window was not looking (⌘Tab to
         // another app sends no release here) takes the numbers with it.
         if self.hint_press.is_some() && !(window.is_window_active() && window.modifiers().secondary(cx)) {
@@ -320,24 +386,19 @@ impl Tabs {
         let row = (row_w - TAB_H - TAB_GAP).max(0.);
         let n = keys.len();
         let chrome = EDGE * 2. + TAB_GAP * (n as f32 - 1.);
-        let wanted: Vec<f32> = items
-            .iter()
-            .map(|i| match i.beside(items) {
-                Some(folder) => self.fit(&format!("{}  {folder}", i.title), window, cx),
-                None => self.fit(&i.title, window, cx),
-            })
-            .collect();
-        let targets = if row <= 0. { wanted } else { Self::share(&wanted, row - chrome) };
+        let wanted: Vec<f32> = items.iter().map(|i| i.fit(items, cx)).collect();
+        let targets = if row <= 0. { wanted } else { Self::share(&wanted, &items.iter().map(|i| i.least(items, cx)).collect::<Vec<_>>(), row - chrome) };
         // The tab shown is brought into the row when the tabs are wider
         // than it and the tab stands outside: by sum, as every place here is.
-        let reveal = (self.reveal || (row - self.row_seen).abs() > 0.5) && row > 0.;
+        let seek = self.seek.take();
+        let reveal = (self.reveal || seek.is_some() || (row - self.row_seen).abs() > 0.5) && row > 0.;
         if reveal {
             self.reveal = false;
             self.row_seen = row;
         }
         let whole = chrome + targets.iter().sum::<f32>();
         if reveal && whole > row {
-            if let Some(ix) = keys.iter().position(|k| shown == Some(k.as_path())) {
+            if let Some(ix) = keys.iter().position(|k| seek.as_deref().or(shown) == Some(k.as_path())) {
                 let left = EDGE + targets[..ix].iter().map(|w| w + TAB_GAP).sum::<f32>();
                 let seen = -f32::from(self.scroll.offset().x);
                 // A little past the tab, so the edge's fade is not over it.
@@ -453,6 +514,11 @@ impl Tabs {
                 at
             })
             .collect()
+    }
+
+    /// The tab of a file is brought into the row's view at the next draw.
+    pub fn reveal(&mut self, key: &Path) {
+        self.seek = Some(key.to_path_buf());
     }
 
     /// The place in the row a tab from elsewhere goes in at, under a pointer
@@ -590,13 +656,24 @@ impl Tabs {
             let dragged = self.drag_tab.as_deref() == Some(key.as_path());
             let (open_key, close_key) = (key.clone(), key.clone());
             let ghost = title.clone();
-            let twin = item.beside(items);
+            // Cut to what the tab is on its way to, or the letters would change
+            // at every frame of the way.
+            let room = self.width_of(key) - TAB_ROOM;
+            let twin = item.beside(items).map(|folder| {
+                // What the whole name leaves it, and never too little to read.
+                let wide = twin_w(&folder, cx).min((room - APART - named(&title, cx)).max(TWIN_LEAST));
+                (folder, wide)
+            });
+            let words = shorten(&title, room - twin.as_ref().map_or(0., |(_, wide)| wide + APART), &|s| named(s, cx));
+            let whole = words == title;
+            let (field, gone) = (item.field.clone(), item.gone);
+            let place = item.folder.as_deref().map(|folder| if whole { folder_words(folder) } else { format!("{}/{title}", folder_words(folder)) }).map(|place| if gone { format!("{}\n{place}", t("No longer on disk")) } else { place });
             let tab = h_flex()
                 .id(ElementId::Name(format!("tab-{}", key.display()).into()))
                 .size_full()
-                .pl(px(10.))
-                .pr(px(5.))
-                .gap(px(6.))
+                .pl(px(LEFT))
+                .pr(px(RIGHT))
+                .gap(px(APART))
                 .items_center()
                 .rounded(px(TAB_ROUND))
                 // Always there, so nothing moves when it shows: the
@@ -623,22 +700,32 @@ impl Tabs {
                         cx.new(|_| Ghost { title: ghost.clone(), wide, gone })
                     }
                 })
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                     swallow_click(window, cx);
-                    this.tab_show(&open_key, window, cx)
+                    if ev.click_count() == 2 {
+                        this.tab_rename(&open_key, window, cx)
+                    } else {
+                        this.tab_show(&open_key, window, cx)
+                    }
                 }))
                 .child(
-                    // Its hover says where the file is.
+                    // Its hover says where the file is, and its whole name
+                    // where that is cut.
                     h_flex()
                         .id(ElementId::Name(format!("tab-name-{}", key.display()).into()))
                         .flex_1()
                         .min_w_0()
                         .h_full()
-                        .gap(px(6.))
-                        .when_some(item.folder.as_deref().map(folder_words), |d, folder| d.managed_tooltip(move |window, cx| tip(folder.clone(), window, cx)))
-                        .child(icons::icon(icons::files::path(&title, dark), px(16.)).flex_shrink_0())
-                        .child(weighted(title, there, theme.foreground, theme.muted_foreground).text_size(px(TAB_TEXT)))
-                        .when_some(twin, |d, folder| d.child(div().min_w_0().flex_shrink(2.).truncate().text_size(px(11.5)).text_color(theme.muted_foreground.opacity(0.75)).child(folder))),
+                        .gap(px(APART))
+                        // A field's line goes round the name it stands over.
+                        .when(field.is_none(), |d| d.overflow_hidden())
+                        .when_some(place.filter(|_| field.is_none()), |d, place| d.managed_tooltip(move |window, cx| tip(place.clone(), window, cx)))
+                        .child(icons::icon(icons::files::path(&title, dark), px(ICON)).flex_shrink_0())
+                        .map(|d| match &field {
+                            Some(field) => d.child(written_over(field, there, &theme, cx)),
+                            None => d.child(weighted(words, there, theme.foreground, theme.muted_foreground).text_size(px(TAB_TEXT)).when(gone, |d| d.line_through())),
+                        })
+                        .when_some(twin, |d, (folder, wide)| d.child(div().w(px(wide + 1.)).flex_shrink_0().truncate().text_size(px(TWIN_TEXT)).text_color(theme.muted_foreground.opacity(0.75)).child(folder))),
                 )
                 .child({
                     // The close button, a dot while something is not
@@ -650,7 +737,7 @@ impl Tabs {
                     div()
                         .id(ElementId::Name(format!("tab-close-{}", key.display()).into()))
                         .relative()
-                        .size(px(18.))
+                        .size(px(CROSS))
                         .flex_shrink_0()
                         .flex()
                         .items_center()
@@ -753,6 +840,36 @@ impl Tabs {
     }
 }
 
+/// A name being written where it stood: its letters on the name's own, the
+/// field's ground and line round them. A press on it is its own.
+fn written_over<H: TabHost>(field: &Entity<InputState>, there: f32, theme: &gpui_component::Theme, cx: &mut Context<H>) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .h(px(20.))
+        .mx(px(-NAME_IN))
+        .px(px(NAME_IN - 1.))
+        .flex()
+        .items_center()
+        .rounded(px(4.))
+        .bg(theme.background)
+        .border_1()
+        .border_color(theme.primary)
+        .text_size(px(TAB_TEXT))
+        .line_height(px(16.))
+        .font_weight(if there > 0.5 { FontWeight::MEDIUM } else { FontWeight::NORMAL })
+        .text_color(theme.foreground)
+        .cursor_text()
+        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+            this.tab_press();
+            cx.stop_propagation();
+        }))
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_action(|_: &Enter, _, _| {})
+        .on_action(cx.listener(|this, _: &Escape, window, cx| this.tab_named_no_more(window, cx)))
+        .child(Input::new(field).in_place())
+}
+
 /// A folder as a person reads it: from the home folder where it is in it.
 pub fn folder_words(folder: &Path) -> String {
     match folder.strip_prefix(sekai_core::paths::home()) {
@@ -824,7 +941,7 @@ fn hint_plate(n: usize, theme: &gpui_component::Theme) -> Div {
 #[cfg(test)]
 mod tests {
     // Named, not `super::*`: gpui's glob carries a `test` macro of its own.
-    use super::{going, length, number, numbered, Plate, Stop, Tabs, TAB_MIN};
+    use super::{going, length, number, numbered, shorten, Plate, Stop, Tabs, TAB_MIN};
     use gpui::px;
     use std::path::PathBuf;
 
@@ -921,16 +1038,39 @@ mod tests {
         }
     }
 
+    /// A name that has to be cut keeps its extension and both its ends, in any
+    /// room, and is never wider than that room.
+    #[test]
+    fn a_name_is_cut_in_the_middle() {
+        // A Chinese character is as wide as two letters.
+        let wide = |s: &str| s.chars().map(|c| if c.is_ascii() || c == '…' { 1. } else { 2. }).sum::<f32>();
+        let at = |name: &str, room: f32| shorten(name, room, &wide).to_string();
+        assert_eq!(at("field-guide.md", 14.), "field-guide.md");
+        assert_eq!(at("field-guide-to-birds.docx", 16.), "field-g…rds.docx");
+        assert_eq!(at("二零二六年度财务报告最终版.docx", 18.), "二零二六…终版.docx");
+        for name in ["quarterly-report-final-really-final.docx", "年度报告二零二六年第四季度.xlsx", "Makefile-of-the-old-build-system", ".a-hidden-file-with-a-long-name", "e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}.md", "v1.2 the whole of a sentence after a dot"] {
+            for room in 1..60 {
+                let said = at(name, room as f32);
+                assert!(said == "…" || wide(&said) <= room as f32, "{said} in {room}");
+                assert!(!said.starts_with('\u{301}') && !said.contains("…\u{301}"), "{said}");
+            }
+        }
+        assert!((8..40).all(|room| at("quarterly-report-final-really-final.docx", room as f32).ends_with(".docx")));
+        assert_eq!(at("report.docx", 5.), "…docx");
+    }
+
     /// The widest tabs give way first, the narrow keep their width, and
     /// none goes under `TAB_MIN`.
     #[test]
     fn tabs_share_the_row_widest_first() {
-        assert_eq!(Tabs::share(&[60., 120., 200.], 400.), vec![60., 120., 200.]);
-        let cut = Tabs::share(&[60., 120., 200.], 300.);
+        let least = [TAB_MIN; 3];
+        assert_eq!(Tabs::share(&[60., 130., 200.], &least, 400.), vec![60., 130., 200.]);
+        let cut = Tabs::share(&[60., 130., 200.], &least, 350.);
         assert_eq!(cut[0], 60.);
-        assert_eq!(cut[1], 120.);
-        assert!((cut[2] - 120.).abs() < 0.01);
-        let floor = Tabs::share(&[60., 200., 200.], 100.);
-        assert_eq!(floor, vec![60., TAB_MIN, TAB_MIN]);
+        assert_eq!(cut[1], 130.);
+        assert!((cut[2] - 160.).abs() < 0.01);
+        // One with a folder after its name keeps the room for both.
+        let floor = Tabs::share(&[60., 200., 200.], &[TAB_MIN, TAB_MIN, TAB_MIN + 40.], 100.);
+        assert_eq!(floor, vec![60., TAB_MIN, TAB_MIN + 40.]);
     }
 }

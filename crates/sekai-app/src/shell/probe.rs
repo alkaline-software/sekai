@@ -211,7 +211,7 @@ impl Shell {
             // `<file of HTML or RTF>,<the words beside it>`: the clipboard as another app leaves it.
             "cliprich" => {
                 let (file, words) = with.split_once(',').unwrap_or((with, ""));
-                file_view::word::copied_elsewhere(Path::new(file), words, cx);
+                file_view::looks::copied_elsewhere(Path::new(file), words, cx);
             }
             "place" => self.begin_named(with, window, cx),
             "panel" => {
@@ -246,6 +246,18 @@ impl Shell {
             }
             "open" => self.open_path(Path::new(with), window, cx),
             "tab" => self.tab_at(with.parse().unwrap_or(1), window, cx),
+            // Which version the question over the file keeps.
+            "keep" => {
+                if let Some(pane) = pane {
+                    pane.update(cx, |p, cx| p.keep_version(with, window, cx));
+                }
+            }
+            // The name of the tab showing written over, and again to end it.
+            "rename" => {
+                if let Some(pane) = pane {
+                    self.rename(pane, window, cx);
+                }
+            }
             "close" => {
                 if let Some(pane) = pane {
                     self.close(pane, window, cx);

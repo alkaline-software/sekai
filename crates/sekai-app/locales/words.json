@@ -1124,15 +1124,6 @@
   "de": "Noch offen, mit nicht gesicherten Änderungen: {names}",
   "es": "Siguen abiertos, con cambios sin guardar: {names}"
  },
- "{name} was deleted, and its tab is closed.": {
-  "zh-Hans": "{name} 已被删除，其标签页已关闭。",
-  "zh-Hant": "{name} 已被刪除，其分頁已關閉。",
-  "ja": "{name} は削除されたため、タブを閉じました。",
-  "ko": "{name}이(가) 삭제되어 탭을 닫았습니다.",
-  "fr": "{name} a été supprimé et son onglet est fermé.",
-  "de": "{name} wurde gelöscht, der Tab ist geschlossen.",
-  "es": "{name} se ha eliminado y su pestaña se ha cerrado."
- },
  "Suggestions": {
   "zh-Hans": "建议",
   "zh-Hant": "建議",
@@ -1303,5 +1294,32 @@
   "fr": "Copié",
   "de": "Kopiert",
   "es": "Copiado"
+ },
+ "There is already a file named {name} in this folder.": {
+  "zh-Hans": "此文件夹中已有名为 {name} 的文件。",
+  "zh-Hant": "此檔案夾中已有名為 {name} 的檔案。",
+  "ja": "このフォルダには {name} という名前のファイルがすでにあります。",
+  "ko": "이 폴더에 {name}(이)라는 파일이 이미 있습니다.",
+  "fr": "Ce dossier contient déjà un fichier nommé {name}.",
+  "de": "In diesem Ordner gibt es bereits eine Datei namens {name}.",
+  "es": "Ya hay un archivo llamado {name} en esta carpeta."
+ },
+ "{name} cannot be a file's name.": {
+  "zh-Hans": "{name} 不能用作文件名。",
+  "zh-Hant": "{name} 不能用作檔案名稱。",
+  "ja": "{name} はファイル名に使えません。",
+  "ko": "{name}은(는) 파일 이름으로 쓸 수 없습니다.",
+  "fr": "{name} ne peut pas être le nom d’un fichier.",
+  "de": "{name} kann kein Dateiname sein.",
+  "es": "{name} no puede ser el nombre de un archivo."
+ },
+ "{name} could not be renamed: {e}": {
+  "zh-Hans": "无法重命名 {name}：{e}",
+  "zh-Hant": "無法重新命名 {name}：{e}",
+  "ja": "{name} の名前を変更できませんでした：{e}",
+  "ko": "{name}의 이름을 변경하지 못했습니다: {e}",
+  "fr": "{name} n’a pas pu être renommé : {e}",
+  "de": "{name} konnte nicht umbenannt werden: {e}",
+  "es": "No se pudo renombrar {name}: {e}"
  }
 }

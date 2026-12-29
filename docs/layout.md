@@ -21,8 +21,10 @@ crates/file-core/          what a file is, read and written, with no window: the
   src/jupyter.rs jupyter/    a Jupyter kernel found, started, spoken to and ended
   src/editing.rs editing/    the code editor's Enter, pairs and comments, and the studio's formatters (`crates/file-view/docs/editor.md`)
   src/notes.rs               what a text names: `[[links]]`, headings and blocks, a line that is a picture or a card, and what a product with a library answers (`Notes`; `crates/file-view/docs/editor.md`)
+  src/pasted.rs              another app's HTML read into headings, lists, tables and words with their looks, and written as markdown (`crates/file-view/docs/editor.md`)
+  src/tongue.rs              which language a text is in, by paragraph, and which English
   src/merge.rs link_card.rs  two changes to one text joined line by line; what a page of the web says of itself, for its card
-  src/export/                a text set as a PDF by Typst, as a Word document and a web page, what it links to set after it, pages as pictures (`crates/file-view/docs/export.md`)
+  src/export/                a text set as a PDF by Typst, as a Word document and a web page, what it links to set after it, pages as pictures, and what a copy has beside its words (clip) (`crates/file-view/docs/export.md`)
   src/signatures.rs          the person's signatures, one set for every app, and ink out of a hand's movement or a picture (`crates/file-view/docs/pdf.md`, Signatures)
   src/formatters.rs formatter_packs.rs  a formatter's program fetched from its own release
   src/format.rs check.rs     formatters for a save; spelling and grammar
@@ -39,7 +41,7 @@ crates/file-view/          a file shown and written in, the same crate in every 
   src/size.rs                how large a file is shown, and where a page stands across the window
   src/magnet.rs              a zoom by hand held at the sizes there are names for
   src/pane.rs                a file open in a tab (`Pane`): read, kept, drawn
-  src/pane/                  deck (a deck in the pane), body (what a kind shows as), doc (the rendered editor in the pane), grid, zoom, page (the web view), heads, marks (git), find, save, bar (the tools of a text, code, a PDF and a page of HTML), tools (what they do), menus, turn (from rendered to raw and back), line (go to a line), links (a link by name followed, and what one may lead to as it is typed), things and framed (a picture, a file or a card alone on its line, and the file in a frame), find_pages (the find through the pages framed), beside (the raw text beside the rendered one), itself (a note that writes itself down), read_keys (the keys that move a file that is read), left (where it was left)
+  src/pane/                  deck (a deck in the pane), body (what a kind shows as), doc (the rendered editor in the pane), grid, zoom, page (the web view), heads, marks (git), find, save, bar (the tools of a text, code, a PDF and a page of HTML), tools (what they do), menus, turn (from rendered to raw and back), line (go to a line), links (a link by name followed, and what one may lead to as it is typed), things and framed (a picture, a file or a card alone on its line, and the file in a frame), find_pages (the find through the pages framed), beside (the raw text beside the rendered one), itself (a note that writes itself down), disk (a file changed or gone on the disk: what the foot says, the question a save asks), read_keys (the keys that move a file that is read), left (where it was left)
   src/live.rs live/          the rendered editor
   src/figure.rs figure/      a picture, a file in a frame, a film or sound (clip) and a card, with the bar over it and the edge that sizes it
   src/lightbox.rs            a picture over the window
@@ -60,6 +62,7 @@ crates/file-view/          a file shown and written in, the same crate in every 
   src/ink.rs ink/            the Draw page of Word, Excel and PowerPoint, knowing none of them: stroke, paint, pens, hand (what is in the hand), pad (the trackpad), page (the tools), card (a pen's), shape and words (ink made into them), inkml and part (in a file) (`crates/file-view/docs/ink.md`)
   src/html_web.rs html_shot.rs  the system's web view (html_menu.js: a right click in it, told to the app; html_page.js: what is found in it, and its zoom); a page drawn where there is none
   src/proof.rs               the marks of spelling and grammar every pane shares; each pane's own part is its `proof.rs` (`crates/file-view/docs/editor.md`, Spelling)
+  src/looks.rs               what is on the clipboard beside words, HTML and RTF
   src/words.rs               the word a press takes, for the panes that find their own
   src/ole.rs                 the file Office wrote until 2007: its streams, and one with a broken table made anew
   src/hear.rs hear.swift     what is said, written as it is said and put into another language, on the machine alone; `build.rs` builds the Swift
@@ -82,6 +85,7 @@ crates/sekai-app/          the window
   src/shell/begin.rs globe.rs drawer.rs  the card a new file is begun from, and the card of every kind; the drawing over the first page (written by `scripts/globe.R`), and the one in its list while that is empty (`scripts/drawer.R`)
   src/browser.rs             Sekai's side of the file browser, and the asking for files, pictures and places
   src/shell/pull.rs          a tab pulled out of its row: the picture that follows the pointer, a window made of it, its place in another's row, and all the windows made one
+  src/shell/rename.rs        a file given another name on its tab
   src/shell/you.rs           the person's name: read, kept as it is typed in the settings, and what a comment is signed by
   src/shell/probe.rs         steps and pictures for a script
   src/tabs.rs                the tabs and the plus after them

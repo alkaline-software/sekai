@@ -28,6 +28,7 @@ fn flag_of(language: &str) -> &'static str {
         "es" => "icons/flags/es.svg",
         "fr" => "icons/flags/fr.svg",
         "de" => "icons/flags/de.svg",
+        "auto" => "icons/language.svg",
         _ => "icons/flags/us.svg",
     }
 }
@@ -57,9 +58,10 @@ impl Shell {
         let theme = cx.theme().clone();
         let app = self.cfg.app.clone();
         let checks = self.motion.switch("check-writing", app.check_writing, Rc::new(|this: &mut Self, on, _, cx| this.change(|c| c.app.check_writing = on, cx)), cx);
-        let language = check::LANGUAGES.iter().find(|(key, _)| *key == app.writing_language).map_or("English (US)", |(_, name)| name);
+        let chosen = check::choice(&app.check_language);
+        let language = check::choices().find(|(key, _)| *key == chosen).map_or(check::AUTO.1, |(_, name)| name);
         // Dim and deaf with the check off, in its place.
-        let language = self.drop_control("writing-language", t(language).into(), flag_of(&app.writing_language), app.check_writing, cx);
+        let language = self.drop_control("writing-language", t(language).into(), flag_of(chosen), app.check_writing, cx);
         vec![
             group(None, None, vec![line(t("Check spelling and grammar"), None, checks, &theme), line(t("Language"), None, language, &theme)], &theme),
             self.suggest_group(cx),
@@ -255,6 +257,6 @@ impl Shell {
     }
 
     pub(super) fn writing_languages(&self) -> Vec<Entry> {
-        sekai_core::check::LANGUAGES.iter().map(|(key, name)| Entry::Choice { id: (*key).into(), icon: flag_of(key), label: t(name).into(), picture: true, chosen: self.cfg.app.writing_language == *key }).collect()
+        sekai_core::check::choices().map(|(key, name)| Entry::Choice { id: key.into(), icon: flag_of(key), label: t(name).into(), picture: key != sekai_core::check::AUTO.0, chosen: self.cfg.app.check_language == key }).collect()
     }
 }

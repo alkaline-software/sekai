@@ -122,7 +122,7 @@ fn key_bindings(cx: &App) -> Vec<KeyBinding> {
 /// change.
 pub(crate) fn app_menus() -> Vec<Menu> {
     use gpui_component::input;
-    use file_view::{Export, FindHere, Print, ReplaceHere, Save, ToggleContents, ToggleRaw, ToggleWrap, ZoomIn, ZoomOut, ZoomReset};
+    use file_view::{Export, FindHere, PastePlain, Print, ReplaceHere, Save, ToggleContents, ToggleRaw, ToggleWrap, ZoomIn, ZoomOut, ZoomReset};
     use shell::*;
     let mac = cfg!(target_os = "macos");
     let mut app_items = vec![MenuItem::action(t("About Sekai"), About)];
@@ -154,6 +154,7 @@ pub(crate) fn app_menus() -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action(t("Save"), Save),
                 MenuItem::action(t("Save As…"), SaveAs),
+                MenuItem::action(t("Rename"), Rename),
                 MenuItem::separator(),
                 MenuItem::action(t("Export…"), Export),
                 MenuItem::action(t("Print…"), Print),
@@ -172,6 +173,7 @@ pub(crate) fn app_menus() -> Vec<Menu> {
                 MenuItem::os_action(t("Cut"), input::Cut, OsAction::Cut),
                 MenuItem::os_action(t("Copy"), input::Copy, OsAction::Copy),
                 MenuItem::os_action(t("Paste"), input::Paste, OsAction::Paste),
+                MenuItem::action(t("Paste as Plain Text"), PastePlain),
                 MenuItem::os_action(t("Select All"), input::SelectAll, OsAction::SelectAll),
                 MenuItem::separator(),
                 MenuItem::action(t("Find"), FindHere),
@@ -222,7 +224,7 @@ fn in_a_window(cx: &mut App, f: impl FnOnce(&mut Shell, &mut Window, &mut Contex
             if let Err(e) = open_window(Opens::New, bounds, true, cx) {
                 eprintln!("sekai: could not open a window: {e}");
             }
-            cx.activate(true);
+            sys::come_forward(cx);
         }
         let Some((shell, window)) = windows::latest(cx) else { return };
         let _ = window.update(cx, |_, window, cx| {
@@ -313,7 +315,7 @@ fn open_new(cx: &mut App) {
         if let Err(e) = open_window_on(Opens::New, bounds, display, true, cx) {
             eprintln!("sekai: could not open a window: {e}");
         }
-        cx.activate(true);
+        sys::come_forward(cx);
     });
 }
 
@@ -428,7 +430,7 @@ fn show_handed(cx: &mut App) {
             }
         }
     }
-    cx.activate(true);
+    sys::come_forward(cx);
 }
 
 /// A script's copy has its picture and ends, whatever is typed in it.
@@ -457,7 +459,7 @@ fn may_quit(cx: &mut App) -> bool {
             may
         });
         if !may.unwrap_or(true) {
-            cx.activate(true);
+            sys::come_forward(cx);
             return false;
         }
     }
@@ -595,9 +597,7 @@ fn main() {
             std::process::exit(1);
         }
         timed("window open");
-        if !sys::behind() {
-            cx.activate(true);
-        }
+        sys::come_forward(cx);
         cx.background_executor().spawn(async { finder_icons::look() }).detach();
         cx.spawn(async move |cx| {
             use futures::StreamExt as _;
