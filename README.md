@@ -4,10 +4,15 @@
 
 [Download](https://github.com/alkaline-software/sekai/releases/latest) · [Changelog](CHANGELOG.md)
 
-Every text file on your machine, in one quiet window. Sekai opens markdown and Quarto, Word, Excel and PowerPoint, LaTeX and Typst, code, tables and notebooks, and shows PDFs and web pages.
+Every text file on your Mac, in one quiet window. Sekai writes in markdown and Quarto, Word, Excel and PowerPoint, LaTeX and Typst, code, tables and notebooks, marks and signs PDFs, and shows web pages.
 
 - **Rendered and raw.** A file that can be drawn as it reads is written in as it reads, formulas, tables and pictures in place. One press shows it as it is written.
+- **Word, Excel and PowerPoint without Microsoft Office.** Their tools stand page by page where Office has them, from tracked changes and mail merge to PivotTables, charts, animations and the slide show, and a file keeps the names of its own fonts on its way back.
 - **Tools for the file you are in.** What it needs most in one row over the page, the rest a press away under it, and its headings or pages beside it.
+- **PDFs to work on.** Highlight, write, draw, sign, fill in a form, and move the pages about.
+- **Export and print** for every kind of file.
+- **Help as you write.** Spelling and grammar in the language of each paragraph, and, once you turn it on, the next words in gray from the Claude, Codex or Antigravity you already have.
+- **Notebooks that run,** a cell or all of them, in any Jupyter kernel on your Mac.
 - **Sublime Text's keys**, each one yours to change.
 - **A new file is a file.** Pick a kind or type a name, choose where it goes, and write: it is saved before the first word.
 - **Older Office files too.** `.doc`, `.xls` and `.ppt` open as pages, sheets and slides, and are saved as the kind Office writes now.

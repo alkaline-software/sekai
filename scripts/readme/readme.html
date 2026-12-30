@@ -232,6 +232,7 @@ function gear(x, y) {
 // ---- The foot: what each file says of itself, and how large it is.
 const SAYS = [['English (US)'], ['1 / 7', 'English (US)'], ['Summary', 'Sales'], ['1 / 15', 'English (US)'], ['Ln 4, Col 12']];
 const COUNTS = ['412 words', '2,297 words', '', '511 words', ''];
+const AT_END = ['', '', '6 rows     5 columns', 'Notes     Comments     Slide Show', ''];
 const FOOT_H = 34;
 function foot(i, t) {
   const y = WIN.y + WIN.h - FOOT_H, f = `400 15px ${SERIF}`, right = WIN.x + WIN.w;
@@ -242,7 +243,9 @@ function foot(i, t) {
   SAYS[i].forEach((said, k) => { const now = i === 3 && k === 0 && span(t, T.slide, 0.22) > 0.5 ? '2 / 15' : said; x += words(now, x, y + 22, f, i === 2 && k === 0 ? INK : MUTED) + 26; });
   words(COUNTS[i], WIN.x + WIN.w / 2, y + 22, f, MUTED, 'center');
   hair(right - 34, y + 17, right - 24, y + 17, MUTED); hair(right - 29, y + 12, right - 29, y + 22, MUTED);
-  words(i === 0 || i === 4 ? '100%' : i === 3 ? 'Fit Slide' : 'Fit Page', right - 76, y + 22, f, INK, 'center');
+  words(i === 1 ? 'Fit Page' : i === 3 ? 'Fit Slide' : '100%', right - 76, y + 22, f, INK, 'center');
+  // What a sheet counts, and what a deck shows and hides, before the zoom.
+  if (AT_END[i]) words(AT_END[i], right - 150, y + 22, f, MUTED, 'right');
   hair(right - 128, y + 17, right - 118, y + 17, MUTED);
 }
 
@@ -279,7 +282,7 @@ function signs(y, groups) {
   }
 }
 function pagesRow(names, on, color) {
-  const f = `400 19px ${SERIF}`, strong = `600 19px ${SERIF}`, gap = 40;
+  const f = `400 19px ${SERIF}`, strong = `600 19px ${SERIF}`, gap = 32;
   const total = names.reduce((a, n, i) => a + width(n, i === on ? strong : f) + gap, -gap);
   let x = WIN.x + WIN.w / 2 - total / 2; const y = WIN.y + STRIP + 28;
   names.forEach((n, i) => {
@@ -290,9 +293,9 @@ function pagesRow(names, on, color) {
 }
 const TOOLS = [
   () => signs(WIN.y + STRIP + ROW / 2, [[TEAL, ['h1', 'h2']], [PLUM, ['bold', 'italic', 'under']], [GREEN, ['list', 'table']], [ORANGE, ['picture']]]),
-  () => { pagesRow(['Home', 'Insert', 'Layout', 'Review'], 0, NAVY); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [TEAL, ['left', 'center', 'list']], [ORANGE, ['picture', 'table']]]); },
-  () => { pagesRow(['Home', 'Insert', 'Formulas', 'Data'], 0, GREEN); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic']], [GREEN, ['sum', 'table']], [ORANGE, ['chart']]]); },
-  () => { pagesRow(['Home', 'Insert', 'Design', 'Slide Show'], 0, ORANGE); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [ORANGE, ['shape', 'picture', 'chart']], [TEAL, ['play']]]); },
+  () => { pagesRow(['Home', 'Insert', 'Draw', 'Design', 'Layout', 'References', 'Mailings', 'Review', 'View'], 0, NAVY); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [TEAL, ['left', 'center', 'list']], [ORANGE, ['picture', 'table']]]); },
+  () => { pagesRow(['Home', 'Insert', 'Draw', 'Page Layout', 'Formulas', 'Data', 'Review', 'View'], 0, GREEN); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic']], [GREEN, ['sum', 'table']], [ORANGE, ['chart']]]); },
+  () => { pagesRow(['Home', 'Insert', 'Draw', 'Design', 'Transitions', 'Animations', 'Slide Show', 'Record', 'Review', 'View'], 0, ORANGE); signs(WIN.y + STRIP + ROW * 1.5, [[PLUM, ['bold', 'italic', 'under']], [ORANGE, ['shape', 'picture', 'chart']], [TEAL, ['play']]]); },
   () => signs(WIN.y + STRIP + ROW / 2, [[PLUM, ['find', 'fold']], [TEAL, ['left', 'list']]]),
 ];
 // Reads and as written: the two at the row's right end.
